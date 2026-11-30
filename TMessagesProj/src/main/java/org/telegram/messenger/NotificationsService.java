@@ -1,16 +1,18 @@
 /*
- * This is the source code of Telegram for Android v. 1.3.x.
- * It is licensed under GNU GPL v. 2 or later.
- * You should have received a copy of the license in this archive (see LICENSE).
+- This is the source code of Telegram for Android v. 1.3.x.
+- It is licensed under GNU GPL v. 2 or later.
+- You should have received a copy of the license in this archive (see LICENSE).
  *
- * Copyright Nikolai Kudashov, 2013-2018.
+- Copyright Nikolai Kudashov, 2013-2018.
  */
 
 package org.telegram.messenger;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
@@ -18,6 +20,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.SystemClock;
 import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
@@ -30,15 +33,22 @@ public class NotificationsService extends Service {
 
     private static final String CHANNEL_ID = "push_service_channel";
     private static final String CHANNEL_ID_QUIET = "push_service_channel_min";
-    // HeartGram: невидимый канал (importance NONE): служба работает, но в шторке и на экране блокировки её не видно
-    private static final String CHANNEL_ID_HIDDEN = "push_service_channel_hidden";
+
+    private final Runnable keepAliveRunnable = new Runnable() {
+        @Override
+        public void run() {
+            keepConnectionsAlive();
+            Utilities.stageQueue.postRunnable(this, 240_000L);
+        }
+    };
 
     @Override
     public void onCreate() {
         super.onCreate();
         ApplicationLoader.postInitApplication();
         goForeground();
-        keepConnectionsAlive();
+        Utilities.stageQueue.cancelRunnable(keepAliveRunnable);
+        Utilities.stageQueue.postRunnable(keepAliveRunnable);
     }
 
     private void keepConnectionsAlive() {
@@ -55,13 +65,21 @@ public class NotificationsService extends Service {
 
     private void goForeground() {
         final boolean visible = NaConfig.INSTANCE.getPushServiceTypeInAppDialog().Bool();
-        final String channelId = visible ? CHANNEL_ID : CHANNEL_ID_HIDDEN;
+        final String channelId = visible ? CHANNEL_ID : CHANNEL_ID_QUIET;
         NotificationManager notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        NotificationChannel channel = new NotificationChannel(channelId,
-                LocaleController.getString(R.string.NagramXPushService),
-                visible ? NotificationManager.IMPORTANCE_DEFAULT : NotificationManager.IMPORTANCE_NONE);
-        channel.setShowBadge(false);
-        notificationManager.createNotificationChannel(channel);
+        if (notificationManager != null) {
+            NotificationChannel channel = new NotificationChannel(
+                    channelId,
+                    LocaleController.getString(R.string.NagramXPushService),
+                    visible ? NotificationManager.IMPORTANCE_DEFAULT : NotificationManager.IMPORTANCE_MIN
+            );
+            channel.setShowBadge(false);
+            channel.enableLights(false);
+            channel.enableVibration(false);
+            channel.setSound(null, null);
+            notificationManager.createNotificationChannel(channel);
+        }
+
         Notification notification = new NotificationCompat.Builder(this, channelId)
                 .setShowWhen(false)
                 .setOngoing(true)
@@ -77,7 +95,7 @@ public class NotificationsService extends Service {
                 startForeground(9999, notification);
             }
         } catch (Throwable e) {
-            Log.e("TFOSS", "Failed to start push service");
+            Log.e("HeartGram", "Failed to start push service", e);
         }
     }
 
@@ -99,7 +117,9 @@ public class NotificationsService extends Service {
         return null;
     }
 
+    @Override
     public void onDestroy() {
+        Utilities.stageQueue.cancelRunnable(keepAliveRunnable);
         super.onDestroy();
         try {
             stopForeground(true);
@@ -118,8 +138,26 @@ public class NotificationsService extends Service {
             intent.setPackage(getPackageName());
             try {
                 sendBroadcast(intent);
-            } catch (Exception ex) {
-                // 辣鷄miui 就你事最多.jpg
+            } catch (Exception ignored) {
+            }
+
+            try {
+                Intent restartIntent = new Intent(getApplicationContext(), NotificationsService.class);
+                PendingIntent pendingIntent = PendingIntent.getService(
+                        getApplicationContext(),
+                        1001,
+                        restartIntent,
+                        PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_IMMUTABLE
+                );
+                AlarmManager alarmManager = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+                if (alarmManager != null) {
+                    alarmManager.set(
+                            AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                            SystemClock.elapsedRealtime() + 3000L,
+                            pendingIntent
+                    );
+                }
+            } catch (Throwable ignored) {
             }
         }
     }
