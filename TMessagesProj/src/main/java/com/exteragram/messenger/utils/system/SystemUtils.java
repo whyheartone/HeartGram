@@ -69,15 +69,15 @@ public final class SystemUtils {
 
     public static int getRoundVideoResolution() {
         return AppUtils.getRoundVideoResolution(
-                MessagesController.getInstance(UserConfig.selectedAccount).roundVideoSize);
+                org.telegram.utils.settings.SharedSettings.roundVideoOutputResolution.get().getSize());
     }
 
     public static int getRoundVideoBitrate() {
-        return MessagesController.getInstance(UserConfig.selectedAccount).roundVideoBitrate;
+        return Math.max(1, org.telegram.utils.settings.SharedSettings.roundVideoVideoBitrate.get() / 1000);
     }
 
     public static int getRoundAudioBitrate() {
-        return MessagesController.getInstance(UserConfig.selectedAccount).roundAudioBitrate;
+        return 64;
     }
 
     public static long getRoundVideoMaxDurationMs() {

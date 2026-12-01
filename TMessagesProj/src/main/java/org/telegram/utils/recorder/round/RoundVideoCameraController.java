@@ -1681,9 +1681,6 @@ final class RoundVideoCameraController {
                         + ", active=" + activeControls);
             }
         }
-        if (app.exteraless.chats.ChatsConfig.cameraStabilization.Bool()) {
-            applyStabilization(builder, selection.characteristics);
-        }
         if (activeControls) {
             applyZoom(builder);
             applyTorch(builder);
@@ -2262,24 +2259,6 @@ final class RoundVideoCameraController {
         return Boolean.TRUE.equals(
                 characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE)
         );
-    }
-
-    private static void applyStabilization(
-            @NonNull CaptureRequest.Builder builder,
-            @Nullable CameraCharacteristics cameraCharacteristics
-    ) {
-        if (cameraCharacteristics == null) return;
-        int[] ois = cameraCharacteristics.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION);
-        if (contains(ois, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON)) {
-            builder.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
-            builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF);
-            return;
-        }
-        int[] eis = cameraCharacteristics.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES);
-        if (contains(eis, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)) {
-            builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
-            builder.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF);
-        }
     }
 
     private void setContinuousVideoAf(@NonNull CaptureRequest.Builder builder) {
