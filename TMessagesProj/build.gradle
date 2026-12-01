@@ -404,6 +404,14 @@ configurations.configureEach {
     exclude group: 'androidx.recyclerview', module: 'recyclerview'
     exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'
     exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
+    // UnifiedPush connector pulls tink:1.23.0 while reCAPTCHA pulls tink-android:1.5.0.
+    def tinkAndroid = 'com.google.crypto.tink:tink-android:1.23.0'
+    resolutionStrategy {
+        force tinkAndroid
+        dependencySubstitution {
+            substitute module('com.google.crypto.tink:tink') using module(tinkAndroid)
+        }
+    }
 }
 
 dependencies {
