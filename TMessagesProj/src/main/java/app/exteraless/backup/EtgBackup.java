@@ -220,8 +220,20 @@ public final class EtgBackup {
                     section.addProperty(e.getKey(), (Boolean) v);
                 } else if (v instanceof Integer) {
                     section.addProperty(e.getKey(), (Integer) v);
+                } else if (v instanceof Long) {
+                    section.addProperty(e.getKey(), (Long) v);
+                } else if (v instanceof Float) {
+                    section.addProperty(e.getKey(), (Float) v);
                 } else if (v instanceof String && ((String) v).length() < 4096) {
                     section.addProperty(e.getKey(), (String) v);
+                } else if (v instanceof java.util.Set<?>) {
+                    com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
+                    for (Object item : (java.util.Set<?>) v) {
+                        if (item instanceof String) {
+                            arr.add((String) item);
+                        }
+                    }
+                    section.add(e.getKey(), arr);
                 }
             }
             if (section.size() > 0) {
@@ -240,7 +252,21 @@ public final class EtgBackup {
             }
             SharedPreferences.Editor editor = app.heartgram.HeartGramPrefs.prefs().edit();
             for (java.util.Map.Entry<String, JsonElement> e : root.getAsJsonObject(SECTION_HEARTGRAM).entrySet()) {
-                if (!hgKnown(e.getKey()) || !e.getValue().isJsonPrimitive()) {
+                if (!hgKnown(e.getKey())) {
+                    continue;
+                }
+                if (e.getValue().isJsonArray()) {
+                    java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
+                    for (JsonElement item : e.getValue().getAsJsonArray()) {
+                        if (item != null && item.isJsonPrimitive() && item.getAsJsonPrimitive().isString()) {
+                            set.add(item.getAsString());
+                        }
+                    }
+                    editor.putStringSet(e.getKey(), set);
+                    applied++;
+                    continue;
+                }
+                if (!e.getValue().isJsonPrimitive()) {
                     continue;
                 }
                 JsonPrimitive p = e.getValue().getAsJsonPrimitive();
@@ -248,10 +274,24 @@ public final class EtgBackup {
                     editor.putBoolean(e.getKey(), p.getAsBoolean());
                 } else if (p.isNumber()) {
                     Integer i = exactInteger(p);
-                    if (i == null) {
-                        continue;
+                    if (i != null) {
+                        editor.putInt(e.getKey(), i);
+                    } else {
+                        String raw = p.getAsString();
+                        if (raw != null && !raw.contains(".") && !raw.contains("e") && !raw.contains("E")) {
+                            try {
+                                editor.putLong(e.getKey(), Long.parseLong(raw));
+                            } catch (NumberFormatException ex) {
+                                continue;
+                            }
+                        } else {
+                            float f = p.getAsFloat();
+                            if (Float.isNaN(f) || Float.isInfinite(f)) {
+                                continue;
+                            }
+                            editor.putFloat(e.getKey(), f);
+                        }
                     }
-                    editor.putInt(e.getKey(), i);
                 } else if (p.isString() && p.getAsString().length() < 4096) {
                     editor.putString(e.getKey(), p.getAsString());
                 } else {
@@ -546,6 +586,7 @@ public final class EtgBackup {
         addMainMenuEntries(list);
         addCompositeEntries(list);
         addPluginEntries(list);
+        addPlayerAndExtraEntries(list);
         addMainConfigEntries(list);
 
         entries = list;
@@ -651,6 +692,79 @@ public final class EtgBackup {
         pluginFlag(list, "pluginsDevMode", PluginsConstants.KEY_DEVELOPER_MODE);
         pluginFlag(list, "pluginsCompactView", PluginsConstants.KEY_COMPACT_VIEW);
         pluginFlag(list, "pluginsDisableArtOpts", PluginsConstants.KEY_COMPATIBILITY_MODE);
+    }
+
+    private static void addPlayerAndExtraEntries(List<Entry> list) {
+        bool(list, "md3ListItems", AppearanceConfig.m3ListItems);
+        bool(list, "md3Player", AppearanceConfig.md3Player);
+        bool(list, "md3MiniPlayer", AppearanceConfig.md3MiniPlayer);
+        bool(list, "md3NoGlassBacking", AppearanceConfig.md3NoGlassBacking);
+        bool(list, "miniPlayerShowPrev", AppearanceConfig.miniPlayerShowPrev);
+        bool(list, "miniPlayerShowArtist", AppearanceConfig.miniPlayerShowArtist);
+        integer(list, "playerCoverStyle", AppearanceConfig.playerCoverStyle, 0, 10);
+        integer(list, "playerCoverSize", AppearanceConfig.playerCoverSize, 0, 200);
+        integer(list, "playerCoverRadius", AppearanceConfig.playerCoverRadius, 0, 100);
+        bool(list, "playerDiscSpin", AppearanceConfig.playerDiscSpin);
+        bool(list, "playerCoverSwipe", AppearanceConfig.playerCoverSwipe);
+        integer(list, "playerTitleAlign", AppearanceConfig.playerTitleAlign, 0, 10);
+        integer(list, "playerTitleSize", AppearanceConfig.playerTitleSize, 0, 10);
+        bool(list, "playerTitleAbove", AppearanceConfig.playerTitleAbove);
+        text(list, SECTION_EXTERA, "playerOrder", AppearanceConfig.playerOrder, s -> s.length() < 256);
+        bool(list, "playerShowActions", AppearanceConfig.playerShowActions);
+        bool(list, "playerShowModes", AppearanceConfig.playerShowModes);
+        bool(list, "playerShowLike", AppearanceConfig.playerShowLike);
+        bool(list, "playerShowSource", AppearanceConfig.playerShowSource);
+        bool(list, "playerWavy", AppearanceConfig.playerWavy);
+        integer(list, "playerControlsSize", AppearanceConfig.playerControlsSize, 0, 10);
+        integer(list, "playerActionsStyle", AppearanceConfig.playerActionsStyle, 0, 10);
+        integer(list, "playerColors", AppearanceConfig.playerColors, 0, 10);
+        integer(list, "playerBackground", AppearanceConfig.playerBackground, 0, 10);
+        bool(list, "playerCoverExtend", AppearanceConfig.playerCoverExtend);
+        integer(list, "playerMiniCover", AppearanceConfig.playerMiniCover, 0, 10);
+        integer(list, "playerMiniShape", AppearanceConfig.playerMiniShape, 0, 10);
+        integer(list, "playerMiniProgress", AppearanceConfig.playerMiniProgress, 0, 10);
+        integer(list, "playerMiniColors", AppearanceConfig.playerMiniColors, 0, 10);
+        bool(list, "playerMiniCompact", AppearanceConfig.playerMiniCompact);
+        bool(list, "playerMiniArtist", AppearanceConfig.playerMiniArtist);
+        bool(list, "playerMiniPrevious", AppearanceConfig.playerMiniPrevious);
+        bool(list, "playerMiniNext", AppearanceConfig.playerMiniNext);
+        bool(list, "playerMiniClose", AppearanceConfig.playerMiniClose);
+        bool(list, "playerMiniTop", AppearanceConfig.playerMiniTop);
+        bool(list, "playerCoverColors", AppearanceConfig.playerCoverColors);
+        bool(list, "playerMiniCoverColors", AppearanceConfig.playerMiniCoverColors);
+        bool(list, "playerMotionCovers", AppearanceConfig.playerMotionCovers);
+        bool(list, "playerYandexCanvas", AppearanceConfig.playerYandexCanvas);
+        bool(list, "playerRhythmBackground", AppearanceConfig.playerRhythmBackground);
+        bool(list, "playerParticles", AppearanceConfig.playerParticles);
+        bool(list, "playerSpeedPitch", AppearanceConfig.playerSpeedPitch);
+        integer(list, "playerMode", AppearanceConfig.playerMode, 0, 10);
+
+        bool(list, "zoomSlider", ChatsConfig.zoomSlider);
+        bool(list, "hdrPhotos", ChatsConfig.hdrPhotos);
+        bool(list, "hideChannelSearchButton", ChatsConfig.hideChannelSearchButton);
+        bool(list, "hideCallButton", ChatsConfig.hideCallButton);
+        bool(list, "hideMoneyButton", ChatsConfig.hideMoneyButton);
+        bool(list, "translateInSheet", ChatsConfig.translateInSheet);
+        bool(list, "stripTrackingOnOpen", ChatsConfig.stripTrackingOnOpen);
+        bool(list, "stripTrackingOnPaste", ChatsConfig.stripTrackingOnPaste);
+        bool(list, "autoRunWidgets", ChatsConfig.autoRunWidgets);
+        bool(list, "unreadCapsule", ChatsConfig.unreadCapsule);
+        bool(list, "keepAttachButton", ChatsConfig.keepAttachButton);
+        bool(list, "hideVoiceHint", ChatsConfig.hideVoiceHint);
+        bool(list, "keepStoriesInProfile", NaConfig.INSTANCE.getKeepStoriesInProfile());
+
+        exteraBool(list, "enableAdBlock", () -> com.exteragram.messenger.ExteraConfig.getEnableAdBlock(), com.exteragram.messenger.ExteraConfig::setEnableAdBlock);
+        exteraBool(list, "quickTransitionForChannels", () -> com.exteragram.messenger.ExteraConfig.getQuickTransitionForChannels(), com.exteragram.messenger.ExteraConfig::setQuickTransitionForChannels);
+        exteraBool(list, "quickTransitionForTopics", () -> com.exteragram.messenger.ExteraConfig.getQuickTransitionForTopics(), com.exteragram.messenger.ExteraConfig::setQuickTransitionForTopics);
+        exteraBool(list, "showGenerateButton", () -> com.exteragram.messenger.ExteraConfig.getShowGenerateButton(), com.exteragram.messenger.ExteraConfig::setShowGenerateButton);
+        exteraBool(list, "pluginsPySdkAutoUpdate", () -> com.exteragram.messenger.ExteraConfig.getPluginsPySdkAutoUpdate(), com.exteragram.messenger.ExteraConfig::setPluginsPySdkAutoUpdate);
+        exteraBool(list, "pluginsPySdkBetaVersions", () -> com.exteragram.messenger.ExteraConfig.getPluginsPySdkBetaVersions(), com.exteragram.messenger.ExteraConfig::setPluginsPySdkBetaVersions);
+    }
+
+    private static void exteraBool(List<Entry> list, String key, java.util.function.BooleanSupplier getter, java.util.function.Consumer<Boolean> setter) {
+        list.add(new Entry(SECTION_EXTERA, key, KIND_BOOL, 0, 0, null,
+                () -> new JsonPrimitive(getter.getAsBoolean()),
+                value -> setter.accept(value.getAsBoolean())));
     }
 
     /**

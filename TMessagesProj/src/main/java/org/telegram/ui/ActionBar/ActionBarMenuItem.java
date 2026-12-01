@@ -569,7 +569,8 @@ public class ActionBarMenuItem extends FrameLayout {
             popupLayout.setBackground(subMenuFactory.create(popupLayout, true)
                     .setColorProvider(subMenuProvider)
                     .setRadius(dp(12))
-                    .setPadding(dp(8)));
+                    .setPadding(dp(8))
+                    .setHasPadding(true));
         }
 
         popupLayout.setOnTouchListener((v, event) -> {
@@ -934,7 +935,8 @@ public class ActionBarMenuItem extends FrameLayout {
             popupLayout.setBackground(subMenuFactory.create(popupLayout, true)
                     .setColorProvider(subMenuProvider)
                     .setRadius(dp(12))
-                    .setPadding(dp(8)));
+                    .setPadding(dp(8))
+                    .setHasPadding(true));
         }
     }
 

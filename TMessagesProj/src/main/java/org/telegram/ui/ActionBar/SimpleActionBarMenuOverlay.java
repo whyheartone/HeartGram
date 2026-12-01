@@ -350,7 +350,12 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
         layout.setBackground(null);
         layout.setBackgroundDrawable(null);
-        layout.setPadding(0, paddingVertical, 0, paddingVertical);
+        if (app.heartgram.tiles.ChatTiles.menus() && !app.heartgram.tiles.ChatTiles.menuNoBacking()) {
+            final int pv = Math.max(paddingVertical, dp(6));
+            layout.setPadding(dp(6), pv, dp(6), pv);
+        } else {
+            layout.setPadding(0, paddingVertical, 0, paddingVertical);
+        }
     }
 
     private void restorePopupLook() {
@@ -387,7 +392,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                 if (swipeBack.getChildAt(i) instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout) {
                     final ActionBarPopupWindow.ActionBarPopupWindowLayout page = (ActionBarPopupWindow.ActionBarPopupWindowLayout) swipeBack.getChildAt(i);
                     // the padding of the popup's background: the rows go to the edges of the glass as on the main page
-                    takeOffPopupLook(page, 0);
+                    takeOffPopupLook(page, app.heartgram.tiles.ChatTiles.menus() ? dp(6) : 0);
                     ThemeBind.updateTree(page, false);
                     ItemOptions.setGapBackgroundColor(page, Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, bar.getMenuResourcesProvider()), 0.06f));
                 }
@@ -521,7 +526,10 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             final int maxHeight = pillBelow
                 ? (int) (startRect.bottom - AndroidUtilities.statusBarHeight - dp(16))
                 : height - getContentTop() - dp(16) - AndroidUtilities.navigationBarHeight;
-            content.measure(MeasureSpec.makeMeasureSpec(width - dp(16), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(Math.max(dp(48), maxHeight), MeasureSpec.AT_MOST));
+            final int maxWidth = app.heartgram.tiles.ChatTiles.menus()
+                ? Math.min(width - dp(24), dp(296))
+                : (width - dp(16));
+            content.measure(MeasureSpec.makeMeasureSpec(Math.max(dp(196), maxWidth), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(Math.max(dp(48), maxHeight), MeasureSpec.AT_MOST));
         }
     }
 

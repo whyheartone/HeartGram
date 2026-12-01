@@ -130,6 +130,13 @@ public final class SettingsBackupHelper {
         spToJSON("mainconfig", configJson, mainconfig::contains);
         if (!isCloud) spToJSON("themeconfig", configJson, null);
         spToJSON("nkmrcfg", configJson, null, includeApiKeys);
+        spToJSON("exteraconfig", configJson, null, includeApiKeys);
+        spToJSON("exteraless_notifications", configJson, null, includeApiKeys);
+        spToJSON("systemConfig", configJson, key -> "logsEnabled".equals(key), includeApiKeys);
+        if (!isCloud) {
+            spToJSON("nekox_config", configJson, key -> includeApiKeys || (!key.contains("AppId") && !key.contains("AppHash")), includeApiKeys);
+        }
+        spToJSON("heartgram_ui", configJson, SettingsBackupHelper::isExportableHeartGramKey, includeApiKeys);
         if (includeApiKeys) {
             spToJSON("aiConfig", configJson, key -> !"history".equals(key));
         }
@@ -141,6 +148,16 @@ public final class SettingsBackupHelper {
         }
 
         return configJson.toString(indentSpaces);
+    }
+
+    private static boolean isExportableHeartGramKey(String key) {
+        if (key == null) return false;
+        if ("wsproxy_secret".equals(key) || "wsproxy_registered".equals(key)
+                || "badge_list_cache".equals(key) || "badge_list_etag".equals(key)
+                || "hwid".equals(key) || "rounddual_available".equals(key)) {
+            return false;
+        }
+        return !key.startsWith("token_");
     }
 
     private static void spToJSON(String sp, JSONObject object, Function<String, Boolean> filter) throws JSONException {
@@ -159,6 +176,16 @@ public final class SettingsBackupHelper {
                 continue;
             }
             if (filter != null && !filter.apply(key)) {
+                continue;
+            }
+            if (entry.getValue() instanceof java.util.Set<?>) {
+                org.json.JSONArray arr = new org.json.JSONArray();
+                for (Object item : (java.util.Set<?>) entry.getValue()) {
+                    if (item instanceof String) {
+                        arr.put(item);
+                    }
+                }
+                jsonConfig.put(key, arr);
                 continue;
             }
             if (entry.getValue() instanceof Long) {
@@ -197,6 +224,18 @@ public final class SettingsBackupHelper {
 
     @SuppressLint("ApplySharedPref")
     public static void importSettings(JsonObject configJson) throws JSONException {
+        try {
+            NaConfig.INSTANCE.init();
+            app.exteraless.OpenExteraConfig.init();
+            app.exteraless.chats.ChatsConfig.init();
+            app.exteraless.icons.IconPacksConfig.init();
+            app.exteraless.glyph.GlyphConfig.init();
+            app.exteraless.pillstack.PillStackConfig.init();
+            app.exteraless.utils.UtilsConfig.init();
+            app.exteraless.appearance.AppearanceConfig.init();
+            app.exteraless.general.GeneralConfig.init();
+        } catch (Throwable ignore) {
+        }
         Map<String, Integer> configTypes = new HashMap<>();
         try {
             configTypes.putAll(NekoConfig.getConfigTypes());
@@ -236,6 +275,19 @@ public final class SettingsBackupHelper {
             for (Map.Entry<String, JsonElement> config : ((JsonObject) element.getValue()).entrySet()) {
                 String key = config.getKey();
                 if ("nkmrcfg".equals(spName) && isDeviceSpecificPushKey(key)) {
+                    continue;
+                }
+                if ("heartgram_ui".equals(spName) && !isExportableHeartGramKey(key)) {
+                    continue;
+                }
+                if (config.getValue().isJsonArray()) {
+                    java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
+                    for (JsonElement el : config.getValue().getAsJsonArray()) {
+                        if (el != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isString()) {
+                            set.add(el.getAsString());
+                        }
+                    }
+                    editor.putStringSet(key, set);
                     continue;
                 }
                 if (!config.getValue().isJsonPrimitive()) {
@@ -290,6 +342,11 @@ public final class SettingsBackupHelper {
             editor.commit();
         }
         app.exteraless.utils.FaveStickersBackup.restore(configJson.get(app.exteraless.utils.FaveStickersBackup.KEY));
+        try {
+            app.heartgram.animations.MediaGlow.refreshEnabled();
+            com.exteragram.messenger.ExteraConfig.reloadConfig();
+        } catch (Throwable ignore) {
+        }
         PushListenerController.reconcilePushRegistration();
     }
 
@@ -336,7 +393,8 @@ public final class SettingsBackupHelper {
         builder.setPositiveButton(getString(R.string.ExportTheme), (dialog, which) -> {
             boolean includeApiKeys = checkBoxCell.isChecked();
             try {
-                File cacheFile = new File(AndroidUtilities.getCacheDir(), new Date() + ".nekox-settings.json");
+                String ts = new java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", java.util.Locale.US).format(new Date());
+                File cacheFile = new File(AndroidUtilities.getCacheDir(), "HeartGram-" + ts + ".nekox-settings.json");
                 FileUtil.writeUtf8String(SettingsBackupHelper.backupSettingsJson(false, 4, includeApiKeys), cacheFile);
                 ShareUtil.shareFile(context, cacheFile);
             } catch (Exception e) {

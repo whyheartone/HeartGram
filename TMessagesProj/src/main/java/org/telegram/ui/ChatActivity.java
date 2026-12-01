@@ -34246,7 +34246,8 @@ public class ChatActivity extends BaseFragment implements
                 popupLayout.setBackground(scrimBlur3Factory.create(popupLayout, true)
                     .setColorProvider(BlurredBackgroundProviderImpl.messageMenuBackground(resourceProvider))
                     .setRadius(dp(12))
-                    .setPadding(dp(8)));
+                    .setPadding(dp(8))
+                    .setHasPadding(true));
             }
 
             boolean addGap = false;

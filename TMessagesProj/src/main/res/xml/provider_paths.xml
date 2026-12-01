@@ -12,4 +12,5 @@
     <files-path name="cache" path="/cache/"/>
     <root-path name="external_files" path="/storage/" />
     <cache-path name="cache_root" path="." />
+    <external-cache-path name="external_cache" path="." />
 </paths>

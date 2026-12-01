@@ -796,7 +796,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
             try {
                 getParentActivity().startActivity(i);
             } catch (Exception e) {
-                openAppSettings("com.heartgram.messanger");
+                openAppSettings(ApplicationLoader.getApplicationId());
             }
         });
         builder.setNeutralButton(getString(R.string.HGXiaomiGms), (d, w) -> openAppSettings("com.google.android.gms"));

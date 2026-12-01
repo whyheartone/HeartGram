@@ -184,7 +184,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                 if (noBacking) {
                     setPadding(dp(2), dp(4), dp(2), dp(4));
                 } else if (md3Menus) {
-                    setPadding(dp(6), dp(6), dp(6), dp(6));
+                    setPadding(dp(8), dp(8), dp(8), dp(8));
                 } else {
                     setPadding(dp(8), dp(8), dp(8), dp(8));
                 }
@@ -290,18 +290,18 @@ public class ActionBarPopupWindow extends PopupWindow {
                             continue;
                         }
                         final boolean first = hgFirst(a), last = hgLast(a);
-                        final int state = 4 | (first ? 1 : 0) | (last ? 2 : 0);
+                        final int hInset = (ActionBarPopupWindowLayout.this.getPaddingLeft() < dp(4) && !app.heartgram.tiles.ChatTiles.menuNoBacking()) ? dp(6) : 0;
+                        final int state = 4 | (first ? 1 : 0) | (last ? 2 : 0) | (hInset > 0 ? 8 : 0);
                         Object tag = child.getTag(R.id.parent_tag);
                         if (tag instanceof Integer && (Integer) tag == state
                                 && child.getBackground() instanceof android.graphics.drawable.InsetDrawable) {
                             continue;
                         }
                         child.setTag(R.id.parent_tag, state);
-                        // Отступы по бокам убраны для аккуратных MD3-блоков, вертикальный зазор — только между плитками.
                         final int pl = child.getPaddingLeft(), pt = child.getPaddingTop(), pr = child.getPaddingRight(), pb = child.getPaddingBottom();
                         child.setBackground(new android.graphics.drawable.InsetDrawable(
                                 Theme.createRadSelectorDrawable(selector, first ? 16 : 6, last ? 16 : 6),
-                                0, dp(first ? 1.5f : 1f), 0, dp(last ? 1.5f : 1f)));
+                                hInset, dp(first ? 1.5f : 1f), hInset, dp(last ? 1.5f : 1f)));
                         child.setPadding(pl, pt, pr, pb);
                     }
                 }
@@ -373,8 +373,9 @@ public class ActionBarPopupWindow extends PopupWindow {
                         }
                         final int index = indexOfChild(child);
                         final boolean first = hgFirst(index), last = hgLast(index);
-                        hgTileRect.set(child.getLeft(), child.getTop() + child.getTranslationY() + dp(first ? 1.5f : 1f),
-                                child.getRight(), child.getBottom() + child.getTranslationY() - dp(last ? 1.5f : 1f));
+                        final int hInset = (!noBacking && ActionBarPopupWindowLayout.this.getPaddingLeft() < dp(4)) ? dp(6) : 0;
+                        hgTileRect.set(child.getLeft() + hInset, child.getTop() + child.getTranslationY() + dp(first ? 1.5f : 1f),
+                                child.getRight() - hInset, child.getBottom() + child.getTranslationY() - dp(last ? 1.5f : 1f));
                         final float big = Math.min(dp(16), hgTileRect.height() * 0.36f), small = dp(6);
                         final float up = first ? big : small, low = last ? big : small;
                         hgTilePath.reset();
@@ -553,6 +554,14 @@ public class ActionBarPopupWindow extends PopupWindow {
                 return;
             }
             super.setBackground(background);
+            if (background != null && app.heartgram.tiles.ChatTiles.menus() && !app.heartgram.tiles.ChatTiles.menuNoBacking()) {
+                setPadding(
+                        Math.max(getPaddingLeft(), dp(8)),
+                        Math.max(getPaddingTop(), dp(8)),
+                        Math.max(getPaddingRight(), dp(8)),
+                        Math.max(getPaddingBottom(), dp(8))
+                );
+            }
         }
 
         @Override

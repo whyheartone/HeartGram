@@ -23,9 +23,18 @@ __pycache__/
 hs_err_pid*.log
 replay_pid*.log
 
-# Ключ подписи
+# Ключ подписи и секреты локальной сборки
 TMessagesProj/release.keystore
 TMessagesProj/release/
+*.keystore
+*.jks
+!TMessagesProj/jni/boringssl/**
+*.p12
+*.env
+.env*
+*secret*.json
+google-services*.json
+!TMessagesProj/google-services.json
 tests/local/
 
 

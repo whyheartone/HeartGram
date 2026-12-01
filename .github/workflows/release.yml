@@ -97,7 +97,7 @@ jobs:
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
             echo "$GOOGLE_SERVICES_JSON" > TMessagesProj/google-services.json
-            PKG=$(python3 -c "import json;print(json.load(open('TMessagesProj/google-services.json'))['client'][0]['client_info']['android_client_info']['package_name'])")
+            PKG=$(python3 -c "import json,pathlib; cfg=json.load(open('TMessagesProj/google-services.json')); props=dict(l.split('=',1) for l in pathlib.Path('gradle.properties').read_text().splitlines() if '=' in l and not l.startswith('#')); wanted=props.get('APP_PACKAGE','').strip(); pkgs=[c['client_info']['android_client_info']['package_name'] for c in cfg.get('client',[])]; print(wanted if wanted in pkgs else pkgs[0])")
             echo "own google-services.json written, package: $PKG"
             echo "GRADLE_EXTRA=-PAPP_PACKAGE=${PKG}" >> "$GITHUB_ENV"
           fi
