@@ -6850,7 +6850,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         MediaDataController.getInstance(currentAccount).pushDraftVoiceMessage(dialog_id, parentFragment != null && parentFragment.isTopic ? parentFragment.getTopicId() : 0, null);
         MediaController.getInstance().stopRecording(0, false, 0, false, 0);
         cancelVoiceTranscription();
-        if (processSendingText(text, notify, scheduleDate, scheduleRepeatPeriod, payStars)) {
+        if (processSendingText(text, notify, scheduleDate, scheduleRepeatPeriod, payStars, null)) {
             if (delegate != null) {
                 delegate.onMessageSend(text, notify, scheduleDate, scheduleRepeatPeriod, payStars);
             }
@@ -11562,7 +11562,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                         // at rest: EXACTLY the stock icon colour, alpha included (the semi-transparent composer grey)
                         if (dictEmojiTint == 0) return;
                         dictEmojiTint = 0;
-                        emojiButton.setColorFilter(new PorterDuffColorFilter(base, PorterDuff.Mode.SRC_IN));
+                        setIconColorFilter(emojiButton, new PorterDuffColorFilter(base, PorterDuff.Mode.SRC_IN));
                         return;
                     }
                     // the tint blends in proportionally to the glow, alpha too (stock alpha → opaque bright colour)
@@ -11576,7 +11576,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                         if (dictEmojiFilters.size() > 512) dictEmojiFilters.clear();
                         dictEmojiFilters.put(q, f);
                     }
-                    emojiButton.setColorFilter(f);
+                    setIconColorFilter(emojiButton, f);
                 }
                 @Override public void setEmojiShown(float t) {
                     dictationEmojiShown = t;

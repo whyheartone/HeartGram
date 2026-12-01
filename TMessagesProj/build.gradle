@@ -221,6 +221,7 @@ android {
         buildConfigField 'String', 'APP_HASH', '"' + appHash + '"'
         buildConfigField 'long', 'BUILD_TIMESTAMP', buildTimestamp + 'L'
         buildConfigField 'boolean', 'DEBUG_TOOLS', String.valueOf(project.findProperty('debugTools') == 'true')
+        buildConfigField 'boolean', 'DEBUG_PRIVATE_VERSION', 'false'
 
         externalNativeBuild {
             cmake {
@@ -428,6 +429,7 @@ dependencies {
     // CameraX для круглых видеосообщений (app.exteraless.camera.CameraXSession).
     // Не ниже 1.6: в 1.5 нет SessionConfig, setPreviewStabilizationEnabled
     // и параллельной привязки двух камер. 1.6.2 чинит краш записи на Android 16.
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.0.0'
     implementation 'androidx.camera:camera-core:1.6.2'
     implementation 'androidx.camera:camera-camera2:1.6.2'
     implementation 'androidx.camera:camera-lifecycle:1.6.2'

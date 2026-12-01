@@ -124,7 +124,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private static final int POSITION_PROFILE = 3;
 
     private static final int INDEX_CHATS = 0;
-    private static final int INDEX_CHATS = 0;
     private static final int INDEX_NEWS = 1;
     private static final int INDEX_CONTACTS = 2;
     private static final int INDEX_SETTINGS = 3;
@@ -919,11 +918,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (viewPager != null) {
             final int currentPosition = viewPager.getCurrentPosition();
             checkReplacedFragments(true);
-            if (getPositionCallsOrSettings() >= 0 && currentPosition != getPositionCallsOrSettings()
-                    && dropCallsFragmentAfterPageScroll) {
-                dropFragmentAtPosition(getPositionCallsOrSettings());
-                dropCallsFragmentAfterPageScroll = false;
-            }
             if (getPositionProfile() >= 0 && currentPosition != getPositionProfile()) {
                 dropFragmentAtPosition(getPositionProfile());
             }
@@ -1057,7 +1051,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 dropFragmentAtPosition(pos);
             }
 
-            dropCallsFragmentAfterPageScroll = false;
             lastHideContacts = hideContacts;
             lastHideCalls = hideCalls;
             lastHideProfile = hideProfile;
@@ -1273,7 +1266,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (viewPager != null && viewPager.getCurrentPosition() == getPositionCallsOrSettings()) {
                 viewPager.scrollToPosition(getPositionChats());
                 selectTab(getPositionChats(), true);
-                dropCallsFragmentAfterPageScroll = true;
+                dropFragmentAtPosition(getPositionCallsOrSettings());
             } else if (getPositionCallsOrSettings() >= 0) {
                 dropFragmentAtPosition(getPositionCallsOrSettings());
             }

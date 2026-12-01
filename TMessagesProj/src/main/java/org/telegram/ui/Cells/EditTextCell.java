@@ -68,6 +68,7 @@ public class EditTextCell extends FrameLayout implements Theme.Colorable {
     }
 
     private boolean ignoreEditText;
+    private boolean multiline;
     public final EditTextCaption editText;
     private int maxLength;
 
@@ -139,6 +140,7 @@ public class EditTextCell extends FrameLayout implements Theme.Colorable {
         Theme.ResourcesProvider resourceProvider
     ) {
         super(context);
+        this.multiline = multiline;
         this.maxLength = maxLength;
 
         editText = new EditTextCaption(context, resourceProvider) {
@@ -317,6 +319,20 @@ public class EditTextCell extends FrameLayout implements Theme.Colorable {
     private boolean needDivider;
     public void setDivider(boolean divider) {
         setWillNotDraw(!(needDivider = divider));
+    }
+
+    public void setMultiline(boolean multiline) {
+        if (this.multiline == multiline) {
+            return;
+        }
+        this.multiline = multiline;
+        if (multiline) {
+            editText.setMaxLines(5);
+            editText.setSingleLine(false);
+        } else {
+            editText.setMaxLines(1);
+            editText.setSingleLine(true);
+        }
     }
 
     @Override

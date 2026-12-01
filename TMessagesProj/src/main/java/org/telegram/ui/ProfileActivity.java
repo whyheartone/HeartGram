@@ -5268,8 +5268,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                                 });
                                 builder2.setNegativeButton(getString("Cancel", R.string.Cancel), null);
                                 builder2.show();
-                            } else if (which == 22) { // Force big camera for round
-                                SharedConfig.toggleRoundCamera();
                             } else if (which == 23) { // Debug dual camera
                                 boolean enabled = DualCameraView.dualAvailableStatic(getContext());
                                 MessagesController.getGlobalMainSettings().edit().putBoolean("dual_available", !enabled).apply();
@@ -11062,43 +11060,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         return ViewPositionWatcher.computeRectInParent(avatarContainer.avatarImageView, getPreviousTransitionRoot(), previousAvatarRect) ? previousAvatarRect.left : 0;
     }
 
-    private View getPreviousTransitionRoot() {
-        return previousTransitionMainFragment != null && previousTransitionMainFragment.getFragmentView() != null ? previousTransitionMainFragment.getFragmentView() : previousTransitionFragment.getContentView();
-    }
-
-    private static final int PREVIOUS_HEADER_TITLE = 0, PREVIOUS_HEADER_SUBTITLE = 1, PREVIOUS_HEADER_BACK = 2;
-
-    /**
-     * The translation of {@code view} that puts it where the previous header shows its title, subtitle or back button.
-     * The header of the topics lays them out other than the chat's, so they are measured instead of {@code fallback}.
-     */
-    private float getPreviousHeaderTranslationX(View view, int which, float fallback) {
-        if (previousTransitionFragment == null || previousTransitionFragment instanceof ChatActivity || fragmentView == null || !(view.getParent() instanceof View)) {
-            return fallback;
-        }
-        final ChatAvatarContainer previousAvatarContainer = previousTransitionFragment.getAvatarContainer();
-        final ActionBar previousActionBar = previousTransitionFragment.getActionBar();
-        final View previousView;
-        if (which == PREVIOUS_HEADER_TITLE) {
-            previousView = previousAvatarContainer != null ? previousAvatarContainer.getTitleTextView() : null;
-        } else if (which == PREVIOUS_HEADER_SUBTITLE) {
-            previousView = previousAvatarContainer != null ? previousAvatarContainer.getSubtitleTextView() : null;
-        } else {
-            previousView = previousActionBar != null ? previousActionBar.getBackButton() : null;
-        }
-        if (previousView == null || !ViewPositionWatcher.computeRectInParent(previousView, getPreviousTransitionRoot(), previousAvatarRect)) {
-            return fallback;
-        }
-        final float previousX = previousAvatarRect.left;
-        if (!ViewPositionWatcher.computeRectInParent((View) view.getParent(), fragmentView, previousAvatarRect)) {
-            return fallback;
-        }
-        if (which == PREVIOUS_HEADER_BACK) {
-            return previousX - (previousAvatarRect.left + view.getLeft());
-        }
-        return previousX + previousView.getPaddingLeft() - (previousAvatarRect.left + view.getLeft() + view.getPaddingLeft());
-    }
-
     /**
      * The topics' header may show another status than the profile, e.g. without the online count, and a topic's shows
      * its messages count instead of the forum's name: then they crossfade.
@@ -11119,18 +11080,6 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         return onlineTextView.getPaddingLeft() - transitionOnlineText.getPaddingLeft();
     }
 
-    /** The topics' header has larger texts than the chat's: the name and the status start at their size. */
-    private float getPreviousHeaderTextScale(int which) {
-        if (previousTransitionFragment == null || previousTransitionFragment instanceof ChatActivity || previousTransitionFragment.getAvatarContainer() == null) {
-            return 1f;
-        }
-        final ChatAvatarContainer previousAvatarContainer = previousTransitionFragment.getAvatarContainer();
-        final View previousText = which == PREVIOUS_HEADER_TITLE ? previousAvatarContainer.getTitleTextView() : previousAvatarContainer.getSubtitleTextView();
-        final float size = (which == PREVIOUS_HEADER_TITLE ? nameTextView : onlineTextView).getPaint().getTextSize();
-        return previousText instanceof SimpleTextView && size > 0 ? ((SimpleTextView) previousText).getPaint().getTextSize() / size : 1f;
-    }
-
-    private final RectF previousAvatarRect = new RectF();
     private int getAverageColor(ImageReceiver imageReceiver) {
         if (imageReceiver.getDrawable() instanceof VectorAvatarThumbDrawable) {
             return ((VectorAvatarThumbDrawable) imageReceiver.getDrawable()).gradientTools.getAverageColor();

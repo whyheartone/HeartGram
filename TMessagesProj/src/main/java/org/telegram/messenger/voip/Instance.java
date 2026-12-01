@@ -13,7 +13,6 @@ import org.webrtc.ContextUtils;
 import org.webrtc.VideoSink;
 
 import java.util.Arrays;
-import java.util.List;
 
 @OptIn(markerClass = UnstableApi.class)
 public final class Instance {
@@ -116,11 +115,6 @@ public final class Instance {
     public static int getConnectionMaxLayer() {
         return 92;
     }
-
-    public static String getVersion() {
-        return instance != null ? instance.getVersion() : null;
-    }
-
     private static void checkHasDelegate() {
         if (instance == null) {
             throw new IllegalStateException("tgvoip version is not set");
