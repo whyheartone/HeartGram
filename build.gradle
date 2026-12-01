@@ -6,7 +6,7 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:9.3.1'
+        classpath 'com.android.tools.build:gradle:9.5.2'
     }
 }
 
@@ -17,6 +17,7 @@ plugins {
     id 'com.chaquo.python' version '17.0.0' apply false
 }
 
+// Strip JLatexMath fonts we don't ship (assets/org/scilab/forge/jlatexmath/fonts/).
 subprojects {
     afterEvaluate {
         if (plugins.hasPlugin("com.android.application")) {
@@ -50,6 +51,10 @@ subprojects {
 
                 buildFeatures.buildConfig = true
                 buildFeatures.resValues = true
+
+                androidResources {
+                    ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~:!optional:!licences:!*stmary*:!*eufb*'
+                }
             }
         }
     }
