@@ -4188,14 +4188,6 @@ public class ChatActivityEnterView extends FrameLayout implements
                     drawUnreadStickerSetsDot(this, canvas);
                 }
             };
-        } else {
-            emojiButton = new ChatActivityEnterViewAnimatedIconView(context) {
-                @Override
-                protected void onDraw(Canvas canvas) {
-                    super.onDraw(canvas);
-                    drawUnreadStickerSetsDot(this, canvas);
-                }
-            };
         }
         emojiButton.setContentDescription(getString(R.string.AccDescrEmojiButton));
         emojiButton.setFocusable(true);
@@ -5079,22 +5071,6 @@ public class ChatActivityEnterView extends FrameLayout implements
                         tmpRectF.set(0, 0, getMeasuredWidth(), getMeasuredHeight());
                         tmpRectF.inset(dp(7.5f), dp(7.5f));
                         Drawable d = getCurrentState() == State.VIDEO ? cameraOutline : micOutline;
-                        d.setBounds(tmpRectF);
-                        d.draw(canvas);
-                    } else {
-                        super.draw(canvas);
-                    }
-                }
-            };
-        } else {
-            audioVideoSendButton = new ChatActivityEnterViewAnimatedIconView(context, 24) {
-                private final Rect tmpRectF = new Rect();
-                @Override
-                public void draw(@NonNull Canvas canvas) {
-                    if (audioVideoButtonContainerForbidden && !NekoConfig.useChatAttachMediaMenu.Bool()) {
-                        tmpRectF.set(0, 0, getMeasuredWidth(), getMeasuredHeight());
-                        tmpRectF.inset(dp(7.5f), dp(7.5f));
-                        Drawable d = getCurrentState() == ChatActivityEnterViewAnimatedIconView.State.VIDEO ? cameraOutline : micOutline;
                         d.setBounds(tmpRectF);
                         d.draw(canvas);
                     } else {
