@@ -133,18 +133,8 @@ public class PlayerSettingsSheet extends BottomSheet {
     private final NestedScrollView scrollView;
     private final LinearLayout contentContainer;
     private final PlayerSettingsPreviewView previewView;
+    private final NotificationCenter.NotificationCenterDelegate playerObserver;
     private Chip yandexLogoutChip;
-
-    private final NotificationCenter.NotificationCenterDelegate playerObserver = (id, account, args) -> {
-        if (!externalColorUpdates && (id == NotificationCenter.playerColorsChanged
-                || id == NotificationCenter.messagePlayingDidStart
-                || id == NotificationCenter.messagePlayingDidReset)) {
-            syncPlayingColors();
-        }
-        if (previewView != null) {
-            previewView.refresh();
-        }
-    };
 
     public PlayerSettingsSheet(Context context, BaseFragment fragment, Theme.ResourcesProvider resourcesProvider, Delegate delegate) {
         this(context, fragment, resourcesProvider, new SwitchingResourcesProvider(resourcesProvider), delegate);
@@ -218,6 +208,14 @@ public class PlayerSettingsSheet extends BottomSheet {
         rootLayout.addView(scrollView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f));
 
         setCustomView(rootLayout);
+        playerObserver = (id, account, args) -> {
+            if (!externalColorUpdates && (id == NotificationCenter.playerColorsChanged
+                    || id == NotificationCenter.messagePlayingDidStart
+                    || id == NotificationCenter.messagePlayingDidReset)) {
+                syncPlayingColors();
+            }
+            previewView.refresh();
+        };
         rootLayout.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
             public void onViewAttachedToWindow(View v) {
