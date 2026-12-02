@@ -1612,6 +1612,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     private Drawable micDrawable;
     private Drawable cameraDrawable;
     private Drawable sendDrawable;
+    private int sendDrawableResId;
     private RectF pauseRect = new RectF();
     private Rect sendRect = new Rect();
     private Rect rect = new Rect();
@@ -3142,7 +3143,13 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
 
         private void checkDrawables() {
+            final int wantedSend = getSendButtonDrawableRes();
             if (micDrawable != null) {
+                if (sendDrawable == null || sendDrawableResId != wantedSend) {
+                    sendDrawableResId = wantedSend;
+                    sendDrawable = getResources().getDrawable(wantedSend).mutate();
+                    ThemeBind.drawableColorFilter(this, sendDrawable, Theme.key_chat_messagePanelVoicePressed, ChatActivityEnterView.this.resourcesProvider, PorterDuff.Mode.MULTIPLY);
+                }
                 return;
             }
             micDrawable = getResources().getDrawable(R.drawable.input_mic_pressed).mutate();
@@ -3151,7 +3158,8 @@ public class ChatActivityEnterView extends FrameLayout implements
             cameraDrawable = getResources().getDrawable(R.drawable.input_video_pressed).mutate();
             ThemeBind.drawableColorFilter(this, cameraDrawable, Theme.key_chat_messagePanelVoicePressed, ChatActivityEnterView.this.resourcesProvider, PorterDuff.Mode.MULTIPLY);
 
-            sendDrawable = getResources().getDrawable(R.drawable.send_plane_24).mutate(); // [DICTATION] = the native send button's glyph
+            sendDrawableResId = wantedSend;
+            sendDrawable = getResources().getDrawable(wantedSend).mutate();
             ThemeBind.drawableColorFilter(this, sendDrawable, Theme.key_chat_messagePanelVoicePressed, ChatActivityEnterView.this.resourcesProvider, PorterDuff.Mode.MULTIPLY);
 
             micOutline = getResources().getDrawable(R.drawable.input_mic).mutate();
@@ -21585,7 +21593,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     @SuppressLint("ViewConstructor")
-    private static int getSendButtonDrawableRes() {
+    public static int getSendButtonDrawableRes() {
         int icon = app.exteraless.appearance.AppearanceConfig.sendButtonIcon();
         if (icon == 1) {
             return R.drawable.send_extera_24;

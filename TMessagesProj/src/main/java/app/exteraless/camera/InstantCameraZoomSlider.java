@@ -63,7 +63,8 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     public enum Backend {
         NONE,
         CAMERA_1,
-        CAMERA_X
+        CAMERA_X,
+        ROUND_VIDEO
     }
 
     private static final int MAX_BIND_RETRIES = 25;
@@ -82,6 +83,11 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     private float[] camera1ZoomRatios = new float[0];
     private int camera1ZoomIndex = -1;
     private float camera1LinearZoom;
+
+    private float rvMinZoom = 1f;
+    private float rvMaxZoom = 1f;
+    private boolean rvFrontFace;
+    private float rvInitialZoom = 1f;
 
     private float defaultZoom = 1f;
     private float wideZoom = 1f;
@@ -342,6 +348,9 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
                 }
                 reported = camera1LinearZoom;
                 break;
+            case ROUND_VIDEO:
+                reported = clamp(value, rvMinZoom, rvMaxZoom);
+                break;
             default:
                 return;
         }
@@ -431,6 +440,35 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     }
 
     // ---------- привязка к сессии ----------
+
+    public void bindRoundVideo(float minRatio, float maxRatio, boolean frontFace, float initialRatio, boolean morph) {
+        switchingCamera = false;
+        if (morph && getVisibility() == VISIBLE && isLaidOut()) {
+            prepareZoomConfigurationTransition();
+        }
+        resetBinding(!morph);
+        if (!Float.isFinite(minRatio) || !Float.isFinite(maxRatio) || minRatio <= 0f || maxRatio <= minRatio) {
+            hideImmediately();
+            return;
+        }
+        backend = Backend.ROUND_VIDEO;
+        rvMinZoom = minRatio;
+        rvMaxZoom = maxRatio;
+        rvFrontFace = frontFace;
+        rvInitialZoom = clamp(initialRatio, minRatio, maxRatio);
+        animateNextConfiguration = morph;
+        if (morph) {
+            setEnabled(false);
+            setExpanded(false, true);
+        }
+        tryBind();
+    }
+
+    public void setRoundVideoZoomRatio(float ratio) {
+        if (backend == Backend.ROUND_VIDEO && Float.isFinite(ratio)) {
+            setZoom(clamp(ratio, rvMinZoom, rvMaxZoom));
+        }
+    }
 
     public void bindSession(CameraXSession session) {
         final boolean morph = session != null && getVisibility() == VISIBLE && isLaidOut()
@@ -559,6 +597,12 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
                 maxRatio = camera1ZoomRatios.length == 0 ? 1f : camera1ZoomRatios[camera1ZoomRatios.length - 1];
                 break;
             }
+            case ROUND_VIDEO: {
+                minRatio = rvMinZoom;
+                maxRatio = rvMaxZoom;
+                frontFace = rvFrontFace;
+                break;
+            }
             default:
                 return;
         }
@@ -584,6 +628,7 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
         final float[] ruler = opticalToggles != null ? CameraLensStops.buildRulerStops(minRatio, maxRatio, opticalToggles) : buildRulerStops(minRatio, maxRatio, displayOneZoom);
         final float current = clamp(
             backend == Backend.CAMERA_X ? getCameraXResetZoom()
+                : backend == Backend.ROUND_VIDEO ? rvInitialZoom
                 : camera1RatioForLinearZoom(camera1LinearZoom),
             minRatio, maxRatio);
 

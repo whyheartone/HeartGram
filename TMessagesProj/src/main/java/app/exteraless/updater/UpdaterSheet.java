@@ -97,7 +97,7 @@ public class UpdaterSheet extends BottomSheet {
 
         content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(8), dp(20), dp(16));
+        content.setPadding(dp(20), dp(8), dp(20), dp(20) + AndroidUtilities.navigationBarHeight);
 
         View handle = new View(context);
         handle.setBackground(Theme.createRoundRectDrawable(dp(2), ColorUtils.setAlphaComponent(getThemedColor(Theme.key_dialogTextGray2), 0x66)));
@@ -196,10 +196,11 @@ public class UpdaterSheet extends BottomSheet {
 
         LinearLayout segments = new LinearLayout(context);
         segments.setOrientation(LinearLayout.HORIZONTAL);
-        segments.setPadding(dp(3), dp(3), dp(3), dp(3));
+        segments.setPadding(dp(4), dp(4), dp(4), dp(4));
         GradientDrawable segmentsBg = new GradientDrawable();
-        segmentsBg.setCornerRadius(dp(22));
-        segmentsBg.setStroke(dp(1), ColorUtils.setAlphaComponent(getThemedColor(Theme.key_dialogTextGray2), 0x55));
+        segmentsBg.setCornerRadius(dp(24));
+        segmentsBg.setColor(ColorUtils.blendARGB(getThemedColor(Theme.key_graySection), getThemedColor(Theme.key_dialogBackground), 0.3f));
+        segmentsBg.setStroke(dp(1), ColorUtils.setAlphaComponent(getThemedColor(Theme.key_dialogTextGray2), 0x3A));
         segments.setBackground(segmentsBg);
         for (int i = 0; i < CHANNELS.length; i++) {
             final int index = i;
@@ -208,23 +209,27 @@ public class UpdaterSheet extends BottomSheet {
             segment.setGravity(Gravity.CENTER);
             segment.setSingleLine(true);
             segment.setEllipsize(TextUtils.TruncateAt.END);
+            segment.setPadding(dp(8), 0, dp(8), 0);
             segment.setText(getString(CHANNEL_NAMES[i]));
             segment.setOnClickListener(v -> selectChannel(index));
             channelSegments[i] = segment;
-            segments.addView(segment, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f));
+            segments.addView(segment, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f, i == 0 ? 0 : 2, 0, i == CHANNELS.length - 1 ? 0 : 2, 0));
         }
-        content.addView(segments, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44, 0, 10, 0, 0));
+        content.addView(segments, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 10, 0, 0));
 
         channelInfo = new TextView(context);
         channelInfo.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        channelInfo.setLineSpacing(dp(2), 1f);
         channelInfo.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
-        content.addView(channelInfo, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 4, 8, 4, 0));
+        content.addView(channelInfo, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 4, 10, 4, 0));
 
         LinearLayout bannerRow = new LinearLayout(context);
         bannerRow.setOrientation(LinearLayout.HORIZONTAL);
         bannerRow.setGravity(Gravity.CENTER_VERTICAL);
-        bannerRow.setPadding(dp(4), dp(8), dp(4), dp(8));
-        bannerRow.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ROUNDRECT_6DP));
+        bannerRow.setMinimumHeight(dp(50));
+        bannerRow.setPadding(dp(14), dp(10), dp(14), dp(10));
+        bannerRow.setBackground(Theme.createRoundRectDrawable(dp(16), getThemedColor(Theme.key_graySection)));
+        bannerRow.setForeground(Theme.createRadSelectorDrawable(getThemedColor(Theme.key_listSelector), 16, 16));
 
         TextView bannerLabel = new TextView(context);
         bannerLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
@@ -241,12 +246,15 @@ public class UpdaterSheet extends BottomSheet {
             bannerSwitch.setChecked(showBanner, true);
             GitHubUpdater.setBannerHidden(!showBanner);
         });
-        content.addView(bannerRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 0));
+        content.addView(bannerRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 16, 0, 0));
 
         content.addView(createLink(context, R.drawable.msg_link, getString(R.string.OEUpdaterAllReleases), () ->
-                Browser.openUrl(getContext(), GitHubUpdater.RELEASES_URL)), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, 0, 20, 0, 0));
+                Browser.openUrl(getContext(), GitHubUpdater.RELEASES_URL)), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 16, 0, 0));
 
-        setCustomView(content);
+        ScrollView sheetScroll = new ScrollView(context);
+        sheetScroll.setVerticalScrollBarEnabled(false);
+        sheetScroll.addView(content, new FrameLayout.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        setCustomView(sheetScroll);
         updateChannel();
         if (GitHubUpdater.isDownloading() && GitHubUpdater.downloadingRelease() != null) {
             attachToDownload();
@@ -275,25 +283,29 @@ public class UpdaterSheet extends BottomSheet {
         return logo;
     }
 
-    private TextView createLink(Context context, int icon, CharSequence text, Runnable onClick) {
-        TextView link = new TextView(context);
-        link.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        link.setTypeface(AndroidUtilities.bold());
-        link.setTextColor(accent);
+    private View createLink(Context context, int icon, CharSequence text, Runnable onClick) {
+        LinearLayout link = new LinearLayout(context);
+        link.setOrientation(LinearLayout.HORIZONTAL);
         link.setGravity(Gravity.CENTER);
-        link.setSingleLine(true);
-        link.setEllipsize(TextUtils.TruncateAt.END);
-        link.setPadding(dp(12), 0, dp(12), 0);
-        link.setText(text);
+        link.setPadding(dp(16), 0, dp(16), 0);
+        link.setBackground(Theme.AdaptiveRipple.filledRect(ColorUtils.setAlphaComponent(accent, 0x1F), 24));
+        ImageView iconView = new ImageView(context);
+        iconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         Drawable drawable = ContextCompat.getDrawable(context, icon);
         if (drawable != null) {
             drawable = drawable.mutate();
             drawable.setColorFilter(new PorterDuffColorFilter(accent, PorterDuff.Mode.SRC_IN));
-            drawable.setBounds(0, 0, dp(20), dp(20));
-            link.setCompoundDrawables(drawable, null, null, null);
-            link.setCompoundDrawablePadding(dp(6));
+            iconView.setImageDrawable(drawable);
         }
-        link.setBackground(Theme.AdaptiveRipple.filledRect(ColorUtils.setAlphaComponent(accent, 0x1F), 20));
+        link.addView(iconView, LayoutHelper.createLinear(20, 20, Gravity.CENTER_VERTICAL, 0, 0, 8, 0));
+        TextView label = new TextView(context);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        label.setTypeface(AndroidUtilities.bold());
+        label.setTextColor(accent);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        label.setText(text);
+        link.addView(label, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
         link.setOnClickListener(v -> onClick.run());
         return link;
     }
@@ -332,8 +344,8 @@ public class UpdaterSheet extends BottomSheet {
             segment.setTypeface(on ? AndroidUtilities.bold() : null);
             segment.setTextColor(on ? accent : getThemedColor(Theme.key_dialogTextBlack));
             segment.setBackground(on
-                    ? Theme.AdaptiveRipple.filledRect(ColorUtils.setAlphaComponent(accent, 0x26), 19)
-                    : Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ROUNDRECT_6DP));
+                    ? Theme.AdaptiveRipple.filledRect(ColorUtils.setAlphaComponent(accent, 0x26), 20)
+                    : Theme.createRadSelectorDrawable(getThemedColor(Theme.key_listSelector), 20, 20));
         }
         channelInfo.setText(getString(CHANNEL_INFO[selected]));
     }

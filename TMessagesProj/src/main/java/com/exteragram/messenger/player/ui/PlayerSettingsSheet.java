@@ -53,6 +53,7 @@ import org.telegram.messenger.BotWebViewVibrationEffect;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -118,6 +119,8 @@ public class PlayerSettingsSheet extends BottomSheet {
 
     private final Delegate delegate;
     private final SwitchingResourcesProvider colors;
+    private final Theme.ResourcesProvider baseResourcesProvider;
+    private boolean externalColorUpdates;
     private final SheetPalette palette = new SheetPalette();
     private final ArrayList<Part> parts = new ArrayList<>();
     private final LinearLayout[] sections = new LinearLayout[3];
@@ -132,12 +135,24 @@ public class PlayerSettingsSheet extends BottomSheet {
     private final PlayerSettingsPreviewView previewView;
     private Chip yandexLogoutChip;
 
+    private final NotificationCenter.NotificationCenterDelegate playerObserver = (id, account, args) -> {
+        if (!externalColorUpdates && (id == NotificationCenter.playerColorsChanged
+                || id == NotificationCenter.messagePlayingDidStart
+                || id == NotificationCenter.messagePlayingDidReset)) {
+            syncPlayingColors();
+        }
+        if (previewView != null) {
+            previewView.refresh();
+        }
+    };
+
     public PlayerSettingsSheet(Context context, BaseFragment fragment, Theme.ResourcesProvider resourcesProvider, Delegate delegate) {
-        this(context, fragment, new SwitchingResourcesProvider(resourcesProvider), delegate);
+        this(context, fragment, resourcesProvider, new SwitchingResourcesProvider(resourcesProvider), delegate);
     }
 
-    private PlayerSettingsSheet(Context context, BaseFragment fragment, SwitchingResourcesProvider colors, Delegate delegate) {
+    private PlayerSettingsSheet(Context context, BaseFragment fragment, Theme.ResourcesProvider rawProvider, SwitchingResourcesProvider colors, Delegate delegate) {
         super(context, false, colors);
+        this.baseResourcesProvider = fragment != null ? fragment.getResourceProvider() : rawProvider;
         this.colors = colors;
         this.delegate = delegate != null ? delegate : new Delegate() {};
 
@@ -186,7 +201,7 @@ public class PlayerSettingsSheet extends BottomSheet {
         contentContainer.setOrientation(LinearLayout.VERTICAL);
         contentContainer.setPadding(0, dp(2), 0, dp(16) + AndroidUtilities.navigationBarHeight);
 
-        previewView = new PlayerSettingsPreviewView(context, colors);
+        previewView = new PlayerSettingsPreviewView(context, colors, baseResourcesProvider);
         contentContainer.addView(previewView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 4, 0, 4, 8));
 
         for (int i = 0; i < sections.length; i++) {
@@ -203,6 +218,28 @@ public class PlayerSettingsSheet extends BottomSheet {
         rootLayout.addView(scrollView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f));
 
         setCustomView(rootLayout);
+        rootLayout.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+                final int acc = UserConfig.selectedAccount;
+                NotificationCenter.getGlobalInstance().addObserver(playerObserver, NotificationCenter.playerColorsChanged);
+                NotificationCenter.getInstance(acc).addObserver(playerObserver, NotificationCenter.messagePlayingDidStart);
+                NotificationCenter.getInstance(acc).addObserver(playerObserver, NotificationCenter.messagePlayingDidReset);
+                NotificationCenter.getInstance(acc).addObserver(playerObserver, NotificationCenter.messagePlayingPlayStateChanged);
+                if (!externalColorUpdates) {
+                    syncPlayingColors();
+                }
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                final int acc = UserConfig.selectedAccount;
+                NotificationCenter.getGlobalInstance().removeObserver(playerObserver, NotificationCenter.playerColorsChanged);
+                NotificationCenter.getInstance(acc).removeObserver(playerObserver, NotificationCenter.messagePlayingDidStart);
+                NotificationCenter.getInstance(acc).removeObserver(playerObserver, NotificationCenter.messagePlayingDidReset);
+                NotificationCenter.getInstance(acc).removeObserver(playerObserver, NotificationCenter.messagePlayingPlayStateChanged);
+            }
+        });
         selectTab(selectedTab, false);
         applyColors();
     }
@@ -470,6 +507,15 @@ public class PlayerSettingsSheet extends BottomSheet {
         refreshParts();
         afterPreview.run();
         notifyDelegate.run();
+        if (!externalColorUpdates) {
+            syncPlayingColors();
+        }
+    }
+
+    private void syncPlayingColors() {
+        final Theme.ResourcesProvider resolved = PlayerColors.forPlayingMusic(baseResourcesProvider).wrapSettings(baseResourcesProvider);
+        colors.current = resolved;
+        applyColors();
     }
 
     private void selectTab(int tab) {
@@ -497,6 +543,7 @@ public class PlayerSettingsSheet extends BottomSheet {
     }
 
     public void updateColors(Theme.ResourcesProvider provider) {
+        externalColorUpdates = true;
         if (colors.current == provider) {
             return;
         }

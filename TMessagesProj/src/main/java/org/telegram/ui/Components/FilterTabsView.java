@@ -320,7 +320,7 @@ public class FilterTabsView extends FrameLayout {
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int w = currentTab.getWidth(false) + dp(FolderIconHelper.getTabPadding()) + additionalTabWidth;
+            int w = currentTab.getWidth(false) + dp(FolderIconHelper.getTabPadding()) + additionalTabWidthFor(currentPosition);
             setMeasuredDimension(w, MeasureSpec.getSize(heightMeasureSpec));
         }
 
@@ -1662,10 +1662,11 @@ public class FilterTabsView extends FrameLayout {
         int xOffset = listViewPaddingH;
         for (int a = 0, N = tabs.size(); a < N; a++) {
             int tabWidth = tabs.get(a).getWidth(false);
+            int extra = additionalTabWidthFor(a);
             positionToWidth.put(a, tabWidth);
             positionToCount.put(a, tabs.get(a).counter);
-            positionToX.put(a, xOffset + additionalTabWidth / 2);
-            xOffset += tabWidth + dp(FolderIconHelper.getTabPadding()) + additionalTabWidth;
+            positionToX.put(a, xOffset + extra / 2);
+            xOffset += tabWidth + dp(FolderIconHelper.getTabPadding()) + extra;
         }
     }
 
@@ -1979,44 +1980,69 @@ public class FilterTabsView extends FrameLayout {
         invalidate();
     }
 
+    private int[] additionalTabWidths = new int[0];
+
+    private int additionalTabWidthFor(int index) {
+        if (index >= 0 && index < additionalTabWidths.length) {
+            return additionalTabWidths[index];
+        }
+        return additionalTabWidth;
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         if (!tabs.isEmpty()) {
             final int width = MeasureSpec.getSize(widthMeasureSpec) - listViewPaddingH * 2;
             int trueTabsWidth;
             Tab firstTab = findDefaultTab();
+            int nextAdditionalWidth;
+            int remainder = 0;
             if (firstTab != null && !NekoConfig.hideAllTab.Bool()) {
                 firstTab.setTitle(LocaleController.getString(R.string.FilterAllChats), null, false);
                 int tabWidth = firstTab.getWidth(false);
                 firstTab.setTitle(allTabsWidth > width ? LocaleController.getString(R.string.FilterAllChatsShort) : LocaleController.getString(R.string.FilterAllChats), null, false);
-                trueTabsWidth = allTabsWidth - tabWidth;
-                trueTabsWidth += firstTab.getWidth(false);
-                int prevWidth = additionalTabWidth;
-                additionalTabWidth = trueTabsWidth < width ? (width - trueTabsWidth) / tabs.size() : 0;
-                if (prevWidth != additionalTabWidth) {
-                    ignoreLayout = true;
-                    RecyclerView.ItemAnimator animator = listView.getItemAnimator();
-                    listView.setItemAnimator(null);
-                    adapter.notifyDataSetChanged();
-                    listView.setItemAnimator(animator);
-                    ignoreLayout = false;
+                trueTabsWidth = allTabsWidth - tabWidth + firstTab.getWidth(false);
+                if (trueTabsWidth < width) {
+                    int free = width - trueTabsWidth;
+                    nextAdditionalWidth = free / tabs.size();
+                    remainder = free % tabs.size();
+                } else {
+                    nextAdditionalWidth = 0;
                 }
-                updateTabsWidths();
-                invalidated = false;
             } else {
-                // Tabs without an "All Chats" tab still need their positions for the swipe indicator.
-                if (additionalTabWidth != extraTabWidth) {
-                    additionalTabWidth = extraTabWidth;
-                    ignoreLayout = true;
-                    RecyclerView.ItemAnimator animator = listView.getItemAnimator();
-                    listView.setItemAnimator(null);
-                    adapter.notifyDataSetChanged();
-                    listView.setItemAnimator(animator);
-                    ignoreLayout = false;
+                // Без вкладки «Все чаты» тоже распределяем свободное место, чтобы справа не было пустоты.
+                if (extraTabWidth > 0) {
+                    nextAdditionalWidth = extraTabWidth;
+                } else if (allTabsWidth < width) {
+                    int free = width - allTabsWidth;
+                    nextAdditionalWidth = free / tabs.size();
+                    remainder = free % tabs.size();
+                } else {
+                    nextAdditionalWidth = 0;
                 }
-                updateTabsWidths();
-                invalidated = false;
             }
+            boolean changed = additionalTabWidth != nextAdditionalWidth || additionalTabWidths.length != tabs.size();
+            additionalTabWidth = nextAdditionalWidth;
+            if (additionalTabWidths.length != tabs.size()) {
+                additionalTabWidths = new int[tabs.size()];
+            }
+            for (int i = 0; i < tabs.size(); i++) {
+                int w = nextAdditionalWidth + (i < remainder ? 1 : 0);
+                if (additionalTabWidths[i] != w) {
+                    additionalTabWidths[i] = w;
+                    changed = true;
+                }
+            }
+            if (changed) {
+                ignoreLayout = true;
+                RecyclerView.ItemAnimator animator = listView.getItemAnimator();
+                listView.setItemAnimator(null);
+                adapter.notifyDataSetChanged();
+                listView.setItemAnimator(animator);
+                ignoreLayout = false;
+            }
+            updateTabsWidths();
+            invalidated = false;
         }
         final int height = getPaddingTop() + dp(TABS_HEIGHT_DP) + getPaddingBottom() + (int) getUnreadOnlyBannerHeight();
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));

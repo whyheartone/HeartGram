@@ -1,19 +1,29 @@
 package app.heartgram.tiles;
 
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.drawable.InsetDrawable;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
 
 import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
+import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Adapters.DialogsAdapter;
 import org.telegram.ui.Cells.DialogCell;
@@ -261,5 +271,203 @@ public final class ChatTiles {
             card.setAlpha(Math.round(255 * v.getAlpha()));
             c.drawPath(path, card);
         }
+    }
+
+    public static boolean isMenuTileChild(View v) {
+        if (v == null || v.getVisibility() == View.GONE || v instanceof ActionBarPopupWindow.GapView) {
+            return false;
+        }
+        if (v instanceof ActionBarMenuSubItem) {
+            return true;
+        }
+        if (v instanceof ScrollView) {
+            return false;
+        }
+        ViewGroup.LayoutParams lp = v.getLayoutParams();
+        if (lp != null && lp.height > 0 && lp.height <= AndroidUtilities.dp(8) && !(v instanceof ViewGroup)) {
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean containsSubItemChildren(View v) {
+        if (!(v instanceof ViewGroup) || v instanceof ActionBarMenuSubItem) {
+            return false;
+        }
+        ViewGroup vg = (ViewGroup) v;
+        for (int i = 0; i < vg.getChildCount(); i++) {
+            View ch = vg.getChildAt(i);
+            if (ch instanceof ActionBarMenuSubItem || ch instanceof ScrollView || ch instanceof ActionBarPopupWindow.GapView) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean menuFirst(ViewGroup group, int index) {
+        for (int i = index - 1; i >= 0; i--) {
+            View v = group.getChildAt(i);
+            if (v.getVisibility() != View.GONE) {
+                return !isMenuTileChild(v);
+            }
+        }
+        return true;
+    }
+
+    private static boolean menuLast(ViewGroup group, int index) {
+        for (int i = index + 1, n = group.getChildCount(); i < n; i++) {
+            View v = group.getChildAt(i);
+            if (v.getVisibility() != View.GONE) {
+                return !isMenuTileChild(v);
+            }
+        }
+        return true;
+    }
+
+    public static void styleMenuGroup(ViewGroup group, int hInset, Theme.ResourcesProvider rp) {
+        if (group == null) {
+            return;
+        }
+        int selector = Theme.getColor(Theme.key_listSelector, rp);
+        boolean noBacking = menuNoBacking();
+        for (int a = 0, n = group.getChildCount(); a < n; a++) {
+            View child = group.getChildAt(a);
+            if (child instanceof ActionBarPopupWindow.GapView) {
+                if (noBacking) {
+                    ((ActionBarPopupWindow.GapView) child).setDividerVisible(false);
+                    child.setBackgroundColor(Color.TRANSPARENT);
+                }
+                continue;
+            }
+            if (child instanceof ScrollView && ((ScrollView) child).getChildCount() > 0 && ((ScrollView) child).getChildAt(0) instanceof ViewGroup) {
+                styleMenuGroup((ViewGroup) ((ScrollView) child).getChildAt(0), hInset, rp);
+                continue;
+            }
+            if (containsSubItemChildren(child)) {
+                styleMenuGroup((ViewGroup) child, hInset, rp);
+                continue;
+            }
+            if (!isMenuTileChild(child)) {
+                continue;
+            }
+            if (child instanceof ViewGroup && !(child instanceof ActionBarMenuSubItem) && !child.isClickable()) {
+                // e.g. reaction/icon horizontal bar whose individual buttons handle their own ripples, or non-clickable row
+                boolean hasClickableChild = false;
+                ViewGroup vg = (ViewGroup) child;
+                for (int k = 0; k < vg.getChildCount(); k++) {
+                    if (vg.getChildAt(k).isClickable()) {
+                        hasClickableChild = true;
+                        break;
+                    }
+                }
+                if (hasClickableChild) {
+                    continue;
+                }
+            }
+            final boolean first = menuFirst(group, a), last = menuLast(group, a);
+            final int effectiveInset = noBacking ? 0 : hInset;
+            final int state = 4 | (first ? 1 : 0) | (last ? 2 : 0) | (effectiveInset > 0 ? 8 : 0);
+            Object tag = child.getTag(R.id.parent_tag);
+            if (tag instanceof Integer && (Integer) tag == state && child.getBackground() instanceof InsetDrawable) {
+                continue;
+            }
+            child.setTag(R.id.parent_tag, state);
+            final int pl = child.getPaddingLeft(), pt = child.getPaddingTop(), pr = child.getPaddingRight(), pb = child.getPaddingBottom();
+            child.setBackground(new InsetDrawable(
+                    Theme.createRadSelectorDrawable(selector, first ? 16 : 6, last ? 16 : 6),
+                    effectiveInset, AndroidUtilities.dp(first ? 1.5f : 1f), effectiveInset, AndroidUtilities.dp(last ? 1.5f : 1f)));
+            child.setPadding(pl, pt, pr, pb);
+        }
+    }
+
+    public static void drawMenuTile(Canvas canvas, View child, float left, float top, float right, float bottom, boolean first, boolean last, Paint paint, RectF rect, Path p, Theme.ResourcesProvider rp) {
+        if (child == null || child.getVisibility() != View.VISIBLE || child.getAlpha() <= 0f) {
+            return;
+        }
+        int bg = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, rp);
+        int fg = Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, rp);
+        boolean isDark = rp != null ? rp.isDark() : Theme.isCurrentThemeDark();
+        boolean noBacking = menuNoBacking();
+        int tileColor = adjust(ColorUtils.blendARGB(bg, fg, noBacking ? (isDark ? 0.11f : 0.04f) : (isDark ? 0.14f : 0.09f)));
+        paint.setColor(ColorUtils.setAlphaComponent(tileColor, 255));
+        paint.setAlpha((int) ((noBacking ? 255 : (isDark ? 225 : 245)) * child.getAlpha()));
+        if (noBacking) {
+            paint.setShadowLayer(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(1.5f), Color.argb(Math.round(64 * child.getAlpha()), 0, 0, 0));
+        } else {
+            paint.clearShadowLayer();
+        }
+        rect.set(left, top + AndroidUtilities.dp(first ? 1.5f : 1f), right, bottom - AndroidUtilities.dp(last ? 1.5f : 1f));
+        final float big = Math.min(AndroidUtilities.dp(16), rect.height() * 0.36f), small = AndroidUtilities.dp(6);
+        final float up = first ? big : small, low = last ? big : small;
+        p.reset();
+        p.addRoundRect(rect, new float[]{up, up, up, up, low, low, low, low}, Path.Direction.CW);
+        canvas.drawPath(p, paint);
+    }
+
+    public static void drawMenuGroupTiles(Canvas canvas, ViewGroup group, int offsetX, int offsetY, int hInset, Paint paint, RectF rect, Path p, Theme.ResourcesProvider rp) {
+        if (group == null) {
+            return;
+        }
+        for (int i = 0, n = group.getChildCount(); i < n; i++) {
+            View child = group.getChildAt(i);
+            if (child instanceof ScrollView && ((ScrollView) child).getVisibility() == View.VISIBLE) {
+                ScrollView sv = (ScrollView) child;
+                if (sv.getChildCount() > 0 && sv.getChildAt(0) instanceof ViewGroup) {
+                    canvas.save();
+                    canvas.clipRect(offsetX + sv.getLeft(), offsetY + sv.getTop(), offsetX + sv.getRight(), offsetY + sv.getBottom());
+                    ViewGroup inner = (ViewGroup) sv.getChildAt(0);
+                    drawMenuGroupTiles(canvas, inner, offsetX + sv.getLeft() + inner.getLeft(), offsetY + sv.getTop() + inner.getTop() - sv.getScrollY(), hInset, paint, rect, p, rp);
+                    canvas.restore();
+                }
+                continue;
+            }
+            if (containsSubItemChildren(child)) {
+                drawMenuGroupTiles(canvas, (ViewGroup) child, offsetX + child.getLeft(), offsetY + child.getTop() + Math.round(child.getTranslationY()), hInset, paint, rect, p, rp);
+                continue;
+            }
+            if (!isMenuTileChild(child)) {
+                continue;
+            }
+            final boolean first = menuFirst(group, i), last = menuLast(group, i);
+            float ty = child.getTranslationY();
+            drawMenuTile(canvas, child, offsetX + child.getLeft() + hInset, offsetY + child.getTop() + ty, offsetX + child.getRight() - hInset, offsetY + child.getBottom() + ty, first, last, paint, rect, p, rp);
+        }
+    }
+
+    public static View wrapSwipeBackPage(View page, Theme.ResourcesProvider rp) {
+        if (page == null || !menus()) {
+            return page;
+        }
+        FrameLayout wrapper = new FrameLayout(page.getContext()) {
+            private final Paint tilePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final RectF tileRect = new RectF();
+            private final Path tilePath = new Path();
+
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                if (page instanceof ViewGroup) {
+                    styleMenuGroup((ViewGroup) page, 0, rp);
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            }
+
+            @Override
+            protected void dispatchDraw(Canvas canvas) {
+                if (menus() && page instanceof ViewGroup) {
+                    drawMenuGroupTiles(canvas, (ViewGroup) page, page.getLeft(), page.getTop(), 0, tilePaint, tileRect, tilePath, rp);
+                }
+                super.dispatchDraw(canvas);
+            }
+        };
+        boolean noBacking = menuNoBacking();
+        wrapper.setClipChildren(!noBacking);
+        wrapper.setClipToPadding(!noBacking);
+        if (noBacking) {
+            wrapper.setPadding(AndroidUtilities.dp(2), AndroidUtilities.dp(4), AndroidUtilities.dp(2), AndroidUtilities.dp(4));
+        } else {
+            wrapper.setPadding(AndroidUtilities.dp(6), AndroidUtilities.dp(6), AndroidUtilities.dp(6), AndroidUtilities.dp(6));
+        }
+        wrapper.addView(page, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
+        return wrapper;
     }
 }

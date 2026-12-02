@@ -60,6 +60,7 @@ final class RoundVideoCameraController {
         final RoundVideoSession.CameraResolution cameraResolution;
         final RoundVideoSession.FrameRate frameRate;
         final Size recordingSize;
+        final float minimumZoomRatio;
         final float maximumZoomRatio;
         final boolean torchAvailable;
 
@@ -68,6 +69,7 @@ final class RoundVideoCameraController {
                 RoundVideoSession.CameraResolution cameraResolution,
                 RoundVideoSession.FrameRate frameRate,
                 Size recordingSize,
+                float minimumZoomRatio,
                 float maximumZoomRatio,
                 boolean torchAvailable
         ) {
@@ -75,6 +77,7 @@ final class RoundVideoCameraController {
             this.cameraResolution = cameraResolution;
             this.frameRate = frameRate;
             this.recordingSize = recordingSize;
+            this.minimumZoomRatio = minimumZoomRatio;
             this.maximumZoomRatio = maximumZoomRatio;
             this.torchAvailable = torchAvailable;
         }
@@ -103,6 +106,7 @@ final class RoundVideoCameraController {
         final RoundVideoSession.FrameRate frameRate;
         final Range<Integer> fpsRange;
         final OutputPair regularFallbackPair;
+        final float minimumZoomRatio;
         final float maximumZoomRatio;
 
         CameraSelection(
@@ -115,6 +119,7 @@ final class RoundVideoCameraController {
                 RoundVideoSession.FrameRate frameRate,
                 Range<Integer> fpsRange,
                 OutputPair regularFallbackPair,
+                float minimumZoomRatio,
                 float maximumZoomRatio
         ) {
             this.id = id;
@@ -126,6 +131,7 @@ final class RoundVideoCameraController {
             this.frameRate = frameRate;
             this.fpsRange = fpsRange;
             this.regularFallbackPair = regularFallbackPair;
+            this.minimumZoomRatio = minimumZoomRatio;
             this.maximumZoomRatio = maximumZoomRatio;
         }
     }
@@ -182,6 +188,7 @@ final class RoundVideoCameraController {
     private OutputPair regularFallbackPair;
     private long timelineOffsetUs;
     private volatile float zoomProgress;
+    private float minimumZoomRatio = 1f;
     private float maximumZoomRatio = 1f;
     private boolean torchEnabled;
     private boolean torchVerificationPending;
@@ -561,7 +568,8 @@ final class RoundVideoCameraController {
      * concurrently, so the first zoom ends dual-active and is applied once the standby closed.
      */
     private void applyZoomRequest() {
-        if (dualActiveMode && zoomProgress > 0f) {
+        float targetRatio = minimumZoomRatio + zoomProgress * (maximumZoomRatio - minimumZoomRatio);
+        if (dualActiveMode && Math.abs(targetRatio - 1f) > 0.01f) {
             if (!active || switchingCamera || captureSession == null
                     || !activeDualSessionConfigured) {
                 return;
@@ -932,6 +940,7 @@ final class RoundVideoCameraController {
                         activeCameraResolution,
                         activeFrameRate,
                         recordingSize,
+                        minimumZoomRatio,
                         maximumZoomRatio,
                         isTorchAvailable()
                 ),
@@ -1466,6 +1475,7 @@ final class RoundVideoCameraController {
                                         activeCameraResolution,
                                         activeFrameRate,
                                         recordingSize,
+                                        minimumZoomRatio,
                                         maximumZoomRatio,
                                         isTorchAvailable()
                                 ),
@@ -1886,7 +1896,7 @@ final class RoundVideoCameraController {
 
     private void applyZoom(@NonNull CaptureRequest.Builder builder) {
         // Zoom is applied only after dual-active ended, see applyZoomRequest().
-        float ratio = dualActiveMode ? 1f : 1f + zoomProgress * (maximumZoomRatio - 1f);
+        float ratio = dualActiveMode ? 1f : minimumZoomRatio + zoomProgress * (maximumZoomRatio - minimumZoomRatio);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Range<Float> range = characteristics == null
                     ? null
@@ -1900,8 +1910,9 @@ final class RoundVideoCameraController {
                 ? null
                 : characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
         if (activeArray == null) return;
-        int cropWidth = Math.max(1, Math.round(activeArray.width() / ratio));
-        int cropHeight = Math.max(1, Math.round(activeArray.height() / ratio));
+        float cropRatio = Math.max(1f, ratio);
+        int cropWidth = Math.max(1, Math.round(activeArray.width() / cropRatio));
+        int cropHeight = Math.max(1, Math.round(activeArray.height() / cropRatio));
         int left = activeArray.centerX() - cropWidth / 2;
         int top = activeArray.centerY() - cropHeight / 2;
         zoomCropRect.set(left, top, left + cropWidth, top + cropHeight);
@@ -2037,6 +2048,7 @@ final class RoundVideoCameraController {
         recordingSize = pair.recording;
         sourceCropSize = pair.cropSize;
         activeCameraResolution = pair.cameraResolution;
+        minimumZoomRatio = readMinimumZoomRatio(selectedCharacteristics);
         maximumZoomRatio = readMaximumZoomRatio(selectedCharacteristics);
         long recordingMinFrameDurationNs = getMinimumFrameDurationNs(
                 selectedCharacteristics,
@@ -2088,6 +2100,7 @@ final class RoundVideoCameraController {
                 activeFrameRate,
                 activeFpsRange,
                 regularFallbackPair,
+                minimumZoomRatio,
                 maximumZoomRatio
         );
     }
@@ -2102,6 +2115,7 @@ final class RoundVideoCameraController {
         activeFrameRate = selection.frameRate;
         activeFpsRange = selection.fpsRange;
         regularFallbackPair = selection.regularFallbackPair;
+        minimumZoomRatio = selection.minimumZoomRatio;
         maximumZoomRatio = selection.maximumZoomRatio;
         frameRateFallbackAttempted = false;
         resetCaptureFpsMeasurement();
@@ -2210,6 +2224,17 @@ final class RoundVideoCameraController {
             }
         }
         return false;
+    }
+
+    private float readMinimumZoomRatio(@NonNull CameraCharacteristics cameraCharacteristics) {
+        float minimum = 1f;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Range<Float> range = cameraCharacteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
+            if (range != null && range.getLower() != null && range.getLower() > 0f) {
+                minimum = Math.min(1f, range.getLower());
+            }
+        }
+        return minimum;
     }
 
     private float readMaximumZoomRatio(@NonNull CameraCharacteristics cameraCharacteristics) {

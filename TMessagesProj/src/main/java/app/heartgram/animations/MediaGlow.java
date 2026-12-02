@@ -32,9 +32,9 @@ import java.util.concurrent.Executors;
  * Видео и GIF: кадр берётся несколько раз в секунду, ореол плавно перетекает за картинкой.
  */
 public final class MediaGlow {
-    public static final String[] SIZES = {"Маленький", "Средний", "Большой", "Огромный"};
+    public static final String[] SIZES = {"Маленький", "Средний", "Большой", "Огромный", "Ну ты не борщи"};
     /** Поля размытой копии в px копии: чем больше, тем дальше ореол выходит за картинку. */
-    private static final int[] PADS = {12, 22, 36, 56};
+    private static final int[] PADS = {12, 22, 36, 56, 76};
     private static final int CORE = 64;
     /** Как часто брать кадр видео; за сколько ореол «дотекает» до нового кадра; как часто перерисовывать, мс. */
     private static final long SAMPLE_MS = 160, IDLE_MS = 500, FLOW_MS = 260, FRAME_MS = 33;
@@ -52,7 +52,7 @@ public final class MediaGlow {
     private static int cacheNext;
 
     // ── плавное появление свечения (0 -> 1 за FADE_IN_MS) ──
-    private static final long FADE_IN_MS = 260;
+    private static final long FADE_IN_MS = 350;
     private static final int FADE_SLOTS = 12;
     private static final Object[] fadeOwner = new Object[FADE_SLOTS]; // WeakReference<Object>
     private static final long[] fadeStartMs = new long[FADE_SLOTS];

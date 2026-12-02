@@ -162,11 +162,21 @@ public final class EtgBackup {
 
     /** Сколько настроек в файле мы понимаем — заодно проверка, что файл вообще наш. */
     public static int countKnownKeys(JsonObject root) {
+        if (root == null) {
+            return 0;
+        }
         int count = 0;
         for (Entry entry : entries()) {
             JsonElement value = valueOf(root, entry);
             if (value != null && isExpected(entry, value)) {
                 count++;
+            }
+        }
+        if (root.has(SECTION_HEARTGRAM) && root.get(SECTION_HEARTGRAM).isJsonObject()) {
+            for (java.util.Map.Entry<String, JsonElement> e : root.getAsJsonObject(SECTION_HEARTGRAM).entrySet()) {
+                if (hgKnown(e.getKey()) && (e.getValue().isJsonPrimitive() || e.getValue().isJsonArray())) {
+                    count++;
+                }
             }
         }
         return count;
@@ -189,7 +199,25 @@ public final class EtgBackup {
             }
         }
         applied += importHeartGram(root);
+        flushPreferences();
+        try {
+            com.exteragram.messenger.ExteraConfig.reloadConfig();
+        } catch (Throwable ignore) {
+        }
         return applied;
+    }
+
+    @android.annotation.SuppressLint("ApplySharedPref")
+    private static void flushPreferences() {
+        try {
+            NekoConfig.getPreferences().edit().commit();
+            mainPreferences().edit().commit();
+            pluginPreferences().edit().commit();
+            app.heartgram.HeartGramPrefs.prefs().edit().commit();
+            ApplicationLoader.applicationContext.getSharedPreferences("exteraconfig", Context.MODE_PRIVATE).edit().commit();
+        } catch (Throwable t) {
+            FileLog.e(t);
+        }
     }
 
     // ---- Настройки HeartGram (анимации, плитки, папки, обход блокировок) ----
@@ -299,7 +327,7 @@ public final class EtgBackup {
                 }
                 applied++;
             }
-            editor.apply();
+            editor.commit();
             app.heartgram.animations.MediaGlow.refreshEnabled();
         } catch (Exception e) {
             FileLog.e(e);
@@ -785,14 +813,14 @@ public final class EtgBackup {
                 () -> new JsonPrimitive(SharedConfig.bubbleRadius),
                 value -> {
                     SharedConfig.bubbleRadius = value.getAsInt();
-                    mainPreferences().edit().putInt("bubbleRadius", SharedConfig.bubbleRadius).apply();
+                    mainPreferences().edit().putInt("bubbleRadius", SharedConfig.bubbleRadius).commit();
                 }));
         list.add(new Entry(SECTION_MAIN, "fons_size", KIND_INT, 12, 30, null,
                 () -> new JsonPrimitive(SharedConfig.fontSize),
                 value -> {
                     SharedConfig.fontSize = value.getAsInt();
                     SharedConfig.fontSizeIsDefault = false;
-                    mainPreferences().edit().putInt("fons_size", SharedConfig.fontSize).apply();
+                    mainPreferences().edit().putInt("fons_size", SharedConfig.fontSize).commit();
                 }));
     }
 

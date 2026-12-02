@@ -155,10 +155,13 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         /** Окно меню в стиле MD3: чистая скруглённая подложка без полос и обводки, как на ПК. */
         private static Drawable hgMenuBackground(boolean noBacking) {
+            if (noBacking) {
+                return null;
+            }
             android.graphics.drawable.GradientDrawable fill = new android.graphics.drawable.GradientDrawable();
-            fill.setColor(noBacking ? Color.TRANSPARENT : Color.WHITE);
+            fill.setColor(Color.WHITE);
             fill.setCornerRadius(dp(22));
-            return new android.graphics.drawable.InsetDrawable(fill, dp(noBacking ? 2 : 6));
+            return new android.graphics.drawable.InsetDrawable(fill, dp(6));
         }
 
         public ActionBarPopupWindowLayout(Context context) {
@@ -251,15 +254,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                 }
 
                 private boolean hgIsTileChild(View v) {
-                    if (v == null || v instanceof GapView) {
-                        return false;
-                    }
-                    if (v instanceof ActionBarMenuSubItem) {
-                        return true;
-                    }
-                    // В режиме без общей подложки (и для нижней панели иконок) тоже рисуем карточку,
-                    // чтобы элементы не висели прозрачным текстом/иконками поверх обоев.
-                    return v instanceof LinearLayout || app.heartgram.tiles.ChatTiles.menuNoBacking();
+                    return app.heartgram.tiles.ChatTiles.isMenuTileChild(v);
                 }
 
                 private boolean hgFirst(int index) {
@@ -283,27 +278,8 @@ public class ActionBarPopupWindow extends PopupWindow {
                 }
 
                 private void hgStyleItems() {
-                    int selector = Theme.getColor(Theme.key_listSelector, resourcesProvider);
-                    for (int a = 0, n = getChildCount(); a < n; a++) {
-                        View child = getChildAt(a);
-                        if (!(child instanceof ActionBarMenuSubItem) || child.getVisibility() == GONE) {
-                            continue;
-                        }
-                        final boolean first = hgFirst(a), last = hgLast(a);
-                        final int hInset = (ActionBarPopupWindowLayout.this.getPaddingLeft() < dp(4) && !app.heartgram.tiles.ChatTiles.menuNoBacking()) ? dp(6) : 0;
-                        final int state = 4 | (first ? 1 : 0) | (last ? 2 : 0) | (hInset > 0 ? 8 : 0);
-                        Object tag = child.getTag(R.id.parent_tag);
-                        if (tag instanceof Integer && (Integer) tag == state
-                                && child.getBackground() instanceof android.graphics.drawable.InsetDrawable) {
-                            continue;
-                        }
-                        child.setTag(R.id.parent_tag, state);
-                        final int pl = child.getPaddingLeft(), pt = child.getPaddingTop(), pr = child.getPaddingRight(), pb = child.getPaddingBottom();
-                        child.setBackground(new android.graphics.drawable.InsetDrawable(
-                                Theme.createRadSelectorDrawable(selector, first ? 16 : 6, last ? 16 : 6),
-                                hInset, dp(first ? 1.5f : 1f), hInset, dp(last ? 1.5f : 1f)));
-                        child.setPadding(pl, pt, pr, pb);
-                    }
+                    final int hInset = (ActionBarPopupWindowLayout.this.getPaddingLeft() < dp(4) && !app.heartgram.tiles.ChatTiles.menuNoBacking()) ? dp(6) : 0;
+                    app.heartgram.tiles.ChatTiles.styleMenuGroup(this, hInset, resourcesProvider);
                 }
 
                 @Override
@@ -359,28 +335,15 @@ public class ActionBarPopupWindow extends PopupWindow {
                         return false;
                     }
                     if (hgMd3() && hgIsTileChild(child) && child.getVisibility() == VISIBLE && child.getAlpha() > 0) {
-                        int bg = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resourcesProvider);
-                        int fg = Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider);
-                        boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
-                        boolean noBacking = app.heartgram.tiles.ChatTiles.menuNoBacking();
-                        int tileColor = app.heartgram.tiles.ChatTiles.adjust(androidx.core.graphics.ColorUtils.blendARGB(bg, fg, noBacking ? (isDark ? 0.11f : 0.04f) : (isDark ? 0.14f : 0.09f)));
-                        hgTilePaint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(tileColor, 255));
-                        hgTilePaint.setAlpha((int) ((noBacking ? 255 : (isDark ? 225 : 245)) * child.getAlpha()));
-                        if (noBacking) {
-                            hgTilePaint.setShadowLayer(dp(4), 0, dp(1.5f), android.graphics.Color.argb(Math.round(64 * child.getAlpha()), 0, 0, 0));
-                        } else {
-                            hgTilePaint.clearShadowLayer();
-                        }
                         final int index = indexOfChild(child);
                         final boolean first = hgFirst(index), last = hgLast(index);
+                        final boolean noBacking = app.heartgram.tiles.ChatTiles.menuNoBacking();
                         final int hInset = (!noBacking && ActionBarPopupWindowLayout.this.getPaddingLeft() < dp(4)) ? dp(6) : 0;
-                        hgTileRect.set(child.getLeft() + hInset, child.getTop() + child.getTranslationY() + dp(first ? 1.5f : 1f),
-                                child.getRight() - hInset, child.getBottom() + child.getTranslationY() - dp(last ? 1.5f : 1f));
-                        final float big = Math.min(dp(16), hgTileRect.height() * 0.36f), small = dp(6);
-                        final float up = first ? big : small, low = last ? big : small;
-                        hgTilePath.reset();
-                        hgTilePath.addRoundRect(hgTileRect, new float[]{up, up, up, up, low, low, low, low}, android.graphics.Path.Direction.CW);
-                        canvas.drawPath(hgTilePath, hgTilePaint);
+                        final float ty = child.getTranslationY();
+                        app.heartgram.tiles.ChatTiles.drawMenuTile(canvas, child,
+                                child.getLeft() + hInset, child.getTop() + ty,
+                                child.getRight() - hInset, child.getBottom() + ty,
+                                first, last, hgTilePaint, hgTileRect, hgTilePath, resourcesProvider);
                     }
                     return super.drawChild(canvas, child, drawingTime);
                 }
@@ -436,8 +399,11 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         public int addViewToSwipeBack(View v) {
-            swipeBackLayout.addView(v, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, shownFromBottom ? Gravity.BOTTOM : Gravity.TOP));
-            applyItemsOverrides(v);
+            View page = !(v instanceof ActionBarPopupWindowLayout) && app.heartgram.tiles.ChatTiles.menus()
+                    ? app.heartgram.tiles.ChatTiles.wrapSwipeBackPage(v, resourcesProvider)
+                    : v;
+            swipeBackLayout.addView(page, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, shownFromBottom ? Gravity.BOTTOM : Gravity.TOP));
+            applyItemsOverrides(page);
             return swipeBackLayout.getChildCount() - 1;
         }
 

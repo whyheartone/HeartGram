@@ -42,11 +42,17 @@ public class NotificationsService extends Service {
         }
     };
 
+    private Boolean lastVisibleState;
+
     @Override
     public void onCreate() {
         super.onCreate();
         ApplicationLoader.postInitApplication();
         goForeground();
+        if (!ApplicationLoader.shouldRunPushService()) {
+            stopSelf();
+            return;
+        }
         Utilities.stageQueue.cancelRunnable(keepAliveRunnable);
         Utilities.stageQueue.postRunnable(keepAliveRunnable);
     }
@@ -65,6 +71,7 @@ public class NotificationsService extends Service {
 
     private void goForeground() {
         final boolean visible = NaConfig.INSTANCE.getPushServiceTypeInAppDialog().Bool();
+        lastVisibleState = visible;
         final String channelId = visible ? CHANNEL_ID : CHANNEL_ID_QUIET;
         NotificationManager notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (notificationManager != null) {
@@ -80,14 +87,20 @@ public class NotificationsService extends Service {
             notificationManager.createNotificationChannel(channel);
         }
 
-        Notification notification = new NotificationCompat.Builder(this, channelId)
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, channelId)
                 .setShowWhen(false)
                 .setOngoing(true)
+                .setSilent(true)
+                .setOnlyAlertOnce(true)
+                .setLocalOnly(true)
                 .setPriority(visible ? NotificationCompat.PRIORITY_DEFAULT : NotificationCompat.PRIORITY_MIN)
                 .setVisibility(NotificationCompat.VISIBILITY_SECRET)
                 .setSmallIcon(R.drawable.exteraless_notification)
-                .setContentText(LocaleController.getString(R.string.NagramXPushService))
-                .build();
+                .setContentText(LocaleController.getString(R.string.NagramXPushService));
+        if (!visible) {
+            builder.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED);
+        }
+        Notification notification = builder.build();
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(9999, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING);
@@ -101,7 +114,18 @@ public class NotificationsService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        goForeground();
+        final boolean visible = NaConfig.INSTANCE.getPushServiceTypeInAppDialog().Bool();
+        if (lastVisibleState == null || lastVisibleState != visible) {
+            goForeground();
+        }
+        if (!ApplicationLoader.shouldRunPushService()) {
+            try {
+                stopForeground(true);
+            } catch (Throwable ignore) {
+            }
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         keepConnectionsAlive();
         return START_STICKY;
     }
@@ -129,11 +153,7 @@ public class NotificationsService extends Service {
     }
 
     private void requestRestart() {
-        SharedPreferences preferences = MessagesController.getNotificationsSettings(UserConfig.selectedAccount);
-        if (!preferences.contains("pushService")) {
-            preferences = MessagesController.getGlobalNotificationsSettings();
-        }
-        if (preferences.getBoolean("pushService", true)) {
+        if (ApplicationLoader.shouldRunPushService()) {
             Intent intent = new Intent("org.telegram.start");
             intent.setPackage(getPackageName());
             try {

@@ -82,6 +82,7 @@ public final class EtgBackupUi {
         if (fragment.getParentLayout() != null) {
             fragment.getParentLayout().rebuildAllFragmentViews(false, false);
         }
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
         NotificationCenter center = NotificationCenter.getInstance(UserConfig.selectedAccount);
         center.postNotificationName(NotificationCenter.reloadInterface);
         center.postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_CHAT);

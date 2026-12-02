@@ -109,6 +109,12 @@ public final class SettingsBackupHelper {
         mainconfig.add("lockRecordAudioVideoHint");
         mainconfig.add("disableVoiceAudioEffects");
         mainconfig.add("chatSwipeAction");
+        mainconfig.add("ChatSwipeAction");
+        mainconfig.add("fons_size");
+        mainconfig.add("mediaColumnsCount");
+        mainconfig.add("chat_blur");
+        mainconfig.add("disable_blur");
+        mainconfig.add("view_animations");
 
         if (!isCloud) mainconfig.add("theme");
         mainconfig.add("selectedAutoNightType");
@@ -132,14 +138,15 @@ public final class SettingsBackupHelper {
         spToJSON("nkmrcfg", configJson, null, includeApiKeys);
         spToJSON("exteraconfig", configJson, null, includeApiKeys);
         spToJSON("exteraless_notifications", configJson, null, includeApiKeys);
+        spToJSON("exteraless_badges", configJson, key -> !"badges".equals(key) && !"cache".equals(key), includeApiKeys);
+        spToJSON("exteraless_updater", configJson, key -> "hide_banner".equals(key) || "skipped_tag".equals(key), includeApiKeys);
+        spToJSON("exteraless_plugin_grants", configJson, null, includeApiKeys);
         spToJSON("systemConfig", configJson, key -> "logsEnabled".equals(key), includeApiKeys);
         if (!isCloud) {
             spToJSON("nekox_config", configJson, key -> includeApiKeys || (!key.contains("AppId") && !key.contains("AppHash")), includeApiKeys);
         }
         spToJSON("heartgram_ui", configJson, SettingsBackupHelper::isExportableHeartGramKey, includeApiKeys);
-        if (includeApiKeys) {
-            spToJSON("aiConfig", configJson, key -> !"history".equals(key));
-        }
+        spToJSON("aiConfig", configJson, key -> !"history".equals(key) && (includeApiKeys || (!key.contains("Secret") && !key.contains("Key"))), includeApiKeys);
         if (!isCloud) {
             JSONObject faveStickers = app.exteraless.utils.FaveStickersBackup.export();
             if (faveStickers != null) {
@@ -257,6 +264,7 @@ public final class SettingsBackupHelper {
                 AyuGhostPreferences.ghostReadExclusionPrefix,
                 AyuGhostPreferences.ghostTypingExclusionPrefix,
                 AyuSavePreferences.saveExclusionPrefix,
+                AyuSavePreferences.saveEditedExclusionPrefix,
                 LocalNameHelper.chatNameOverridePrefix,
                 LocalNameHelper.userNameOverridePrefix,
                 DialogConfig.customForumTabPrefix,
@@ -342,12 +350,42 @@ public final class SettingsBackupHelper {
             editor.commit();
         }
         app.exteraless.utils.FaveStickersBackup.restore(configJson.get(app.exteraless.utils.FaveStickersBackup.KEY));
+        reloadAllConfigs();
+        PushListenerController.reconcilePushRegistration();
+    }
+
+    private static void reloadAllConfigs() {
+        try {
+            org.telegram.messenger.SharedConfig.loadConfig();
+        } catch (Throwable ignore) {
+        }
+        try {
+            NekoConfig.loadConfig(true);
+            NaConfig.INSTANCE.loadConfig(true);
+            app.exteraless.OpenExteraConfig.loadConfig(true);
+            app.exteraless.chats.ChatsConfig.loadConfig(true);
+            app.exteraless.icons.IconPacksConfig.loadConfig(true);
+            app.exteraless.glyph.GlyphConfig.loadConfig(true);
+            app.exteraless.pillstack.PillStackConfig.loadConfig(true);
+            app.exteraless.utils.UtilsConfig.loadConfig(true);
+            app.exteraless.appearance.AppearanceConfig.loadConfig(true);
+            app.exteraless.general.GeneralConfig.loadConfig(true);
+        } catch (Throwable ignore) {
+        }
         try {
             app.heartgram.animations.MediaGlow.refreshEnabled();
             com.exteragram.messenger.ExteraConfig.reloadConfig();
+            org.telegram.messenger.ApplicationLoader.startPushService();
         } catch (Throwable ignore) {
         }
-        PushListenerController.reconcilePushRegistration();
+        try {
+            org.telegram.messenger.NotificationCenter.getGlobalInstance().postNotificationName(org.telegram.messenger.NotificationCenter.reloadInterface);
+            int account = org.telegram.messenger.UserConfig.selectedAccount;
+            org.telegram.messenger.NotificationCenter.getInstance(account).postNotificationName(org.telegram.messenger.NotificationCenter.mainUserInfoChanged);
+            org.telegram.messenger.NotificationCenter.getInstance(account).postNotificationName(org.telegram.messenger.NotificationCenter.dialogFiltersUpdated);
+            org.telegram.messenger.NotificationCenter.getInstance(account).postNotificationName(org.telegram.messenger.NotificationCenter.dialogsNeedReload, true);
+        } catch (Throwable ignore) {
+        }
     }
 
     private static boolean isCompatibleConfigValue(String key, JsonPrimitive value, int type) {

@@ -235,6 +235,27 @@ public final class PlayerColors {
         return !ColorTones.isLightSurface(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
     }
 
+    public static PlayerColors forPlayingMusic(Theme.ResourcesProvider base) {
+        final PlayerColors theme = fromTheme(base);
+        if (!ExteraConfig.getPlayerCoverColors()) {
+            return theme;
+        }
+        final MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
+        if (playing == null || !playing.isMusic()) {
+            return theme;
+        }
+        final Integer seed = CoverColorExtractor.getCachedSeed(playing);
+        if (seed == null || seed == CoverColorExtractor.NO_SEED) {
+            return theme;
+        }
+        final PlayerColors target = fromSeed(seed, theme.dark);
+        final int[] glow = CoverColorExtractor.getCachedGlow(playing);
+        if (glow != null) {
+            target.setCoverGlow(glow);
+        }
+        return target;
+    }
+
     public Theme.ResourcesProvider wrap(Theme.ResourcesProvider base) {
         if (!fromCover) {
             return base;

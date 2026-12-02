@@ -3895,10 +3895,9 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
             dispatchLayoutStep1();
             mLayout.setExactMeasureSpecsFrom(this);
             dispatchLayoutStep2();
-        } else if (mAdapterHelper.hasUpdates() || mLayout.getWidth() != getWidth()
-                || mLayout.getHeight() != getHeight()) {
-            // First 2 steps are done in onMeasure but looks like we have to run again due to
-            // changed size.
+        } else if (mState.mLayoutStep == State.STEP_LAYOUT || mAdapterHelper.hasUpdates()
+                || mLayout.getWidth() != getWidth() || mLayout.getHeight() != getHeight()) {
+            // Ensure STEP_LAYOUT always advances through STEP_ANIMATIONS before STEP_ANIMATIONS assert in step 3.
             mLayout.setExactMeasureSpecsFrom(this);
             dispatchLayoutStep2();
         } else {

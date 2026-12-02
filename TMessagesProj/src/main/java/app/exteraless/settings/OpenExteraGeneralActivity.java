@@ -229,7 +229,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         int pushServiceType = NaConfig.INSTANCE.getPushServiceType().Int();
         pushGatewayRow = pushServiceType == PUSH_SERVICE_UNIFIED
                 ? addRow("pushServiceTypeUnifiedGateway", "PushServiceTypeUnifiedGateway") : -1;
-        residentNotificationRow = pushServiceType == PUSH_SERVICE_IN_APP
+        residentNotificationRow = (pushServiceType == PUSH_SERVICE_IN_APP || NaConfig.INSTANCE.getHybridPush().Bool())
                 ? addRow("pushServiceTypeInAppDialog", "PushServiceTypeInAppDialog") : -1;
         hybridPushRow = pushServiceType != PUSH_SERVICE_IN_APP ? addRow("hybridPush") : -1;
         notificationBubblesRow = addRow("disableNotificationBubbles");
@@ -527,10 +527,26 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
             getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload, true);
         }
         if (position == residentNotificationRow) {
-            showRestartHint();
+            org.telegram.messenger.ApplicationLoader.startPushService();
         }
         if (position == hybridPushRow) {
+            boolean hybrid = NaConfig.INSTANCE.getHybridPush().Bool();
+            android.content.SharedPreferences notifPrefs = org.telegram.messenger.MessagesController.getNotificationsSettings(currentAccount);
+            notifPrefs.edit()
+                    .putBoolean("pushService", hybrid)
+                    .putBoolean("pushConnection", hybrid)
+                    .apply();
+            getConnectionsManager().setPushConnectionEnabled(hybrid);
             org.telegram.messenger.ApplicationLoader.startPushService();
+            final int prevResident = residentNotificationRow;
+            updateRows();
+            if (listAdapter != null) {
+                if (prevResident == -1 && residentNotificationRow != -1) {
+                    listAdapter.notifyItemInserted(residentNotificationRow);
+                } else if (prevResident != -1 && residentNotificationRow == -1) {
+                    listAdapter.notifyItemRemoved(prevResident);
+                }
+            }
         }
         if (position == hideArchiveRow) {
             // Папка архива пересобирается сразу.

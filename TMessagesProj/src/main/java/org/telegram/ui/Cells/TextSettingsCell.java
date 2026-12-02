@@ -133,7 +133,7 @@ public class TextSettingsCell extends FrameLayout {
         // а высота оставалась фиксированной — со второй строки текст резало.
         // Ширина названия уже посчитана выше, поэтому второй проход нужен
         // только чтобы разложить ячейку на итоговой высоте.
-        final int wanted = Math.max(fixed, wrappedTitleHeight() + AndroidUtilities.dp(30));
+        final int wanted = Math.max(fixed, wrappedTitleHeight() + AndroidUtilities.dp(18));
         if (wanted != fixed) {
             measureContent(widthMeasureSpec, wanted);
         }

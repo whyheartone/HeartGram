@@ -150,14 +150,30 @@ public final class GeneralHelper {
         resetToDefault(NaConfig.INSTANCE.getDoNotUnarchiveBySwipe());
     }
 
+    @android.annotation.SuppressLint("ApplySharedPref")
     public static void resetAllSettings() {
         resetSettings();
         Context context = ApplicationLoader.applicationContext;
         context.getSharedPreferences("nekocloud", Context.MODE_PRIVATE).edit().clear().commit();
         context.getSharedPreferences("nekox_config", Context.MODE_PRIVATE).edit().clear().commit();
+        context.getSharedPreferences("heartgram_ui", Context.MODE_PRIVATE).edit().clear().commit();
+        context.getSharedPreferences("exteraconfig", Context.MODE_PRIVATE).edit().clear().commit();
+        context.getSharedPreferences("exteraless_updater", Context.MODE_PRIVATE).edit().clear().commit();
         SharedPreferences.Editor editor = NekoConfig.getPreferences().edit().clear();
         LegacyDefaults.keepPinned(editor);
         editor.commit();
+        NekoConfig.loadConfig(true);
+        NaConfig.INSTANCE.loadConfig(true);
+        app.exteraless.OpenExteraConfig.loadConfig(true);
+        app.exteraless.appearance.AppearanceConfig.loadConfig(true);
+        app.exteraless.chats.ChatsConfig.loadConfig(true);
+        app.exteraless.general.GeneralConfig.loadConfig(true);
+        app.exteraless.icons.IconPacksConfig.loadConfig(true);
+        app.exteraless.glyph.GlyphConfig.loadConfig(true);
+        app.exteraless.pillstack.PillStackConfig.loadConfig(true);
+        app.exteraless.utils.UtilsConfig.loadConfig(true);
+        com.exteragram.messenger.ExteraConfig.reloadConfig();
+        app.heartgram.animations.MediaGlow.refreshEnabled();
     }
 
     private static void resetToDefault(ConfigItem item) {

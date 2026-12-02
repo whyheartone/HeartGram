@@ -134,9 +134,9 @@ public class Icon3D {
             modelPaths = dealModel;
         } else if (type == TYPE_HEART) {
             modelPaths = heartModel;
-            diffuse = 0.58f;
-            spec1 = 0.90f;
-            spec2 = 0.22f;
+            diffuse = 0.52f;
+            spec1 = 0.65f;
+            spec2 = 0.08f;
             normalSpec = 0.0f;
         } else if (type == TYPE_STAR || type == TYPE_GOLDEN_STAR) {
             modelPaths = starModel;
@@ -296,8 +296,8 @@ public class Icon3D {
             Canvas c = new Canvas(bitmap);
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
             p.setShader(new android.graphics.RadialGradient(
-                    120f, 110f, 110f,
-                    new int[]{0xD0FFFFFF, 0x55FFFFFF, 0x00FFFFFF},
+                    96f, 88f, 165f,
+                    new int[]{0x48FFFFFF, 0x20FFFFFF, 0x00FFFFFF},
                     new float[]{0f, 0.55f, 1f},
                     Shader.TileMode.CLAMP
             ));

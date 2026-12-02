@@ -385,12 +385,13 @@ object NaConfig {
             ConfigItem.configTypeInt,
             1
         )
-    // HeartGram: FCM вместе с фоновой службой (надёжнее на Xiaomi: пуши при заблокированном экране и на стороннем Firebase).
+    // HeartGram: FCM вместе с фоновой службой (выключено по умолчанию — чистый FCM без постоянного уведомления;
+    // на Xiaomi/HyperOS при необходимости включается вручную в настройках уведомлений).
     val hybridPush =
         addConfig(
             "HybridPush",
             ConfigItem.configTypeBool,
-            true
+            false
         )
     val pushServiceTypeInAppDialog =
         addConfig(

@@ -1070,7 +1070,14 @@ public class ActionBarMenuItem extends FrameLayout {
                 ((ViewGroup) topView.getParent()).removeView(topView);
             }
             if (topView instanceof ActionBarMenuSubItem || topView instanceof LinearLayout) {
-                if (subMenuFactory != null) {
+                if (app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking()) {
+                    int bg = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resourcesProvider);
+                    int fg = Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider);
+                    boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+                    int tileColor = app.heartgram.tiles.ChatTiles.adjust(androidx.core.graphics.ColorUtils.blendARGB(bg, fg, isDark ? 0.11f : 0.04f));
+                    frameLayout.setBackground(Theme.createRoundRectDrawable(dp(16), tileColor));
+                    frameLayout.setElevation(dp(2));
+                } else if (subMenuFactory != null) {
                     frameLayout.setBackground(subMenuFactory.create(popupLayout, true)
                         .setColorProvider(subMenuProvider)
                         .setRadius(dp(12))

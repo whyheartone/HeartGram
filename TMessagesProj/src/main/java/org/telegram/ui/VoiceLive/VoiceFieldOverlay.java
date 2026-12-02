@@ -113,7 +113,8 @@ public class VoiceFieldOverlay extends View {
     private final Matrix fadeMatrix = new Matrix();
     private LinearGradient fadeShader;
     private final AiButtonDrawable aiIcon;
-    private final Drawable sendIcon;
+    private Drawable sendIcon;
+    private int sendIconResId;
     private BlurredBackgroundDrawable fieldGlass, pillGlass;
     private float fieldGlassRad = -1, pillGlassRad = -1;
 
@@ -195,7 +196,8 @@ public class VoiceFieldOverlay extends View {
         this.delegate = delegate;
         aiIcon = new AiButtonDrawable(context);
         aiIcon.setCallback(this);
-        sendIcon = context.getResources().getDrawable(R.drawable.send_plane_24).mutate();
+        sendIconResId = org.telegram.ui.Components.ChatActivityEnterView.getSendButtonDrawableRes();
+        sendIcon = context.getResources().getDrawable(sendIconResId).mutate();
         labelPaint.setTextSize(dp(15));
         labelPaint.setTypeface(AndroidUtilities.bold());
         rimPaint.setStyle(Paint.Style.STROKE);
@@ -288,6 +290,11 @@ public class VoiceFieldOverlay extends View {
         labelPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, rp));
         aiIcon.setColorFilter(new PorterDuffColorFilter(labelPaint.getColor(), PorterDuff.Mode.SRC_IN));
         sendPaint.setColor(sendColor);
+        final int wantedSend = org.telegram.ui.Components.ChatActivityEnterView.getSendButtonDrawableRes();
+        if (sendIcon == null || sendIconResId != wantedSend) {
+            sendIconResId = wantedSend;
+            sendIcon = getContext().getResources().getDrawable(wantedSend).mutate();
+        }
         sendIcon.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
         caretPaint.setColor(accent);
         fillPaint.setColor(dark ? 0xD9262A31 : 0xEBFFFFFF);

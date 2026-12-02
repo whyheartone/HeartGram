@@ -507,14 +507,13 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
         }
         Uri uri = data.getData();
         String name = MediaController.getFileName(uri);
-        boolean json = name != null && name.toLowerCase(Locale.ROOT).endsWith(".json");
-        File file = new File(AndroidUtilities.getCacheDir(),
-                UUID.randomUUID().toString().replace("-", "") + (json ? ".nekox-settings.json" : EtgBackup.EXTENSION));
+        File tempFile = new File(AndroidUtilities.getCacheDir(),
+                UUID.randomUUID().toString().replace("-", "") + ".tmp");
         try (InputStream input = ApplicationLoader.applicationContext.getContentResolver().openInputStream(uri)) {
             if (input == null) {
                 return;
             }
-            try (OutputStream output = new FileOutputStream(file)) {
+            try (OutputStream output = new FileOutputStream(tempFile)) {
                 byte[] buffer = new byte[4096];
                 int read;
                 while ((read = input.read(buffer)) != -1) {
@@ -525,6 +524,25 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
         } catch (Exception e) {
             AlertUtil.showSimpleAlert(getParentActivity(), e);
             return;
+        }
+        boolean json = name != null && name.toLowerCase(Locale.ROOT).endsWith(".json");
+        if (!json) {
+            // Некоторые Android-проводники отдают content:// без имени файла: проверяем содержимое.
+            try (InputStream probe = new java.io.FileInputStream(tempFile)) {
+                int b;
+                while ((b = probe.read()) != -1) {
+                    if (!Character.isWhitespace(b)) {
+                        json = b == '{';
+                        break;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        File file = new File(AndroidUtilities.getCacheDir(),
+                UUID.randomUUID().toString().replace("-", "") + (json ? ".nekox-settings.json" : EtgBackup.EXTENSION));
+        if (!tempFile.renameTo(file)) {
+            file = tempFile;
         }
         if (json) {
             SettingsBackupHelper.importSettings(getParentActivity(), file);

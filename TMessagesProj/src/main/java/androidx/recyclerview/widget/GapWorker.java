@@ -307,16 +307,32 @@ final class GapWorker implements Runnable {
             }
         } catch (Exception e) {
             FileLog.e(e);
-            AndroidUtilities.runOnUIThread(() -> {
-                if (view.getAdapter() != null) {
-                    view.getAdapter().notifyDataSetChanged();
-                }
-            });
+            scheduleSafeNotifyDataSetChanged(view, 0);
             return null;
         } finally {
             view.onExitLayoutOrScroll(false);
         }
         return holder;
+    }
+
+    private static void scheduleSafeNotifyDataSetChanged(RecyclerView view, int attempt) {
+        if (view == null || attempt > 8) {
+            return;
+        }
+        AndroidUtilities.runOnUIThread(() -> {
+            if (!view.isAttachedToWindow() || view.getAdapter() == null) {
+                return;
+            }
+            if (view.isComputingLayout() || view.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) {
+                view.postOnAnimation(() -> scheduleSafeNotifyDataSetChanged(view, attempt + 1));
+                return;
+            }
+            try {
+                view.getAdapter().notifyDataSetChanged();
+            } catch (IllegalStateException ignored) {
+                view.postDelayed(() -> scheduleSafeNotifyDataSetChanged(view, attempt + 1), 16L);
+            }
+        });
     }
 
     private void prefetchInnerRecyclerViewWithDeadline(@Nullable RecyclerView innerView,

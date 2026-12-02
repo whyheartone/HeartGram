@@ -768,10 +768,19 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 }
             } else if (position == notificationsServiceRow) {
                 SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
-                enabled = preferences.getBoolean("pushService", getMessagesController().config.keepAliveService.get());
+                enabled = preferences.getBoolean("pushService", getMessagesController().config.keepAliveService.get())
+                        || org.telegram.messenger.ApplicationLoader.shouldRunPushService();
+                boolean next = !enabled;
                 SharedPreferences.Editor editor = preferences.edit();
-                editor.putBoolean("pushService", !enabled);
+                editor.putBoolean("pushService", next);
+                if (!next) {
+                    editor.putBoolean("pushConnection", false);
+                    xyz.nextalone.nagram.NaConfig.INSTANCE.getHybridPush().setConfigBool(false);
+                }
                 editor.commit();
+                if (!next) {
+                    getConnectionsManager().setPushConnectionEnabled(false);
+                }
                 ApplicationLoader.startPushService();
             } else if (position == callsVibrateRow) {
                 if (getParentActivity() == null) {
@@ -1035,7 +1044,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     } else if (position == androidAutoAlertRow) {
                         checkCell.setTextAndCheck("Android Auto", preferences.getBoolean("EnableAutoNotifications", false), true);
                     } else if (position == notificationsServiceRow) {
-                        checkCell.setTextAndValueAndCheck(getString("NotificationsService", R.string.NotificationsService), getString("NotificationsServiceInfo", R.string.NotificationsServiceInfo), preferences.getBoolean("pushService", getMessagesController().config.keepAliveService.get()), true, true);
+                        checkCell.setTextAndValueAndCheck(getString("NotificationsService", R.string.NotificationsService), getString("NotificationsServiceInfo", R.string.NotificationsServiceInfo), ApplicationLoader.shouldRunPushService(), true, true);
                     } else if (position == notificationsServiceConnectionRow) {
                         checkCell.setTextAndValueAndCheck(getString("NotificationsServiceConnection", R.string.NotificationsServiceConnection), getString("NotificationsServiceConnectionInfo", R.string.NotificationsServiceConnectionInfo), preferences.getBoolean("pushConnection", getMessagesController().config.backgroundConnection.get()), true, true);
                     } else if (position == badgeNumberShowRow) {

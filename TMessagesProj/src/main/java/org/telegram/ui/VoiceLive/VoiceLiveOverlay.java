@@ -115,7 +115,9 @@ public class VoiceLiveOverlay extends View {
         new int[] { 0xDC000000, 0xC0000000, 0x80000000, 0x38000000, 0x0C000000, 0x00000000 },
         new float[] { 0f, .18f, .42f, .66f, .86f, 1f }, Shader.TileMode.CLAMP);
     private final Matrix fadeMatrix = new Matrix();
-    private final Drawable editIcon, sendIcon;
+    private final Drawable editIcon;
+    private Drawable sendIcon;
+    private int sendIconResId;
     private final String editLabel, sendLabel;
     private String styleLabel; // [VOICE-LIVE-REVIEW] user 11-13: the chosen style's name replaces "Edit" (with a spinner while it works)
 
@@ -275,7 +277,8 @@ public class VoiceLiveOverlay extends View {
         fadePaint.setShader(fadeShader);
         fadePaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
         editIcon = context.getResources().getDrawable(R.drawable.msg_edit).mutate();
-        sendIcon = context.getResources().getDrawable(R.drawable.send_plane_24).mutate();
+        sendIconResId = org.telegram.ui.Components.ChatActivityEnterView.getSendButtonDrawableRes();
+        sendIcon = context.getResources().getDrawable(sendIconResId).mutate();
         editLabel = org.telegram.messenger.LocaleController.getString(R.string.Edit);
         sendLabel = org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.SpeechToTextSendAsText); // user 11-13: clearer than "Send" next to a voice being recorded
         setVisibility(GONE);
@@ -572,6 +575,11 @@ public class VoiceLiveOverlay extends View {
         shadowAlphaSet = -1;
         glowKey = 0;
         rimPaint.setColor(dark ? 0 : 0x14000000); // user 11-13: no light rim at night
+        final int wantedSend = org.telegram.ui.Components.ChatActivityEnterView.getSendButtonDrawableRes();
+        if (sendIcon == null || sendIconResId != wantedSend) {
+            sendIconResId = wantedSend;
+            sendIcon = getContext().getResources().getDrawable(wantedSend).mutate();
+        }
     }
 
     @Override

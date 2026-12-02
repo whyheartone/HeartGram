@@ -231,15 +231,27 @@ public final class MessageAnimations {
         }
     }
 
+    private static final java.util.Map<View, Animator> activeAnimators =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.Map<View, Runnable> pendingRunnables =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
     /** Из onDetachedFromWindow: ячейка уходит в переработку, анимацию обрываем и возвращаем вид в норму. */
     public static void onDetach(View v) {
-        if (!enabled()) {
+        if (v == null) {
             return;
         }
         try {
+            Runnable pending = pendingRunnables.remove(v);
+            if (pending != null) {
+                v.removeCallbacks(pending);
+            }
+            Animator running = activeAnimators.remove(v);
+            if (running != null) {
+                running.cancel();
+            }
             v.animate().cancel();
             reset(v);
-            android.util.Log.d("HeartGramAnim", "detach " + v.getClass().getSimpleName() + " " + System.identityHashCode(v));
         } catch (Throwable t) {
             android.util.Log.w("HeartGramAnim", "detach: " + t);
         }
@@ -254,11 +266,32 @@ public final class MessageAnimations {
     }
 
     private static void whenMeasured(View v, Runnable fn, int tries) {
-        if (!b("am_measured", true) || (v.getWidth() > 2 && v.getHeight() > 2) || tries <= 0) {
-            v.post(fn);
+        if (v == null) {
             return;
         }
-        v.postDelayed(() -> whenMeasured(v, fn, tries - 1), 16);
+        Runnable old = pendingRunnables.remove(v);
+        if (old != null) {
+            v.removeCallbacks(old);
+        }
+        if (!b("am_measured", true) || (v.getWidth() > 2 && v.getHeight() > 2) || tries <= 0) {
+            Runnable run = () -> {
+                pendingRunnables.remove(v);
+                if (v.isAttachedToWindow()) {
+                    fn.run();
+                }
+            };
+            pendingRunnables.put(v, run);
+            v.post(run);
+            return;
+        }
+        Runnable retry = () -> {
+            pendingRunnables.remove(v);
+            if (v.isAttachedToWindow()) {
+                whenMeasured(v, fn, tries - 1);
+            }
+        };
+        pendingRunnables.put(v, retry);
+        v.postDelayed(retry, 16);
     }
 
     private static int clamp(int v, int a, int b) {
@@ -422,6 +455,13 @@ public final class MessageAnimations {
                     break;
                 }
             }
+            if (!v.isAttachedToWindow()) {
+                return;
+            }
+            Animator prev = activeAnimators.remove(v);
+            if (prev != null) {
+                prev.cancel();
+            }
             AnimatorSet s = new AnimatorSet();
             s.playTogether(anims);
             s.setDuration(dur);
@@ -429,14 +469,17 @@ public final class MessageAnimations {
             s.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
+                    activeAnimators.remove(v, animation);
                     reset(v);
                 }
 
                 @Override
                 public void onAnimationCancel(Animator animation) {
+                    activeAnimators.remove(v, animation);
                     reset(v);
                 }
             });
+            activeAnimators.put(v, s);
             s.start();
         } catch (Throwable t) {
             android.util.Log.w("HeartGramAnim", "анимация сообщения: " + t);

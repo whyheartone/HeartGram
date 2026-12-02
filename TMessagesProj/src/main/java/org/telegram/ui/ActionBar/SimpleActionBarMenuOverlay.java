@@ -233,7 +233,15 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             AndroidUtilities.removeFromParent(content);
             addView(content, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         }
-        if (glass == null || glassBar != bar) {
+        final boolean noBacking = app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking();
+        if (noBacking) {
+            if (glass != null) {
+                glass.clearReservedBounds();
+                glass.setBounds(0, 0, 0, 0);
+                glass = null;
+            }
+            glassBar = null;
+        } else if (glass == null || glassBar != bar) {
             // one glass per host (its own source), each owned by this view; the one of another host is put away
             if (glass != null) {
                 glass.clearReservedBounds();
@@ -708,7 +716,35 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         computeStartRect();
         computeContentRect(endRect);
 
+        final boolean noBacking = app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking();
         final float pw = menuW, ph = menuH, m = Utilities.clamp01(Math.max(pw, ph));
+        if (noBacking) {
+            // Skip backing box, blur glass, dim sheet, wobble, and clipPath entirely in no-backing mode.
+            final float s = lerp(0.92f, 1f, m);
+            final float ca = smooth(0.05f, 0.75f, m);
+            final View icon = startFromPill ? bar.getMenuView() : item.getIconView();
+            final float ia = 1f - Utilities.clamp01(m / (opened ? 0.35f : 0.65f));
+            if (ia > 0.004f && icon != null) {
+                computeViewRect(icon, tmpRect);
+                saveFaded(canvas, tmpRect.left, tmpRect.top, tmpRect.right, tmpRect.bottom, ia);
+                canvas.translate(tmpRect.left, tmpRect.top);
+                icon.draw(canvas);
+                canvas.restore();
+            }
+            if (ca > 0.004f) {
+                saveFaded(canvas, endRect.left, endRect.top, endRect.right, endRect.bottom, ca);
+                final float pivotX = pillBelow ? endRect.centerX() : (centered ? endRect.centerX() : endRect.right);
+                final float pivotY = pillBelow ? endRect.bottom : endRect.top;
+                canvas.scale(s, s, pivotX, pivotY);
+                super.dispatchDraw(canvas);
+                canvas.restore();
+            }
+            if (animating) {
+                invalidate();
+            }
+            return;
+        }
+
         shapeRect.set(
             lerp(startRect.left, endRect.left, pw),
             lerp(startRect.top, endRect.top, ph),
@@ -735,12 +771,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
 
         // the one glass shape: the button's pill stretched into the menu
         final int p = dp(6);
-        final boolean noBacking = app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking();
         // an action mode button has no glass of its own: the menu's glass appears over its pill
-        final float rawGlassAlpha = startFromPill ? 1f : Utilities.clamp01(m / 0.25f);
-        final float glassAlpha = noBacking
-                ? (startFromPill ? rawGlassAlpha * (1f - smooth(0.08f, 0.45f, m)) : 0f)
-                : rawGlassAlpha;
+        final float glassAlpha = startFromPill ? 1f : Utilities.clamp01(m / 0.25f);
         if (glassAlpha > 0.004f) {
             if (glass != null) {
                 // from the color of the button's glass (a tinted header) to the menu's

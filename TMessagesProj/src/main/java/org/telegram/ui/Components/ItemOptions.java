@@ -1436,7 +1436,7 @@ public class ItemOptions {
     private float offsetX, offsetY;
 
     public void setupSelectors() {
-        if (layout == null) return;
+        if (layout == null || app.heartgram.tiles.ChatTiles.menus()) return;
 
         for (int j = 0; j < layout.getChildCount(); ++j) {
             View child = j == layout.getChildCount() - 1 ? lastLayout : layout.getChildAt(j);

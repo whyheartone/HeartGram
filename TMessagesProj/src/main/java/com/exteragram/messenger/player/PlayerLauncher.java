@@ -52,10 +52,11 @@ public final class PlayerLauncher {
         if (fragment == null || fragment.getParentActivity() == null) {
             return;
         }
+        final Theme.ResourcesProvider base = fragment.getResourceProvider();
         new com.exteragram.messenger.player.ui.PlayerSettingsSheet(
                 fragment.getParentActivity(),
                 fragment,
-                fragment.getResourceProvider(),
+                PlayerColors.forPlayingMusic(base).wrapSettings(base),
                 new com.exteragram.messenger.player.ui.PlayerSettingsSheet.Delegate() {}
         ).show();
     }

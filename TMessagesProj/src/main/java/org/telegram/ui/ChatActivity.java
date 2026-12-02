@@ -474,7 +474,7 @@ public class ChatActivity extends BaseFragment implements
         FactorAnimator.Target
 {
 
-    private static final int MAX_SELECTED_MESSAGES = 1000;
+    private static final int MAX_SELECTED_MESSAGES = Integer.MAX_VALUE;
 
     private MessageMenuStatus lastMessageMenuStatus = new MessageMenuStatus(false, false, false, false, false, false, false, false, false);
     private final static boolean PULL_DOWN_BACK_FRAGMENT = false;
@@ -2037,11 +2037,7 @@ public class ChatActivity extends BaseFragment implements
                         return;
                     }
                     if (messageObject.contentType == 0) {
-                        if (selected && selectedMessagesIds[0].size() + selectedMessagesIds[1].size() >= MAX_SELECTED_MESSAGES) {
-                            limitReached = true;
-                        } else {
-                            limitReached = false;
-                        }
+                        limitReached = false;
                         RecyclerView.ViewHolder holder = chatListView.findViewHolderForAdapterPosition(position);
                         if (holder != null && holder.itemView instanceof ChatMessageCell) {
                             processRowSelect(holder.itemView, false, x, y);
@@ -10677,23 +10673,6 @@ public class ChatActivity extends BaseFragment implements
             if (!isSelectableBetweenMessage(message, begin, end)) {
                 continue;
             }
-            if (selectedMessagesIds[0].size() + selectedMessagesIds[1].size() >= MAX_SELECTED_MESSAGES) {
-                if (chatMode == MODE_SCHEDULED) {
-                    MessageObject endMessage = messages.get(end);
-                    addToSelectedMessages(endMessage, false, false);
-                    addToSelectedMessages(message, true);
-                } else if (message.getId() != begin) {
-                    for (int x = 0; x < messages.size(); x++) {
-                        MessageObject msg = messages.get(x);
-                        if (msg.getId() == begin) {
-                            addToSelectedMessages(msg, false, false);
-                            addToSelectedMessages(message, true);
-                            break;
-                        }
-                    }
-                }
-                break;
-            }
             addToSelectedMessages(message, true);
         }
         updateActionModeTitle();
@@ -11878,39 +11857,42 @@ public class ChatActivity extends BaseFragment implements
         ThemeBind.textColor(selectedMessagesCountTextView, Theme.key_actionBarActionModeDefaultIcon, getResourceProvider());
         selectedMessagesCountTextView.setOnTouchListener((v, event) -> true);
         selectedMessagesCountTextView.setEllipsizeByGradient(true);
-        selectedMessagesCountTextView.setRightPadding(dp(8));
-        selectedMessagesCountTextView.getDrawable().setOverrideFullWidth(dp(300));
-        actionMode.addView(selectedMessagesCountTextView, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1.0f, 68, 0, 22, 0));
+        selectedMessagesCountTextView.setRightPadding(dp(4));
+        selectedMessagesCountTextView.getDrawable().setOverrideFullWidth(dp(220));
+        actionMode.addView(selectedMessagesCountTextView, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1.0f, 56, 0, 2, 0));
         actionMode.setOnLayoutListener(actionBar::invalidate);
 
         DisplayMetrics displayMetrics = new DisplayMetrics();
         getParentActivity().getWindowManager().getDefaultDisplay().getMetrics(displayMetrics);
         int maxActionBarItems = (int) (Math.ceil(displayMetrics.widthPixels / (double) dp(54))) - 2;
         isActionBarTooNarrow = maxActionBarItems < 6;
-        actionModeViews.add(actionMode.addItemWithWidth(nkactionbarbtn_reply, R.drawable.menu_reply, dp(48), LocaleController.getString(R.string.Reply)));
-        actionModeViews.add(actionMode.addItemWithWidth(edit, R.drawable.msg_edit, dp(48), LocaleController.getString(R.string.Edit)));
-        actionModeViews.add(actionMode.addItemWithWidth(nkactionbarbtn_selectBetween, R.drawable.ic_select_between, dp(48), LocaleController.getString(R.string.SelectBetween)));
-        actionModeViews.add(actionMode.addItemWithWidth(star, R.drawable.msg_fave, dp(48), LocaleController.getString(R.string.AddToFavorites)));
-        actionModeViews.add(actionMode.addItemWithWidth(copy, R.drawable.msg_copy, dp(48), LocaleController.getString(R.string.Copy)));
-        actionModeViews.add(actionMode.addItemWithWidth(combine_message, R.drawable.msg_replace, dp(48), LocaleController.getString(R.string.CombineMessage)));
+        actionModeViews.add(actionMode.addItemWithWidth(nkactionbarbtn_reply, R.drawable.menu_reply, dp(40), LocaleController.getString(R.string.Reply)));
+        actionModeViews.add(actionMode.addItemWithWidth(edit, R.drawable.msg_edit, dp(40), LocaleController.getString(R.string.Edit)));
+        actionModeViews.add(actionMode.addItemWithWidth(nkactionbarbtn_selectBetween, R.drawable.ic_select_between, dp(40), LocaleController.getString(R.string.SelectBetween)));
+        actionModeViews.add(actionMode.addItemWithWidth(star, R.drawable.msg_fave, dp(40), LocaleController.getString(R.string.AddToFavorites)));
+        actionModeViews.add(actionMode.addItemWithWidth(copy, R.drawable.msg_copy, dp(40), LocaleController.getString(R.string.Copy)));
+        actionModeViews.add(actionMode.addItemWithWidth(combine_message, R.drawable.msg_replace, dp(40), LocaleController.getString(R.string.CombineMessage)));
         if (currentEncryptedChat == null && getDialogId() != UserObject.VERIFY && NaConfig.INSTANCE.getActionBarButtonForward().Bool()) {
-            actionModeViews.add(actionMode.addItemWithWidth(forward, R.drawable.msg_forward_noquote, dp(48), LocaleController.getString(R.string.Forward)));
+            actionModeViews.add(actionMode.addItemWithWidth(forward, R.drawable.msg_forward_noquote, dp(40), LocaleController.getString(R.string.Forward)));
         }
-        actionModeViews.add(actionMode.addItemWithWidth(export_image, R.drawable.msg_photos, dp(44), LocaleController.getString(R.string.MessageExport)));
-        actionModeViews.add(actionMode.addItemWithWidth(delete, R.drawable.msg_delete, dp(48), LocaleController.getString(R.string.Delete)));
+        actionModeViews.add(actionMode.addItemWithWidth(export_image, R.drawable.msg_photos, dp(40), LocaleController.getString(R.string.MessageExport)));
+        actionModeViews.add(actionMode.addItemWithWidth(delete, R.drawable.msg_delete, dp(40), LocaleController.getString(R.string.Delete)));
 
         if (currentEncryptedChat == null) {
             final boolean isSavedMessages = getDialogId() == getUserConfig().getClientUserId() && (chatMode == 0 || chatMode == MODE_SAVED);
-            actionModeViews.add(actionMode.addItemWithWidth(save_to, R.drawable.msg_download, dp(48), LocaleController.getString(R.string.SaveToMusic)));
+            actionModeViews.add(actionMode.addItemWithWidth(save_to, R.drawable.msg_download, dp(40), LocaleController.getString(R.string.SaveToMusic)));
             if (isSavedMessages) {
-                actionModeViews.add(actionMode.addItemWithWidth(tag_message, R.drawable.menu_tag_edit, dp(44), LocaleController.getString(R.string.AccDescrTagMessage)));
+                actionModeViews.add(actionMode.addItemWithWidth(tag_message, R.drawable.menu_tag_edit, dp(40), LocaleController.getString(R.string.AccDescrTagMessage)));
             }
         }
 
         boolean noforward = getMessagesController().isChatNoForwards(currentChat);
         boolean canSendMessages = ChatObject.canSendMessages(currentChat);
-        actionModeViews.add(actionModeOtherItem = actionMode.addItemWithWidth(nkactionbarbtn_action_mode_other, R.drawable.ic_ab_other, dp(48), LocaleController.getString(R.string.MessageMenu)));
+        actionModeViews.add(actionModeOtherItem = actionMode.addItemWithWidth(nkactionbarbtn_action_mode_other, R.drawable.ic_ab_other, dp(42), LocaleController.getString(R.string.MessageMenu)));
 
+        actionModeOtherItem.addSubItem(nkactionbarbtn_selectBetween, R.drawable.ic_select_between, LocaleController.getString(R.string.SelectBetween));
+        actionModeOtherItem.addSubItem(combine_message, R.drawable.msg_replace, LocaleController.getString(R.string.CombineMessage));
+        actionModeOtherItem.addSubItem(export_image, R.drawable.msg_photos, LocaleController.getString(R.string.MessageExport));
         if (currentEncryptedChat == null && !noforward) {
             actionModeOtherItem.addSubItem(nkbtn_forward_noquote, R.drawable.msg_forward_noquote, LocaleController.getString(R.string.NoQuoteForward));
         }
@@ -11930,17 +11912,20 @@ public class ChatActivity extends BaseFragment implements
 
         actionMode.setItemVisibility(nkactionbarbtn_reply, canSendMessages && (selectedMessagesIds[0].size() + selectedMessagesIds[1].size() == 1) && NaConfig.INSTANCE.getActionBarButtonReply().Bool() ? View.VISIBLE : View.GONE);
         actionMode.setItemVisibility(edit, canEditMessagesCount == 1 && (selectedMessagesIds[0].size() + selectedMessagesIds[1].size() == 1) && NaConfig.INSTANCE.getActionBarButtonEdit().Bool() ? View.VISIBLE : View.GONE);
-        actionMode.setItemVisibility(nkactionbarbtn_selectBetween, NaConfig.INSTANCE.getActionBarButtonSelectBetween().Bool() ? View.VISIBLE : View.GONE);
+        actionMode.setItemVisibility(nkactionbarbtn_selectBetween, View.GONE);
         actionMode.setItemVisibility(copy, /*!isPeerNoForwards() &&*/ (selectedMessagesCanCopyIds[0].size() + selectedMessagesCanCopyIds[1].size() != 0) && NaConfig.INSTANCE.getActionBarButtonCopy().Bool() ? View.VISIBLE : View.GONE);
         actionMode.setItemVisibility(star, selectedMessagesCanStarIds[0].size() + selectedMessagesCanStarIds[1].size() != 0 ? View.VISIBLE : View.GONE);
-        actionMode.setItemVisibility(combine_message, selectedMessagesCanCopyIds[0].size() + selectedMessagesCanCopyIds[1].size() != 0 ? View.VISIBLE : View.GONE);
+        actionMode.setItemVisibility(combine_message, View.GONE);
         actionMode.setItemVisibility(forward, NaConfig.INSTANCE.getActionBarButtonForward().Bool() ? View.VISIBLE : View.GONE);
         actionMode.setItemVisibility(delete, cantDeleteMessagesCount == 0 ? View.VISIBLE : View.GONE);
-        actionMode.setItemVisibility(tag_message, getUserConfig().isPremium() ? View.VISIBLE : View.GONE);
+        actionMode.setItemVisibility(tag_message, View.GONE);
         actionMode.setItemVisibility(share, View.GONE);
         actionMode.setItemVisibility(export_image, View.GONE);
 
         actionModeOtherItem.setSubItemVisibility(star, selectedMessagesCanStarIds[0].size() + selectedMessagesCanStarIds[1].size() != 0);
+        actionModeOtherItem.setSubItemVisibility(nkactionbarbtn_selectBetween, false);
+        actionModeOtherItem.setSubItemVisibility(combine_message, selectedMessagesCanCopyIds[0].size() + selectedMessagesCanCopyIds[1].size() != 0);
+        actionModeOtherItem.setSubItemVisibility(export_image, false);
         updateActionModeMenuItems();
         boolean doShrinkActionBarItems = isActionBarTooNarrow && actionMode.getItem(edit).getVisibility() == View.VISIBLE && actionMode.getItem(copy).getVisibility() == View.VISIBLE && actionMode.getItem(delete).getVisibility() == View.VISIBLE;
         if (doShrinkActionBarItems) {
@@ -21831,14 +21816,6 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
             } else {
-                if (selectedMessagesIds[0].size() + selectedMessagesIds[1].size() >= MAX_SELECTED_MESSAGES) {
-                    AndroidUtilities.shakeView(selectedMessagesCountTextView);
-                    Vibrator vibrator = (Vibrator) ApplicationLoader.applicationContext.getSystemService(Context.VIBRATOR_SERVICE);
-                    if (vibrator != null) {
-                        vibrator.vibrate(200);
-                    }
-                    return;
-                }
                 selectedMessagesIds[index].put(messageObject.getId(), messageObject);
                 if (!isReport()) {
                     if ((messageObject.type == MessageObject.TYPE_TEXT || messageObject.isAnimatedEmoji() || messageObject.caption != null)/* && !(messageObject.messageOwner != null && messageObject.messageOwner.noforwards)*/) {
@@ -21998,24 +21975,18 @@ public class ChatActivity extends BaseFragment implements
 
                 boolean canSelectBetween = false;
                 boolean canSelectBetweenComputed = false;
-
-                if (selectItem != null) {
-                    if (NaConfig.INSTANCE.getActionBarButtonSelectBetween().Bool()) {
-                        canSelectBetween = canSelectBetweenMessages();
-                        canSelectBetweenComputed = true;
-                        selectItem.setVisibility(canSelectBetween ? View.VISIBLE : View.GONE);
-                    } else {
-                        selectItem.setVisibility(View.GONE);
-                    }
+                boolean wantSelectBetween = NaConfig.INSTANCE.getActionBarButtonSelectBetween().Bool();
+                if (wantSelectBetween && selectItem != null) {
+                    canSelectBetween = canSelectBetweenMessages();
+                    canSelectBetweenComputed = true;
                 }
 
                 if (deleteItem != null) {
                     deleteItem.setVisibility(cantDeleteMessagesCount == 0 ? View.VISIBLE : View.GONE);
                 }
                 ActionBarMenuItem exportItem = actionBar.createActionMode().getItem(export_image);
-                if (exportItem != null) {
-                    exportItem.setVisibility(MessageExport.canExport(this, selectedMessagesIds) ? View.VISIBLE : View.GONE);
-                }
+                boolean canExport = MessageExport.canExport(this, selectedMessagesIds);
+                boolean canCombine = selectedMessagesCanCopyIds[0].size() + selectedMessagesCanCopyIds[1].size() != 0;
                 hasUnfavedSelected = false;
                 for (int a = 0; a < 2; a++) {
                     for (int b = 0; b < selectedMessagesCanStarIds[a].size(); b++) {
@@ -22139,19 +22110,43 @@ public class ChatActivity extends BaseFragment implements
                     shareItem.setVisibility(show ? View.VISIBLE : View.GONE);
                 }
 
-                if (tagItem != null) {
-                    tagItem.setVisibility(getUserConfig().isPremium() && (
+                int coreVisibleCount =
+                        (replyItem != null && replyItem.getVisibility() == View.VISIBLE ? 1 : 0) +
                         (editItem != null && editItem.getVisibility() == View.VISIBLE ? 1 : 0) +
                         (forwardItem != null && forwardItem.getVisibility() == View.VISIBLE ? 1 : 0) +
                         (saveItem != null && saveItem.getVisibility() == View.VISIBLE ? 1 : 0) +
                         (copyItem != null && copyItem.getVisibility() == View.VISIBLE ? 1 : 0) +
                         (deleteItem != null && deleteItem.getVisibility() == View.VISIBLE ? 1 : 0) +
                         (starItem != null && starItem.getVisibility() == View.VISIBLE ? 1 : 0) +
-                        (shareItem != null && shareItem.getVisibility() == View.VISIBLE ? 1 : 0)
-                    ) < 4 ? View.VISIBLE : View.GONE);
+                        (shareItem != null && shareItem.getVisibility() == View.VISIBLE ? 1 : 0);
+                int maxTopButtons = Math.max(2, (AndroidUtilities.displaySize.x - dp(56 + 2 + 128 + 42)) / dp(40));
+
+                boolean showSelectTop = selectItem != null && canSelectBetween && coreVisibleCount < maxTopButtons;
+                if (selectItem != null) {
+                    selectItem.setVisibility(showSelectTop ? View.VISIBLE : View.GONE);
+                    if (showSelectTop) coreVisibleCount++;
+                }
+
+                boolean showCombineTop = combineMessageItem != null && canCombine && coreVisibleCount < maxTopButtons;
+                if (combineMessageItem != null) {
+                    combineMessageItem.setVisibility(showCombineTop ? View.VISIBLE : View.GONE);
+                    if (showCombineTop) coreVisibleCount++;
+                }
+
+                boolean showExportTop = exportItem != null && canExport && coreVisibleCount < maxTopButtons;
+                if (exportItem != null) {
+                    exportItem.setVisibility(showExportTop ? View.VISIBLE : View.GONE);
+                    if (showExportTop) coreVisibleCount++;
+                }
+
+                if (tagItem != null) {
+                    tagItem.setVisibility(getUserConfig().isPremium() && coreVisibleCount < maxTopButtons ? View.VISIBLE : View.GONE);
                 }
 
                 if (actionModeOtherItem != null) {
+                    actionModeOtherItem.setSubItemVisibility(nkactionbarbtn_selectBetween, wantSelectBetween && canSelectBetween && !showSelectTop);
+                    actionModeOtherItem.setSubItemVisibility(combine_message, canCombine && !showCombineTop);
+                    actionModeOtherItem.setSubItemVisibility(export_image, canExport && !showExportTop);
                     actionModeOtherItem.setSubItemVisibility(nkbtn_translate, !isTranslatingDialog(messageObject));
                 }
             }

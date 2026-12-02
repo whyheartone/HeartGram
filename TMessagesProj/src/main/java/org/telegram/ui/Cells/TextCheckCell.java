@@ -199,11 +199,10 @@ public class TextCheckCell extends FrameLayout {
                 ((LayoutParams) valueTextView.getLayoutParams()).topMargin = valueTop;
                 wanted += valueTop - AndroidUtilities.dp(35);
             } else if (wrapText) {
-                // Название в neko-ячейках переносится без ограничения по строкам,
-                // а высота оставалась фиксированной — со второй строки текст резало.
+                // Keep wrapped single-detail rows compact without excessive 30dp inflation.
                 final int titleHeight = measureTitle(width);
                 if (textView.getLineCount() > 1) {
-                    wanted = Math.max(fixed, titleHeight + AndroidUtilities.dp(30));
+                    wanted = Math.max(fixed, titleHeight + AndroidUtilities.dp(18));
                 }
             }
             super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(wanted + (needDivider ? 3 : 0), MeasureSpec.EXACTLY));
@@ -356,6 +355,28 @@ public class TextCheckCell extends FrameLayout {
             checkBoxSquare.setChecked(checked,false);
         }
         needDivider = divider;
+        if (TextUtils.isEmpty(value)) {
+            valueTextView.setVisibility(GONE);
+            wrapText = wrapTitle || isNekoCell;
+            isMultiline = false;
+            if (wrapText) {
+                textView.setLines(0);
+                textView.setMaxLines(0);
+                textView.setSingleLine(false);
+                textView.setEllipsize(null);
+            } else {
+                textView.setLines(1);
+                textView.setMaxLines(1);
+                textView.setSingleLine(true);
+                textView.setEllipsize(TextUtils.TruncateAt.END);
+            }
+            LayoutParams layoutParams = (LayoutParams) textView.getLayoutParams();
+            layoutParams.height = LayoutParams.MATCH_PARENT;
+            layoutParams.topMargin = 0;
+            textView.setLayoutParams(layoutParams);
+            setWillNotDraw(!divider);
+            return;
+        }
         valueTextView.setVisibility(VISIBLE);
         wrapText = wrapTitle && !multiline;
         isMultiline = multiline;

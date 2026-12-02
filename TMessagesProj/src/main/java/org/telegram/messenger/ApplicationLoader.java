@@ -447,6 +447,31 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
         NotificationCenter.sanitize();
     });
 
+    public static boolean shouldRunPushService() {
+        if (applicationContext == null) {
+            return false;
+        }
+        SharedPreferences preferences = MessagesController.getNotificationsSettings(UserConfig.selectedAccount);
+        final int pushServiceType = NaConfig.INSTANCE.getPushServiceType().Int();
+        final boolean remoteFailed = TextUtils.isEmpty(SharedConfig.pushString)
+                && ("__FIREBASE_FAILED__".equals(SharedConfig.pushStringStatus)
+                || UnifiedPushService.UP_FAILED.equals(SharedConfig.pushStringStatus));
+        final boolean remotePush = pushServiceType != 0 && !remoteFailed
+                && PushListenerController.getProvider().hasServices();
+        final boolean hybrid = remotePush && NaConfig.INSTANCE.getHybridPush().Bool();
+        if (hybrid) {
+            return preferences.getBoolean("pushService", true);
+        }
+        if (remotePush) {
+            return false;
+        }
+        if (preferences.contains("pushService")) {
+            return preferences.getBoolean("pushService", true);
+        }
+        return pushServiceType == 0 || remoteFailed
+                || MessagesController.getMainSettings(UserConfig.selectedAccount).getBoolean("keepAliveService", false);
+    }
+
     public static void startPushService() {
         Utilities.stageQueue.postRunnable(ApplicationLoader::startPushServiceInternal);
     }
@@ -459,27 +484,19 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
                 || UnifiedPushService.UP_FAILED.equals(SharedConfig.pushStringStatus));
         final boolean remotePush = pushServiceType != 0 && !remoteFailed
                 && PushListenerController.getProvider().hasServices();
-        // гибрид: FCM остаётся, но фоновая служба тоже работает и держит соединение с Telegram,
-        // потому что на HyperOS при заблокированном экране одного FCM мало
         final boolean hybrid = remotePush && NaConfig.INSTANCE.getHybridPush().Bool();
         boolean enabled;
         if (hybrid) {
-            enabled = true;
-            SharedPreferences.Editor editor = preferences.edit();
-            editor.putBoolean("pushService", true);
-            editor.putBoolean("pushConnection", true);
-            editor.apply();
+            enabled = preferences.getBoolean("pushService", true);
             for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
                 if (UserConfig.getInstance(a).isClientActivated()) {
-                    ConnectionsManager.getInstance(a).setPushConnectionEnabled(true);
+                    ConnectionsManager.getInstance(a).setPushConnectionEnabled(enabled && preferences.getBoolean("pushConnection", true));
                 }
             }
         } else if (remotePush) {
             enabled = false;
         } else if (preferences.contains("pushService")) {
             enabled = preferences.getBoolean("pushService", true);
-        } else if (pushServiceType != 0 && !remoteFailed && PushListenerController.getProvider().hasServices()) {
-            return;
         } else {
             // FCM по умолчанию; если Firebase не отдал токен (или выбран режим «В приложении»), работает своя служба
             enabled = pushServiceType == 0 || remoteFailed
@@ -524,12 +541,22 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
         } else AndroidUtilities.runOnUIThread(() -> {
             applicationContext.stopService(new Intent(applicationContext, NotificationsService.class));
 
-            int flags = PendingIntent.FLAG_NO_CREATE | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
-            PendingIntent pintent = PendingIntent.getService(applicationContext, 0, new Intent(applicationContext, NotificationsService.class), flags);
             AlarmManager alarm = (AlarmManager) applicationContext.getSystemService(Context.ALARM_SERVICE);
             if (alarm != null) {
+                int flags = PendingIntent.FLAG_NO_CREATE | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+                PendingIntent pintent = PendingIntent.getService(applicationContext, 0, new Intent(applicationContext, NotificationsService.class), flags);
                 if (pintent != null) {
                     alarm.cancel(pintent);
+                }
+                PendingIntent restartIntent = PendingIntent.getService(applicationContext, 1001, new Intent(applicationContext, NotificationsService.class), flags);
+                if (restartIntent != null) {
+                    alarm.cancel(restartIntent);
+                }
+                Intent startBroadcast = new Intent("org.telegram.start");
+                startBroadcast.setPackage(applicationContext.getPackageName());
+                PendingIntent startBroadcastIntent = PendingIntent.getBroadcast(applicationContext, 0, startBroadcast, flags);
+                if (startBroadcastIntent != null) {
+                    alarm.cancel(startBroadcastIntent);
                 }
                 if (pendingIntent != null) {
                     alarm.cancel(pendingIntent);
