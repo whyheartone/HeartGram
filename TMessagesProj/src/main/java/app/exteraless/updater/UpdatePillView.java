@@ -18,6 +18,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -31,6 +32,7 @@ public class UpdatePillView extends LinearLayout {
 
     private final ImageView icon;
     private final TextView label;
+    private final ImageView close;
     private final ProgressBar progress;
 
     public UpdatePillView(Context context) {
@@ -38,7 +40,7 @@ public class UpdatePillView extends LinearLayout {
         setOrientation(VERTICAL);
         setBackground(Theme.createRoundRectDrawable(dp(18), Theme.getColor(Theme.key_featuredStickers_addButton)));
         setElevation(dp(4));
-        setPadding(dp(16), dp(12), dp(16), dp(12));
+        setPadding(dp(16), dp(12), dp(12), dp(12));
         setClickable(true);
 
         final int onAccent = Theme.getColor(Theme.key_featuredStickers_buttonText);
@@ -59,6 +61,15 @@ public class UpdatePillView extends LinearLayout {
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
         row.addView(label, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL));
+
+        close = new ImageView(context);
+        close.setScaleType(ImageView.ScaleType.CENTER);
+        close.setImageResource(R.drawable.msg_close);
+        close.setColorFilter(new PorterDuffColorFilter((onAccent & 0x00FFFFFF) | 0xCC000000, PorterDuff.Mode.SRC_IN));
+        close.setBackground(Theme.createSelectorDrawable((onAccent & 0x00FFFFFF) | 0x22000000, Theme.RIPPLE_MASK_CIRCLE_20DP));
+        close.setContentDescription(LocaleController.getString(R.string.Close));
+        row.addView(close, LayoutHelper.createLinear(32, 32, Gravity.CENTER_VERTICAL, 4, 0, 0, 0));
+
         addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         progress = new ProgressBar(context, onAccent);
@@ -66,13 +77,19 @@ public class UpdatePillView extends LinearLayout {
         addView(progress, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 4, 0, 10, 0, 0));
     }
 
+    public void setOnCloseClickListener(OnClickListener listener) {
+        close.setOnClickListener(listener);
+    }
+
     /** percent < 0: скачивания нет. */
     public void set(CharSequence text, int percent) {
         label.setText(text);
         if (percent >= 0) {
+            close.setVisibility(GONE);
             progress.setVisibility(VISIBLE);
             progress.setValue(percent / 100f);
         } else {
+            close.setVisibility(VISIBLE);
             progress.setVisibility(GONE);
             progress.reset();
         }

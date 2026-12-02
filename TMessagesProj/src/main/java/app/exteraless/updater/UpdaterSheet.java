@@ -38,6 +38,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LineProgressView;
 import org.telegram.ui.Components.RadialProgressView;
+import org.telegram.ui.Components.Switch;
 
 import app.exteraless.icons.IconShapeHelper;
 import app.exteraless.settings.AboutHeaderCell;
@@ -219,6 +220,29 @@ public class UpdaterSheet extends BottomSheet {
         channelInfo.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
         content.addView(channelInfo, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 4, 8, 4, 0));
 
+        LinearLayout bannerRow = new LinearLayout(context);
+        bannerRow.setOrientation(LinearLayout.HORIZONTAL);
+        bannerRow.setGravity(Gravity.CENTER_VERTICAL);
+        bannerRow.setPadding(dp(4), dp(8), dp(4), dp(8));
+        bannerRow.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ROUNDRECT_6DP));
+
+        TextView bannerLabel = new TextView(context);
+        bannerLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        bannerLabel.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
+        bannerLabel.setText(getString(R.string.HGUpdaterShowBanner));
+        bannerRow.addView(bannerLabel, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL));
+
+        Switch bannerSwitch = new Switch(context, resourcesProvider);
+        bannerSwitch.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
+        bannerSwitch.setChecked(!GitHubUpdater.isBannerHidden(), false);
+        bannerRow.addView(bannerSwitch, LayoutHelper.createLinear(37, 20, Gravity.CENTER_VERTICAL, 12, 0, 0, 0));
+        bannerRow.setOnClickListener(v -> {
+            boolean showBanner = !bannerSwitch.isChecked();
+            bannerSwitch.setChecked(showBanner, true);
+            GitHubUpdater.setBannerHidden(!showBanner);
+        });
+        content.addView(bannerRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 0));
+
         content.addView(createLink(context, R.drawable.msg_link, getString(R.string.OEUpdaterAllReleases), () ->
                 Browser.openUrl(getContext(), GitHubUpdater.RELEASES_URL)), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, 0, 20, 0, 0));
 
@@ -292,6 +316,7 @@ public class UpdaterSheet extends BottomSheet {
         if (CHANNELS[index] == UpdateHelper.UPDATE_OFF) {
             UpdateHelper.cleanAppUpdate();
         }
+        GitHubUpdater.onChannelChanged();
         animateLayout();
         updateChannel();
         if (!downloading) {
@@ -353,6 +378,7 @@ public class UpdaterSheet extends BottomSheet {
             if (dismissed || id != requestId) {
                 return;
             }
+            GitHubUpdater.syncFromSheet(found, newer, failed);
             release = found;
             if (failed) {
                 setState(STATE_FAILED);

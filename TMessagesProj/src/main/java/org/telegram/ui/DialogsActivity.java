@@ -3034,6 +3034,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         hgUpdatePill = new app.exteraless.updater.UpdatePillView(context);
         hgUpdatePill.setVisibility(View.GONE);
         hgUpdatePill.setOnClickListener(v -> app.exteraless.updater.GitHubUpdater.openPending());
+        hgUpdatePill.setOnCloseClickListener(v -> {
+            app.exteraless.updater.GitHubUpdater.setBannerHidden(true);
+            BulletinFactory.of(DialogsActivity.this).createSimpleBulletin(
+                    R.raw.info,
+                    LocaleController.getString(R.string.HGUpdaterBannerHidden),
+                    LocaleController.getString(R.string.UndoNoCaps),
+                    () -> app.exteraless.updater.GitHubUpdater.setBannerHidden(false)
+            ).show();
+        });
         host.addView(hgUpdatePill, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 12, 0, 12, 0));
         app.exteraless.updater.GitHubUpdater.addPendingListener(hgUpdateListener);
         hgRefreshUpdatePill();
@@ -3046,12 +3055,24 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
             app.exteraless.updater.GitHubUpdater.Release r = app.exteraless.updater.GitHubUpdater.pendingRelease();
             final int percent = app.exteraless.updater.GitHubUpdater.downloadPercent();
-            boolean show = (r != null || percent >= 0) && folderId == 0 && !onlySelect
-                    && NaConfig.INSTANCE.getAutoUpdateChannel().Int() != tw.nekomimi.nekogram.helpers.remote.UpdateHelper.UPDATE_OFF;
+            final int channel = NaConfig.INSTANCE.getAutoUpdateChannel().Int();
+            boolean channelAllowed = channel != tw.nekomimi.nekogram.helpers.remote.UpdateHelper.UPDATE_OFF;
+            boolean releaseVisible = r != null && app.exteraless.updater.GitHubUpdater.matchesCurrentChannel(r);
+            boolean show = !app.exteraless.updater.GitHubUpdater.isBannerHidden()
+                    && channelAllowed
+                    && (percent >= 0 || releaseVisible)
+                    && folderId == 0 && !onlySelect;
             if (show) {
-                hgUpdatePill.set(percent >= 0
-                        ? LocaleController.formatString("HGUpdating", R.string.HGUpdating, percent)
-                        : LocaleController.getString(R.string.HGUpdateAvailable), percent);
+                CharSequence text;
+                if (percent >= 0) {
+                    text = LocaleController.formatString("HGUpdating", R.string.HGUpdating, percent);
+                } else {
+                    String ver = r != null ? r.displayVersion() : null;
+                    text = !TextUtils.isEmpty(ver)
+                            ? LocaleController.formatString("HGUpdateTo", R.string.HGUpdateTo, ver)
+                            : LocaleController.getString(R.string.HGUpdateAvailable);
+                }
+                hgUpdatePill.set(text, percent);
                 hgPositionUpdatePill();
             }
             hgUpdatePill.setVisibility(show ? View.VISIBLE : View.GONE);

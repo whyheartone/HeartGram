@@ -51,6 +51,7 @@ public final class GitHubUpdater {
     private static final String PREFS = "exteraless_updater";
     private static final String KEY_LAST_CHECK = "last_check";
     private static final String KEY_SKIPPED = "skipped_tag";
+    private static final String KEY_HIDE_BANNER = "hide_banner";
     private static final Pattern VERSION = Pattern.compile("(\\d+)\\.(\\d+)\\.(\\d+)");
 
     // найденное обновление: показывается кнопкой «Обновить» в списке чатов, пока человек его не поставит
@@ -72,8 +73,9 @@ public final class GitHubUpdater {
                     r.apkName = o.optString("apkName");
                     r.apkSize = o.optLong("apkSize");
                     r.published = o.optLong("published");
-                    // уже установленное или устаревшее не показываем (учитывая базовую версию и дробную бету)
-                    if (Boolean.TRUE.equals(compareReleasesLocal(r))) {
+                    r.prerelease = o.optBoolean("prerelease", betaParts(r.tag, r.name, r.apkName) != null);
+                    // уже установленное, устаревшее или не подходящее под выбранный канал не показываем
+                    if (Boolean.TRUE.equals(compareReleasesLocal(r)) && matchesCurrentChannel(r)) {
                         pending = r;
                     } else {
                         prefs().edit().remove("pending_release").apply();
@@ -82,7 +84,60 @@ public final class GitHubUpdater {
             } catch (Exception ignored) {
             }
         }
-        return pending;
+        Release current = pending;
+        if (current != null && (!matchesCurrentChannel(current) || isSkipped(current))) {
+            return null;
+        }
+        return current;
+    }
+
+    public static boolean matchesCurrentChannel(Release r) {
+        if (r == null) {
+            return false;
+        }
+        int channel = NaConfig.INSTANCE.getAutoUpdateChannel().Int();
+        if (channel == UpdateHelper.UPDATE_OFF) {
+            return false;
+        }
+        boolean beta = r.prerelease || betaParts(r.tag, r.name, r.apkName) != null;
+        return !beta || channel == UpdateHelper.UPDATE_CHANNEL_BETA;
+    }
+
+    public static boolean isBannerHidden() {
+        return prefs().getBoolean(KEY_HIDE_BANNER, false);
+    }
+
+    public static void setBannerHidden(boolean hidden) {
+        prefs().edit().putBoolean(KEY_HIDE_BANNER, hidden).apply();
+        notifyListeners();
+    }
+
+    private static boolean isSkipped(Release r) {
+        return r != null && !TextUtils.isEmpty(r.tag)
+                && TextUtils.equals(r.tag, prefs().getString(KEY_SKIPPED, null));
+    }
+
+    public static void onChannelChanged() {
+        Release current = pending;
+        if (current == null) {
+            // Загрузит и при несоответствии каналу сразу очистит prefs.
+            pendingRelease();
+        } else if (!matchesCurrentChannel(current) || !Boolean.TRUE.equals(compareReleasesLocal(current)) || isSkipped(current)) {
+            setPending(null);
+            return;
+        }
+        notifyListeners();
+    }
+
+    static void syncFromSheet(Release found, Boolean newer, boolean failed) {
+        if (failed) {
+            return;
+        }
+        if (found != null && Boolean.TRUE.equals(newer) && matchesCurrentChannel(found) && !isSkipped(found)) {
+            setPending(found);
+        } else if (Boolean.FALSE.equals(newer) || found == null) {
+            setPending(null);
+        }
     }
 
     private static void setPending(Release r) {
@@ -99,13 +154,12 @@ public final class GitHubUpdater {
                 o.put("apkName", r.apkName);
                 o.put("apkSize", r.apkSize);
                 o.put("published", r.published);
+                o.put("prerelease", r.prerelease);
                 prefs().edit().putString("pending_release", o.toString()).apply();
             }
         } catch (Exception ignored) {
         }
-        for (Runnable l : pendingListeners) {
-            l.run();
-        }
+        notifyListeners();
     }
 
     private static volatile long dlDone, dlTotal;
@@ -216,6 +270,7 @@ public final class GitHubUpdater {
         public String apkName;
         public long apkSize;
         public long published;
+        public boolean prerelease;
 
         public String displayVersion() {
             String value = TextUtils.isEmpty(tag) ? name : tag;
@@ -268,10 +323,11 @@ public final class GitHubUpdater {
         fetch((found, isNewer, failed) -> {
             checking = false;
             boolean offer = found != null && (Boolean.TRUE.equals(isNewer) || force && isNewer == null);
+            boolean skipped = isSkipped(found);
             if (!failed) {
-                setPending(found != null && Boolean.TRUE.equals(isNewer) ? found : null);
+                setPending(found != null && Boolean.TRUE.equals(isNewer) && matchesCurrentChannel(found) && !skipped ? found : null);
             }
-            if (offer && (force || !TextUtils.equals(found.tag, prefs().getString(KEY_SKIPPED, null)))) {
+            if (offer && (force || !skipped)) {
                 show(found);
             } else if (force) {
                 bulletin(failed
@@ -372,6 +428,7 @@ public final class GitHubUpdater {
             release.apkName = asset.optString("name");
             release.apkSize = asset.optLong("size");
             release.published = parseDate(item.optString("published_at"));
+            release.prerelease = item.optBoolean("prerelease");
             return release;
         }
         return null;
@@ -507,6 +564,11 @@ public final class GitHubUpdater {
             @Override
             public void onSkip() {
                 prefs().edit().putString(KEY_SKIPPED, release.tag).apply();
+                if (pending != null && TextUtils.equals(pending.tag, release.tag)) {
+                    setPending(null);
+                } else {
+                    notifyListeners();
+                }
             }
 
             @Override

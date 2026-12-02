@@ -32,4 +32,6 @@
     <string name="HGUpdating">Скачивание обновления %1$d%%</string>
     <string name="HGMd3Tiles">Чаты плитками</string>
     <string name="HGMd3EditorInfo">Живой предпросмотр на ваших чатах: форма и цвет плиток, остальные стили</string>
+    <string name="HGUpdaterShowBanner">Плашка в списке чатов</string>
+    <string name="HGUpdaterBannerHidden">Плашка скрыта. Её можно вернуть в настройках обновлений.</string>
 </resources>
