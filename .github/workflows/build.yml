@@ -182,7 +182,8 @@ jobs:
         env:
           COMMIT_ID: ${{ github.sha }}
         run: |
-          export BUILD_TIMESTAMP="$(date +%s)"
+          BUILD_TIMESTAMP=$(date +%s)
+          export BUILD_TIMESTAMP
           export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
           # shellcheck disable=SC2086
           ./gradlew --stacktrace ${GRADLE_EXTRA:-} TMessagesProj:assembleDebug
