@@ -74,6 +74,12 @@ public class HeartGramSettingsActivity extends BaseNekoSettingsActivity {
                         + "Сообщения по-прежнему шифруются, прокси их не читает. Основа: tg-ws-proxy (Flowseal).",
                 "Telegram traffic goes through a built-in local proxy and then over WebSocket to Telegram servers. "
                         + "Messages stay encrypted, the proxy cannot read them. Based on tg-ws-proxy (Flowseal)."), false, null));
+        rows.add(new Row(Kind.TOGGLE, WsProxyManager.KEY_CLOUDFLARE,
+                tr("Маршрут через Cloudflare", "Route via Cloudflare"), false, () -> {
+                    WsProxyManager.restartIfNeeded();
+                    AndroidUtilities.runOnUIThread(this::rebuild, 300);
+                }, tr("Сначала подключаться по HTTPS к шлюзам из списка Flowseal. Помогает, когда прямые шлюзы Telegram недоступны.",
+                        "Connect over HTTPS to Flowseal’s relay list first. This can help when Telegram’s direct gateways are unreachable.")));
         rows.add(new Row(Kind.TOGGLE, "wsproxy_fronting", tr("Маскировка соединения", "Connection masking"), false, null, tr(
                 "В TLS-рукопожатии подставляется другое имя сервера, чтобы соединение труднее было опознать. Сертификат при этом не проверяется. Включайте, только если без неё не подключается.",
                 "Another server name is sent in the TLS handshake so the connection is harder to recognize. The certificate is not checked. Enable only if it does not connect without it.")));
@@ -90,7 +96,7 @@ public class HeartGramSettingsActivity extends BaseNekoSettingsActivity {
         return tr("Работает на 127.0.0.1:", "Running on 127.0.0.1:") + WsProxyManager.port()
                 + (WsProxy.isRunning() ? "" : tr(" (остановлен)", " (stopped)"))
                 + "\n" + tr("Подключений: ", "Connections: ") + WsProxy.connectionsTotal.get()
-                + " (WS " + WsProxy.connectionsWs.get() + ", TCP " + WsProxy.connectionsTcp.get()
+                + " (WS " + WsProxy.connectionsWs.get() + ", CF " + WsProxy.connectionsCloudflare.get() + ", TCP " + WsProxy.connectionsTcp.get()
                 + tr(", ошибок ", ", failed ") + WsProxy.connectionsFailed.get() + ")"
                 + "\n↑ " + AndroidUtilities.formatFileSize(WsProxy.bytesUp.get())
                 + "  ↓ " + AndroidUtilities.formatFileSize(WsProxy.bytesDown.get());

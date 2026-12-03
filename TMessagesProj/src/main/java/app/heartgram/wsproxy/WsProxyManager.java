@@ -21,6 +21,7 @@ public final class WsProxyManager {
     private static final String TAG = "HeartGramWsProxy";
     private static final String K_ENABLED = "wsproxy_enabled", K_PORT = "wsproxy_port", K_SECRET = "wsproxy_secret",
             K_FRONTING = "wsproxy_fronting", K_TCP = "wsproxy_tcp", K_DC = "wsproxy_dc_ips", K_REGISTERED = "wsproxy_registered";
+    public static final String KEY_CLOUDFLARE = "wsproxy_cloudflare";
     public static final int DEFAULT_PORT = 14430;
 
     private WsProxyManager() {
@@ -45,6 +46,10 @@ public final class WsProxyManager {
 
     public static boolean tcpFallback() {
         return p().getBoolean(K_TCP, false);
+    }
+
+    static boolean cloudflare() {
+        return p().getBoolean(KEY_CLOUDFLARE, false);
     }
 
     /** Ручные адреса шлюзов в виде «2:149.154.167.220,4:149.154.167.220»; для остальных ДЦ берутся стандартные. */

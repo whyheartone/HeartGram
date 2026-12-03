@@ -137,9 +137,9 @@
     <string name="PlayerLyricsProgressInfo">How the current line fills as it is sung.</string>
     <string name="PlayerLyricsProgressVertical">Top to Bottom</string>
     <string name="PlayerLyricsAnimStyle">Lyrics Animation</string>
-    <string name="PlayerLyricsAnimStyleExtera">exteraGram</string>
-    <string name="PlayerLyricsAnimStyleHeartGram">HeartGram</string>
-    <string name="PlayerLyricsAnimStyleInfo">exteraGram: crisp fill highlight. HeartGram: glow shadow, active scale and distance blur.</string>
+    <string name="PlayerLyricsAnimStyleExtera">Regular</string>
+    <string name="PlayerLyricsAnimStyleHeartGram">Glowing text</string>
+    <string name="PlayerLyricsAnimStyleInfo">Glowing text adds a soft halo around the active lyrics.</string>
     <string name="PlayerLyricsSubtitle">Under Each Line</string>
     <string name="PlayerLyricsSubtitleInfo">Shown when the source provides it. Translations appear only in the app language.</string>
     <string name="PlayerLyricsSubtitleRomanization">Romanization</string>

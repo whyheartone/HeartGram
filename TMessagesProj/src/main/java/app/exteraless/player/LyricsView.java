@@ -582,14 +582,15 @@ public class LyricsView extends FrameLayout {
                     fillMatrix.postTranslate(0, (progress * 1.2f - 0.2f) * height);
                     fill.setLocalMatrix(fillMatrix);
                 }
-                paint.setShader(fill);
-                paint.setColor(0xffffffff);
                 float g = glow(progress);
-                if (g > 0.01f) {
-                    paint.setShadowLayer(dp(4 + 2 * g), 0, 0, ColorUtils.setAlphaComponent(colorActive, (int) (g * 0.35f * baseAlpha)));
-                } else {
+                if (g > 0.01f && com.exteragram.messenger.ExteraConfig.getLyricsAnimStyle() != 0) {
+                    paint.setColor(ColorUtils.setAlphaComponent(colorActive, Math.round(g * 0.13f * baseAlpha)));
+                    paint.setShadowLayer(dp(4 + 2 * g), 0, 0, ColorUtils.setAlphaComponent(colorActive, Math.round(g * 0.34f * baseAlpha)));
+                    layout.draw(canvas);
                     paint.clearShadowLayer();
                 }
+                paint.setShader(fill);
+                paint.setColor(0xffffffff);
                 if (words != null) {
                     drawWords(canvas, fill, cursorAt(words, currentMs()));
                 } else {

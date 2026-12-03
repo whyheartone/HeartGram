@@ -1198,6 +1198,34 @@ def test_plugin_reads_java_getters_as_fields(loader, monkeypatch):
             getattr(obj, name)
 
 
+def test_java_view_properties_call_public_setters(loader, monkeypatch):
+    class View:
+        def setClickable(self, value):
+            self.clickable = value
+
+    class ViewGroup(View):
+        def setClipChildren(self, value):
+            self.clipping = value
+
+        def setClipToPadding(self, value):
+            self.padding_clipping = value
+
+    java = types.ModuleType('java')
+    java.jclass = {'android.view.View': View, 'android.view.ViewGroup': ViewGroup}.__getitem__
+    monkeypatch.setitem(sys.modules, 'java', java)
+    loader._install_java_view_setters()
+
+    card = ViewGroup()
+    card.isClickable = False
+    card.clipChildren = False
+    card.clipToPadding = True
+    card.other = 'original setter'
+
+    assert (card.clickable, card.clipping, card.padding_clipping) == (False, False, True)
+    assert card.other == 'original setter'
+    assert not hasattr(View(), 'clipChildren')
+
+
 def test_sdk_keeps_stock_java_attribute_lookup(loader, monkeypatch):
     monkeypatch.setattr(loader, '_direct_plugin_caller', lambda: None)
     obj = _fake_java_class(loader)()

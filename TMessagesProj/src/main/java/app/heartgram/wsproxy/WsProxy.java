@@ -57,6 +57,9 @@ public final class WsProxy {
 
     /** Адрес шлюза WebSocket для дата-центров 2 и 4 (так умеет tg-ws-proxy). */
     private static final String GATEWAY_IP = "149.154.167.220";
+    // HTTPS relay domains published in Flowseal's tg-ws-proxy pool (MIT).
+    private static final String[] CF_DOMAINS = {"pclead.co.uk", "offshor.co.uk", "cakeisalie.co.uk"};
+    private static final Map<Integer, Integer> lastCloudflareRoute = new ConcurrentHashMap<>();
 
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final ExecutorService POOL = Executors.newCachedThreadPool(r -> {
@@ -66,7 +69,7 @@ public final class WsProxy {
     });
 
     public static final AtomicLong connectionsTotal = new AtomicLong(), connectionsWs = new AtomicLong(),
-            connectionsTcp = new AtomicLong(), connectionsFailed = new AtomicLong(),
+            connectionsCloudflare = new AtomicLong(), connectionsTcp = new AtomicLong(), connectionsFailed = new AtomicLong(),
             bytesUp = new AtomicLong(), bytesDown = new AtomicLong();
 
     private static final Set<Socket> clients = ConcurrentHashMap.newKeySet();
@@ -387,7 +390,13 @@ public final class WsProxy {
 
             final int dcFinal = dc;
             StringBuilder failures = new StringBuilder();
-            ws = openWs(client, dcFinal, media, failures);
+            if (WsProxyManager.cloudflare() && DC_DEFAULT_IPS.containsKey(dcFinal)) {
+                ws = openCloudflare(client, dcFinal, failures);
+                if (ws != null) connectionsCloudflare.incrementAndGet();
+            }
+            if (ws == null && !client.isClosed()) {
+                ws = openWs(client, dcFinal, media, failures);
+            }
             if (client.isClosed()) return;
             if (ws != null) {
                 connectionsWs.incrementAndGet();
@@ -472,13 +481,34 @@ public final class WsProxy {
                         Log.d(TAG, "ДЦ" + dc + " " + route);
                         return ws;
                     } catch (IOException e) {
-                        if (failures.length() != 0) failures.append(" | ");
-                        failures.append(route).append(": ").append(e.getMessage());
+                        appendFailure(failures, route, e);
                     }
                 }
             }
         }
         return null;
+    }
+
+    private static WsClient openCloudflare(Socket client, int dc, StringBuilder failures) {
+        int preferred = lastCloudflareRoute.getOrDefault(dc, 0);
+        for (int i = 0; i < CF_DOMAINS.length && !client.isClosed(); i++) {
+            int index = (preferred + i) % CF_DOMAINS.length;
+            String host = "kws" + dc + "." + CF_DOMAINS[index];
+            try {
+                WsClient ws = WsClient.connect(host, host, null, "/apiws", 3000);
+                lastCloudflareRoute.put(dc, index);
+                Log.d(TAG, "ДЦ" + dc + " через Cloudflare " + host);
+                return ws;
+            } catch (IOException e) {
+                appendFailure(failures, "Cloudflare " + host, e);
+            }
+        }
+        return null;
+    }
+
+    private static void appendFailure(StringBuilder failures, String route, IOException error) {
+        if (failures.length() != 0) failures.append(" | ");
+        failures.append(route).append(": ").append(error.getMessage());
     }
 
     private static Socket openTcp(int dc) {

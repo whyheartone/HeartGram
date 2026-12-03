@@ -898,16 +898,17 @@ public class LyricsView extends FrameLayout {
             layout.draw(canvas);
             final float fillAlpha = current ? 1f : activeness / Math.max(alpha, 0.01f);
             final int fillColor = ColorUtils.setAlphaComponent(color, (int) (Color.alpha(color) * Math.min(1f, fillAlpha)));
-            paint.setColor(fillColor);
-            float glowAmount = 0f;
             if (animStyle == ANIM_HEARTGRAM && current) {
-                glowAmount = progress < 0.15f ? progress / 0.15f : (progress < 0.65f ? 1f : Math.max(0f, 1f - (progress - 0.65f) / 0.35f));
+                final float glowAmount = progress < 0.15f ? progress / 0.15f : (progress < 0.65f ? 1f : Math.max(0f, 1f - (progress - 0.65f) / 0.35f));
                 if (glowAmount > 0.01f) {
-                    paint.setShadowLayer(dp(6 + 3 * glowAmount), 0, 0, ColorUtils.setAlphaComponent(color, (int) (glowAmount * 0.50f * Color.alpha(color))));
-                } else {
+                    // Draw glyph glow before the karaoke fill clips to a word or line.
+                    paint.setColor(ColorUtils.setAlphaComponent(color, Math.round(0.13f * glowAmount * Color.alpha(color))));
+                    paint.setShadowLayer(dp(4 + 2 * glowAmount), 0, 0, ColorUtils.setAlphaComponent(color, Math.round(0.34f * glowAmount * Color.alpha(color))));
+                    layout.draw(canvas);
                     paint.clearShadowLayer();
                 }
             }
+            paint.setColor(fillColor);
             if (progressMode == PROGRESS_VERTICAL) {
                 drawVerticalFill(canvas, layout, paint, fillColor, progress);
             } else if (words != null) {
@@ -916,9 +917,6 @@ public class LyricsView extends FrameLayout {
                 drawHorizontalFill(canvas, layout, paint, fillColor, progress);
             }
             paint.setShader(null);
-            if (glowAmount > 0f) {
-                paint.clearShadowLayer();
-            }
             paint.setColor(color);
             canvas.restore();
             if (!current || (clockPlaying || catchUpMs > 0) && progress < 1f || alpha < 1f) {

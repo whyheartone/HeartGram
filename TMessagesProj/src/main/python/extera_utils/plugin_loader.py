@@ -1910,6 +1910,42 @@ def _java_setattr(original):
     return __setattr__
 
 
+def _java_view_setattr(original, setters):
+    def __setattr__(self, name, value):
+        setter = setters.get(name)
+        if setter is None:
+            return original(self, name, value)
+        return getattr(self, setter)(value)
+
+    return __setattr__
+
+
+_java_view_setters_installed = False
+
+
+def _install_java_view_setters() -> None:
+    global _java_view_setters_installed
+    if _java_view_setters_installed:
+        return
+    _java_view_setters_installed = True
+    from java import jclass
+
+    # Some plugins use property assignment for these public Android UI setters.
+    for class_name, setters in (
+        ("android.view.View", {"isClickable": "setClickable"}),
+        ("android.view.ViewGroup", {
+            "clipChildren": "setClipChildren",
+            "clipToPadding": "setClipToPadding",
+        }),
+    ):
+        try:
+            cls = jclass(class_name)
+            _set_class_attr(cls, "__setattr__", _java_view_setattr(cls.__setattr__, setters))
+        except Exception as e:
+            print(f"[exteraless:plugin_loader] UI property setters for {class_name} failed: {e}",
+                  file=sys.stderr)
+
+
 _java_getters_installed = False
 
 
@@ -2416,6 +2452,7 @@ def _install_sandbox() -> None:
         _install_dual_member_setters()
         _install_dual_member_reads()
         _install_java_getters()
+        _install_java_view_setters()
         _install_log_capture()
         _install_dynamic_proxy_guard()
         _install_proxy_class_guard()

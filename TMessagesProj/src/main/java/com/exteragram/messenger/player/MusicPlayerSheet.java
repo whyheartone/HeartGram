@@ -1392,6 +1392,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             }
         });
         settingsSheet = sheet;
+        sheet.updateColors(getSheetResourcesProvider());
         sheet.show();
     }
 

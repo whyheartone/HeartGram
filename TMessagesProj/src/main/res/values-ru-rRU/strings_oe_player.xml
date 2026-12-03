@@ -137,9 +137,9 @@
     <string name="PlayerLyricsProgressInfo">Как заполняется текущая строка по мере исполнения.</string>
     <string name="PlayerLyricsProgressVertical">Сверху вниз</string>
     <string name="PlayerLyricsAnimStyle">Анимация текста</string>
-    <string name="PlayerLyricsAnimStyleExtera">exteraGram</string>
-    <string name="PlayerLyricsAnimStyleHeartGram">HeartGram</string>
-    <string name="PlayerLyricsAnimStyleInfo">exteraGram: плавная заливка строки. HeartGram: свечение, увеличение активной строки и размытие остальных.</string>
+    <string name="PlayerLyricsAnimStyleExtera">Обычный</string>
+    <string name="PlayerLyricsAnimStyleHeartGram">Светящийся текст</string>
+    <string name="PlayerLyricsAnimStyleInfo">В режиме «Светящийся текст» у активной строки появляется мягкий ореол.</string>
     <string name="PlayerLyricsSubtitle">Под строкой</string>
     <string name="PlayerLyricsSubtitleInfo">Показывается, если источник его даёт. Перевод — только на языке приложения.</string>
     <string name="PlayerLyricsSubtitleRomanization">Транслит</string>
