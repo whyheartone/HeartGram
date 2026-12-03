@@ -4494,11 +4494,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 .show();
     }
 
-    @Override
-    protected boolean shouldOverlayCameraViewOverNavBar() {
-        return currentAttachLayout == photoLayout && photoLayout.cameraExpanded;
-    }
-
     private void translateComment(Context ctx, Locale target) {
         translateComment(ctx, target, 0);
     }
@@ -6636,50 +6631,38 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         currentSheetAnimation.setStartDelay(20);
         currentSheetAnimation.setInterpolator(openInterpolator);
         AnimationNotificationsLocker locker = new AnimationNotificationsLocker();
-        BottomSheetDelegateInterface delegate = super.delegate;
-        final boolean[] finished = { false };
-        final boolean[] wasCancelled = { false };
-        final Runnable onAnimationEnd = () -> {
-            // idempotent: rapid dismiss cancels one animator mid-flight; original guards
-            // required both to end naturally, leaking the locker for ~5s. on cancel, leave
-            // currentSheetAnimation/appearSpringAnimation non-null so the outer
-            // cancelSheetAnimation() can still cancel the spring — otherwise it keeps
-            // pulling translation_Y to 0 and the dismiss animator can't visually close.
-            if (finished[0]) return;
-            finished[0] = true;
+        BottomSheet.BottomSheetDelegateInterface delegate = super.delegate;
+        openAnimationEnd = () -> {
+            currentSheetAnimation = null;
+            appearSpringAnimation = null;
             locker.unlock();
-            if (useHardwareLayer) {
-                container.setLayerType(View.LAYER_TYPE_NONE, null);
-            }
-            if (isFullscreen) {
-                WindowManager.LayoutParams params = getWindow().getAttributes();
-                params.flags &= ~WindowManager.LayoutParams.FLAG_FULLSCREEN;
-                getWindow().setAttributes(params);
+            currentSheetAnimationType = 0;
+            if (delegate != null) {
+                delegate.onOpenAnimationEnd();
             }
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.startAllHeavyOperations, 512);
-            if (!wasCancelled[0]) {
-                currentSheetAnimation = null;
-                appearSpringAnimation = null;
-                if (delegate != null) {
-                    delegate.onOpenAnimationEnd();
-                }
-            }
         };
         appearSpringAnimation.addEndListener((animation, cancelled, value, velocity) -> {
-            if (cancelled) wasCancelled[0] = true;
-            currentSheetAnimationType = 0;
-            onAnimationEnd.run();
+            if (appearSpringAnimation == animation && currentSheetAnimation != null && !currentSheetAnimation.isRunning()) {
+                runOpenAnimationEnd();
+            }
         });
         currentSheetAnimation.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
-                onAnimationEnd.run();
+                if (currentSheetAnimation != null && currentSheetAnimation.equals(animation)) {
+                    if (appearSpringAnimation != null && !appearSpringAnimation.isRunning()) {
+                        runOpenAnimationEnd();
+                    }
+                }
             }
 
             @Override
             public void onAnimationCancel(Animator animation) {
-                wasCancelled[0] = true;
-                onAnimationEnd.run();
+                if (currentSheetAnimation != null && currentSheetAnimation.equals(animation)) {
+                    currentSheetAnimation = null;
+                    currentSheetAnimationType = 0;
+                }
             }
         });
         locker.lock();
@@ -7825,11 +7808,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             onLayoutScrolled(dy);
         }
         updateCameraButtonVisibility(); // exteraGram 12.9.0, ChatAttachAlert.java:7775
-    }
-
-    @Override
-    protected boolean canDismissWithSwipe() {
-        return false;
     }
 
     public void updateCountButton(int animated) {

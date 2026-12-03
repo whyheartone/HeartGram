@@ -38,7 +38,9 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.GalleryAlbums;
 import org.telegram.messenger.MediaController;
+import org.telegram.utils.gallery.GalleryStore;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
@@ -153,7 +155,9 @@ public class QuickAttachMenu extends QuickTilesMenu {
 
     @Override
     protected void load() {
-        MediaController.AlbumEntry album = MediaController.allPhotosAlbumEntry;
+        GalleryAlbums gallery = new GalleryAlbums();
+        gallery.update(GalleryStore.getInstance().snapshot(), null);
+        MediaController.AlbumEntry album = gallery.allPhotos;
         ArrayList<MediaController.PhotoEntry> cached = album == null ? null : new ArrayList<>(album.photos.subList(0, Math.min(slots - 1, album.photos.size())));
         File thumbFile = new File(ApplicationLoader.getFilesDirFixed(), "cthumb.jpg");
         long thumbModified = thumbFile.lastModified();
