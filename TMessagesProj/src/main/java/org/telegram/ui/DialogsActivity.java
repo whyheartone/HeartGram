@@ -3104,7 +3104,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (viewPages == null || filterTabsView == null) {
             return;
         }
-        final boolean flat = app.heartgram.HeartGramPrefs.folderStyle() != 0 && filterTabsView.getVisibility() == View.VISIBLE;
+        final boolean flat = app.heartgram.HeartGramPrefs.folderStyle() != 0
+                && filterTabsView.getVisibility() == View.VISIBLE && filterTabsView.getAlpha() > 0f;
         final int[] tabs = new int[2], list = new int[2];
         filterTabsView.getLocationOnScreen(tabs);
         for (ViewPage page : viewPages) {
@@ -3118,7 +3119,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 continue;
             }
             page.listView.getLocationOnScreen(list);
-            int top = Math.max(0, tabs[1] + filterTabsView.getHeight() - list[1]);
+            int top = Math.min(page.listView.getHeight(), Math.max(0, tabs[1] + filterTabsView.getHeight() - list[1]));
             android.graphics.Rect cb = page.listView.getClipBounds();
             if (cb == null || cb.top != top || cb.bottom != page.listView.getHeight() || cb.right != page.listView.getWidth()) {
                 page.listView.setClipBounds(new android.graphics.Rect(0, top, page.listView.getWidth(), page.listView.getHeight()));

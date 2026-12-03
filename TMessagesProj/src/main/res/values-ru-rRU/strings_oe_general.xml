@@ -70,6 +70,7 @@
     <string name="OEGeneralResetSettingsDone">Настройки HeartGram сброшены.</string>
     <string name="OEGeneralDeleteAccount">Удалить аккаунт</string>
     <string name="DeepLFormalityDefault">Тон: как есть</string>
+    <string name="DeepLFormality">Тон перевода DeepL</string>
     <string name="DeepLFormalityInformal">Тон: неформальный</string>
     <string name="DeepLFormalityFormal">Тон: формальный</string>
     <string name="OEGeneralSavePathInfoFolder">Файлы сохраняются в Downloads/%1$s. Только буквы, цифры, пробел, точка, дефис и подчёркивание.</string>
@@ -175,6 +176,7 @@
     <string name="OEAyuRegexReversedInfo">Скрывать сообщения, которые не совпадают с выражением</string>
     <string name="OEUpdaterChecking">Проверяем обновления…</string>
     <string name="OEUpdaterLatest">У вас последняя версия</string>
+    <string name="OEUpdaterNoRelease">В этом канале нет опубликованных обновлений</string>
     <string name="OEUpdaterAvailable">Доступна версия %1$s</string>
     <string name="OEUpdaterFailedInfo">Проверьте подключение и попробуйте ещё раз</string>
     <string name="OEUpdaterCheckedJustNow">Проверено только что</string>

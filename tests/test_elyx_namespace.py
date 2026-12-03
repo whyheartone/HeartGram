@@ -1,5 +1,6 @@
 import importlib
 import json
+import py_compile
 import sys
 
 import pytest
@@ -55,6 +56,28 @@ def test_plugin_id_imports_the_plugin_root(namespace, tmp_path):
                 or name.startswith(f"{namespace.NAMESPACE_ROOT}.{plugin_id}")]
     with pytest.raises(ModuleNotFoundError):
         importlib.import_module(plugin_id)
+
+
+def test_bundled_bytecode_callbacks_use_the_installed_plugin_path(namespace, tmp_path):
+    plugin_id = "compiled_callback"
+    root = tmp_path / "ElyxPlugins" / plugin_id
+    _write(root, {
+        "widgets/__init__.py": "import sys\ndef make_callback():\n"
+                               "    return lambda: sys._getframe().f_code.co_filename\n",
+    })
+    source = root / "widgets" / "__init__.py"
+    bytecode = source.with_suffix(".pyc")
+    py_compile.compile(str(source), cfile=str(bytecode),
+                       dfile="ui/settings/platforms/__init__.py", doraise=True)
+    source.unlink()
+    namespace.register_namespace(plugin_id, str(root), [str(root)], str(tmp_path))
+    try:
+        module = importlib.import_module(f"{namespace.NAMESPACE_ROOT}.{plugin_id}.widgets")
+        callback = module.make_callback()
+        assert callback() == str(bytecode)
+    finally:
+        namespace.unregister_namespace(plugin_id)
+        namespace.evict_modules(plugin_id)
 
 
 def test_plugin_id_never_shadows_real_modules(namespace, tmp_path):

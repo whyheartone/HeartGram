@@ -115,6 +115,12 @@ public final class SettingsBackupHelper {
         mainconfig.add("chat_blur");
         mainconfig.add("disable_blur");
         mainconfig.add("view_animations");
+        mainconfig.add("round_video_output_resolution");
+        mainconfig.add("round_video_camera_resolution");
+        mainconfig.add("round_video_frame_rate");
+        mainconfig.add("round_video_video_bitrate");
+        mainconfig.add("round_video_composition");
+        mainconfig.add("rounddual_available");
 
         if (!isCloud) mainconfig.add("theme");
         mainconfig.add("selectedAutoNightType");

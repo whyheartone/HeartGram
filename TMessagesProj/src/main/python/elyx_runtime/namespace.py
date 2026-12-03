@@ -201,6 +201,21 @@ def _make_plugin_import(namespace: PluginNamespace, prefix: Optional[str] = None
 
 # Loaders
 
+class _PluginBytecodeLoader(importlib.machinery.SourcelessFileLoader):
+    """Keep the original plugin identity on callbacks from bundled bytecode."""
+
+    def get_code(self, fullname):
+        code = super().get_code(fullname)
+        path = self.get_filename(fullname)
+
+        def rebase(node):
+            constants = tuple(rebase(value) if isinstance(value, types.CodeType) else value
+                              for value in node.co_consts)
+            return node.replace(co_filename=path, co_consts=constants)
+
+        return rebase(code)
+
+
 class _WrappingLoader(importlib.abc.Loader):
     """Delegates to a real file loader, injecting the plugin-local __import__."""
 
@@ -312,7 +327,7 @@ class _ElyxFinder(importlib.abc.MetaPathFinder):
                              prefix: Optional[str] = None):
         prefix = prefix or namespace.prefix
         for init_name, factory in (("__init__.py", importlib.machinery.SourceFileLoader),
-                                   ("__init__.pyc", importlib.machinery.SourcelessFileLoader)):
+                                   ("__init__.pyc", _PluginBytecodeLoader)):
             init_path = os.path.join(namespace.root_dir, init_name)
             if os.path.isfile(init_path):
                 loader = _WrappingLoader(namespace, factory(prefix, init_path), prefix)
@@ -330,7 +345,7 @@ class _ElyxFinder(importlib.abc.MetaPathFinder):
             if kind == "package":
                 for init_name, factory in (
                         ("__init__.py", importlib.machinery.SourceFileLoader),
-                        ("__init__.pyc", importlib.machinery.SourcelessFileLoader)):
+                        ("__init__.pyc", _PluginBytecodeLoader)):
                     init_path = os.path.join(node, init_name)
                     if os.path.isfile(init_path):
                         loader = _WrappingLoader(namespace, factory(fullname, init_path), prefix)
@@ -343,7 +358,7 @@ class _ElyxFinder(importlib.abc.MetaPathFinder):
             elif kind == "bytecode":
                 path = node + ".pyc"
                 loader = _WrappingLoader(
-                    namespace, importlib.machinery.SourcelessFileLoader(fullname, path), prefix)
+                    namespace, _PluginBytecodeLoader(fullname, path), prefix)
                 return self._file_spec(fullname, loader, path)
             elif kind == "data":
                 for ext in DATA_FILE_EXTENSIONS:

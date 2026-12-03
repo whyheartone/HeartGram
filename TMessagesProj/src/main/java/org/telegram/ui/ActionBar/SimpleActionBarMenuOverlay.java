@@ -328,6 +328,11 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         this.onClosed = onClosed;
     }
 
+    float getAnchorGlassAlpha() {
+        return app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking()
+                ? 1f - Utilities.clamp01(Math.max(menuW, menuH)) : 0f;
+    }
+
     private void finish() {
         if (glass != null) {
             glass.clearReservedBounds();
@@ -741,7 +746,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             final float s = lerp(0.92f, 1f, m);
             final float ca = m;
             final View icon = startFromPill ? bar.getMenuView() : item.getIconView();
-            final float ia = 1f - Utilities.clamp01(m / (opened ? 0.35f : 0.65f));
+            final float ia = 1f - m;
+            if (startFromPill && bar instanceof View) ((View) bar).invalidate();
             if (ia > 0.004f && icon != null) {
                 computeViewRect(icon, tmpRect);
                 saveFaded(canvas, tmpRect.left, tmpRect.top, tmpRect.right, tmpRect.bottom, ia);

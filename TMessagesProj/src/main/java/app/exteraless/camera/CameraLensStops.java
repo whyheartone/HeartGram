@@ -36,6 +36,40 @@ public final class CameraLensStops {
                 && supportsUltrawideZoom(characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE));
     }
 
+    public static String describeCameras(Context context) {
+        StringBuilder report = new StringBuilder(Build.MANUFACTURER)
+                .append(' ').append(Build.MODEL).append(" / Android ").append(Build.VERSION.RELEASE);
+        CameraManager manager = (CameraManager) context.getSystemService(Context.CAMERA_SERVICE);
+        if (manager == null) return report.append("\nCameraManager unavailable").toString();
+        try {
+            for (String id : manager.getCameraIdList()) {
+                CameraCharacteristics info = manager.getCameraCharacteristics(id);
+                Integer facing = info.get(CameraCharacteristics.LENS_FACING);
+                report.append("\n\nCamera ").append(id).append(" · ")
+                        .append(facing == null ? "unknown" : switch (facing) {
+                            case CameraCharacteristics.LENS_FACING_BACK -> "back";
+                            case CameraCharacteristics.LENS_FACING_FRONT -> "front";
+                            default -> "external";
+                        });
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    android.util.Range<Float> zoom = info.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
+                    report.append("\nZoom range: ").append(zoom == null ? "unavailable" : zoom);
+                }
+                report.append("\nDigital zoom limit: ")
+                        .append(info.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM));
+                report.append("\nFocal lengths (mm): ")
+                        .append(java.util.Arrays.toString(info.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)));
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    report.append("\nPhysical IDs: ").append(info.getPhysicalCameraIds());
+                }
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+            report.append("\nCamera query failed: ").append(e.getClass().getSimpleName());
+        }
+        return report.toString();
+    }
+
     public static float[] opticalZoomRatios(Context context, String cameraId, float minZoom) {
         if (context == null || cameraId == null || Build.VERSION.SDK_INT < 28) {
             return NO_RATIOS;

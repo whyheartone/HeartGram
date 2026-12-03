@@ -1418,7 +1418,8 @@ public class FilterTabsView extends FrameLayout {
     BlurredBackgroundDrawable blurredBackgroundDrawable;
 
     public void setBlurredBackground(BlurredBackgroundDrawable drawable) {
-        setBackground(blurredBackgroundDrawable = drawable);
+        blurredBackgroundDrawable = drawable;
+        if (app.heartgram.HeartGramPrefs.folderStyle() == 0) setBackground(drawable);
     }
 
     public void scrollToTab(Tab tab, int position) {
@@ -1757,6 +1758,12 @@ public class FilterTabsView extends FrameLayout {
         }
     }
 
+    @Override
+    public void setAlpha(float alpha) {
+        super.setAlpha(alpha);
+        if (hgOnDraw != null) hgOnDraw.run();
+    }
+
     /** HeartGram: в видах «Вкладки» и «Кнопки» нет общей подложки и штатной прямоугольной подсветки нажатия. */
     @Override
     public void draw(@NonNull Canvas canvas) {
@@ -1764,9 +1771,9 @@ public class FilterTabsView extends FrameLayout {
         if (hgOnDraw != null) {
             hgOnDraw.run();
         }
-        Drawable bg = getBackground();
-        if (bg != null) {
-            bg.setAlpha(style != 0 ? 0 : 255);
+        if (blurredBackgroundDrawable != null) {
+            Drawable background = style == 0 ? blurredBackgroundDrawable : null;
+            if (getBackground() != background) setBackground(background);
         }
         if (listView != null) {
             if (style != 0 && listView.getSelectorDrawableColor() != 0) {
@@ -1781,7 +1788,7 @@ public class FilterTabsView extends FrameLayout {
     /** Нажатая вкладка подсвечивается той же формой, что и кнопка. */
     private void hgDrawPressed(Canvas canvas, int height) {
         float h = dp(app.heartgram.HeartGramPrefs.folderPillHeight());
-        float top = height / 2f - h / 2f;
+        float top = (listView.getTop() + height) / 2f - h / 2f;
         float gap = dp(3);
         float rad = Math.min(h / 2f, dp(10));
         hgPaint.setStyle(Paint.Style.FILL);
@@ -1805,7 +1812,7 @@ public class FilterTabsView extends FrameLayout {
     /** HeartGram, вид «Кнопки»: каждая папка отдельной кнопкой, выбранная подкрашена акцентом. */
     private void hgDrawButtons(Canvas canvas, int sl, int sr, int height) {
         float h = dp(app.heartgram.HeartGramPrefs.folderPillHeight());
-        float top = height / 2f - h / 2f;
+        float top = (listView.getTop() + height) / 2f - h / 2f;
         float gap = dp(3);
         float rad = Math.min(h / 2f, dp(10));
         int text = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
@@ -1818,6 +1825,10 @@ public class FilterTabsView extends FrameLayout {
             if (hgRect.width() > rad) {
                 canvas.drawRoundRect(hgRect, rad, rad, hgPaint);
             }
+        }
+        if (sr <= sl) {
+            hgDrawPressed(canvas, height);
+            return;
         }
         // выбранная кнопка: ширина вкладки под ней, позиция следует анимации селектора.
         // Так заливка точно ложится на серую кнопку и из-под неё ничего не торчит.
@@ -1846,6 +1857,7 @@ public class FilterTabsView extends FrameLayout {
         hgPaint.setColor(Theme.getColor(Theme.key_divider, resourcesProvider));
         canvas.drawRect(0, height - Math.max(1, dp(0.5f)), getMeasuredWidth(), height, hgPaint);
         hgDrawPressed(canvas, height);
+        if (indicatorWidth <= 0f) return;
         hgPaint.setStyle(Paint.Style.FILL);
         hgPaint.setColor(hgAccent());
         hgRect.set(cx - w / 2f, height - dp(3), cx + w / 2f, height + dp(3));
@@ -1860,7 +1872,7 @@ public class FilterTabsView extends FrameLayout {
         if ((hgStyle == 2) != hgUnderPass) {
             return;
         }
-        final int height = getMeasuredHeight();
+        final int height = listView.getBottom();
         selectorDrawable.setAlpha((int) (255 * listView.getAlpha()));
         float indicatorX = 0;
         float indicatorWidth = 0;
@@ -1914,7 +1926,7 @@ public class FilterTabsView extends FrameLayout {
                 counterVisible = tabView.tabCounterVisible;
             }
         }
-        if (indicatorWidth != 0) {
+        if (indicatorWidth != 0 || hgStyle != 0) {
             canvas.save();
             canvas.translate(listView.getTranslationX(), 0);
             canvas.scale(listView.getScaleX(), 1f, listView.getPivotX() + listView.getX(), listView.getPivotY());
@@ -1928,7 +1940,9 @@ public class FilterTabsView extends FrameLayout {
                 canvas.restore();
                 return;
             } else if (hgStyle == 2) {
-                hgDrawButtons(canvas, (int) (indicatorX - dp(internalPadding) - add), (int) (indicatorX + indicatorWidth + dp(internalPadding) + add), height);
+                int left = indicatorWidth > 0 ? (int) (indicatorX - dp(internalPadding) - add) : 0;
+                int right = indicatorWidth > 0 ? (int) (indicatorX + indicatorWidth + dp(internalPadding) + add) : 0;
+                hgDrawButtons(canvas, left, right, height);
                 canvas.restore();
                 return;
             }

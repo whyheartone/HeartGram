@@ -384,15 +384,16 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         if (glassMenu != null) {
             final float alpha = computeMenuPill(menuPillRect);
             // a menu growing out of the pill takes over its glass
-            final boolean pillInOverlay = isMenuPillInOverlay();
-            if (alpha > 0 && menuPillRect.width() > 0 && !pillInOverlay) {
+            final float anchorAlpha = isMenuPillInOverlay() && openMenuOverlay != null
+                    ? openMenuOverlay.getAnchorGlassAlpha() : 1f;
+            if (alpha > 0 && menuPillRect.width() > 0 && anchorAlpha > 0f) {
                 final float radius = menuPillRect.height() / 2f;
                 if (Math.abs(radius - glassMenuRadius) > 0.5f) {
                     glassMenuRadius = radius;
                     glassMenu.setRadius(radius);
                 }
                 glassMenu.setBounds((int) menuPillRect.left - p, (int) menuPillRect.top - p, (int) menuPillRect.right + p, (int) menuPillRect.bottom + p);
-                glassMenu.setAlpha((int) (255 * alpha * menuPillAlpha));
+                glassMenu.setAlpha(Math.round(255 * alpha * menuPillAlpha * anchorAlpha));
                 glassMenu.draw(canvas);
             }
         }

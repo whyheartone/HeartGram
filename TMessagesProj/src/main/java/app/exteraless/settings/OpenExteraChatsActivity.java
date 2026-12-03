@@ -320,6 +320,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     private int rememberLastUsedCameraRow = -1;
     private int zoomSliderRow = -1;
     private int staticZoomRow = -1;
+    private int cameraDiagnosticsRow = -1;
     private int cameraDividerRow = -1;
 
     // Photos
@@ -701,6 +702,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         }
         zoomSliderRow = addRow("zoomSlider");
         staticZoomRow = addRow("staticZoom");
+        cameraDiagnosticsRow = addRow("cameraDiagnostics", "OEChatsCameraDiagnostics");
         cameraDividerRow = addRow();
 
         photoHeaderRow = addRow("photoHeader");
@@ -1840,6 +1842,16 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 // от типа камеры зависит, показывать ли группу расширенных настроек
                 reloadList();
             });
+            return;
+        } else if (position == cameraDiagnosticsRow) {
+            if (getParentActivity() == null) return;
+            String report = app.exteraless.camera.CameraLensStops.describeCameras(getParentActivity());
+            showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                    .setTitle(getString(R.string.OEChatsCameraDiagnostics))
+                    .setMessage(report)
+                    .setPositiveButton(getString(R.string.Copy), (dialog, which) -> AndroidUtilities.addToClipboard(report))
+                    .setNegativeButton(getString(R.string.Close), null)
+                    .create());
             return;
         } else if (position == videoMessagesCameraRow) {
             showOptions(view, videoMessagesCameraOptions(), index -> {
@@ -3021,6 +3033,8 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 CharSequence[] options = cameraTypeOptions();
                 cell.setTextAndValue(getString(R.string.OEChatsCameraType),
                         options[clampIndex(cameraTypeIndex(), options.length)], true);
+            } else if (position == cameraDiagnosticsRow) {
+                cell.setTextAndValue(getString(R.string.OEChatsCameraDiagnostics), "", false);
             } else if (position == videoMessagesCameraRow) {
                 CharSequence[] options = videoMessagesCameraOptions();
                 cell.setTextAndValue(getString(R.string.CameraInVideoMessages),
@@ -3158,7 +3172,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         private boolean isSettings(int position) {
             return position == doubleTapIncomingRow || position == doubleTapOutgoingRow
                     || position == bottomButtonRow || position == cameraTypeRow || position == stickerTimeRow
-                    || position == videoMessagesCameraRow || position == doubleTapSeekDurationRow
+                    || position == cameraDiagnosticsRow || position == videoMessagesCameraRow || position == doubleTapSeekDurationRow
                     || position == videoPlayerDecoderRow
                     || position == searchHashtagChatRow || position == searchHashtagChannelRow
                     || position == openLinkConfirmationRow || position == transcribeProviderRow

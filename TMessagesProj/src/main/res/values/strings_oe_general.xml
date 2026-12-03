@@ -74,6 +74,7 @@
     <string name="OEGeneralResetSettingsDone">HeartGram preferences have been reset.</string>
     <string name="OEGeneralDeleteAccount">Delete Account</string>
     <string name="DeepLFormalityDefault">Tone: as it comes</string>
+    <string name="DeepLFormality">DeepL tone</string>
     <string name="DeepLFormalityInformal">Tone: informal</string>
     <string name="DeepLFormalityFormal">Tone: formal</string>
     <string name="OEGeneralNagramHeader">Extras</string>
@@ -178,6 +179,7 @@
     <string name="OEAyuRegexReversedInfo">Hide messages that don\'t match the expression</string>
     <string name="OEUpdaterChecking">Checking for updates…</string>
     <string name="OEUpdaterLatest">You have the latest version</string>
+    <string name="OEUpdaterNoRelease">No updates published for this channel</string>
     <string name="OEUpdaterAvailable">Version %1$s is available</string>
     <string name="OEUpdaterFailedInfo">Check your connection and try again</string>
     <string name="OEUpdaterCheckedJustNow">Checked just now</string>

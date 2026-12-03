@@ -75,7 +75,7 @@ public final class GitHubUpdater {
                     r.published = o.optLong("published");
                     r.prerelease = o.optBoolean("prerelease", betaParts(r.tag, r.name, r.apkName) != null);
                     // уже установленное, устаревшее или не подходящее под выбранный канал не показываем
-                    if (Boolean.TRUE.equals(compareReleasesLocal(r)) && matchesCurrentChannel(r)) {
+                    if (!Boolean.FALSE.equals(compareReleasesLocal(r)) && matchesCurrentChannel(r)) {
                         pending = r;
                     } else {
                         prefs().edit().remove("pending_release").apply();
@@ -122,7 +122,7 @@ public final class GitHubUpdater {
         if (current == null) {
             // Загрузит и при несоответствии каналу сразу очистит prefs.
             pendingRelease();
-        } else if (!matchesCurrentChannel(current) || !Boolean.TRUE.equals(compareReleasesLocal(current)) || isSkipped(current)) {
+        } else if (!matchesCurrentChannel(current) || Boolean.FALSE.equals(compareReleasesLocal(current)) || isSkipped(current)) {
             setPending(null);
             return;
         }
@@ -131,6 +131,7 @@ public final class GitHubUpdater {
 
     public static void setAutoCheckChannel(int channel) {
         NaConfig.INSTANCE.getAutoUpdateChannel().setConfigInt(channel);
+        prefs().edit().remove(KEY_LAST_CHECK).apply();
         if (channel == UpdateHelper.UPDATE_OFF) {
             UpdateHelper.cleanAppUpdate();
         }
@@ -330,6 +331,10 @@ public final class GitHubUpdater {
         checking = true;
         fetch((found, isNewer, failed) -> {
             checking = false;
+            if (channel != NaConfig.INSTANCE.getAutoUpdateChannel().Int()) {
+                if (NaConfig.INSTANCE.getAutoUpdateChannel().Int() != UpdateHelper.UPDATE_OFF) check(force);
+                return;
+            }
             boolean offer = found != null && (Boolean.TRUE.equals(isNewer) || force && isNewer == null);
             boolean skipped = isSkipped(found);
             if (!failed) {
@@ -340,13 +345,15 @@ public final class GitHubUpdater {
             } else if (force) {
                 bulletin(failed
                         ? LocaleController.getString(R.string.OEUpdateCheckFailed)
-                        : LocaleController.getString(R.string.YourVersionIsLatestNax), failed);
+                        : LocaleController.getString(found == null ? R.string.OEUpdaterNoRelease
+                                : R.string.YourVersionIsLatestNax), failed);
             }
         });
     }
 
     public static void fetch(CheckCallback callback) {
-        final boolean prerelease = NaConfig.INSTANCE.getAutoUpdateChannel().Int() == UpdateHelper.UPDATE_CHANNEL_BETA;
+        final int channel = NaConfig.INSTANCE.getAutoUpdateChannel().Int();
+        final boolean prerelease = channel == UpdateHelper.UPDATE_CHANNEL_BETA;
         new Thread(() -> {
             Release release = null;
             Boolean newer = null;
@@ -356,7 +363,9 @@ public final class GitHubUpdater {
                 if (release != null) {
                     newer = isNewer(release);
                 }
-                prefs().edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply();
+                if (channel == NaConfig.INSTANCE.getAutoUpdateChannel().Int()) {
+                    prefs().edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply();
+                }
             } catch (Exception e) {
                 failed = true;
                 FileLog.e("GitHubUpdater: check failed", e);
@@ -414,11 +423,12 @@ public final class GitHubUpdater {
     }
 
     private static Release latest(boolean prerelease) throws Exception {
-        JSONObject wrapper = getJson(API + "/releases?per_page=10");
+        JSONObject wrapper = getJson(API + "/releases?per_page=30");
         JSONArray releases = wrapper == null ? null : wrapper.optJSONArray("items");
         if (releases == null) {
             return null;
         }
+        Release selected = null;
         for (int i = 0; i < releases.length(); i++) {
             JSONObject item = releases.optJSONObject(i);
             if (item == null || item.optBoolean("draft") || item.optBoolean("prerelease") && !prerelease) {
@@ -437,9 +447,29 @@ public final class GitHubUpdater {
             release.apkSize = asset.optLong("size");
             release.published = parseDate(item.optString("published_at"));
             release.prerelease = item.optBoolean("prerelease");
-            return release;
+            if (!prerelease && betaParts(release.tag, release.name, release.apkName) != null) continue;
+            if (selected == null || comparePublishedReleases(release, selected) > 0) selected = release;
         }
-        return null;
+        return selected;
+    }
+
+    private static int comparePublishedReleases(Release left, Release right) {
+        int[] leftVersion = version(left.tag, left.name, left.apkName);
+        int[] rightVersion = version(right.tag, right.name, right.apkName);
+        if (leftVersion != null && rightVersion != null) {
+            int order = compareBeta(leftVersion, rightVersion);
+            if (order != 0) return order;
+            int[] leftBeta = betaParts(left.tag, left.name, left.apkName);
+            int[] rightBeta = betaParts(right.tag, right.name, right.apkName);
+            if (leftBeta != null && rightBeta != null) {
+                order = compareBeta(leftBeta, rightBeta);
+                if (order != 0) return order;
+            }
+            if (left.prerelease != right.prerelease) return left.prerelease ? -1 : 1;
+        } else if (leftVersion != null || rightVersion != null) {
+            return leftVersion != null ? 1 : -1;
+        }
+        return Long.compare(left.published, right.published);
     }
 
     private static JSONObject pickAsset(JSONArray assets) {
@@ -512,9 +542,7 @@ public final class GitHubUpdater {
             }
         }
         if (BuildConfig.BUILD_TIMESTAMP > 0) {
-            JSONObject item = getJson(API + "/releases/tags/" + Uri.encode(release.tag));
-            long published = item == null ? 0 : parseDate(item.optString("published_at"));
-            return published > BuildConfig.BUILD_TIMESTAMP * 1000L;
+            return release.published > BuildConfig.BUILD_TIMESTAMP * 1000L;
         }
         return versionOrder != null ? Boolean.FALSE : null;
     }

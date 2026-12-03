@@ -103,6 +103,7 @@ public class SettingsHelper {
                 "defaultDeleteMenu", "DefaultDeleteMenu");
         moveRows("chats", "media", "cameraType", "extendedSettings", "videoMessagesCamera",
                 "seamlessSwitching", "extendedFramesPerSecond", "cameraStabilization", "cameraMirrorMode", "startWithWideAngleCamera",
+                "cameraDiagnostics",
                 "rememberLastUsedCamera", "zoomSlider", "staticZoom", "alwaysSendInHD", "hdrPhotos",
                 "disableInstantCamera", "DisableInstantCamera", "doubleTapSeekDuration", "preferOriginalQuality",
                 "videoPlayerDecoder", "VideoPlayerDecoder", "swipeToPip", "unmuteWithVolumeButtons",
