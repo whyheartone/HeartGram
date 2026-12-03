@@ -131,8 +131,13 @@ public final class PluginServices {
         // pluginId сюда не передаётся (зовётся из сгенерированного байткода), но он
         // зашит в classKey: ClassProxyFactory.generateInternal собирает ключ как
         // pluginId + ":" + sha256(spec), а двоеточие в __id__ запрещено валидатором.
-        if (!PluginPermissions.check(pluginIdOfClassKey(classKey), PluginPermissions.HOOKS,
-                "invokeSuper")) {
+        String pluginId = pluginIdOfClassKey(classKey);
+        if (pluginId == null) {
+            return null;
+        }
+        String permission = ClassProxyFactory.classNeedsHooks(classKey)
+                ? PluginPermissions.HOOKS : PluginPermissions.UI;
+        if (!PluginPermissions.check(pluginId, permission, "invokeSuper")) {
             return null;
         }
         return ClassProxyFactory.invokeSuper(classKey, proxy, methodSig, args);

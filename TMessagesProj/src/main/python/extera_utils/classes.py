@@ -588,6 +588,10 @@ class Base:
             raise AttributeError(name)
         return getattr(java, name)
 
+    def onMeasure(self, width_measure_spec, height_measure_spec):
+        # Compiled plugins can use Python's built-in super().onMeasure().
+        return super().onMeasure(width_measure_spec, height_measure_spec)
+
     # -- instantiation --
 
     @classmethod
@@ -683,6 +687,9 @@ class Base:
         try:
             return fn(self, *args)
         except Exception:
+            if py_key.startswith("onMeasure|"):
+                # Let the Java dispatcher measure with the superclass if the override fails.
+                raise
             return _dispatch_failed(info, py_key, fn.__name__)
         finally:
             _dispatch_state.ctx = prev
