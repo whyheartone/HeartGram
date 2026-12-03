@@ -14,7 +14,7 @@
 Клиент собирается в GitHub Actions, обновляется по воздуху (OTA) из релизов этого репозитория.
 Оригинальный README exteraless: [README.exteraless.md](README.exteraless.md). Дорожная карта: [docs/ROADMAP.md](docs/ROADMAP.md).
 
-Пакет приложения `com.heartgram.messanger`
+Пакет приложения `com.heartgram.messenger`
 
 ## Сборка
 
