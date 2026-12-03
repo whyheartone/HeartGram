@@ -371,6 +371,14 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
         result.setText(summary);
         card.addView(result, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
 
+        if (!detected.isEmpty()) {
+            TextView actions = new TextView(context);
+            actions.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            actions.setTextColor(colors.onSurface);
+            actions.setText(detectedActions(detected));
+            card.addView(actions, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 8, 0, 0));
+        }
+
         TextView action = new TextView(context);
         action.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         action.setTextColor(colors.primary);
@@ -382,6 +390,14 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
             action.setText(getString(expanded ? R.string.ShowLess : R.string.MoreInfo));
         });
         return card;
+    }
+
+    static CharSequence detectedActions(List<String> permissions) {
+        List<CharSequence> labels = new ArrayList<>(permissions.size());
+        for (String permission : permissions) {
+            labels.add(PluginPermissionsActivity.shortTitleOf(permission));
+        }
+        return TextUtils.join(" · ", labels);
     }
 
     private TextView createChip(Context context, int iconRes, CharSequence text) {

@@ -412,6 +412,39 @@ def test_text_sending_is_still_marshaled_to_the_ui_thread(sdk, monkeypatch):
     assert sent == [params]
 
 
+def test_exteragram_text_keywords_preserve_reply_context(sdk, monkeypatch):
+    sent = []
+    params = types.SimpleNamespace()
+    topic = types.SimpleNamespace(getId=lambda: 42)
+    monkeypatch.setattr(sdk.client, '_require', lambda *args: None)
+    monkeypatch.setattr(sdk.client, '_new_text_params', lambda *args: params)
+    monkeypatch.setattr(sdk.client, '_send_on_ui_thread', lambda fn: fn())
+    monkeypatch.setattr(sdk.client, 'get_send_messages_helper',
+                        lambda account: types.SimpleNamespace(sendMessage=sent.append))
+    sdk.client.send_text(peer=123, text='track', searchLinks=False,
+                         replyToTopMsg=topic, account=1)
+    assert sent == [params]
+    assert params.replyToTopMsg is topic and params.searchLinks is False
+
+
+def test_reswaga_photo_keywords_reach_native_media_sender(sdk, monkeypatch):
+    prepared = []
+    required = []
+    reply, topic, entities, account_instance = object(), object(), object(), object()
+    monkeypatch.setattr(sdk.client, '_require', lambda *args: required.append(args))
+    monkeypatch.setattr(sdk.client, 'get_account_instance', lambda account: account_instance)
+    monkeypatch.setattr(sdk.client, '_parse_caption', lambda text, mode: ('caption', entities))
+    monkeypatch.setattr(sdk.client, '_jclass',
+                        lambda name: types.SimpleNamespace(prepareSendingPhoto=lambda *args: prepared.append(args)))
+    sdk.client.send_photo(peer=123, file_path='/cache/card.jpg', caption='<b>caption</b>',
+                          parse_mode='HTML', searchLinks=False, replyToMsg=reply,
+                          replyToTopMsg=topic, account=1)
+    assert required == [('messages.send', 'send_photo')]
+    args, = prepared
+    assert args[:7] == (account_instance, '/cache/card.jpg', None, None, 123, reply, topic)
+    assert args[9] is entities and args[19] == 'caption'
+
+
 def test_send_message_turns_a_params_dict_into_a_java_hash_map(sdk, monkeypatch):
     class FakeHashMap(dict):
         def put(self, key, value):

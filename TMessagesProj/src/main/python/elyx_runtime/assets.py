@@ -246,6 +246,11 @@ class Assets:
         return self._dir
 
     @property
+    def files(self) -> dict[str, Path]:
+        """Direct files indexed by their original names, including extensions."""
+        return {child.name: child for child in sorted(self._dir.iterdir()) if child.is_file()}
+
+    @property
     def parent(self) -> Optional["Assets"]:
         if self._parent is not None:
             return self._parent

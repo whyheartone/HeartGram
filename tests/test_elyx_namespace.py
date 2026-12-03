@@ -24,6 +24,14 @@ def _write(root, files):
         path.write_text(text)
 
 
+def test_asset_directory_lists_paths_with_original_filenames(namespace, tmp_path):
+    assets = importlib.import_module("elyx_runtime.assets")
+    _write(tmp_path, {"fonts/Onest-Bold.ttf": "font", "fonts/subdir/other.ttf": "nested"})
+    assert dict(assets.Assets(tmp_path).fonts.files.items()) == {
+        "Onest-Bold.ttf": (tmp_path / "fonts" / "Onest-Bold.ttf").absolute()
+    }
+
+
 def test_plugin_id_imports_the_plugin_root(namespace, tmp_path):
     plugin_id = "zwylibprobe"
     root = tmp_path / "extract"

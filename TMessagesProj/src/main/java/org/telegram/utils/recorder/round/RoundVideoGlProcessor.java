@@ -102,6 +102,7 @@ final class RoundVideoGlProcessor {
     private long switchUnblurDurationNs;
     private int switchExpectedWaitMs;
     private float switchOldBlurRadiusPx;
+    private boolean switchPreview;
     private RoundVideoSession.CameraFacing switchFromFacing;
     private RoundVideoSession.CameraFacing switchToFacing;
     private int swapTimingFrames;
@@ -321,6 +322,14 @@ final class RoundVideoGlProcessor {
             @NonNull RoundVideoSession.CameraFacing from,
             @NonNull RoundVideoSession.CameraFacing to
     ) {
+        beginCameraSwitch(from, to, false);
+    }
+
+    public void beginCameraSwitch(
+            @NonNull RoundVideoSession.CameraFacing from,
+            @NonNull RoundVideoSession.CameraFacing to,
+            boolean switchPreview
+    ) {
         Handler currentHandler = handler;
         if (!started || currentHandler == null) {
             return;
@@ -338,9 +347,14 @@ final class RoundVideoGlProcessor {
             switchOldBlurRadiusPx = 0f;
             switchState = SWITCH_BLUR_OLD;
             cameraSwitchStartNs = switchStageStartNs = SystemClock.elapsedRealtimeNanos();
+            this.switchPreview = switchPreview;
             switchFromFacing = from;
             switchToFacing = to;
             configureSwitchTiming(RoundVideoSwitchTimingStore.getAverageMs(from, to));
+            if (switchPreview) {
+                switchCrossfadeDurationNs = 120_000_000L;
+                switchUnblurDurationNs = 60_000_000L;
+            }
             diagnostics.log("synthetic camera switch started: from=" + from
                     + ", to=" + to
                     + ", expectedWaitMs=" + switchExpectedWaitMs
@@ -711,7 +725,7 @@ final class RoundVideoGlProcessor {
             }
             lastFrameTime = frameTime;
             if (switchState != SWITCH_NONE) {
-                renderPreviewAndNotify(cameraTexture, matrix);
+                if (!switchPreview) renderPreviewAndNotify(cameraTexture, matrix);
                 if (!newCameraSessionReady) {
                     return;
                 }
@@ -784,6 +798,10 @@ final class RoundVideoGlProcessor {
 
     private void renderPreviewAndNotify(int cameraTexture, @NonNull float[] matrix) {
         renderPreview(cameraTexture, matrix);
+        notifySelectedFrame();
+    }
+
+    private void notifySelectedFrame() {
         Runnable selectedFrameListener = dualSwitchFrameListener;
         if (selectedFrameListener != null) {
             dualSwitchFrameListener = null;
@@ -793,6 +811,12 @@ final class RoundVideoGlProcessor {
 
     private void renderPreview(int cameraTexture, @NonNull float[] matrix) {
         if (previewEglSurface == EGL14.EGL_NO_SURFACE || overlayRenderer == null) return;
+        makePreviewCurrent();
+        overlayRenderer.renderPreview(cameraTexture, matrix, previewOutputWidth, previewOutputHeight);
+        submitPreviewFrame();
+    }
+
+    private void makePreviewCurrent() {
         if (!EGL14.eglMakeCurrent(
                 eglDisplay,
                 previewEglSurface,
@@ -802,12 +826,9 @@ final class RoundVideoGlProcessor {
             throw new IllegalStateException("Unable to make preview EGL surface current: 0x"
                     + Integer.toHexString(EGL14.eglGetError()));
         }
-        overlayRenderer.renderPreview(
-                cameraTexture,
-                matrix,
-                previewOutputWidth,
-                previewOutputHeight
-        );
+    }
+
+    private void submitPreviewFrame() {
         if (!EGL14.eglSwapBuffers(eglDisplay, previewEglSurface)) {
             throw new IllegalStateException("Unable to swap preview EGL buffers: 0x"
                     + Integer.toHexString(EGL14.eglGetError()));
@@ -863,22 +884,26 @@ final class RoundVideoGlProcessor {
                 }
             }
 
-            overlayRenderer.renderSwitch(
-                    switchOldBlurRadiusPx,
-                    newBlur,
-                    mix,
-                    outputWidth,
-                    outputHeight
-            );
+            final float blurRadius = switchPreview ? Math.min(switchOldBlurRadiusPx, 14f) : switchOldBlurRadiusPx;
+            overlayRenderer.renderSwitch(blurRadius, newBlur, mix, outputWidth, outputHeight, false);
             syntheticFrames++;
             long presentationTime = getRealtimePresentationTime();
             if (presentationTime < presentationTimeLimitNs) {
                 submitFrame(presentationTime);
             }
+            if (switchPreview && previewEglSurface != EGL14.EGL_NO_SURFACE) {
+                makePreviewCurrent();
+                overlayRenderer.renderSwitch(blurRadius, newBlur, mix, previewOutputWidth, previewOutputHeight, true);
+                submitPreviewFrame();
+            }
             long revealDurationNs = switchCrossfadeDurationNs + switchUnblurDurationNs;
             if (switchState == SWITCH_UNBLUR_NEW && elapsed >= revealDurationNs) {
                 overlayRenderer.finishCameraSwitch(now);
                 switchState = SWITCH_NONE;
+                if (switchPreview) {
+                    switchPreview = false;
+                    notifySelectedFrame();
+                }
                 diagnostics.log("synthetic camera switch completed: elapsedMs="
                         + (now - cameraSwitchStartNs) / 1_000_000f
                         + ", syntheticFrames=" + syntheticFrames);

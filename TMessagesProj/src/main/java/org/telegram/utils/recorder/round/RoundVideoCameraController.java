@@ -1002,7 +1002,7 @@ final class RoundVideoCameraController {
         cameraSwitchStartedNs = SystemClock.elapsedRealtimeNanos();
         diagnostics.log("camera device switch started: from=" + activeFacing + ", to=" + facing);
         if (useCameraX) {
-            glProcessor.beginCameraSwitch(activeFacing, facing);
+            glProcessor.beginCameraSwitch(activeFacing, facing, true);
             cameraXConfigured = false;
             openCameraXIfReady();
             return;

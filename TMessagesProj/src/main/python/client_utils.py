@@ -488,7 +488,16 @@ def _new_text_params(peer_id, text, parse_mode=None):
     return params
 
 
-def send_text(peer_id, text, replyToMsg=None, parse_mode=None, account=None):
+def _send_argument(value, alias, name, alias_name):
+    if value is not None and alias is not None:
+        raise TypeError(f"pass {name} or {alias_name}, not both")
+    if value is None and alias is None:
+        raise TypeError(f"missing required argument: {name}")
+    return value if value is not None else alias
+
+
+def send_text(peer_id=None, text=None, replyToMsg=None, parse_mode=None, account=None,
+              *, peer=None, replyToTopMsg=None, searchLinks=None):
     """Send a text message to *peer_id*.
 
     replyToMsg must be a MessageObject; raw integer message ids cannot be
@@ -496,15 +505,21 @@ def send_text(peer_id, text, replyToMsg=None, parse_mode=None, account=None):
     warning. parse_mode is 'HTML' or 'Markdown'.
     """
     _require("messages.send", "send_text")
+    peer_id = _send_argument(peer_id, peer, "peer_id", "peer")
+    if text is None:
+        raise TypeError("missing required argument: text")
+    resolved = _resolve_account(account, "send_text")
     params = _new_text_params(peer_id, text, parse_mode)
-    if replyToMsg is not None:
-        if hasattr(replyToMsg, "getId") or hasattr(replyToMsg, "messageOwner"):
-            params.replyToMsg = replyToMsg
+    for key, reply in (("replyToMsg", replyToMsg), ("replyToTopMsg", replyToTopMsg)):
+        if reply is None:
+            continue
+        if hasattr(reply, "getId") or hasattr(reply, "messageOwner"):
+            setattr(params, key, reply)
         else:
-            _log("send_text: replyToMsg must be a MessageObject; "
-                 "integer ids are not resolvable in this build — ignored")
-    _send_on_ui_thread(lambda: get_send_messages_helper(
-        _resolve_account(account, "send_text")).sendMessage(params))
+            _log(f"send_text: {key} must be a MessageObject; ignoring integer message id")
+    if searchLinks is not None:
+        params.searchLinks = bool(searchLinks)
+    _send_on_ui_thread(lambda: get_send_messages_helper(resolved).sendMessage(params))
 
 
 def send_message(params: dict, parse_mode=None, account=None):
@@ -575,9 +590,13 @@ def _send_on_ui_thread(fn):
         _on_ui_thread(fn)
 
 
-def send_photo(peer_id, path, caption=None, high_quality=False, parse_mode=None,
-               replyToMsg=None, account=None):
+def send_photo(peer_id=None, path=None, caption=None, high_quality=False, parse_mode=None,
+               replyToMsg=None, account=None, *, peer=None, file_path=None,
+               replyToTopMsg=None, searchLinks=None):
     """Send a photo file to *peer_id* (high_quality=True sends it as a document).
+
+    The SDK aliases `peer` and `file_path` are accepted. Photo captions
+    do not produce link previews, so `searchLinks` is accepted for compatibility.
 
     Uses SendMessagesHelper.prepareSendingPhoto (24-arg overload:
     accountInstance, imageFilePath, thumbFilePath, imageUri, dialogId,
@@ -587,13 +606,15 @@ def send_photo(peer_id, path, caption=None, high_quality=False, parse_mode=None,
     quickReplyShortcutId, effectId, payStars).
     """
     _require("messages.send", "send_photo")
+    peer_id = _send_argument(peer_id, peer, "peer_id", "peer")
+    path = _send_argument(path, file_path, "path", "file_path")
     resolved = _resolve_account(account, "send_photo")
     caption_str, entities = _parse_caption(caption, parse_mode)
 
     def _send():
         _jclass("org.telegram.messenger.SendMessagesHelper").prepareSendingPhoto(
             get_account_instance(resolved), str(path), None, None, int(peer_id),
-            replyToMsg, None, None, None, entities, None, None, 0, None, None,
+            replyToMsg, replyToTopMsg, None, None, entities, None, None, 0, None, None,
             True, 0, 0, bool(high_quality), caption_str, None, 0, 0, 0)
 
     _on_ui_thread(_send)

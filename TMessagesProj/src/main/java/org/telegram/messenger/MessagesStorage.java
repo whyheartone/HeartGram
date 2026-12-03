@@ -5014,6 +5014,14 @@ public class MessagesStorage extends BaseController {
                         message.readAttachPath(data, getUserConfig().clientUserId);
                         data.reuse();
                         if (message.media != null) {
+                            if (MessageObject.isOut(message) && (message.ttl == Integer.MAX_VALUE
+                                    || message.media.ttl_seconds == Integer.MAX_VALUE)
+                                    && NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+                                // The attachment must be copied before its original file is removed.
+                                AyuSavePreferences prefs = new AyuSavePreferences(message, currentAccount);
+                                prefs.setDialogId(dialogId);
+                                AyuMessagesController.getInstance().onMessageDeleted(prefs, false);
+                            }
                             if (!addFilesToDelete(message, filesToDelete, idsToDelete, namesToDelete, true)) {
                                 continue;
                             } else {

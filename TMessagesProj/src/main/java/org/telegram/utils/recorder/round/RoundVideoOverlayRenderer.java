@@ -469,7 +469,8 @@ final class RoundVideoOverlayRenderer {
             float newBlur,
             float mix,
             int outputWidth,
-            int outputHeight
+            int outputHeight,
+            boolean preview
     ) {
         if (switchNewFrameCaptured) {
             renderNewSwitchBlur(Math.min(oldBlurRadius, getSwitchNewMaximumBlurRadiusPx()));
@@ -505,7 +506,7 @@ final class RoundVideoOverlayRenderer {
         GLES20.glUniform1f(transitionProgram.newBlurHandle, newBlur);
         GLES20.glUniform1f(transitionProgram.mixHandle, mix);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
-        renderWatermarks();
+        if (!preview) renderWatermarks();
     }
 
     void finishCameraSwitch(long frameTimeNs) {

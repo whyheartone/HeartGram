@@ -34737,7 +34737,8 @@ public class ChatActivity extends BaseFragment implements
             }
 
             if (!isAyuDeleted && NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
-                if (message.messageOwner.ttl > 0 || message.isVoiceOnce() || message.isRoundOnce()) {
+                if (message.isSecretMedia() && (message.messageOwner.ttl > 0
+                        || message.messageOwner.media != null && message.messageOwner.media.ttl_seconds > 0)) {
                     boolean isExpiredVideo = AyuMessageUtils.isExpiredDocument(message);
                     boolean isExpiredPhoto = AyuMessageUtils.isExpiredPhoto(message);
                     if (!isExpiredPhoto && message.isPhoto()) {
@@ -34749,7 +34750,7 @@ public class ChatActivity extends BaseFragment implements
                         options.add(0, AyuConstants.OPTION_TTL_SAVE);
                         icons.add(0, R.drawable.msg_download);
                     }
-                    if (!isExpiredVideo && !isExpiredPhoto) {
+                    if (!message.isOut() && !isExpiredVideo && !isExpiredPhoto) {
                         int idx = options.isEmpty() ? 0 : options.size() - 1;
                         items.add(idx, getString(R.string.BurnTtlMessage));
                         options.add(idx, AyuConstants.OPTION_TTL);
@@ -37284,20 +37285,35 @@ public class ChatActivity extends BaseFragment implements
             case AyuConstants.OPTION_HISTORY:
                 presentFragment(new AyuMessageHistory(selectedObject));
                 break;
-            case AyuConstants.OPTION_TTL:
-                AyuState.setAllowReadPacket(true, 1);
-                if (selectedObject.messageOwner.ttl == 0x7FFFFFFF) {
-                    selectedObject.messageOwner.ttl = 1;
-                }
-                sendSecretMessageRead(selectedObject, true, true);
-
-                var prefs = new AyuSavePreferences(selectedObject.messageOwner, currentAccount);
-                prefs.setDialogId(selectedObject.getDialogId());
-                AyuMessagesController.getInstance().onMessageDeleted(prefs);
-
-                Utilities.globalQueue.postRunnable(() -> sendSecretMediaDelete(selectedObject, true), 1000);
-                BotWebViewVibrationEffect.SELECTION_CHANGE.vibrate();
+            case AyuConstants.OPTION_TTL: {
+                final MessageObject message = selectedObject;
+                final AyuSavePreferences prefs = new AyuSavePreferences(message.messageOwner, currentAccount);
+                prefs.setDialogId(message.getDialogId());
+                Utilities.globalQueue.postRunnable(() -> {
+                    final AyuMessagesController archive = AyuMessagesController.getInstance();
+                    archive.onMessageDeleted(prefs, false);
+                    final String path = archive.getMediaPath(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId());
+                    final boolean saved = !TextUtils.isEmpty(path) && new File(path).isFile();
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (getDialogId() != message.getDialogId() || getParentActivity() == null) return;
+                        if (!saved) {
+                            BulletinFactory.of(ChatActivity.this).createErrorBulletin(app.heartgram.HeartGramLabels.tr(
+                                    "Медиа ещё не сохранено в AyuMoments. Проверь «Сохранять медиа» и дай файлу загрузиться.",
+                                    "Media hasn't been saved in AyuMoments yet. Check Save media and let the file download.")).show();
+                            return;
+                        }
+                        if (message.messageOwner.ttl <= 0 && message.messageOwner.media != null) {
+                            message.messageOwner.ttl = message.messageOwner.media.ttl_seconds;
+                        }
+                        AyuState.setAllowReadPacket(true, 1);
+                        sendSecretMessageRead(message, true, true);
+                        final Runnable delete = sendSecretMediaDelete(message, true);
+                        if (delete != null) delete.run();
+                        BotWebViewVibrationEffect.SELECTION_CHANGE.vibrate();
+                    });
+                });
                 break;
+            }
             case AyuConstants.OPTION_TTL_SAVE:
                 if ((Build.VERSION.SDK_INT <= 28 || BuildVars.NO_SCOPED_STORAGE) && getParentActivity().checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
                     getParentActivity().requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 4);

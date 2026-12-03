@@ -217,7 +217,18 @@ public class AyuMessagesController {
                 () -> deletedMessageDao.exists(prefs.getUserId(), prefs.getDialogId(), prefs.getTopicId(), prefs.getMessageId())
         );
 
-        if (exists == null || exists) {
+        if (exists == null) {
+            return;
+        }
+        if (exists) {
+            final String savedPath = getMediaPath(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId());
+            if (prefs.getMessage().media != null && (TextUtils.isEmpty(savedPath) || !new java.io.File(savedPath).isFile())) {
+                final DeletedMessage attachment = new DeletedMessage();
+                AyuMessageUtils.mapMedia(prefs, attachment, true);
+                if (!TextUtils.isEmpty(attachment.mediaPath) && new java.io.File(attachment.mediaPath).isFile()) {
+                    updateMediaPath(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId(), attachment.mediaPath);
+                }
+            }
             return;
         }
 

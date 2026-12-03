@@ -1369,6 +1369,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         cameraFlipFirstFrameReady = false;
         cameraFlipAnimationCompleted = false;
         cameraFlipStartedRealtimeMs = SystemClock.elapsedRealtime();
+        if (ChatsConfig.cameraType() == ChatsConfig.CAMERA_TYPE_CAMERA_X) {
+            // The GL transition is shown in both preview and output for CameraX.
+            cameraFlipAnimationCompleted = true;
+            updateButtons();
+            return;
+        }
         showCameraSwitchPlaceholder();
         previewContainer.animate().cancel();
         previewContainer.setRotationY(0f);

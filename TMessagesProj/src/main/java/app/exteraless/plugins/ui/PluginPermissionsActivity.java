@@ -241,6 +241,12 @@ public class PluginPermissionsActivity extends BaseFragment {
         boolean legacy = !plugin.permissionsDeclared;
         List<String> requested = requestedFor(plugin);
         int level = PluginTrustLevel.getLevel(pluginId);
+        final Map<String, List<String>> capabilities = PluginCapabilityScan.load(pluginId);
+        final List<String> detected = PluginCapabilityScan.ordered(capabilities);
+        if (!detected.isEmpty()) {
+            items.add(UItem.asHeader(getString(R.string.HGPluginScanTitle)));
+            items.add(UItem.asShadow(PluginInstallBottomSheet.detectedActions(detected)));
+        }
 
         // Уровень идёт первым: он главнее отдельных разрешений и определяет,
         // какие из них вообще можно выдать.
@@ -257,7 +263,6 @@ public class PluginPermissionsActivity extends BaseFragment {
         boolean hooks = false;
         // Улики разбора: по ним видно, откуда разрешение вообще взялось.
         // Читаются из записанного при установке, файл заново не разбирается.
-        final Map<String, List<String>> capabilities = PluginCapabilityScan.load(pluginId);
         if (PluginCapabilityScan.isObfuscated(capabilities)) {
             if (obfuscationView == null) {
                 android.widget.FrameLayout frame = new android.widget.FrameLayout(getContext());
