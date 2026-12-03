@@ -187,6 +187,15 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
     }
 
     @Override
+    public void scrollToRow(String key, Runnable unknown) {
+        if (key.equals("updater:channel") || key.equals("updater:banner")) {
+            showDialog(new app.exteraless.updater.UpdaterSheet(this, key));
+            return;
+        }
+        super.scrollToRow(key, unknown);
+    }
+
+    @Override
     protected void onItemClick(View view, int position, float x, float y) {
         if (position == generalRow) {
             presentFragment(new OpenExteraGeneralActivity());

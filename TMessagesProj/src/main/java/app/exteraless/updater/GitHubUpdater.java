@@ -129,6 +129,14 @@ public final class GitHubUpdater {
         notifyListeners();
     }
 
+    public static void setAutoCheckChannel(int channel) {
+        NaConfig.INSTANCE.getAutoUpdateChannel().setConfigInt(channel);
+        if (channel == UpdateHelper.UPDATE_OFF) {
+            UpdateHelper.cleanAppUpdate();
+        }
+        onChannelChanged();
+    }
+
     static void syncFromSheet(Release found, Boolean newer, boolean failed) {
         if (failed) {
             return;

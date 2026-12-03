@@ -968,6 +968,12 @@ public class UItem extends AdapterWithDiffUtils.Item implements Cloneable {
         }
 
         public V createView(Context context, RecyclerListView listView, int currentAccount, int classGuid, Theme.ResourcesProvider resourcesProvider) {
+            return createView(context, currentAccount, classGuid, resourcesProvider);
+        }
+
+        /** Factory signature used by settings plugins before the RecyclerListView parameter was added. */
+        @Deprecated
+        public V createView(Context context, int currentAccount, int classGuid, Theme.ResourcesProvider resourcesProvider) {
             return null;
         }
 

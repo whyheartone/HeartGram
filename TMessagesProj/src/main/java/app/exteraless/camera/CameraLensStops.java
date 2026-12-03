@@ -27,6 +27,15 @@ public final class CameraLensStops {
     private CameraLensStops() {
     }
 
+    public static boolean supportsUltrawideZoom(android.util.Range<Float> range) {
+        return range != null && range.getLower() > 0f && range.getLower() < 0.95f && range.getUpper() >= 1f;
+    }
+
+    public static boolean supportsUltrawideZoom(CameraCharacteristics characteristics) {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                && supportsUltrawideZoom(characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE));
+    }
+
     public static float[] opticalZoomRatios(Context context, String cameraId, float minZoom) {
         if (context == null || cameraId == null || Build.VERSION.SDK_INT < 28) {
             return NO_RATIOS;
@@ -60,6 +69,17 @@ public final class CameraLensStops {
         fillWideGaps(stops);
         addReachStop(stops, telephoto[telephoto.length - 1], max);
         dropCrowdedStops(stops);
+        return toArray(stops);
+    }
+
+    static float[] buildRoundVideoToggleStops(float min, float max, float[] opticalRatios) {
+        ArrayList<Float> stops = new ArrayList<>();
+        if (min < 1f - EPSILON) addDistinctStop(stops, min);
+        addDistinctStop(stops, clamp(1f, min, max));
+        float[] telephoto = telephotoRatios(opticalRatios, max);
+        if (telephoto.length == 0 && max >= 2f) addDistinctStop(stops, 2f);
+        for (float ratio : telephoto) addDistinctStop(stops, clamp(ratio, min, max));
+        if (max >= 5f) addDistinctStop(stops, 5f);
         return toArray(stops);
     }
 

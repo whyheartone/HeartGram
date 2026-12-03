@@ -277,8 +277,51 @@ public class CameraXSession {
      * каждом шаге превью пересобирается, потому что частота задаётся при сборке.
      */
     private void bindSingleUseCases() {
+        CameraSelector standard = isFrontface ? CameraSelector.DEFAULT_FRONT_CAMERA : CameraSelector.DEFAULT_BACK_CAMERA;
+        if (recorderControlsZoom && !isFrontface) {
+            CameraSelector withUltrawide = ultrawideRearSelector();
+            if (withUltrawide != null) {
+                bindSingleUseCases(withUltrawide);
+                if (camera != null) return;
+            }
+        }
+        bindSingleUseCases(standard);
+    }
+
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    private CameraSelector ultrawideRearSelector() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null;
         try {
-            cameraSelector = isFrontface ? CameraSelector.DEFAULT_FRONT_CAMERA : CameraSelector.DEFAULT_BACK_CAMERA;
+            List<CameraInfo> rearCameras = CameraSelector.DEFAULT_BACK_CAMERA.filter(provider.getAvailableCameraInfos());
+            CameraInfo widest = null;
+            float minimumRatio = 1f;
+            for (CameraInfo info : rearCameras) {
+                Range<Float> range = Camera2CameraInfo.from(info)
+                        .getCameraCharacteristic(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
+                if (CameraLensStops.supportsUltrawideZoom(range) && range.getLower() < minimumRatio) {
+                    widest = info;
+                    minimumRatio = range.getLower();
+                }
+            }
+            if (widest == null || widest.equals(rearCameras.get(0))) return null;
+            String id = Camera2CameraInfo.from(widest).getCameraId();
+            return new CameraSelector.Builder().requireLensFacing(CameraSelector.LENS_FACING_BACK)
+                    .addCameraFilter(cameras -> {
+                        ArrayList<CameraInfo> matching = new ArrayList<>(1);
+                        for (CameraInfo info : cameras) {
+                            if (id.equals(Camera2CameraInfo.from(info).getCameraId())) matching.add(info);
+                        }
+                        return matching;
+                    }).build();
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
+        }
+    }
+
+    private void bindSingleUseCases(CameraSelector selector) {
+        try {
+            cameraSelector = selector;
             if (!provider.hasCamera(cameraSelector)) {
                 isInitiated = false;
                 return;

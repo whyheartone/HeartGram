@@ -38,6 +38,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Set;
 
+import app.exteraless.camera.CameraLensStops;
 import app.exteraless.camera.CameraXSession;
 import app.exteraless.chats.ChatsConfig;
 import org.telegram.ui.Stories.recorder.DualCameraView;
@@ -149,7 +150,7 @@ final class RoundVideoCameraController {
     private static final int MAXIMUM_SOURCE_SHORT_SIDE = 1088;
     private static final int MAXIMUM_SOURCE_LONG_SIDE = 1920;
     private static final int MAXIMUM_CROP_OVERSIZE_PERCENT = 15;
-    private static final float MAXIMUM_UI_ZOOM_RATIO = 4f;
+    private static final float MAXIMUM_UI_ZOOM_RATIO = 10f;
     private static final long FRAME_METRICS_PERIOD_NS = 5_000_000_000L;
     private static final long FRAME_GAP_WARNING_NS = 50_000_000L;
     private static final long FRAME_GAP_SEVERE_NS = 100_000_000L;
@@ -832,6 +833,7 @@ final class RoundVideoCameraController {
             sourceCropSize = Math.min(shortSide(recordingSize), getSourceCropSize(outputResolution, activeCameraResolution));
             minimumZoomRatio = min;
             maximumZoomRatio = Math.min(max, MAXIMUM_UI_ZOOM_RATIO);
+            diagnostics.log("CameraX zoom range: id=" + id + ", min=" + minimumZoomRatio + ", max=" + maximumZoomRatio);
             initializeZoomForSelectedCamera();
             if (recorder == null) {
                 createRecordingPipeline();
@@ -2206,7 +2208,11 @@ final class RoundVideoCameraController {
                         + ", reason=" + e);
             }
         }
-        if (selectedCandidate == null) selectedCandidate = fallbackCandidate;
+        if (selectedCandidate == null || (facing == RoundVideoSession.CameraFacing.BACK
+                && fallbackCandidate != null && CameraLensStops.supportsUltrawideZoom(fallbackCandidate.characteristics)
+                && !CameraLensStops.supportsUltrawideZoom(selectedCandidate.characteristics))) {
+            selectedCandidate = fallbackCandidate;
+        }
         if (selectedCandidate == null) {
             throw new IllegalStateException("Requested camera is not available");
         }
@@ -2466,9 +2472,11 @@ final class RoundVideoCameraController {
             @NonNull CameraCandidate current,
             @NonNull RoundVideoSession.CameraFacing facing
     ) {
-        return facing == RoundVideoSession.CameraFacing.BACK
-                && hasFlashUnit(candidate.characteristics)
-                && !hasFlashUnit(current.characteristics);
+        if (facing != RoundVideoSession.CameraFacing.BACK) return false;
+        boolean candidateUltrawide = CameraLensStops.supportsUltrawideZoom(candidate.characteristics);
+        boolean currentUltrawide = CameraLensStops.supportsUltrawideZoom(current.characteristics);
+        if (candidateUltrawide != currentUltrawide) return candidateUltrawide;
+        return hasFlashUnit(candidate.characteristics) && !hasFlashUnit(current.characteristics);
     }
 
     private static boolean hasFlashUnit(@NonNull CameraCharacteristics characteristics) {

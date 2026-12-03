@@ -20,6 +20,7 @@ import static org.telegram.messenger.LocaleController.getString;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.ColorFilter;
+import android.graphics.Rect;
 import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -64,6 +65,7 @@ import org.telegram.ui.Components.LayoutHelper;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.Set;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
@@ -120,6 +122,7 @@ public class PlayerSettingsSheet extends BottomSheet {
 
     private final Delegate delegate;
     private final boolean settingsRows;
+    private final HashMap<String, View> settingViews = new HashMap<>();
     private final SwitchingResourcesProvider colors;
     private final Theme.ResourcesProvider baseResourcesProvider;
     private boolean externalColorUpdates;
@@ -256,35 +259,31 @@ public class PlayerSettingsSheet extends BottomSheet {
         final ViewGroup chips = createToggleGroup(context, card);
 
         if (settingsRows) {
-            addChip(chips, getString(R.string.OEPlayerUseHeartGram), ExteraConfig::getNewPlayerStyle, value -> {
+            addChip(chips, "md3Player", getString(R.string.OEPlayerUseHeartGram), ExteraConfig::getNewPlayerStyle, value -> {
                 ExteraConfig.setNewPlayerStyle(value);
-                reloadPlayerAppearance();
-            });
-            addChip(chips, getString(R.string.OEAppearanceMd3Player), AppearanceConfig.md3Player::Bool, value -> {
-                AppearanceConfig.md3Player.setConfigBool(value);
                 reloadPlayerAppearance();
             });
         }
 
-        addChip(chips, getString(R.string.PlayerCoverColors), ExteraConfig::getPlayerCoverColors, value -> {
+        addChip(chips, "playerCoverColors", getString(R.string.PlayerCoverColors), ExteraConfig::getPlayerCoverColors, value -> {
             ExteraConfig.setPlayerCoverColors(value);
             onSettingChanged(previewView::refresh, this.delegate::onCoverColorsChanged);
         });
-        addChip(chips, getString(R.string.PlayerRhythmBackground), ExteraConfig::getPlayerRhythmBackground, value -> {
+        addChip(chips, "playerRhythmBackground", getString(R.string.PlayerRhythmBackground), ExteraConfig::getPlayerRhythmBackground, value -> {
             ExteraConfig.setPlayerRhythmBackground(value);
             onSettingChanged(previewView::refresh, this.delegate::onRhythmBackgroundChanged);
         });
-        addChip(chips, getString(R.string.PlayerParticles), ExteraConfig::getPlayerParticles, value -> {
+        addChip(chips, "playerParticles", getString(R.string.PlayerParticles), ExteraConfig::getPlayerParticles, value -> {
             ExteraConfig.setPlayerParticles(value);
             onSettingChanged(previewView::refresh, this.delegate::onRhythmBackgroundChanged);
         });
-        addChip(chips, getString(R.string.PlayerMotionCovers), ExteraConfig::getPlayerMotionCovers, value -> {
+        addChip(chips, "playerMotionCovers", getString(R.string.PlayerMotionCovers), ExteraConfig::getPlayerMotionCovers, value -> {
             ExteraConfig.setPlayerMotionCovers(value);
             onSettingChanged(previewView::refresh, this.delegate::onMotionCoversChanged);
         });
 
         if (CanvasRepository.isSupported()) {
-            addChip(chips, getString(R.string.PlayerYandexCanvas),
+            addChip(chips, "playerYandexCanvas", getString(R.string.PlayerYandexCanvas),
                     () -> YandexCanvasRepository.isLoggedIn() && ExteraConfig.getPlayerYandexCanvas(),
                     value -> {
                         if (value && !YandexCanvasRepository.isLoggedIn()) {
@@ -340,7 +339,7 @@ public class PlayerSettingsSheet extends BottomSheet {
     private void buildLyricsSection(Context context) {
         final Md3Card providersCard = createCard(context, getString(R.string.PlayerLyricsOnline), sections[1]);
         final ViewGroup onlineGroup = createToggleGroup(context, providersCard);
-        addDynamicChip(onlineGroup,
+        addDynamicChip(onlineGroup, "lyricsOnline",
                 () -> {
                     final LyricsProvider[] all = LyricsProvider.values();
                     final Set<String> enabled = ExteraConfig.getLyricsProviders();
@@ -360,14 +359,14 @@ public class PlayerSettingsSheet extends BottomSheet {
 
         final ViewGroup providersGroup = createToggleGroup(context, providersCard);
         for (LyricsProvider provider : LyricsProvider.values()) {
-            addChip(providersGroup, provider.title,
+            addChip(providersGroup, "lyricsProvider_" + provider.id, provider.title,
                     () -> ExteraConfig.getLyricsProviders().contains(provider.id),
                     value -> toggleLyricsProvider(provider));
         }
         addCardInfo(providersCard, getString(R.string.PlayerLyricsOnlineInfo));
 
         final Md3Card progressCard = createCard(context, getString(R.string.PlayerLyricsProgress), sections[1]);
-        addSegmented(progressCard, new String[]{
+        addSegmented(progressCard, "lyricsProgress", new String[]{
                 getString(R.string.BlurOff),
                 getString(R.string.PlayerLyricsProgressHorizontal),
                 getString(R.string.PlayerLyricsProgressVertical)
@@ -378,7 +377,7 @@ public class PlayerSettingsSheet extends BottomSheet {
         addCardInfo(progressCard, getString(R.string.PlayerLyricsProgressInfo));
 
         final Md3Card animCard = createCard(context, getString(R.string.PlayerLyricsAnimStyle), sections[1]);
-        addSegmented(animCard, new String[]{
+        addSegmented(animCard, "lyricsAnimStyle", new String[]{
                 getString(R.string.PlayerLyricsAnimStyleExtera),
                 getString(R.string.PlayerLyricsAnimStyleHeartGram)
         }, ExteraConfig::getLyricsAnimStyle, index -> {
@@ -388,7 +387,7 @@ public class PlayerSettingsSheet extends BottomSheet {
         addCardInfo(animCard, getString(R.string.PlayerLyricsAnimStyleInfo));
 
         final Md3Card subtitleCard = createCard(context, getString(R.string.PlayerLyricsSubtitle), sections[1]);
-        addSegmented(subtitleCard, new String[]{
+        addSegmented(subtitleCard, "lyricsSubtitle", new String[]{
                 getString(R.string.BlurOff),
                 getString(R.string.PlayerLyricsSubtitleTranslation),
                 getString(R.string.PlayerLyricsSubtitleRomanization)
@@ -401,7 +400,7 @@ public class PlayerSettingsSheet extends BottomSheet {
 
     private void buildMiniSection(Context context) {
         final Md3Card progressCard = createCard(context, getString(R.string.OEPlayerMiniProgress), sections[2]);
-        addSegmented(progressCard, new String[]{
+        addSegmented(progressCard, "playerMiniProgress", new String[]{
                 app.heartgram.HeartGramLabels.tr("Волна", "Wave"),
                 app.heartgram.HeartGramLabels.tr("Кольцо", "Ring"),
                 app.heartgram.HeartGramLabels.tr("Линия", "Line"),
@@ -417,7 +416,7 @@ public class PlayerSettingsSheet extends BottomSheet {
                 "Progress style around the play button: animated wave ring, smooth ring, or bottom line."));
 
         final Md3Card appearanceCard = createCard(context, getString(R.string.OEPlayerStyleMini), sections[2]);
-        addSegmented(appearanceCard, new String[]{
+        addSegmented(appearanceCard, "playerMiniCover", new String[]{
                 getString(R.string.OEPlayerMiniCoverRounded),
                 getString(R.string.OEPlayerMiniCoverRound),
                 getString(R.string.OEPlayerMiniCoverHidden)
@@ -429,24 +428,24 @@ public class PlayerSettingsSheet extends BottomSheet {
         });
 
         final ViewGroup chips = createToggleGroup(context, appearanceCard);
-        addChip(chips, getString(R.string.PlayerCoverColorsMini), ExteraConfig::getPlayerMiniCoverColors, value -> {
+        addChip(chips, "playerMiniCoverColors", getString(R.string.PlayerCoverColorsMini), ExteraConfig::getPlayerMiniCoverColors, value -> {
             ExteraConfig.setPlayerMiniCoverColors(value);
             onSettingChanged(previewView::refresh, this.delegate::onCoverColorsChanged);
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
         });
-        addChip(chips, getString(R.string.OEPlayerMiniPrevious), AppearanceConfig.miniPlayerShowPrev::Bool, value -> {
+        addChip(chips, "miniPlayerShowPrev", getString(R.string.OEPlayerMiniPrevious), AppearanceConfig.miniPlayerShowPrev::Bool, value -> {
             AppearanceConfig.miniPlayerShowPrev.setConfigBool(value);
             previewView.refresh();
             refreshParts();
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
         });
-        addChip(chips, getString(R.string.OEPlayerMiniArtist), AppearanceConfig.miniPlayerShowArtist::Bool, value -> {
+        addChip(chips, "miniPlayerShowArtist", getString(R.string.OEPlayerMiniArtist), AppearanceConfig.miniPlayerShowArtist::Bool, value -> {
             AppearanceConfig.miniPlayerShowArtist.setConfigBool(value);
             previewView.refresh();
             refreshParts();
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
         });
-        addChip(chips, getString(R.string.OEAppearanceMd3MiniPlayer), AppearanceConfig.md3MiniPlayer::Bool, value -> {
+        addChip(chips, "md3MiniPlayer", getString(R.string.OEAppearanceMd3MiniPlayer), AppearanceConfig.md3MiniPlayer::Bool, value -> {
             AppearanceConfig.md3MiniPlayer.setConfigBool(value);
             previewView.refresh();
             refreshParts();
@@ -480,9 +479,9 @@ public class PlayerSettingsSheet extends BottomSheet {
         return group;
     }
 
-    private void addChip(ViewGroup group, String label, BoolSupplier getter, BoolConsumer onChange) {
+    private void addChip(ViewGroup group, String key, String label, BoolSupplier getter, BoolConsumer onChange) {
         if (settingsRows) {
-            addSettingsRow(group, () -> label, getter, onChange);
+            addSettingsRow(group, key, () -> label, getter, onChange);
             return;
         }
         final Chip chip = new Chip(group.getContext(), label, getter, onChange);
@@ -490,9 +489,9 @@ public class PlayerSettingsSheet extends BottomSheet {
         group.addView(chip);
     }
 
-    private void addDynamicChip(ViewGroup group, java.util.function.Supplier<String> labelSupplier, BoolSupplier getter, BoolConsumer onChange) {
+    private void addDynamicChip(ViewGroup group, String key, java.util.function.Supplier<String> labelSupplier, BoolSupplier getter, BoolConsumer onChange) {
         if (settingsRows) {
-            addSettingsRow(group, labelSupplier, getter, value -> {
+            addSettingsRow(group, key, labelSupplier, getter, value -> {
                 onChange.accept(value);
                 refreshParts();
             });
@@ -512,7 +511,7 @@ public class PlayerSettingsSheet extends BottomSheet {
         group.addView(chip);
     }
 
-    private void addSettingsRow(ViewGroup group, java.util.function.Supplier<String> label,
+    private void addSettingsRow(ViewGroup group, String key, java.util.function.Supplier<String> label,
                                 BoolSupplier getter, BoolConsumer onChange) {
         TextCheckCell row = new TextCheckCell(group.getContext(), 0, false, colors);
         row.setHeight(48);
@@ -533,13 +532,40 @@ public class PlayerSettingsSheet extends BottomSheet {
             }
         });
         group.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        registerSetting(key, row, row);
     }
 
-    private void addSegmented(Md3Card card, String[] options, IntSupplier getter, IntConsumer onSelect) {
+    private void addSegmented(Md3Card card, String key, String[] options, IntSupplier getter, IntConsumer onSelect) {
         final Segmented seg = new Segmented(card.getContext(), options, getter, onSelect);
         seg.inset = true;
         parts.add(seg);
         card.body.addView(seg, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, 0, 10, 0, 2));
+        if (settingsRows) {
+            for (TextView item : seg.items) registerSetting(key, card, item);
+        }
+    }
+
+    private void registerSetting(String key, View target, View longPressView) {
+        settingViews.put(key, target);
+        longPressView.setOnLongClickListener(view -> {
+            AndroidUtilities.addToClipboard("https://t.me/HeartGramSettings/appearance?r=player:" + key);
+            BulletinFactory.of(container, resourcesProvider).createCopyLinkBulletin().show();
+            return true;
+        });
+    }
+
+    public void focusSetting(String key) {
+        View target = settingViews.get(key);
+        if (target == null) return;
+        for (android.view.ViewParent parent = target.getParent(); parent != null; parent = parent.getParent()) {
+            for (int i = 0; i < sections.length; i++) {
+                if (parent == sections[i]) {
+                    selectTab(i, false);
+                    target.post(() -> target.requestRectangleOnScreen(new Rect(0, 0, target.getWidth(), target.getHeight())));
+                    return;
+                }
+            }
+        }
     }
 
     private void addCardInfo(Md3Card card, String text) {

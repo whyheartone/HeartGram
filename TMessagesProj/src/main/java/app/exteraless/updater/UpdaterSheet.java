@@ -35,6 +35,7 @@ import org.telegram.messenger.browser.Browser;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LineProgressView;
 import org.telegram.ui.Components.RadialProgressView;
@@ -89,6 +90,10 @@ public class UpdaterSheet extends BottomSheet {
     private GitHubUpdater.Release release;
 
     public UpdaterSheet(BaseFragment fragment) {
+        this(fragment, null);
+    }
+
+    public UpdaterSheet(BaseFragment fragment, String setting) {
         super(fragment.getParentActivity(), false, fragment.getResourceProvider());
         this.fragment = fragment;
         fixNavigationBar();
@@ -200,8 +205,12 @@ public class UpdaterSheet extends BottomSheet {
         GradientDrawable segmentsBg = new GradientDrawable();
         segmentsBg.setCornerRadius(dp(24));
         segmentsBg.setColor(ColorUtils.blendARGB(getThemedColor(Theme.key_graySection), getThemedColor(Theme.key_dialogBackground), 0.3f));
-        segmentsBg.setStroke(dp(1), ColorUtils.setAlphaComponent(getThemedColor(Theme.key_dialogTextGray2), 0x3A));
         segments.setBackground(segmentsBg);
+        GradientDrawable segmentsOutline = new GradientDrawable();
+        segmentsOutline.setCornerRadius(dp(24));
+        segmentsOutline.setColor(android.graphics.Color.TRANSPARENT);
+        segmentsOutline.setStroke(dp(1), ColorUtils.setAlphaComponent(getThemedColor(Theme.key_dialogTextGray2), 0x3A));
+        segments.setForeground(segmentsOutline);
         for (int i = 0; i < CHANNELS.length; i++) {
             final int index = i;
             TextView segment = new TextView(context);
@@ -212,6 +221,7 @@ public class UpdaterSheet extends BottomSheet {
             segment.setPadding(dp(8), 0, dp(8), 0);
             segment.setText(getString(CHANNEL_NAMES[i]));
             segment.setOnClickListener(v -> selectChannel(index));
+            segment.setOnLongClickListener(v -> copySettingLink("updater:channel"));
             channelSegments[i] = segment;
             segments.addView(segment, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f, i == 0 ? 0 : 2, 0, i == CHANNELS.length - 1 ? 0 : 2, 0));
         }
@@ -228,8 +238,8 @@ public class UpdaterSheet extends BottomSheet {
         bannerRow.setGravity(Gravity.CENTER_VERTICAL);
         bannerRow.setMinimumHeight(dp(50));
         bannerRow.setPadding(dp(14), dp(10), dp(14), dp(10));
-        bannerRow.setBackground(Theme.createRoundRectDrawable(dp(16), getThemedColor(Theme.key_graySection)));
-        bannerRow.setForeground(Theme.createRadSelectorDrawable(getThemedColor(Theme.key_listSelector), 16, 16));
+        bannerRow.setBackground(Theme.createRadSelectorDrawable(
+                getThemedColor(Theme.key_graySection), getThemedColor(Theme.key_listSelector), 16, 16));
 
         TextView bannerLabel = new TextView(context);
         bannerLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
@@ -240,12 +250,13 @@ public class UpdaterSheet extends BottomSheet {
         Switch bannerSwitch = new Switch(context, resourcesProvider);
         bannerSwitch.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
         bannerSwitch.setChecked(!GitHubUpdater.isBannerHidden(), false);
-        bannerRow.addView(bannerSwitch, LayoutHelper.createLinear(37, 20, Gravity.CENTER_VERTICAL, 12, 0, 0, 0));
+        bannerRow.addView(bannerSwitch, LayoutHelper.createLinear(48, 34, Gravity.CENTER_VERTICAL, 12, 0, 0, 0));
         bannerRow.setOnClickListener(v -> {
             boolean showBanner = !bannerSwitch.isChecked();
             bannerSwitch.setChecked(showBanner, true);
             GitHubUpdater.setBannerHidden(!showBanner);
         });
+        bannerRow.setOnLongClickListener(v -> copySettingLink("updater:banner"));
         content.addView(bannerRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 16, 0, 0));
 
         content.addView(createLink(context, R.drawable.msg_link, getString(R.string.OEUpdaterAllReleases), () ->
@@ -255,12 +266,23 @@ public class UpdaterSheet extends BottomSheet {
         sheetScroll.setVerticalScrollBarEnabled(false);
         sheetScroll.addView(content, new FrameLayout.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         setCustomView(sheetScroll);
+        if (setting != null) {
+            View target = "updater:banner".equals(setting) ? bannerRow : channelHeader;
+            target.post(() -> target.requestRectangleOnScreen(new android.graphics.Rect(
+                    0, 0, target.getWidth(), target.getHeight())));
+        }
         updateChannel();
         if (GitHubUpdater.isDownloading() && GitHubUpdater.downloadingRelease() != null) {
             attachToDownload();
         } else {
             check();
         }
+    }
+
+    private boolean copySettingLink(String key) {
+        AndroidUtilities.addToClipboard("https://t.me/HeartGramSettings/settings?r=" + key);
+        BulletinFactory.of(container, resourcesProvider).createCopyLinkBulletin().show();
+        return true;
     }
 
     private View createLogo(Context context) {
@@ -324,11 +346,7 @@ public class UpdaterSheet extends BottomSheet {
         if (index == currentChannelIndex()) {
             return;
         }
-        NaConfig.INSTANCE.getAutoUpdateChannel().setConfigInt(CHANNELS[index]);
-        if (CHANNELS[index] == UpdateHelper.UPDATE_OFF) {
-            UpdateHelper.cleanAppUpdate();
-        }
-        GitHubUpdater.onChannelChanged();
+        GitHubUpdater.setAutoCheckChannel(CHANNELS[index]);
         animateLayout();
         updateChannel();
         if (!downloading) {

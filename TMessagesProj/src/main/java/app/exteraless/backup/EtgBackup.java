@@ -10,11 +10,14 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.exteragram.messenger.ExteraConfig;
 
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
+import org.telegram.utils.settings.EnumSetting;
+import org.telegram.utils.settings.SharedSettings;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -32,9 +35,11 @@ import app.exteraless.general.GeneralConfig;
 import app.exteraless.icons.IconPacksConfig;
 import app.exteraless.pillstack.PillStackConfig;
 import app.exteraless.plugins.PluginsConstants;
+import app.exteraless.updater.GitHubUpdater;
 import app.exteraless.utils.UtilsConfig;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.config.ConfigItem;
+import tw.nekomimi.nekogram.helpers.remote.UpdateHelper;
 import xyz.nextalone.nagram.NaConfig;
 
 /**
@@ -563,7 +568,8 @@ public final class EtgBackup {
         integer(list, "glassOutlineStyle", AppearanceConfig.glassOutlineStyle, 0, 2);
         integer(list, "stickerShape", ChatsConfig.stickerShape, 0, 2);
         integer(list, "doubleTapSeekDuration", ChatsConfig.doubleTapSeekDuration, 0, 3);
-        integer(list, "cameraType", ChatsConfig.cameraType, 0, 2);
+        integer(list, "cameraType", ChatsConfig.cameraType,
+                ChatsConfig.CAMERA_TYPE_SYSTEM, ChatsConfig.CAMERA_TYPE_TELEGRAM);
         integer(list, "videoMessagesCamera", NaConfig.INSTANCE.getCameraInVideoMessages(), 0, 2);
 
         // Провайдеры перевода нумерованы по-разному: 0/1/2/3 у exteraGram против 8/1/3/7 у NagramX.
@@ -766,8 +772,30 @@ public final class EtgBackup {
         bool(list, "playerParticles", AppearanceConfig.playerParticles);
         bool(list, "playerSpeedPitch", AppearanceConfig.playerSpeedPitch);
         integer(list, "playerMode", AppearanceConfig.playerMode, 0, 10);
+        exteraBool(list, "lyricsOnline", ExteraConfig::getLyricsOnline, ExteraConfig::setLyricsOnline);
+        text(list, SECTION_EXTERA, "lyricsProviders", AppearanceConfig.lyricsProviders, value -> value.length() <= 256);
+        integer(list, "lyricsProgress", AppearanceConfig.lyricsProgress, 0, 2);
+        integer(list, "lyricsAnimStyle", AppearanceConfig.lyricsAnimStyle, 0, 1);
+        integer(list, "lyricsSubtitle", AppearanceConfig.lyricsSubtitle, 0, 2);
+
+        list.add(new Entry(SECTION_EXTERA, "autoUpdateChannel", KIND_INT, UpdateHelper.UPDATE_OFF,
+                UpdateHelper.UPDATE_CHANNEL_BETA, null,
+                () -> new JsonPrimitive(NaConfig.INSTANCE.getAutoUpdateChannel().Int()),
+                value -> GitHubUpdater.setAutoCheckChannel(value.getAsInt())));
+        exteraBool(list, "updaterBannerHidden", GitHubUpdater::isBannerHidden, GitHubUpdater::setBannerHidden);
 
         bool(list, "zoomSlider", ChatsConfig.zoomSlider);
+        list.add(new Entry(SECTION_MAIN, "rounddual_available", KIND_BOOL, 0, 0, null,
+                () -> mainPreferences().contains("rounddual_available")
+                        ? new JsonPrimitive(mainPreferences().getBoolean("rounddual_available", false)) : null,
+                value -> mainPreferences().edit().putBoolean("rounddual_available", value.getAsBoolean()).apply()));
+        enumValue(list, "roundVideoOutputResolution", SharedSettings.roundVideoOutputResolution);
+        enumValue(list, "roundVideoCameraResolution", SharedSettings.roundVideoCameraResolution);
+        enumValue(list, "roundVideoFrameRate", SharedSettings.roundVideoFrameRate);
+        list.add(new Entry(SECTION_EXTERA, "roundVideoVideoBitrate", KIND_INT, 750_000, 2_000_000, null,
+                () -> new JsonPrimitive(SharedSettings.roundVideoVideoBitrate.get()),
+                value -> SharedSettings.roundVideoVideoBitrate.set(value.getAsInt())));
+        exteraBool(list, "roundVideoComposition", SharedSettings.roundVideoComposition::get, SharedSettings.roundVideoComposition::set);
         bool(list, "hdrPhotos", ChatsConfig.hdrPhotos);
         bool(list, "hideChannelSearchButton", ChatsConfig.hideChannelSearchButton);
         bool(list, "hideCallButton", ChatsConfig.hideCallButton);
@@ -842,6 +870,14 @@ public final class EtgBackup {
         list.add(new Entry(SECTION_EXTERA, key, KIND_INT, min, max, null,
                 () -> new JsonPrimitive(item.Int()),
                 value -> item.setConfigInt(value.getAsInt())));
+    }
+
+    private static <T extends Enum<T>> void enumValue(List<Entry> list, String key, EnumSetting<T> setting) {
+        Class<T> type = setting.get().getDeclaringClass();
+        list.add(new Entry(SECTION_EXTERA, key, KIND_STRING, 0, 0,
+                text -> java.util.Arrays.stream(type.getEnumConstants()).anyMatch(value -> value.name().equals(text)),
+                () -> new JsonPrimitive(setting.get().name()),
+                value -> setting.set(Enum.valueOf(type, value.getAsString()))));
     }
 
     /**

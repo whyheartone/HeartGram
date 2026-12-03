@@ -675,14 +675,14 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             if (extendedSettingsExpanded) {
                 // Бесшовное переключение есть не на всяком железе.
                 if (cameraTypeIndex() != CAMERA_TYPE_TELEGRAM && isSeamlessSwitchingAvailable()) {
-                    seamlessSwitchingRow = addRow();
+                    seamlessSwitchingRow = addRow("seamlessSwitching", "OEChatsSeamlessSwitching");
                 }
-                extendedFpsRow = addRow();
-                cameraStabilizationRow = addRow();
+                extendedFpsRow = addRow("extendedFramesPerSecond", "OEChatsExtendedFps");
+                cameraStabilizationRow = addRow("cameraStabilization", "OEChatsCameraStabilization");
                 // Зеркало и широкий угол умеет только CameraX.
                 if (cameraTypeIndex() == CAMERA_TYPE_CAMERA_X) {
-                    cameraMirrorModeRow = addRow();
-                    startWithWideAngleRow = addRow();
+                    cameraMirrorModeRow = addRow("cameraMirrorMode", "OEChatsCameraMirrorMode");
+                    startWithWideAngleRow = addRow("startWithWideAngleCamera", "OEChatsStartWithWideAngle");
                 }
             }
             if (!isSeamlessSwitchingAvailable() && isSeamlessSwitchingEnabled()) {

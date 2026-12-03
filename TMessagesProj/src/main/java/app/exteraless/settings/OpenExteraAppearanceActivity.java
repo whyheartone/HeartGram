@@ -645,6 +645,15 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     }
 
     @Override
+    public void scrollToRow(String key, Runnable unknown) {
+        if (key.startsWith("player:")) {
+            com.exteragram.messenger.player.PlayerLauncher.openSettings(this, key.substring("player:".length()));
+            return;
+        }
+        super.scrollToRow(key, unknown);
+    }
+
+    @Override
     protected void onItemClick(View view, int position, float x, float y) {
         if (position == folderPillHeightRow) {
             final int[] heights = {24, 28, 32, 36, 40};

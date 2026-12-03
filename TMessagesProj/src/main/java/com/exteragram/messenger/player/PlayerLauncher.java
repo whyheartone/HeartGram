@@ -49,16 +49,22 @@ public final class PlayerLauncher {
     }
 
     public static void openSettings(org.telegram.ui.ActionBar.BaseFragment fragment) {
+        openSettings(fragment, null);
+    }
+
+    public static void openSettings(org.telegram.ui.ActionBar.BaseFragment fragment, String setting) {
         if (fragment == null || fragment.getParentActivity() == null) {
             return;
         }
         final Theme.ResourcesProvider base = fragment.getResourceProvider();
-        new com.exteragram.messenger.player.ui.PlayerSettingsSheet(
+        com.exteragram.messenger.player.ui.PlayerSettingsSheet sheet = new com.exteragram.messenger.player.ui.PlayerSettingsSheet(
                 fragment.getParentActivity(),
                 fragment,
                 PlayerColors.forPlayingMusic(base).wrapSettings(base),
                 new com.exteragram.messenger.player.ui.PlayerSettingsSheet.Delegate() {},
                 true
-        ).show();
+        );
+        sheet.show();
+        sheet.focusSetting(setting);
     }
 }

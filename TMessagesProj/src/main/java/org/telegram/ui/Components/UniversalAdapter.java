@@ -426,7 +426,12 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
             if (factory != null) {
                 view = factory.createView(context, listView, currentAccount, classGuid, resourcesProvider);
             } else {
-                view = new View(context);
+                view = null;
+            }
+            if (view == null) {
+                org.telegram.messenger.FileLog.e("UniversalAdapter: missing view for factory "
+                        + (factory == null ? viewType : factory.getClass().getName()));
+                view = new MissingFactoryView(context);
             }
         } else switch (viewType) {
             case VIEW_TYPE_HEADER:
@@ -624,6 +629,14 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
         return new RecyclerListView.Holder(view);
     }
 
+    private static final class MissingFactoryView extends View {
+        MissingFactoryView(Context context) {
+            super(context);
+            setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0));
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+    }
+
     @Override
     public int getItemViewType(int position) {
         UItem item = getItem(position);
@@ -667,6 +680,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
 
     @Override
     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+        if (holder.itemView instanceof MissingFactoryView) return;
         UItem item = getItem(position);
         UItem nextItem = getItem(position + 1);
         UItem prevItem = getItem(position - 1);
@@ -1178,6 +1192,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
 
     @Override
     public void onViewAttachedToWindow(@NonNull RecyclerView.ViewHolder holder) {
+        if (holder.itemView instanceof MissingFactoryView) return;
         updateReorder(holder, allowReorder);
         updateColors(holder);
     }
@@ -1218,7 +1233,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
     }
 
     public void updateReorder(RecyclerView.ViewHolder holder, boolean allowReorder) {
-        if (holder == null) return;
+        if (holder == null || holder.itemView instanceof MissingFactoryView) return;
         final int position = holder.getAdapterPosition();
         if (position == RecyclerView.NO_POSITION) return;
         final int viewType = holder.getItemViewType();

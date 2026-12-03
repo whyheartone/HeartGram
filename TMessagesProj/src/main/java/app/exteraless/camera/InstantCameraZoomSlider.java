@@ -629,8 +629,10 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
         wideZoom = minRatio;
         setDisplayNormalizationFactor(displayOneZoom);
 
-        final float[] opticalToggles = frontFace ? null : CameraLensStops.buildToggleStops(minRatio, maxRatio,
-            CameraLensStops.opticalZoomRatios(getContext(), activeCameraId(), minRatio));
+        final float[] opticalRatios = frontFace ? null : CameraLensStops.opticalZoomRatios(getContext(), activeCameraId(), minRatio);
+        final float[] opticalToggles = frontFace ? null : backend == Backend.ROUND_VIDEO
+                ? CameraLensStops.buildRoundVideoToggleStops(minRatio, maxRatio, opticalRatios)
+                : CameraLensStops.buildToggleStops(minRatio, maxRatio, opticalRatios);
         final float[] toggles = opticalToggles != null ? opticalToggles : buildToggleStops(frontFace, minRatio, maxRatio, displayOneZoom);
         final float[] ruler = opticalToggles != null ? CameraLensStops.buildRulerStops(minRatio, maxRatio, opticalToggles) : buildRulerStops(minRatio, maxRatio, displayOneZoom);
         final float current = clamp(
