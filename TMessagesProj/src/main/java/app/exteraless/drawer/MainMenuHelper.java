@@ -41,6 +41,7 @@ import org.telegram.ui.ContactsActivity;
 import org.telegram.ui.DialogsActivity;
 import org.telegram.ui.GroupCreateActivity;
 import org.telegram.ui.LaunchActivity;
+import org.telegram.ui.NewsActivity;
 import org.telegram.ui.ProfileActivity;
 import org.telegram.ui.SettingsActivity;
 import app.exteraless.plugins.ui.PluginsActivity;
@@ -116,7 +117,7 @@ public final class MainMenuHelper {
                 }
                 continue;
             }
-            if (skip.test(id)) {
+            if (id == MainMenuItem.TELEGRAM_NEWS.getId() || skip.test(id)) {
                 continue;
             }
             if (dividerPending) {
@@ -306,6 +307,15 @@ public final class MainMenuHelper {
             case FEED:
                 return new MenuItemInfo(R.drawable.ic_feed, LocaleController.getString(R.string.Feed),
                         () -> FeedActivity.presentFeed(fragment), null);
+            case TELEGRAM_NEWS:
+                return new MenuItemInfo(R.drawable.ic_feed, LocaleController.getString(R.string.HGDrawerTelegramNews), () -> {
+                    if (MessagesController.getInstance(currentAccount).newsFeedAllowed()) {
+                        fragment.presentFragment(new NewsActivity(currentAccount));
+                    } else {
+                        BulletinFactory.of(fragment).createSimpleBulletin(R.raw.chats_infotip,
+                                LocaleController.getString(R.string.HGDrawerTelegramNewsUnavailable)).show();
+                    }
+                }, null);
             case SETTINGS:
                 return new MenuItemInfo(R.drawable.msg_settings, LocaleController.getString(R.string.Settings),
                         () -> fragment.presentFragment(new SettingsActivity()), null);
@@ -472,6 +482,7 @@ public final class MainMenuHelper {
             case CALLS -> new MenuItemInfo(R.drawable.msg_calls, LocaleController.getString(R.string.Calls), null, null);
             case SAVED -> new MenuItemInfo(R.drawable.msg_saved, LocaleController.getString(R.string.SavedMessages), null, null);
             case FEED -> new MenuItemInfo(R.drawable.ic_feed, LocaleController.getString(R.string.Feed), null, null);
+            case TELEGRAM_NEWS -> new MenuItemInfo(R.drawable.ic_feed, LocaleController.getString(R.string.HGDrawerTelegramNews), null, null);
             case SETTINGS -> new MenuItemInfo(R.drawable.msg_settings, LocaleController.getString(R.string.Settings), null, null);
             case BROWSER -> new MenuItemInfo(R.drawable.msg2_language, LocaleController.getString(R.string.BrowserSettingsTitle), null, null);
             case PLUGINS -> new MenuItemInfo(R.drawable.msg_plugins, LocaleController.getString(R.string.OpenExteraPlugins), null, null);

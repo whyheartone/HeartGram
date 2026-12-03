@@ -11857,7 +11857,10 @@ public class ChatActivity extends BaseFragment implements
         selectedMessagesCountTextView.setEllipsizeByGradient(true);
         selectedMessagesCountTextView.setRightPadding(dp(4));
         selectedMessagesCountTextView.getDrawable().setOverrideFullWidth(dp(220));
-        actionMode.addView(selectedMessagesCountTextView, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1.0f, 56, 0, 2, 0));
+        // The glass close button extends to 58dp and the glass menu is shifted left.
+        int selectionInset = actionMode.getTranslationX() < 0 ? 64 : 56;
+        selectionInset -= Math.round(actionMode.getTranslationX() / AndroidUtilities.density);
+        actionMode.addView(selectedMessagesCountTextView, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1.0f, selectionInset, 0, 2, 0));
         actionMode.setOnLayoutListener(actionBar::invalidate);
 
         DisplayMetrics displayMetrics = new DisplayMetrics();

@@ -179,7 +179,10 @@ jobs:
           python3 -c "import json,os; p='TMessagesProj/google-services.json'; d=json.load(open(p)); [c['client_info']['android_client_info'].__setitem__('package_name', os.environ['TEST_PACKAGE']) for c in d.get('client',[])]; json.dump(d,open(p,'w'),indent=2)"
           echo "GRADLE_EXTRA=-PAPP_PACKAGE=${TEST_PACKAGE}" >> "$GITHUB_ENV"
       - name: Assemble debug APK
+        env:
+          COMMIT_ID: ${{ github.sha }}
         run: |
+          export BUILD_TIMESTAMP="$(date +%s)"
           export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
           # shellcheck disable=SC2086
           ./gradlew --stacktrace ${GRADLE_EXTRA:-} TMessagesProj:assembleDebug

@@ -54,6 +54,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_feed;
@@ -130,6 +131,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     private static final int ADDED = 1, SEARCH = 2;
     private static final int MODE_TOGGLE = 1;
     private static final String EXPANDED_KEY = "news_expanded";
+    private final boolean fromDrawer;
     private static final float MORPH_STIFFNESS = 460f;
     private final FeedState[] feeds = {new FeedState(), new FeedState(), new FeedState()};
     private final ArrayList<TL_feed.InterestCategory> categories = new ArrayList<>();
@@ -165,7 +167,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     // Each list's reads (For you feed, Added added, the search's search), and the action timed until the user is back.
     private final FeedReports.Reads[] reads = new FeedReports.Reads[3];
     private final Runnable telemetryTick = this::telemetryTick;
-    private final FeedTelemetry.Timed timed = FeedReports.timed(currentAccount);
+    private final FeedTelemetry.Timed timed;
     private String timedLink;
     private boolean wasSelected;
 
@@ -227,15 +229,37 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         }
     }
 
+    public NewsActivity() {
+        this(false, UserConfig.selectedAccount);
+    }
+
+    public NewsActivity(int account) {
+        this(true, account);
+    }
+
+    private NewsActivity(boolean fromDrawer, int account) {
+        this.fromDrawer = fromDrawer;
+        setCurrentAccount(account);
+        timed = FeedReports.timed(account);
+    }
+
     @Override
     public View createView(Context context) {
         // A rebuild (clearViews) brings a new action bar with the search closed: so is the state.
         searching = searchResultsVisible = false;
         searchQuery = "";
+        if (fromDrawer) {
+            simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
+            simpleActionBar.setBackButtonContentDescription(getString(R.string.Back));
+        }
         // A glass header as in Settings: the For you / Added switch in the middle, the "…" pill on the right.
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override public void onItemClick(int id) {
-                if (id == MODE_TOGGLE) setExpandedMode(!expandedMode);
+                if (id == -1 && fromDrawer) {
+                    if (onBackPressed(true)) finishFragment();
+                } else if (id == MODE_TOGGLE) {
+                    setExpandedMode(!expandedMode);
+                }
             }
         });
         SimpleActionBarMenu menu = simpleActionBar.createMenu();

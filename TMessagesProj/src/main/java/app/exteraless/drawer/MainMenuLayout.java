@@ -46,6 +46,7 @@ public final class MainMenuLayout {
         layout.add(MainMenuItem.SAVED.getId());
         layout.add(MainMenuItem.WALLET.getId());
         layout.add(MainMenuItem.FEED.getId());
+        layout.add(MainMenuItem.TELEGRAM_NEWS.getId());
         layout.add(MainMenuItem.BOTS.getId());
         if (bottomBarHidden) {
             layout.add(MainMenuItem.SETTINGS.getId());
@@ -129,6 +130,11 @@ public final class MainMenuLayout {
             final String[] sections = raw.split(SECTION_SEPARATOR, -1);
             readIds(sections.length > 0 ? sections[0] : "", visible, true);
             readIds(sections.length > 1 ? sections[1] : "", hidden, false);
+            int news = MainMenuItem.TELEGRAM_NEWS.getId();
+            if (!visible.contains(news) && !hidden.contains(news)) {
+                int feed = visible.indexOf(MainMenuItem.FEED.getId());
+                visible.add(feed >= 0 ? feed + 1 : visible.size(), news);
+            }
         }
 
         // Пункты, которых нет ни там, ни там, — скрыты.

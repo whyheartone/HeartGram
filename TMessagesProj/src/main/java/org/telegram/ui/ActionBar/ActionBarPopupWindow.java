@@ -1077,13 +1077,37 @@ public class ActionBarPopupWindow extends PopupWindow {
         content.setTranslationY(0);
         content.setPivotX(content.getMeasuredWidth());
         content.setPivotY(content.shownFromBottom ? content.getMeasuredHeight() : 0);
+        content.setAlpha(1f);
+        ArrayList<Animator> transitions = new ArrayList<>();
+        ObjectAnimator scaleX = ObjectAnimator.ofFloat(content, View.SCALE_X, 0.96f, 1f);
+        ObjectAnimator scaleY = ObjectAnimator.ofFloat(content, View.SCALE_Y, 0.96f, 1f);
+        scaleX.setDuration(190);
+        scaleY.setDuration(190);
+        transitions.add(scaleX);
+        transitions.add(scaleY);
+        int row = 0;
+        int count = content.getItemsCount();
+        for (int i = 0; i < count; i++) {
+            View child = content.getItemAt(content.shownFromBottom ? count - 1 - i : i);
+            if (child.getVisibility() != View.VISIBLE || child instanceof GapView) continue;
+            child.setAlpha(0f);
+            child.setTranslationY(dp(content.shownFromBottom ? 4 : -4));
+            ObjectAnimator appear = ObjectAnimator.ofFloat(child, View.ALPHA, child.isEnabled() ? 1f : 0.5f);
+            ObjectAnimator slide = ObjectAnimator.ofFloat(child, View.TRANSLATION_Y, 0f);
+            long delay = Math.min(row++, 8) * 9L;
+            appear.setStartDelay(delay);
+            slide.setStartDelay(delay);
+            appear.setDuration(150);
+            slide.setDuration(150);
+            transitions.add(appear);
+            transitions.add(slide);
+        }
+        if (row == 0) {
+            transitions.add(ObjectAnimator.ofFloat(content, View.ALPHA, 0f, 1f).setDuration(190));
+        }
         AnimatorSet animation = new AnimatorSet();
-        animation.playTogether(
-                ObjectAnimator.ofFloat(content, View.ALPHA, 0f, 1f),
-                ObjectAnimator.ofFloat(content, View.SCALE_X, 0.96f, 1f),
-                ObjectAnimator.ofFloat(content, View.SCALE_Y, 0.96f, 1f));
-        animation.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-        animation.setDuration(180);
+        animation.playTogether(transitions);
+        animation.setInterpolator(CubicBezierInterpolator.EASE_OUT);
         return animation;
     }
 

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="Feed">Лента</string>
+    <string name="HGDrawerTelegramNews">Лента Telegram</string>
+    <string name="HGDrawerTelegramNewsUnavailable">Telegram пока не включил ленту для этого аккаунта.</string>
     <string name="FeedAllChannelsExcluded">Все каналы исключены из ленты.</string>
     <string name="FeedBottomTab">Показывать в нижних вкладках</string>
     <string name="FeedBottomTabInfo">Лента появится на нижней панели вместо вкладки «Контакты».</string>
