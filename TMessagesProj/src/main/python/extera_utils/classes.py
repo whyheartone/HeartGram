@@ -592,6 +592,12 @@ class Base:
         # Compiled plugins can use Python's built-in super().onMeasure().
         return super().onMeasure(width_measure_spec, height_measure_spec)
 
+    def onAttachedToWindow(self):
+        return super().onAttachedToWindow()
+
+    def onDetachedFromWindow(self):
+        return super().onDetachedFromWindow()
+
     # -- instantiation --
 
     @classmethod
@@ -685,6 +691,14 @@ class Base:
         prev = getattr(_dispatch_state, "ctx", None)
         _dispatch_state.ctx = (info, proxy, py_key, fn.__name__)
         try:
+            if len(args) == 2 and py_key.startswith(("onAnimationEnd|", "onAnimationStart|")):
+                signature = inspect.signature(fn)
+                try:
+                    signature.bind(self, *args)
+                except TypeError:
+                    # Older plugins implement the single-argument AnimatorListener callback.
+                    signature.bind(self, args[0])
+                    return fn(self, args[0])
             return fn(self, *args)
         except Exception:
             if py_key.startswith("onMeasure|"):

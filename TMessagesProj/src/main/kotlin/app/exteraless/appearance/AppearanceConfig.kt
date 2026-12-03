@@ -229,6 +229,15 @@ object AppearanceConfig {
     val m3ListItems =
         addConfig("OEAppearanceM3ListItems", ConfigItem.configTypeBool, false)
 
+    @JvmField
+    val m3SettingsSections = addConfig("OEM3SettingsSections", ConfigItem.configTypeBool, true)
+
+    @JvmStatic
+    fun settingsSectionRadius(): Int = if (m3SettingsSections.Bool()) sectionRadius() else 0
+
+    @JvmStatic
+    fun settingsSeparateHeaders(): Boolean = m3SettingsSections.Bool() && separateHeaders()
+
     @JvmStatic
     fun m3ListItems(): Boolean {
         ensureLoaded()
@@ -346,7 +355,7 @@ object AppearanceConfig {
     val playerMiniCover = addConfig("OEPlayerMiniCover", ConfigItem.configTypeInt, 0)
 
     @JvmField
-    val playerMiniShape = addConfig("OEPlayerMiniShape", ConfigItem.configTypeInt, 0)
+    val playerMiniShape = addConfig("OEPlayerMiniShape", ConfigItem.configTypeInt, 2)
 
     @JvmField
     val playerMiniProgress = addConfig("OEPlayerMiniProgress", ConfigItem.configTypeInt, 0)

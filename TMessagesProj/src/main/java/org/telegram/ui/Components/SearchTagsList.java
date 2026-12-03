@@ -10,6 +10,7 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
@@ -813,8 +814,17 @@ public class SearchTagsList extends FrameLayout implements NotificationCenter.No
                 reactionButton = new ReactionsLayoutInBubble.ReactionButton(null, currentAccount, this, reactionCount, false, true, resourcesProvider) {
                     @Override
                     protected void updateColors(float progress) {
-                        lastDrawnTextColor = ColorUtils.blendARGB(fromTextColor, chosen ? Theme.getColor(Theme.key_chat_inReactionButtonTextSelected, resourcesProvider) : Theme.getColor(Theme.key_actionBarActionModeReactionText, resourcesProvider), progress);
+                        int textColor = Theme.getColor(chosen ? Theme.key_chat_inReactionButtonTextSelected
+                                : Theme.key_actionBarActionModeReactionText, resourcesProvider);
                         lastDrawnBackgroundColor = ColorUtils.blendARGB(fromBackgroundColor, chosen ? Theme.getColor(Theme.key_chat_inReactionButtonBackground, resourcesProvider) : 0, progress);
+                        if (blurredDrawable != null && blurredColorProvider != null) {
+                            int surface = ColorUtils.setAlphaComponent(blurredColorProvider.getBackgroundColor(), 255);
+                            int background = ColorUtils.compositeColors(lastDrawnBackgroundColor, surface);
+                            if (ColorUtils.calculateContrast(textColor, background) < 4.5) {
+                                textColor = ColorUtils.calculateContrast(Color.WHITE, background) >= 4.5 ? Color.WHITE : Color.BLACK;
+                            }
+                        }
+                        lastDrawnTextColor = ColorUtils.blendARGB(fromTextColor, textColor, progress);
                         lastDrawnTextColor = Theme.blendOver(lastDrawnBackgroundColor, lastDrawnTextColor);
                         lastDrawnTagDotColor = ColorUtils.blendARGB(fromTagDotColor, chosen ? 0x5affffff : Theme.getColor(Theme.key_actionBarActionModeReactionDot, resourcesProvider), progress);
                     }

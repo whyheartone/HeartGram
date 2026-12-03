@@ -390,10 +390,11 @@ public final class WsProxy {
 
             final int dcFinal = dc;
             StringBuilder failures = new StringBuilder();
-            if (WsProxyManager.cloudflare() && DC_DEFAULT_IPS.containsKey(dcFinal)) {
+            ws = openWorker(dcFinal, failures);
+            if (ws == null && !client.isClosed() && WsProxyManager.cloudflare() && DC_DEFAULT_IPS.containsKey(dcFinal)) {
                 ws = openCloudflare(client, dcFinal, failures);
-                if (ws != null) connectionsCloudflare.incrementAndGet();
             }
+            if (ws != null) connectionsCloudflare.incrementAndGet();
             if (ws == null && !client.isClosed()) {
                 ws = openWs(client, dcFinal, media, failures);
             }
@@ -487,6 +488,20 @@ public final class WsProxy {
             }
         }
         return null;
+    }
+
+    private static WsClient openWorker(int dc, StringBuilder failures) {
+        String host = WsProxyManager.workerHost();
+        String destination = DC_DEFAULT_IPS.get(dc);
+        if (host.isEmpty() || destination == null) {
+            return null;
+        }
+        try {
+            return WsClient.connect(host, host, null, "/apiws?dst=" + destination, 4000);
+        } catch (IOException e) {
+            appendFailure(failures, "Cloudflare Worker", e);
+            return null;
+        }
     }
 
     private static WsClient openCloudflare(Socket client, int dc, StringBuilder failures) {

@@ -189,6 +189,14 @@ public final class PlayerStyle {
         return choice(AppearanceConfig.playerMiniCover, MINI_COVER_HIDDEN);
     }
 
+    public static int miniCornerRadiusDp() {
+        switch (miniShape()) {
+            case MINI_SHAPE_PILL: return 24;
+            case MINI_SHAPE_ROUNDED: return 16;
+            default: return 0;
+        }
+    }
+
     public static int miniShape() {
         return choice(AppearanceConfig.playerMiniShape, MINI_SHAPE_SQUARE);
     }

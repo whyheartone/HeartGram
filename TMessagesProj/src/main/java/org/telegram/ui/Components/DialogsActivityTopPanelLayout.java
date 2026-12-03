@@ -55,29 +55,54 @@ public class DialogsActivityTopPanelLayout extends AnimatedLinearLayout implemen
     private final RectF clipRectF = new RectF();
 
     private void checkBoundsAndClipping() {
+        checkBoundsAndClipping(getCurrentRadiusDp());
+    }
+
+    private void checkBoundsAndClipping(int radius) {
+        appliedRadiusDp = radius;
         final float bgHeight = getMetadata().getTotalHeight();
         final float bgAlpha = getMetadata().getTotalVisibility();
 
         clipRectF.set(getPaddingLeft(), getPaddingTop(), getMeasuredWidth() - getPaddingRight(), getPaddingTop() + bgHeight);
 
-        final float r = Math.min(dp(defaultRadiusDp), Math.min(clipRectF.width(), clipRectF.height()) / 2f);
+        final float r = Math.max(0, Math.min(dp(radius), Math.min(clipRectF.width(), clipRectF.height()) / 2f));
         clipPath.rewind();
         clipPath.addRoundRect(clipRectF, r, r, Path.Direction.CW);
 
         if (backgroundDrawable != null) {
             backgroundDrawable.setAlpha((int) (bgAlpha * 255));
             backgroundDrawable.setBounds(dp(4), dp(14), getMeasuredWidth() - dp(4), getPaddingTop() + getPaddingBottom() + (int) bgHeight - dp(14));
-            backgroundDrawable.setRadius(Math.min(dp(defaultRadiusDp), bgHeight / 2));
+            backgroundDrawable.setRadius(Math.min(dp(radius), bgHeight / 2));
         }
     }
 
     private int defaultRadiusDp = 24;
+    private int appliedRadiusDp;
 
     public void setDefaultRadiusDp(int defaultRadius) {
         this.defaultRadiusDp = defaultRadius;
     }
 
+    private boolean useMiniPlayerShape;
+
+    public void setUseMiniPlayerShape(boolean useMiniPlayerShape) {
+        this.useMiniPlayerShape = useMiniPlayerShape;
+    }
+
     public int getDefaultRadiusDp() {
+        return defaultRadiusDp;
+    }
+
+    private int getCurrentRadiusDp() {
+        if (useMiniPlayerShape && callFragmentContextView != null && callFragmentContextView.hasActiveMiniPlayer()) {
+            for (int i = 0; i < getEntriesCount(); i++) {
+                final ListAnimator.Entry<AnimatedLinearLayout.Holder> entry = getEntry(i);
+                if (entry.getVisibility() > 0 && !isCallView(entry.item.view)) {
+                    return defaultRadiusDp;
+                }
+            }
+            return app.exteraless.player.PlayerStyle.miniCornerRadiusDp();
+        }
         return defaultRadiusDp;
     }
 
@@ -106,6 +131,12 @@ public class DialogsActivityTopPanelLayout extends AnimatedLinearLayout implemen
     protected void dispatchDraw(@NonNull Canvas canvas) {
         if (getMetadata().getTotalVisibility() == 0) return;
 
+        if (useMiniPlayerShape) {
+            final int radius = getCurrentRadiusDp();
+            if (radius != appliedRadiusDp) {
+                checkBoundsAndClipping(radius);
+            }
+        }
         if (backgroundDrawable != null) {
             backgroundDrawable.draw(canvas);
         }

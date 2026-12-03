@@ -47,6 +47,7 @@ public final class MainMenuLayout {
         layout.add(MainMenuItem.WALLET.getId());
         layout.add(MainMenuItem.FEED.getId());
         layout.add(MainMenuItem.TELEGRAM_NEWS.getId());
+        layout.add(MainMenuItem.BYPASS_BLOCKING.getId());
         layout.add(MainMenuItem.BOTS.getId());
         if (bottomBarHidden) {
             layout.add(MainMenuItem.SETTINGS.getId());
@@ -130,11 +131,8 @@ public final class MainMenuLayout {
             final String[] sections = raw.split(SECTION_SEPARATOR, -1);
             readIds(sections.length > 0 ? sections[0] : "", visible, true);
             readIds(sections.length > 1 ? sections[1] : "", hidden, false);
-            int news = MainMenuItem.TELEGRAM_NEWS.getId();
-            if (!visible.contains(news) && !hidden.contains(news)) {
-                int feed = visible.indexOf(MainMenuItem.FEED.getId());
-                visible.add(feed >= 0 ? feed + 1 : visible.size(), news);
-            }
+            addNewVisibleItem(visible, hidden, MainMenuItem.TELEGRAM_NEWS, MainMenuItem.FEED);
+            addNewVisibleItem(visible, hidden, MainMenuItem.BYPASS_BLOCKING, MainMenuItem.TELEGRAM_NEWS);
         }
 
         // Пункты, которых нет ни там, ни там, — скрыты.
@@ -150,6 +148,14 @@ public final class MainMenuLayout {
                 Collections.unmodifiableList(hidden)
         };
         return result;
+    }
+
+    private static void addNewVisibleItem(List<Integer> visible, List<Integer> hidden, MainMenuItem item, MainMenuItem after) {
+        int id = item.getId();
+        if (!visible.contains(id) && !hidden.contains(id)) {
+            int anchor = visible.indexOf(after.getId());
+            visible.add(anchor >= 0 ? anchor + 1 : visible.size(), id);
+        }
     }
 
     private static void readIds(String section, ArrayList<Integer> out, boolean allowDivider) {

@@ -62,6 +62,7 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
     private int md3ChatHeaderRow;
     private int md3NavBarRow;
     private int md3ListItemsRow;
+    private int md3SettingsSectionsRow;
     private int md3PlayerRow;
     private int md3MiniPlayerRow;
     private int md3ProfileActionsRow;
@@ -108,6 +109,7 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
         md3ChatHeaderRow = addRow("md3ChatHeader");
         md3NavBarRow = addRow("md3NavBar");
         md3ListItemsRow = addRow("md3ListItems");
+        md3SettingsSectionsRow = addRow("md3SettingsSections");
         md3PlayerRow = addRow("md3Player");
         md3MiniPlayerRow = addRow("md3MiniPlayer");
         md3ProfileActionsRow = addRow("md3ProfileActions");
@@ -185,6 +187,11 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
             Theme.applyCommonTheme();
             toggleCheck(view, on);
             rebuildOthers(true);
+        } else if (position == md3SettingsSectionsRow) {
+            boolean on = !AppearanceConfig.m3SettingsSections.Bool();
+            AppearanceConfig.m3SettingsSections.setConfigBool(on);
+            toggleCheck(view, on);
+            rebuildOthers(true);
         } else if (position == md3PlayerRow) {
             boolean on = !AppearanceConfig.md3Player.Bool();
             AppearanceConfig.md3Player.setConfigBool(on);
@@ -241,7 +248,7 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
 
     private void rebuildOthers(boolean recreateSelfCells) {
         if (listView != null) {
-            listView.setSections(dp(12), dp(AppearanceConfig.sectionRadius()), true);
+            listView.setSettingsSections(true);
             if (recreateSelfCells && layoutManager != null && listAdapter != null) {
                 int first = layoutManager.findFirstVisibleItemPosition();
                 View topChild = first != RecyclerView.NO_POSITION ? layoutManager.findViewByPosition(first) : null;
@@ -372,6 +379,8 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceNewNavigationBarStyle), AppearanceConfig.newNavigationBarStyle.Bool(), true);
                     } else if (position == md3ListItemsRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceM3ListItems), AppearanceConfig.m3ListItems.Bool(), true);
+                    } else if (position == md3SettingsSectionsRow) {
+                        cell.setTextAndCheck(app.heartgram.HeartGramLabels.tr("Карточки разделов настроек", "Settings section cards"), AppearanceConfig.m3SettingsSections.Bool(), true);
                     } else if (position == md3PlayerRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceMd3Player), AppearanceConfig.md3Player.Bool(), true);
                     } else if (position == md3MiniPlayerRow) {

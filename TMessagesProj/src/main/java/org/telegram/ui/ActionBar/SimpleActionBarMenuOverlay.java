@@ -164,6 +164,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
 
     private boolean opened;
     private boolean startFromPill;
+    private boolean noBacking;
     private boolean trackingOutside;
     private long openedAt;
     private Runnable onClosed;
@@ -234,7 +235,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             AndroidUtilities.removeFromParent(content);
             addView(content, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         }
-        final boolean noBacking = app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking();
+        noBacking = app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking();
         if (noBacking) {
             if (glass != null) {
                 glass.clearReservedBounds();
@@ -269,7 +270,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         startAnimation();
         bar.setMenuOverlay(this, item);
         computeStartRect();
-        if (!startFromPill && item != null) {
+        if (!noBacking && !startFromPill && item != null) {
             item.getIconView().setAlpha(0f); // the overlay draws it (a pill is left to the overlay as a whole)
         }
         // the keys (back, menu) come to the focused overlay; a text field keeps its focus and its keyboard,
@@ -328,9 +329,8 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         this.onClosed = onClosed;
     }
 
-    float getAnchorGlassAlpha() {
-        return app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking()
-                ? 1f - Utilities.clamp01(Math.max(menuW, menuH)) : 0f;
+    boolean drawsAnchor() {
+        return !noBacking;
     }
 
     private void finish() {
@@ -352,7 +352,9 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             wasBar.setMenuOverlay(null, null);
         }
         if (wasItem != null) {
-            wasItem.getIconView().setAlpha(1f);
+            if (!noBacking) {
+                wasItem.getIconView().setAlpha(1f);
+            }
             wasItem.onOverlayMenuClosed();
         }
         reportShown(false);
@@ -739,22 +741,11 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         computeStartRect();
         computeContentRect(endRect);
 
-        final boolean noBacking = app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking();
         final float pw = menuW, ph = menuH, m = Utilities.clamp01(Math.max(pw, ph));
         if (noBacking) {
             // Skip backing box, blur glass, dim sheet, wobble, and clipPath entirely in no-backing mode.
             final float s = lerp(0.92f, 1f, m);
             final float ca = m;
-            final View icon = startFromPill ? bar.getMenuView() : item.getIconView();
-            final float ia = 1f - m;
-            if (startFromPill && bar instanceof View) ((View) bar).invalidate();
-            if (ia > 0.004f && icon != null) {
-                computeViewRect(icon, tmpRect);
-                saveFaded(canvas, tmpRect.left, tmpRect.top, tmpRect.right, tmpRect.bottom, ia);
-                canvas.translate(tmpRect.left, tmpRect.top);
-                icon.draw(canvas);
-                canvas.restore();
-            }
             if (ca > 0.004f) {
                 saveFaded(canvas, endRect.left, endRect.top, endRect.right, endRect.bottom, ca);
                 final float pivotX = pillBelow ? endRect.centerX() : (centered ? endRect.centerX() : endRect.right);

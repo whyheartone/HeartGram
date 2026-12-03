@@ -80,7 +80,6 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
     };
 
     private static final float CARD_RADIUS_DP = 18f;
-    private static final float MINI_RADIUS_DP = 16f;
     private static final float COVER_RADIUS_DP = 14f;
 
     private final Theme.ResourcesProvider resourcesProvider;
@@ -206,7 +205,8 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
         miniHost.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(MINI_RADIUS_DP));
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(),
+                        Math.min(dp(app.exteraless.player.PlayerStyle.miniCornerRadiusDp()), view.getHeight() / 2f));
             }
         });
         miniBaseSurface = new View(context);
@@ -299,6 +299,7 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
         final MessageObject rawPlaying = MediaController.getInstance().getPlayingMessageObject();
         final boolean showLiveMini = mode == MODE_MINI && rawPlaying != null;
         miniHost.setVisibility(showLiveMini ? VISIBLE : GONE);
+        miniHost.invalidateOutline();
         if (showLiveMini) {
             miniPlayerHelper.bind(rawPlaying, false);
             miniPlayerHelper.updateColors();
@@ -548,7 +549,8 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
                 ? ColorUtils.blendARGB(baseMiniSurface, coverColors.tonal, themeColors.dark ? 0.42f : 0.30f)
                 : baseMiniSurface;
         miniPaint.setColor(miniBg);
-        canvas.drawRoundRect(miniRect, dp(MINI_RADIUS_DP), dp(MINI_RADIUS_DP), miniPaint);
+        final float miniRadius = Math.min(dp(app.exteraless.player.PlayerStyle.miniCornerRadiusDp()), miniRect.height() / 2f);
+        canvas.drawRoundRect(miniRect, miniRadius, miniRadius, miniPaint);
 
         final float textLeft;
         if (coverMode != 2) {

@@ -415,6 +415,15 @@ public class PlayerSettingsSheet extends BottomSheet {
                 "Стиль индикатора вокруг кнопки паузы: волнистое кольцо, обычное кольцо или полоса снизу.",
                 "Progress style around the play button: animated wave ring, smooth ring, or bottom line."));
 
+        final Md3Card shapeCard = createCard(context, getString(R.string.OEPlayerMiniShape), sections[2]);
+        addSegmented(shapeCard, "playerMiniShape", new String[]{
+                getString(R.string.OEPlayerMiniShapeRounded),
+                getString(R.string.OEPlayerMiniShapePill),
+                app.heartgram.HeartGramLabels.tr("Прямоугольник", "Rectangle")
+        }, app.exteraless.player.PlayerStyle::miniShape, index -> {
+            AppearanceConfig.playerMiniShape.setConfigInt(index);
+            reloadPlayerAppearance();
+        });
         final Md3Card appearanceCard = createCard(context, getString(R.string.OEPlayerStyleMini), sections[2]);
         addSegmented(appearanceCard, "playerMiniCover", new String[]{
                 getString(R.string.OEPlayerMiniCoverRounded),

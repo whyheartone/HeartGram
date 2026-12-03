@@ -628,7 +628,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     private void onSectionRadiusChanged(int value) {
         AppearanceConfig.sectionRadius.setConfigInt(value);
         if (listView != null) {
-            listView.setSections(AndroidUtilities.dp(12), AndroidUtilities.dp(value), true);
+            listView.setSettingsSections(true);
             listView.invalidate();
             listView.invalidateItemDecorations();
         }
@@ -1478,7 +1478,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         AppearanceConfig.invalidateDividerStyle();
         Theme.applyCommonTheme();
         if (listView != null) {
-            listView.setSections(AndroidUtilities.dp(12), AndroidUtilities.dp(AppearanceConfig.sectionRadius()), true);
+            listView.setSettingsSections(true);
             if (layoutManager != null && listAdapter != null) {
                 int first = layoutManager.findFirstVisibleItemPosition();
                 View topChild = first != RecyclerView.NO_POSITION ? layoutManager.findViewByPosition(first) : null;

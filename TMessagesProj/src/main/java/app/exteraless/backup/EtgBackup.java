@@ -730,6 +730,7 @@ public final class EtgBackup {
 
     private static void addPlayerAndExtraEntries(List<Entry> list) {
         bool(list, "md3ListItems", AppearanceConfig.m3ListItems);
+        bool(list, "md3SettingsSections", AppearanceConfig.m3SettingsSections);
         bool(list, "md3Player", AppearanceConfig.md3Player);
         bool(list, "md3MiniPlayer", AppearanceConfig.md3MiniPlayer);
         bool(list, "md3NoGlassBacking", AppearanceConfig.md3NoGlassBacking);

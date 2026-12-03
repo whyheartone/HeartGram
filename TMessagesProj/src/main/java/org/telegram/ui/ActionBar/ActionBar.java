@@ -420,7 +420,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     /** A menu growing out of the pill of the buttons takes over its glass and its buttons. */
     private boolean isMenuPillInOverlay() {
-        return openMenuItem != null && openMenuItem.getParent() == menu && getMenuItemGlassRect(openMenuItem, menuItemRect);
+        return openMenuOverlay != null && openMenuOverlay.drawsAnchor()
+                && openMenuItem != null && openMenuItem.getParent() == menu && getMenuItemGlassRect(openMenuItem, menuItemRect);
     }
 
     public boolean isMenuOverlayOpened() {
@@ -2762,8 +2763,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             glassDrawableBack.setBounds(0, t, s + p * 2, b);
             glassDrawableBack.draw(canvas);
         }
-        final float menuAnchorAlpha = openMenuOverlay != null && isMenuPillInOverlay()
-                ? openMenuOverlay.getAnchorGlassAlpha() : 1f;
+        final float menuAnchorAlpha = isMenuPillInOverlay() ? 0f : 1f;
         if (glassDrawableMenu != null && menuWidth > 0 && !glassOnlyBack && !doNotDrawGlassMenu && menuAnchorAlpha > 0f) {
             int menuLeft = getWidth() - Math.max(s, menuWidth) - p * 2;
             int menuTop = t;

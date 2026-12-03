@@ -307,7 +307,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     }
 
     private boolean isMenuPillInOverlay() {
-        return openMenuItem != null && openMenuItem.getParent() == menu;
+        return openMenuOverlay != null && openMenuOverlay.drawsAnchor()
+                && openMenuItem != null && openMenuItem.getParent() == menu;
     }
 
     /** The menu pill with its buttons, drawn by the overlay while a menu grows out of it. */
@@ -384,8 +385,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         if (glassMenu != null) {
             final float alpha = computeMenuPill(menuPillRect);
             // a menu growing out of the pill takes over its glass
-            final float anchorAlpha = isMenuPillInOverlay() && openMenuOverlay != null
-                    ? openMenuOverlay.getAnchorGlassAlpha() : 1f;
+            final float anchorAlpha = isMenuPillInOverlay() ? 0f : 1f;
             if (alpha > 0 && menuPillRect.width() > 0 && anchorAlpha > 0f) {
                 final float radius = menuPillRect.height() / 2f;
                 if (Math.abs(radius - glassMenuRadius) > 0.5f) {

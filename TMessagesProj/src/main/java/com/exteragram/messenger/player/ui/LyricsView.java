@@ -235,7 +235,7 @@ public class LyricsView extends FrameLayout {
         addView(scrollView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         linesLayout = new LinesLayout(context);
-        linesLayout.setPadding(dp(SIDE_PADDING_DP), 0, dp(SIDE_PADDING_DP), 0);
+        linesLayout.setClipChildren(false);
         scrollView.addView(linesLayout, new NestedScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         emptyView = new LinearLayout(context);
@@ -571,6 +571,7 @@ public class LyricsView extends FrameLayout {
         creditView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, CREDIT_TEXT_DP);
         creditView.setTypeface(AndroidUtilities.regular());
         creditView.setTextColor(secondaryColor);
+        creditView.setPadding(dp(SIDE_PADDING_DP), 0, dp(SIDE_PADDING_DP), 0);
         creditView.setText(credit);
         linesLayout.addView(creditView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, topMarginDp, 0, 0));
     }
@@ -587,12 +588,12 @@ public class LyricsView extends FrameLayout {
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, SYNCED_TEXT_DP);
             textView.setTypeface(AndroidUtilities.bold());
             setLineHeight(textView, SYNCED_LINE_HEIGHT_DP);
-            textView.setPadding(0, dp(SYNCED_PADDING_DP), 0, dp(SYNCED_PADDING_DP));
+            textView.setPadding(dp(SIDE_PADDING_DP), dp(SYNCED_PADDING_DP), dp(SIDE_PADDING_DP), dp(SYNCED_PADDING_DP));
         } else {
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, PLAIN_TEXT_DP);
             textView.setTypeface(AndroidUtilities.regular());
             setLineHeight(textView, PLAIN_LINE_HEIGHT_DP);
-            textView.setPadding(0, dp(PLAIN_PADDING_DP), 0, dp(PLAIN_PADDING_DP));
+            textView.setPadding(dp(SIDE_PADDING_DP), dp(PLAIN_PADDING_DP), dp(SIDE_PADDING_DP), dp(PLAIN_PADDING_DP));
             textView.setTextIsSelectable(false);
         }
     }
@@ -741,7 +742,7 @@ public class LyricsView extends FrameLayout {
         for (LineView line : ((LineView) view).group()) {
             line.animate().cancel();
             if (line.getWidth() > 0 && line.getHeight() > 0) {
-                line.setPivotX(line.alignEnd ? line.getWidth() : 0f);
+                line.updateHorizontalPivot(line.getWidth());
                 line.setPivotY(line.getHeight() * 0.5f);
             }
             final ViewPropertyAnimator animator = line.animate().alpha(targetAlpha).scaleX(scale).scaleY(scale).setDuration(duration).setInterpolator(interp);
@@ -867,10 +868,14 @@ public class LyricsView extends FrameLayout {
         @Override
         protected void onSizeChanged(int w, int h, int oldw, int oldh) {
             super.onSizeChanged(w, h, oldw, oldh);
+            updateHorizontalPivot(w);
+            setPivotY(h / 2f);
+        }
+
+        private void updateHorizontalPivot(int width) {
             final Layout layout = getLayout();
             final boolean rtl = layout != null && layout.getLineCount() > 0 && layout.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT;
-            setPivotX(rtl != alignEnd ? w : 0);
-            setPivotY(h / 2f);
+            setPivotX(rtl != alignEnd ? width - getCompoundPaddingRight() : getCompoundPaddingLeft());
         }
 
         @Override

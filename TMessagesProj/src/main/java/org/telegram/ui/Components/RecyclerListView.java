@@ -3575,7 +3575,17 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     public void setSections(boolean topPadding) {
         setSections(dp(12), dp(app.exteraless.appearance.AppearanceConfig.sectionRadius()), topPadding);
     }
+    public void setSettingsSections(boolean topPadding) {
+        final boolean cards = app.exteraless.appearance.AppearanceConfig.m3SettingsSections.Bool();
+        setSections(cards ? dp(12) : 0, dp(app.exteraless.appearance.AppearanceConfig.settingsSectionRadius()),
+                cards && topPadding, cards && app.exteraless.appearance.AppearanceConfig.sectionsSeparatedHeaders());
+    }
+
     public void setSections(int padding, float roundRadius, boolean topPadding) {
+        setSections(padding, roundRadius, topPadding, app.exteraless.appearance.AppearanceConfig.sectionsSeparatedHeaders());
+    }
+
+    private void setSections(int padding, float roundRadius, boolean topPadding, boolean separateHeaders) {
         final Utilities.CallbackReturn<View, Boolean> isSectionView =
                 // Вынесенный заголовок секции в карточку не входит — иначе он
                 // оказывается её первой строкой, а смысл выноса ровно обратный
@@ -3583,7 +3593,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                         view instanceof FiltersSetupActivity.HintInnerCell || view instanceof GraySectionCell ||
                         view instanceof CollapseTextCell)
                         && !((view instanceof HeaderCell || view instanceof tw.nekomimi.nekogram.ui.cells.HeaderCell)
-                                && app.exteraless.appearance.AppearanceConfig.sectionsSeparatedHeaders())
+                                && separateHeaders)
                         && !Objects.equals(view.getTag(), TAG_NOT_SECTION);
         final Pair<Utilities.CallbackReturn<View, Boolean>, Utilities.CallbackReturn<Integer, Boolean>> callbacks =
                 cachedIsViewTypeShadow(this, isSectionView);

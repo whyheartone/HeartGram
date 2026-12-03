@@ -394,7 +394,7 @@ public final class PlayerColors {
 
         @Override
         public boolean isMonet() {
-            return base != null ? base.isMonet() : Theme.isCurrentThemeMonet();
+            return sparseIntArray.size() == 0 && (base != null ? base.isMonet() : Theme.isCurrentThemeMonet());
         }
     }
 }

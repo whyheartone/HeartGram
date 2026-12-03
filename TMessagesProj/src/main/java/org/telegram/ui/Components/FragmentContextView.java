@@ -2719,6 +2719,10 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
 
     private final Paint progressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
+    public boolean hasActiveMiniPlayer() {
+        return currentStyle == STYLE_AUDIO_PLAYER && MiniPlayerUiHelper.isActive(miniPlayer);
+    }
+
     public int getCurrentStyle() {
         return currentStyle;
     }
