@@ -1,0 +1,161 @@
+package app.exteraless.camera;
+
+import android.Manifest;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.graphics.Rect;
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.os.Build;
+import android.text.TextUtils;
+import android.util.Range;
+
+import org.telegram.messenger.FileLog;
+import org.telegram.messenger.R;
+
+import java.text.NumberFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.telegram.messenger.LocaleController.formatString;
+import static org.telegram.messenger.LocaleController.getString;
+
+public final class CameraDiagnostics {
+
+    private CameraDiagnostics() {}
+
+    public static String describe(Context context) {
+        StringBuilder report = new StringBuilder(Build.MANUFACTURER).append(' ').append(Build.MODEL)
+                .append(" · Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(')');
+        CameraManager manager = (CameraManager) context.getSystemService(Context.CAMERA_SERVICE);
+        Set<String> standalone;
+        try {
+            standalone = manager == null ? Collections.emptySet() : new LinkedHashSet<>(Arrays.asList(manager.getCameraIdList()));
+        } catch (CameraAccessException | RuntimeException e) {
+            FileLog.e(e);
+            return report.append("\n\n").append(formatString(R.string.OECameraDiagnosticReadError, e.getClass().getSimpleName())).toString();
+        }
+        if (standalone.isEmpty()) {
+            return report.append("\n\n").append(getString(R.string.OECameraDiagnosticEmpty)).toString();
+        }
+
+        Map<String, CameraCharacteristics> cameras = new LinkedHashMap<>();
+        Map<String, Set<String>> physicalIds = new LinkedHashMap<>();
+        Map<String, String> errors = new LinkedHashMap<>();
+        List<String> ids = new ArrayList<>(standalone);
+        Set<String> discovered = new LinkedHashSet<>(standalone);
+        for (int i = 0; i < ids.size(); i++) {
+            String id = ids.get(i);
+            try {
+                CameraCharacteristics info = manager.getCameraCharacteristics(id);
+                cameras.put(id, info);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    Set<String> modules = info.getPhysicalCameraIds();
+                    physicalIds.put(id, modules);
+                    for (String module : modules) {
+                        if (discovered.add(module)) ids.add(module);
+                    }
+                }
+            } catch (CameraAccessException | RuntimeException e) {
+                FileLog.e(e);
+                errors.put(id, e.getClass().getSimpleName());
+            }
+        }
+
+        float reference = 0f;
+        boolean logicalReference = false;
+        boolean knownRearRange = false;
+        List<String> supportsPointSix = new ArrayList<>();
+        for (String id : standalone) {
+            CameraCharacteristics info = cameras.get(id);
+            if (info == null || facing(info) != CameraCharacteristics.LENS_FACING_BACK) continue;
+            boolean logical = !physicalIds.getOrDefault(id, Collections.emptySet()).isEmpty();
+            float tangent = CameraLensStops.halfFieldOfViewTangent(info);
+            if (tangent > 0f && (reference == 0f || logical && !logicalReference)) {
+                reference = tangent;
+                logicalReference = logical;
+            }
+            Range<Float> range = zoomRange(info);
+            if (range != null) {
+                knownRearRange = true;
+                if (range.contains(0.6f)) supportsPointSix.add(id);
+            }
+        }
+        report.append("\n\n").append(formatString(R.string.OECameraDiagnosticDetected, standalone.size(), ids.size() - standalone.size()));
+        report.append('\n').append(supportsPointSix.isEmpty()
+                ? getString(knownRearRange ? R.string.OECameraDiagnosticPointSixUnavailable : R.string.OECameraDiagnosticPointSixUnknown)
+                : formatString(R.string.OECameraDiagnosticPointSixAvailable, TextUtils.join(", ", supportsPointSix)));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            report.append('\n').append(getString(R.string.OECameraDiagnosticPermission));
+        }
+
+        NumberFormat numbers = NumberFormat.getNumberInstance();
+        numbers.setMaximumFractionDigits(2);
+        for (String id : ids) {
+            String access = getString(standalone.contains(id) ? R.string.OECameraDiagnosticStandalone : R.string.OECameraDiagnosticPhysical);
+            CameraCharacteristics info = cameras.get(id);
+            report.append("\n\n").append(formatString(R.string.OECameraDiagnosticId, id)).append(" · ").append(access);
+            if (info == null) {
+                report.append('\n').append(formatString(R.string.OECameraDiagnosticReadError, errors.get(id)));
+                continue;
+            }
+            Set<String> modules = physicalIds.getOrDefault(id, Collections.emptySet());
+            float tangent = CameraLensStops.halfFieldOfViewTangent(info);
+            float ratio = tangent > 0f ? reference / tangent : 0f;
+            report.append('\n').append(getString(cameraLabel(facing(info), !modules.isEmpty(), ratio)));
+            if (facing(info) == CameraCharacteristics.LENS_FACING_BACK && ratio > 0f && modules.isEmpty()) {
+                report.append(" · ").append(formatString(R.string.OECameraDiagnosticOpticalRatio, numbers.format(ratio)));
+            }
+            if (!modules.isEmpty()) {
+                report.append('\n').append(formatString(R.string.OECameraDiagnosticModules, TextUtils.join(", ", modules)));
+            }
+            Range<Float> range = zoomRange(info);
+            if (range != null) {
+                report.append('\n').append(formatString(R.string.OECameraDiagnosticZoom, numbers.format(range.getLower()), numbers.format(range.getUpper())));
+            }
+            Float digitalZoom = info.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
+            if (digitalZoom != null) {
+                report.append('\n').append(formatString(R.string.OECameraDiagnosticDigitalZoom, numbers.format(digitalZoom)));
+            }
+            float[] focal = info.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+            if (focal != null && focal.length > 0) {
+                List<String> values = new ArrayList<>(focal.length);
+                for (float length : focal) values.add(numbers.format(length));
+                report.append('\n').append(formatString(R.string.OECameraDiagnosticFocal, TextUtils.join(" / ", values)));
+            }
+            Rect sensor = info.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+            if (sensor != null) {
+                report.append('\n').append(formatString(R.string.OECameraDiagnosticSensor, sensor.width(), sensor.height()));
+            }
+        }
+        return report.toString();
+    }
+
+    private static int facing(CameraCharacteristics info) {
+        Integer facing = info.get(CameraCharacteristics.LENS_FACING);
+        return facing != null ? facing : -1;
+    }
+
+    private static Range<Float> zoomRange(CameraCharacteristics info) {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? info.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) : null;
+    }
+
+    private static int cameraLabel(int facing, boolean logical, float ratio) {
+        if (facing == CameraCharacteristics.LENS_FACING_FRONT) return R.string.OECameraDiagnosticFront;
+        if (facing == CameraCharacteristics.LENS_FACING_EXTERNAL) return R.string.OECameraDiagnosticExternal;
+        if (facing != CameraCharacteristics.LENS_FACING_BACK) return R.string.OECameraDiagnosticUnknown;
+        if (logical) return R.string.OECameraDiagnosticLogical;
+        if (ratio <= 0f) return R.string.OECameraDiagnosticRear;
+        if (ratio < 0.8f) return R.string.OECameraDiagnosticUltrawide;
+        if (ratio >= 1.45f) return R.string.OECameraDiagnosticTelephoto;
+        return R.string.OECameraDiagnosticWide;
+    }
+}

@@ -3,11 +3,14 @@ package app.exteraless.settings;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
+import android.Manifest;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -81,6 +84,7 @@ import xyz.nextalone.nagram.helper.DoubleTap;
  * Extended Settings, Auto-Pause) сделаны разворачивающимися: строка «x/y» + чекбоксы.
  */
 public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
+    private static final int REQUEST_CAMERA_DIAGNOSTICS = 8801;
 
     public static final int SCREEN_CHATS = 0;
     public static final int SCREEN_MENUS = 1;
@@ -1549,6 +1553,32 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         return String.format(Locale.getDefault(), "%d/%d", selected, total);
     }
 
+    private void showCameraDiagnostics() {
+        Activity activity = getParentActivity();
+        if (activity == null) return;
+        String report = app.exteraless.camera.CameraDiagnostics.describe(activity);
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity, getResourceProvider())
+                .setTitle(getString(R.string.OEChatsCameraDiagnostics))
+                .setMessage(report)
+                .setPositiveButton(getString(R.string.Copy), (dialog, which) -> AndroidUtilities.addToClipboard(report))
+                .setNegativeButton(getString(R.string.Close), null);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && activity.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            builder.setNeutralButton(getString(R.string.Allow), (dialog, which) ->
+                    activity.requestPermissions(new String[]{Manifest.permission.CAMERA}, REQUEST_CAMERA_DIAGNOSTICS));
+        }
+        showDialog(builder.create());
+    }
+
+    @Override
+    public void onRequestPermissionsResultFragment(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResultFragment(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_CAMERA_DIAGNOSTICS && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            showCameraDiagnostics();
+        }
+    }
+
     private void showOptions(View view, int position, CharSequence[] options, ConfigItem item) {
         showOptions(view, options, index -> {
             item.setConfigInt(index);
@@ -1844,14 +1874,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             });
             return;
         } else if (position == cameraDiagnosticsRow) {
-            if (getParentActivity() == null) return;
-            String report = app.exteraless.camera.CameraLensStops.describeCameras(getParentActivity());
-            showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
-                    .setTitle(getString(R.string.OEChatsCameraDiagnostics))
-                    .setMessage(report)
-                    .setPositiveButton(getString(R.string.Copy), (dialog, which) -> AndroidUtilities.addToClipboard(report))
-                    .setNegativeButton(getString(R.string.Close), null)
-                    .create());
+            showCameraDiagnostics();
             return;
         } else if (position == videoMessagesCameraRow) {
             showOptions(view, videoMessagesCameraOptions(), index -> {

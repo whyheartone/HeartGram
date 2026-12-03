@@ -107,27 +107,31 @@ public final class PluginCapabilityScan {
 
     /** Статический разбор исходника; пустая карта, если движок молчит. */
     public static Map<String, List<String>> scan(File file) {
-        Map<String, List<String>> result = new LinkedHashMap<>();
-        if (file == null) {
-            return result;
-        }
+        return scanResult(file).capabilities();
+    }
+
+    public record ScanResult(Map<String, List<String>> capabilities, boolean completed) {}
+
+    public static ScanResult scanResult(File file) {
+        if (file == null) return new ScanResult(new LinkedHashMap<>(), false);
         try {
             String json = PythonPluginsEngine.getInstance()
                     .scanCapabilitiesJson(file.getAbsolutePath());
             return parse(json);
         } catch (Throwable t) {
             FileLog.e("PluginCapabilityScan: scan failed", t);
-            return result;
+            return new ScanResult(new LinkedHashMap<>(), false);
         }
     }
 
-    private static Map<String, List<String>> parse(String json) {
+    private static ScanResult parse(String json) {
         Map<String, List<String>> result = new LinkedHashMap<>();
         if (TextUtils.isEmpty(json)) {
-            return result;
+            return new ScanResult(result, false);
         }
         try {
             JSONObject parsed = new JSONObject(json);
+            if (parsed.has("error")) return new ScanResult(result, false);
             for (Iterator<String> keys = parsed.keys(); keys.hasNext(); ) {
                 String key = keys.next();
                 if (!PluginPermissions.isKnown(key) && !KEY_OBFUSCATION.equals(key) && !KEY_DEX.equals(key)) {
@@ -143,10 +147,11 @@ public final class PluginCapabilityScan {
                 }
                 result.put(key, evidence);
             }
+            return new ScanResult(result, true);
         } catch (Throwable t) {
             FileLog.e("PluginCapabilityScan: bad json", t);
+            return new ScanResult(new LinkedHashMap<>(), false);
         }
-        return result;
     }
 
     public static void store(String pluginId, Map<String, List<String>> capabilities) {
@@ -177,7 +182,7 @@ public final class PluginCapabilityScan {
         if (prefs == null) {
             return new LinkedHashMap<>();
         }
-        return parse(prefs.getString(PREFIX + pluginId, null));
+        return parse(prefs.getString(PREFIX + pluginId, null)).capabilities();
     }
 
     /**

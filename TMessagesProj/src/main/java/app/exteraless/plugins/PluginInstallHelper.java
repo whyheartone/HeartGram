@@ -309,13 +309,13 @@ public final class PluginInstallHelper {
         }
         controller.readMetadataAsync(file, plugin -> {
             // Разбор исходника — на фоновом потоке: это чтение файла и AST.
-            final Map<String, List<String>> capabilities = PluginCapabilityScan.scan(file);
-            final Map<String, List<String>> offered = offeredPermissions(plugin, capabilities);
+            final PluginCapabilityScan.ScanResult scan = PluginCapabilityScan.scanResult(file);
+            final Map<String, List<String>> offered = offeredPermissions(plugin, scan.capabilities());
             AndroidUtilities.runOnUIThread(() -> {
                 if (activity.isFinishing()) {
                     return;
                 }
-                showConsentSheet(activity, file, params, plugin, offered, capabilities);
+                showConsentSheet(activity, file, params, plugin, offered, scan);
             });
         });
     }
@@ -383,15 +383,15 @@ public final class PluginInstallHelper {
                                                  .InstallPluginBottomSheet.PluginInstallParams params,
                                          Plugin plugin,
                                          Map<String, List<String>> offered,
-                                         Map<String, List<String>> capabilities) {
-        new PluginInstallBottomSheet(activity, file, params, plugin, offered,
+                                         PluginCapabilityScan.ScanResult scan) {
+        new PluginInstallBottomSheet(activity, file, params, plugin, offered, scan,
                 (granted, enableAfterInstall) -> {
                     grantOnConsent(plugin, granted);
                     if (plugin != null && plugin.id != null) {
                         // Разбор нужен и потом — на экране разрешений, где
                         // спрашивают «почему приложение решило, что плагину
                         // нужна сеть». Перечитывать файл ради этого нельзя.
-                        PluginCapabilityScan.store(plugin.id, capabilities);
+                        PluginCapabilityScan.store(plugin.id, scan.capabilities());
                     }
                     install(activity, file, plugin != null ? plugin.id : null, enableAfterInstall);
                 }).show();

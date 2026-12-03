@@ -134,6 +134,13 @@
     <string name="PluginDeniedNotice">%1$s попытался сделать то, чего ему нельзя: %2$s</string>
     <string name="PluginDeniedOpen">Разрешения</string>
     <string name="PluginsInstallScanned">Мы разобрали код плагина и нашли, что он может использовать. Отметьте, что ему разрешено, — остальное останется закрытым.</string>
+    <string name="HGPluginScanTitle">Проверка безопасности</string>
+    <string name="HGPluginScanUnavailable">Не удалось проверить плагин.</string>
+    <string name="HGPluginScanUnavailableDetails">Анализатор не вернул результат. Просмотрите разрешения перед установкой.</string>
+    <string name="HGPluginScanPartial">Удалось проверить только часть кода.</string>
+    <string name="HGPluginScanDex">В плагине есть код DEX.</string>
+    <string name="HGPluginScanFindings">Найдено категорий доступа — %1$d, из них чувствительных — %2$d</string>
+    <string name="HGPluginScanNoFindings">При проверке не найдено категорий доступа.</string>
     <string name="PluginsInstallNothingFound">Ничего сверх своих меню и настроек в исходнике не нашлось.</string>
     <string name="PluginsObfuscated">Код обфусцирован</string>
     <string name="PluginsInstallObfuscatedChoice">Код прочитать не удалось, поэтому перечислены все разрешения. Отметьте только то, что плагину точно нужно.</string>

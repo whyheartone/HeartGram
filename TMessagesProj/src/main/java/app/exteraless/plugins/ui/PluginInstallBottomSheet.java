@@ -54,10 +54,7 @@ import app.exteraless.plugins.ui.components.PluginFileViewer;
  * этом месте показывает карточку — иконка, имя, версия и автор, описание, — и
  * ставит рядом с кнопкой отдельную галочку «включить после установки».
  *
- * Наше отличие от exteraGram одно и намеренное: в списке под описанием стоят
- * разрешения, которые нашёл статический разбор, и у каждого своя раскрывашка с
- * именами из исходника. exteraGram вместо этого показывает бейдж «источник
- * неизвестен»; бейдж говорит о канале, а не о плагине, и ничего не решает.
+ * Краткий итог разбора раскрывается в разрешения и признаки из исходника.
  */
 public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.ui.components.InstallPluginBottomSheet {
 
@@ -80,7 +77,8 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
     public PluginInstallBottomSheet(Activity activity, File file,
                                     com.exteragram.messenger.plugins.ui.components.InstallPluginBottomSheet.PluginInstallParams params,
                                     Plugin plugin,
-                                    Map<String, List<String>> capabilities, Delegate delegate) {
+                                    Map<String, List<String>> offered,
+                                    PluginCapabilityScan.ScanResult scan, Delegate delegate) {
         super(activity, false);
         this.params = params;
         this.delegate = delegate;
@@ -92,8 +90,10 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
         fixNavigationBar(colors.surfaceLow);
 
         final Context context = activity;
-        final List<String> permissions = PluginCapabilityScan.ordered(capabilities);
+        final Map<String, List<String>> capabilities = scan.capabilities();
+        final List<String> permissions = PluginCapabilityScan.ordered(offered);
         final boolean obfuscated = PluginCapabilityScan.isObfuscated(capabilities);
+        final PluginCapabilityScan.DexInfo dex = PluginCapabilityScan.dexInfo(capabilities);
 
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -175,7 +175,7 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
         }
         // проверенным источник считается, только если у плагина есть id, а отправитель в списке доверенных
         final boolean verified = params != null && params.getTrusted() && plugin != null && !TextUtils.isEmpty(plugin.id);
-        this.needsUnverifiedConfirm = !verified || obfuscated || capabilities == null || capabilities.isEmpty();
+        this.needsUnverifiedConfirm = !verified || obfuscated || !scan.completed() || offered.isEmpty();
         if (params != null && verified) {
             content.addView(createVerifiedBox(context, getString(R.string.HGPluginVerifiedSource),
                     getString(R.string.HGPluginVerifiedSourceInfo)),
@@ -186,33 +186,40 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
                     LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 16, 0, 0));
         }
 
+        LinearLayout details = new LinearLayout(context);
+        details.setOrientation(LinearLayout.VERTICAL);
+        details.setVisibility(View.GONE);
+        content.addView(createSecuritySummary(context, details, scan, obfuscated, dex),
+                LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 16, 0, 0));
+
         TextView section = new TextView(context);
         section.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         section.setTypeface(AndroidUtilities.bold());
         section.setTextColor(colors.primary);
         section.setText(getString(R.string.PluginPermissions));
-        content.addView(section, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 4, 28, 4, 0));
+        details.addView(section, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 4, 12, 4, 0));
 
         TextView note = new TextView(context);
         note.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         note.setTextColor(colors.onSurfaceVariant);
         note.setText(getString(plugin == null || TextUtils.isEmpty(plugin.id)
                 ? R.string.PluginsInstallUnknownConfirm
-                : obfuscated
+                : !scan.completed()
+                    ? R.string.HGPluginScanUnavailableDetails
+                    : obfuscated
                     ? R.string.PluginsInstallObfuscatedChoice
                     : permissions.isEmpty()
                         ? R.string.PluginsInstallNothingFound
                         : R.string.PluginsInstallScanned));
-        content.addView(note, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 4, 4, 4, 0));
+        details.addView(note, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 4, 4, 4, 0));
 
         if (obfuscated) {
-            content.addView(createMd3Warning(context, PluginCapabilityScan.obfuscationEvidence(capabilities)),
+            details.addView(createMd3Warning(context, PluginCapabilityScan.obfuscationEvidence(capabilities)),
                     LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 0));
         }
 
-        PluginCapabilityScan.DexInfo dex = PluginCapabilityScan.dexInfo(capabilities);
         if (dex != null) {
-            content.addView(createDexCard(context, dex),
+            details.addView(createDexCard(context, dex),
                     LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 0));
         }
 
@@ -237,8 +244,9 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
                 cells.add(cell);
                 group.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
             }
-            content.addView(group, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 0));
+            details.addView(group, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 0));
         }
+        content.addView(details, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         content.addView(createEnableAfterInstall(context),
                 LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 0));
@@ -320,6 +328,59 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(Theme.createRoundRectDrawable(dp(24), colors.surfaceContainer));
         card.setClipToOutline(true);
+        return card;
+    }
+
+    private View createSecuritySummary(Context context, LinearLayout details,
+                                       PluginCapabilityScan.ScanResult scan, boolean obfuscated,
+                                       PluginCapabilityScan.DexInfo dex) {
+        List<String> detected = PluginCapabilityScan.ordered(scan.capabilities());
+        int sensitive = 0;
+        for (String permission : detected) {
+            if (PluginPermissions.isDangerous(permission)) sensitive++;
+        }
+        CharSequence summary;
+        if (!scan.completed()) {
+            summary = getString(R.string.HGPluginScanUnavailable);
+        } else if (obfuscated) {
+            summary = getString(R.string.HGPluginScanPartial);
+        } else if (dex != null) {
+            summary = getString(R.string.HGPluginScanDex);
+        } else if (!detected.isEmpty()) {
+            summary = LocaleController.formatString(R.string.HGPluginScanFindings, detected.size(), sensitive);
+        } else {
+            summary = getString(R.string.HGPluginScanNoFindings);
+        }
+
+        LinearLayout card = createCard(context);
+        card.setPadding(dp(16), dp(12), dp(16), dp(10));
+        card.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24), colors.surfaceContainer,
+                ColorUtils.blendARGB(colors.surfaceContainer, colors.onSurface, 0.1f)));
+        card.setFocusable(true);
+
+        TextView title = new TextView(context);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setTextColor(colors.onSurface);
+        title.setText(getString(R.string.HGPluginScanTitle));
+        card.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        TextView result = new TextView(context);
+        result.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        result.setTextColor(colors.onSurfaceVariant);
+        result.setText(summary);
+        card.addView(result, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
+
+        TextView action = new TextView(context);
+        action.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        action.setTextColor(colors.primary);
+        action.setText(getString(R.string.MoreInfo));
+        card.addView(action, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 0));
+        card.setOnClickListener(v -> {
+            boolean expanded = details.getVisibility() != View.VISIBLE;
+            details.setVisibility(expanded ? View.VISIBLE : View.GONE);
+            action.setText(getString(expanded ? R.string.ShowLess : R.string.MoreInfo));
+        });
         return card;
     }
 

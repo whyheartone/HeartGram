@@ -440,6 +440,8 @@ def _scan_archive(path: str) -> Dict[str, List[str]]:
         members = [info for info in archive.infolist()
                    if not info.is_dir()
                    and info.filename.endswith(_SOURCE_MEMBER_SUFFIXES)]
+        if not members:
+            _note_opaque(found, "no readable plugin source in archive")
         for index, info in enumerate(members):
             if budget <= 0:
                 _note_opaque(found, f"unscanned files ({len(members) - index})")
@@ -449,6 +451,7 @@ def _scan_archive(path: str) -> Dict[str, List[str]]:
                 with archive.open(info) as handle:
                     raw = handle.read(limit + 1)
             except Exception:
+                _note_opaque(found, f"unreadable source ({info.filename})")
                 continue
             truncated = len(raw) > limit
             raw = raw[:limit]
@@ -464,13 +467,10 @@ def _scan_archive(path: str) -> Dict[str, List[str]]:
 
 def scan(path: str) -> Dict[str, List[str]]:
     """{разрешение: [улики]} — что плагин по исходнику может делать."""
-    try:
-        if zipfile.is_zipfile(path):
-            return _scan_archive(path)
-        with open(path, "rb") as handle:
-            raw = handle.read(_MAX_SOURCE_BYTES + 1)
-    except Exception:
-        return {}
+    if zipfile.is_zipfile(path):
+        return _scan_archive(path)
+    with open(path, "rb") as handle:
+        raw = handle.read(_MAX_SOURCE_BYTES + 1)
 
     truncated = len(raw) > _MAX_SOURCE_BYTES
     raw = raw[:_MAX_SOURCE_BYTES]

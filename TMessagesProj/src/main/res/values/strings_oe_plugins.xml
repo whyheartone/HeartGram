@@ -139,6 +139,13 @@
     <string name="PluginDeniedNotice">%1$s tried to do something it is not allowed to: %2$s</string>
     <string name="PluginDeniedOpen">Permissions</string>
     <string name="PluginsInstallScanned">We analysed the plugin\'s code and found what it may use. Tick what it is allowed to do — the rest stays blocked.</string>
+    <string name="HGPluginScanTitle">Security check</string>
+    <string name="HGPluginScanUnavailable">Couldn’t scan the plugin.</string>
+    <string name="HGPluginScanUnavailableDetails">The scanner returned no result. Review the permissions before installing.</string>
+    <string name="HGPluginScanPartial">The scanner could only inspect part of the code.</string>
+    <string name="HGPluginScanDex">The plugin contains DEX code.</string>
+    <string name="HGPluginScanFindings">Access categories found · %1$d total, %2$d sensitive</string>
+    <string name="HGPluginScanNoFindings">The scan found no access categories.</string>
     <string name="PluginsInstallNothingFound">Nothing beyond its own menus and settings was found in the source.</string>
     <string name="PluginsObfuscated">The code is obfuscated</string>
     <string name="PluginsInstallObfuscatedChoice">The code could not be read, so every permission is listed. Tick only what you are sure this plugin needs.</string>

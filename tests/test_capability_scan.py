@@ -1,6 +1,8 @@
 import importlib.util
+import json
 import os
 import sys
+import zipfile
 
 import pytest
 
@@ -26,6 +28,18 @@ def _scan(scanner, tmp_path, source):
     path = tmp_path / "sample.plugin"
     path.write_text(source, encoding="utf-8")
     return scanner.scan(str(path))
+
+
+def test_unreadable_file_is_not_a_completed_empty_scan(scanner, tmp_path):
+    result = json.loads(scanner.scan_json(str(tmp_path / "missing.plugin")))
+    assert "error" in result
+
+
+def test_archive_without_source_reports_limited_analysis(scanner, tmp_path):
+    path = tmp_path / "assets_only.elyx"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("asset.txt", "no code")
+    assert scanner.scan(str(path))["obfuscation"] == ["no readable plugin source in archive"]
 
 
 def test_send_request_offers_every_permission_its_gates_check(scanner, tmp_path):
