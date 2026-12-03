@@ -18,7 +18,9 @@ import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.os.SystemClock;
+import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.TextureView;
 import android.view.View;
@@ -33,6 +35,7 @@ import androidx.annotation.NonNull;
 
 import app.exteraless.camera.InstantCameraZoomSlider;
 import app.exteraless.chats.ChatsConfig;
+import xyz.nextalone.nagram.NaConfig;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -102,7 +105,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private SendOptions pendingSend;
     private boolean finishRequested;
     private AnimatorSet visibilityAnimator;
-    private ValueAnimator zoomResetAnimator;
+    private ValueAnimator zoomAnimator;
     private ValueAnimator cameraFlipAnimator;
     private RLottieDrawable switchCameraDrawable;
     private RLottieDrawable flashOnDrawable;
@@ -126,8 +129,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private long lastVisibleDurationMs;
     private float panTranslationY;
     private float animationTranslationY;
+    private RoundVideoSession.CameraFacing nextFacing;
     private float pinchStartDistance;
+    private float pinchStartRatio;
+    private RoundVideoSession.CameraCapabilities zoomSliderCapabilities;
     private float zoomProgress;
+    private float zoomPresetProgress;
     private int zoomPointerId1 = -1;
     private int zoomPointerId2 = -1;
 
@@ -289,13 +296,15 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         zoomSlider = new InstantCameraZoomSlider(context, resourcesProvider);
         zoomSlider.setTextureViewSize(AndroidUtilities.roundPlayingMessageSize);
         zoomSlider.setOnCameraZoomChangeListener((ratio, fromUser) -> {
-            if (session == null || capabilities == null || stateInfo == null || !stateInfo.canControlCamera()) {
+            if (!fromUser || session == null || capabilities == null || stateInfo == null || !stateInfo.canControlCamera()) {
                 return;
             }
+            if (zoomAnimator != null) zoomAnimator.cancel();
             float minZ = capabilities.getMinimumZoomRatio();
             float maxZ = capabilities.getMaximumZoomRatio();
-            float span = Math.max(0.001f, maxZ - minZ);
-            zoomProgress = clamp((ratio - minZ) / span, 0f, 1f);
+            float span = maxZ - minZ;
+            if (span <= 0f) return;
+            zoomPresetProgress = zoomProgress = clamp((ratio - minZ) / span, 0f, 1f);
             session.setZoom(zoomProgress);
         });
         addView(zoomSlider, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
@@ -351,7 +360,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     public void destroy(boolean async) {
         setRecordingUiFrameClockActive(false);
         cancelCameraFlipAnimation();
-        if (zoomResetAnimator != null) zoomResetAnimator.cancel();
+        if (zoomAnimator != null) zoomAnimator.cancel();
+        zoomSliderCapabilities = null;
         if (zoomSlider != null) zoomSlider.unbindSession();
         if (session != null) {
             session.release();
@@ -390,6 +400,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     @Override
+    public void setUseFrontCamera(boolean front) {
+        nextFacing = front ? RoundVideoSession.CameraFacing.FRONT : RoundVideoSession.CameraFacing.BACK;
+    }
+
+    @Override
     public void showCamera(boolean fromPaused) {
         if (session != null) return;
         setVisibilityFromPause = fromPaused;
@@ -406,9 +421,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         showInitialPlaceholder();
         upload = new TelegramRoundVideoUpload(currentAccount, secretChat);
         activeOutputResolution = SharedSettings.roundVideoOutputResolution.get();
-        RoundVideoSession.CameraFacing initialFacing = ChatsConfig.rememberLastUsedCamera.Bool()
-                ? SharedSettings.roundVideoLastCamera.get()
-                : RoundVideoSession.CameraFacing.FRONT;
+        int cameraMode = NaConfig.INSTANCE.getCameraInVideoMessages().Int();
+        RoundVideoSession.CameraFacing initialFacing = nextFacing != null ? nextFacing
+                : cameraMode == 1 ? RoundVideoSession.CameraFacing.BACK : RoundVideoSession.CameraFacing.FRONT;
+        nextFacing = null;
         session = new RoundVideoSession.Builder(getContext(), textureView)
                 .setOutputDirectory(new File(ApplicationLoader.getFilesDirFixed(), "cache"))
                 .setInitialFacing(initialFacing)
@@ -769,6 +785,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                     && info.getState() == RoundVideoSession.State.PAUSING) {
                 postRecordStopped(2);
             }
+            if (info.canControlCamera() && (previous != RoundVideoSession.State.RECORDING
+                    || zoomSliderCapabilities != capabilities)) {
+                zoomPresetProgress = zoomProgress = info.getZoomProgress();
+            }
+            updateRoundVideoZoomSlider(true);
             updateButtons();
             if (pendingSend != null && !finishRequested) {
                 AndroidUtilities.runOnUIThread(InstantCameraView2.this::finishPendingSend);
@@ -786,22 +807,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             if (cameraCapabilities.getActiveFacing() != null) {
                 SharedSettings.roundVideoLastCamera.set(cameraCapabilities.getActiveFacing());
             }
-            if (cameraCapabilities.isZoomSupported() && session != null && stateInfo != null && stateInfo.canControlCamera()) {
-                float minZoom = cameraCapabilities.getMinimumZoomRatio();
-                float maxZoom = cameraCapabilities.getMaximumZoomRatio();
-                boolean front = cameraCapabilities.getActiveFacing() == RoundVideoSession.CameraFacing.FRONT;
-                float initialRatio = front || !ChatsConfig.startWithWideAngleCamera.Bool()
-                        ? clamp(1f, minZoom, maxZoom)
-                        : minZoom;
-                float span = Math.max(0.001f, maxZoom - minZoom);
-                zoomProgress = clamp((initialRatio - minZoom) / span, 0f, 1f);
-                session.setZoom(zoomProgress);
-                if (zoomSlider != null) {
-                    zoomSlider.bindRoundVideo(minZoom, maxZoom, front, initialRatio, cameraFlipInProgress);
-                }
-            } else if (zoomSlider != null) {
-                zoomSlider.unbindSession();
-            }
+            updateRoundVideoZoomSlider(false);
             updateButtons();
         }
 
@@ -812,6 +818,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
         @Override
         public void onCameraSwitchCompleted(@NonNull RoundVideoSession.CameraFacing facing) {
+            if (ChatsConfig.rememberLastUsedCamera.Bool() && NaConfig.INSTANCE.getCameraInVideoMessages().Int() != 2) {
+                NaConfig.INSTANCE.getCameraInVideoMessages().setConfigInt(facing == RoundVideoSession.CameraFacing.FRONT ? 0 : 1);
+            }
             cameraFlipSessionReady = true;
             FileLog.d("RoundVideo camera flip session ready: facing=" + facing
                     + ", elapsedMs=" + getCameraFlipElapsedMs());
@@ -902,9 +911,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (session == null || stateInfo == null
                 || stateInfo.getState() != RoundVideoSession.State.RECORDING) {
             return;
-        }
-        if (zoomSlider != null) {
-            zoomSlider.unbindSession();
         }
         postRecordStopped(2);
         session.pauseRecording();
@@ -1017,6 +1023,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 capabilities.getRequestedFacing() == RoundVideoSession.CameraFacing.FRONT
                         ? RoundVideoSession.CameraFacing.BACK
                         : RoundVideoSession.CameraFacing.FRONT;
+        if (zoomAnimator != null) zoomAnimator.cancel();
+        if (pinchZoomActive) {
+            pinchZoomActive = false;
+            zoomSlider.endPinchZoomGesture();
+        }
         if (session.setCameraFacing(facing)) {
             if (zoomSlider != null) {
                 zoomSlider.beginCameraSwitch();
@@ -1081,12 +1092,47 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         muteImageView.animate().alpha(muted ? 1f : 0f).setDuration(180L).start();
     }
 
+    private void updateRoundVideoZoomSlider(boolean stateChanged) {
+        if (stateInfo == null || !stateInfo.canControlCamera()) {
+            if (stateChanged && stateInfo != null
+                    && stateInfo.getState() != RoundVideoSession.State.RECORDING) {
+                if (zoomAnimator != null) zoomAnimator.cancel();
+                if (pinchZoomActive) {
+                    pinchZoomActive = false;
+                    zoomSlider.endPinchZoomGesture();
+                }
+                zoomSliderCapabilities = null;
+                zoomSlider.unbindSession();
+            }
+            return;
+        }
+        // While switching, wait for the state callback with the configured camera and its zoom.
+        if (!stateChanged && cameraFlipInProgress) return;
+        if (capabilities == zoomSliderCapabilities) return;
+        RoundVideoSession.CameraCapabilities previous = zoomSliderCapabilities;
+        zoomSliderCapabilities = capabilities;
+        if (capabilities == null || !capabilities.isZoomSupported()) {
+            zoomSlider.unbindSession();
+            return;
+        }
+        float minimum = capabilities.getMinimumZoomRatio();
+        float maximum = capabilities.getMaximumZoomRatio();
+        if (previous != null
+                && TextUtils.equals(previous.getActiveCameraId(), capabilities.getActiveCameraId())
+                && previous.getActiveFacing() == capabilities.getActiveFacing()
+                && previous.getMinimumZoomRatio() == minimum
+                && previous.getMaximumZoomRatio() == maximum) return;
+        boolean front = capabilities.getActiveFacing() == RoundVideoSession.CameraFacing.FRONT;
+        zoomSlider.bindRoundVideo(capabilities.getActiveCameraId(), minimum, maximum, front,
+                minimum + zoomProgress * (maximum - minimum), cameraFlipInProgress);
+    }
+
     private boolean handleZoomTouch(View view, MotionEvent event) {
         if (session == null || stateInfo == null) {
             return false;
         }
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            if (zoomResetAnimator != null) zoomResetAnimator.cancel();
+            if (zoomAnimator != null) zoomAnimator.cancel();
             pinchZoomActive = false;
             zoomPointerId1 = event.getPointerId(0);
             zoomPointerId2 = -1;
@@ -1097,7 +1143,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         }
         if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN
                 && event.getPointerCount() == 2
-                && stateInfo.canControlCamera()) {
+                && stateInfo.canControlCamera()
+                && capabilities != null && capabilities.isZoomSupported()) {
+            if (zoomAnimator != null) zoomAnimator.cancel();
+            float min = capabilities.getMinimumZoomRatio();
+            pinchStartRatio = min + zoomProgress * (capabilities.getMaximumZoomRatio() - min);
             zoomPointerId1 = event.getPointerId(0);
             zoomPointerId2 = event.getPointerId(1);
             pinchStartDistance = pointerDistance(event, 0, 1);
@@ -1121,18 +1171,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             float maximumZoomRatio = capabilities == null
                     ? 1f
                     : capabilities.getMaximumZoomRatio();
-            float requestedZoomRatio = 1f
-                    + Math.max(0f, scale - 1f) / ZOOM_GESTURE_EFFORT;
-            float span = Math.max(0.001f, maximumZoomRatio - minimumZoomRatio);
-            zoomProgress = maximumZoomRatio <= minimumZoomRatio
-                    ? 0f
-                    : clamp(
-                            (requestedZoomRatio - minimumZoomRatio) / span,
-                            0f,
-                            1f
-                    );
-            session.setZoom(zoomProgress);
-            if (zoomSlider != null) {
+            float requestedZoomRatio = pinchStartRatio * (float) Math.pow(scale, 1f / ZOOM_GESTURE_EFFORT);
+            float span = maximumZoomRatio - minimumZoomRatio;
+            if (stateInfo.canControlCamera() && span > 0f) {
+                zoomProgress = clamp((requestedZoomRatio - minimumZoomRatio) / span, 0f, 1f);
+                session.setZoom(zoomProgress);
                 zoomSlider.setRoundVideoZoomRatio(minimumZoomRatio + zoomProgress * span);
             }
             return true;
@@ -1167,31 +1210,58 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (zoomSlider != null) {
             zoomSlider.endPinchZoomGesture();
         }
-        if (!ChatsConfig.staticZoom.Bool()) {
-            animateZoomReset();
+        if (ChatsConfig.staticZoom.Bool()) {
+            zoomPresetProgress = zoomProgress;
+        } else if (capabilities != null && capabilities.isZoomSupported()) {
+            float minimum = capabilities.getMinimumZoomRatio();
+            float span = capabilities.getMaximumZoomRatio() - minimum;
+            animateZoomTo(minimum + zoomPresetProgress * span, 300);
         }
     }
 
-    private void animateZoomReset() {
-        if (session == null) return;
-        if (zoomResetAnimator != null) zoomResetAnimator.cancel();
-        float minZoom = capabilities != null ? capabilities.getMinimumZoomRatio() : 1f;
-        float maxZoom = capabilities != null ? capabilities.getMaximumZoomRatio() : 1f;
-        boolean front = capabilities != null && capabilities.getActiveFacing() == RoundVideoSession.CameraFacing.FRONT;
-        float resetRatio = front || !ChatsConfig.startWithWideAngleCamera.Bool()
-                ? clamp(1f, minZoom, maxZoom)
-                : minZoom;
-        float targetProgress = maxZoom > minZoom ? clamp((resetRatio - minZoom) / (maxZoom - minZoom), 0f, 1f) : 0f;
-        zoomResetAnimator = ValueAnimator.ofFloat(zoomProgress, targetProgress);
-        zoomResetAnimator.setDuration(350L);
-        zoomResetAnimator.addUpdateListener(animation -> {
-            zoomProgress = (float) animation.getAnimatedValue();
-            if (session != null) session.setZoom(zoomProgress);
-            if (zoomSlider != null && capabilities != null) {
-                zoomSlider.setRoundVideoZoomRatio(minZoom + zoomProgress * (maxZoom - minZoom));
+    @Override
+    public boolean handleVolumeKey(KeyEvent event) {
+        if (getVisibility() != VISIBLE || session == null || stateInfo == null
+                || !stateInfo.canControlCamera() || capabilities == null || !capabilities.isZoomSupported()) {
+            return false;
+        }
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            float minimum = capabilities.getMinimumZoomRatio();
+            float maximum = capabilities.getMaximumZoomRatio();
+            float current = minimum + zoomProgress * (maximum - minimum);
+            float baseline = capabilities.getActiveFacing() == RoundVideoSession.CameraFacing.FRONT
+                    ? minimum : clamp(1f, minimum, maximum);
+            double range = maximum / baseline;
+            long steps = Math.max(1L, Math.round(Math.log(range) / Math.log(1.75)));
+            float factor = (float) Math.pow(range, 1.0 / steps);
+            boolean zoomIn = event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_UP;
+            float target = zoomIn ? Math.max(baseline, current * factor)
+                    : current <= baseline ? minimum : Math.max(baseline, current / factor);
+            target = clamp(target, minimum, maximum);
+            zoomPresetProgress = (target - minimum) / (maximum - minimum);
+            zoomSlider.beginSteppedZoomGesture();
+            animateZoomTo(target, 175);
+        }
+        return true;
+    }
+
+    private void animateZoomTo(float ratio, long duration) {
+        if (zoomAnimator != null) zoomAnimator.cancel();
+        float minimum = capabilities.getMinimumZoomRatio();
+        float span = capabilities.getMaximumZoomRatio() - minimum;
+        float targetProgress = (ratio - minimum) / span;
+        if (Math.abs(zoomProgress - targetProgress) < 0.0001f) return;
+        zoomAnimator = ValueAnimator.ofFloat(zoomProgress, targetProgress);
+        zoomAnimator.setDuration(duration);
+        zoomAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        zoomAnimator.addUpdateListener(a -> {
+            if (session != null && stateInfo != null && stateInfo.canControlCamera()) {
+                zoomProgress = (float) a.getAnimatedValue();
+                session.setZoom(zoomProgress);
+                zoomSlider.setRoundVideoZoomRatio(minimum + zoomProgress * span);
             }
         });
-        zoomResetAnimator.start();
+        zoomAnimator.start();
     }
 
     private void setScreenFlashEnabled(boolean enabled) {

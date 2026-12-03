@@ -17,6 +17,8 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
@@ -67,6 +69,8 @@ public final class WsProxy {
             connectionsTcp = new AtomicLong(), connectionsFailed = new AtomicLong(),
             bytesUp = new AtomicLong(), bytesDown = new AtomicLong();
 
+    private static final Set<Socket> clients = ConcurrentHashMap.newKeySet();
+
     private static ServerSocket server;
     private static volatile boolean running;
     private static volatile boolean tryFrontingFirst;
@@ -115,6 +119,10 @@ public final class WsProxy {
             }
             server = null;
         }
+        for (Socket client : clients) {
+            closeQuietly(client);
+        }
+        clients.clear();
         Log.i(TAG, "остановлен");
     }
 
@@ -122,7 +130,14 @@ public final class WsProxy {
         while (running && !s.isClosed()) {
             try {
                 final Socket client = s.accept();
-                POOL.execute(() -> handle(client));
+                synchronized (WsProxy.class) {
+                    if (s != server) {
+                        closeQuietly(client);
+                        return;
+                    }
+                    clients.add(client);
+                    POOL.execute(() -> handle(client));
+                }
             } catch (IOException e) {
                 if (running && !s.isClosed()) {
                     Log.w(TAG, "accept: " + e);
@@ -340,7 +355,6 @@ public final class WsProxy {
             OutputStream out = client.getOutputStream();
 
             byte[] handshake = readFully(in, HANDSHAKE_LEN);
-            client.setSoTimeout(0);
 
             byte[] prekeyIv = Arrays.copyOfRange(handshake, SKIP_LEN, SKIP_LEN + PREKEY_LEN + IV_LEN);
             Cipher cltDec = ctr(sha256(Arrays.copyOf(prekeyIv, PREKEY_LEN), secret), Arrays.copyOfRange(prekeyIv, PREKEY_LEN, PREKEY_LEN + IV_LEN));
@@ -351,9 +365,9 @@ public final class WsProxy {
             if (proto != PROTO_ABRIDGED && proto != PROTO_INTERMEDIATE && proto != PROTO_PADDED) {
                 Log.w(TAG, "плохой заголовок (неверный секрет или протокол)");
                 connectionsFailed.incrementAndGet();
-                drain(in);
                 return;
             }
+            client.setSoTimeout(0);
             short dcIdx = (short) ((decrypted[DC_IDX_POS] & 0xFF) | ((decrypted[DC_IDX_POS + 1] & 0xFF) << 8));
             int dc = Math.abs((int) dcIdx);
             boolean media = dcIdx < 0;
@@ -372,7 +386,9 @@ public final class WsProxy {
             c.tgEnc.update(new byte[HANDSHAKE_LEN]); // заголовок мы отправляем открытым видом, поток шифра идёт дальше
 
             final int dcFinal = dc;
-            ws = openWs(dcFinal, media);
+            StringBuilder failures = new StringBuilder();
+            ws = openWs(client, dcFinal, media, failures);
+            if (client.isClosed()) return;
             if (ws != null) {
                 connectionsWs.incrementAndGet();
                 Log.d(TAG, "ДЦ" + dcFinal + (media ? "m" : "") + " через WebSocket");
@@ -392,7 +408,8 @@ public final class WsProxy {
                 }
             }
             connectionsFailed.incrementAndGet();
-            Log.w(TAG, "ДЦ" + dcFinal + (media ? "m" : "") + ": не удалось подключиться");
+            Log.w(TAG, "ДЦ" + dcFinal + (media ? "m" : "") + ": не удалось подключиться"
+                    + (failures.length() == 0 ? "" : " (" + failures + ")"));
         } catch (Throwable t) {
             connectionsFailed.incrementAndGet();
             Log.d(TAG, "соединение завершено: " + t);
@@ -402,17 +419,7 @@ public final class WsProxy {
             }
             closeQuietly(direct);
             closeQuietly(client);
-        }
-    }
-
-    private static void drain(InputStream in) {
-        try {
-            byte[] buf = new byte[1024];
-            int total = 0;
-            while (total < 4096 && in.read(buf) > 0) {
-                total += buf.length;
-            }
-        } catch (IOException ignored) {
+            clients.remove(client);
         }
     }
 
@@ -425,16 +432,17 @@ public final class WsProxy {
         }
     }
 
-    /** Адреса шлюзов для дата-центра по порядку: ручной, общий шлюз веб-клиента, обычный адрес ДЦ. */
+    /** Ручной адрес, общий шлюз, DNS имени шлюза, обычный адрес ДЦ. */
     private static List<String> targetIps(int dc) {
         List<String> ips = new ArrayList<>();
         String custom = WsProxyManager.dcOverride(dc);
         if (custom != null) {
             ips.add(custom);
         }
-        if (!ips.contains(GATEWAY_IP)) {
+        if ((dc == 2 || dc == 4 || dc == 203) && !ips.contains(GATEWAY_IP)) {
             ips.add(GATEWAY_IP);
         }
+        ips.add(null); // Resolve the official WebSocket hostname before trying the regular DC IP.
         String own = DC_DEFAULT_IPS.get(dc);
         if (own != null && !ips.contains(own)) {
             ips.add(own);
@@ -442,26 +450,30 @@ public final class WsProxy {
         return ips;
     }
 
-    private static WsClient openWs(int dc, boolean media) {
+    private static WsClient openWs(Socket client, int dc, boolean media, StringBuilder failures) {
+        if (!DC_DEFAULT_IPS.containsKey(dc) && WsProxyManager.dcOverride(dc) == null) return null;
         int gateway = dc == 203 ? 2 : dc;
         String[] domains = media
                 ? new String[]{"kws" + gateway + "-1.web.telegram.org", "kws" + gateway + ".web.telegram.org"}
                 : new String[]{"kws" + gateway + ".web.telegram.org"};
         boolean fronting = WsProxyManager.fronting();
-        for (String ip : targetIps(dc)) {
+        List<String> addresses = targetIps(dc);
+        boolean[] modes = tryFrontingFirst ? new boolean[]{true, false} : new boolean[]{false, true};
+        for (String ip : addresses) {
             for (String domain : domains) {
-                boolean[] modes = tryFrontingFirst ? new boolean[]{true, false} : new boolean[]{false, true};
                 for (boolean fronted : modes) {
-                    if (fronted && !fronting) {
-                        continue;
-                    }
+                    if (client.isClosed()) return null;
+                    if (fronted && !fronting) continue;
+                    String address = ip != null ? ip : domain;
+                    String route = domain + (ip != null ? " через " + ip : " (DNS)") + (fronted ? " (фронтинг)" : "");
                     try {
-                        WsClient ws = WsClient.connect(ip, domain, fronted ? FRONTING_SNI : null, "/apiws", 5000);
+                        WsClient ws = WsClient.connect(address, domain, fronted ? FRONTING_SNI : null, "/apiws", 5000);
                         tryFrontingFirst = fronted;
-                        Log.d(TAG, "ДЦ" + dc + " " + domain + " через " + ip + (fronted ? " (фронтинг)" : ""));
+                        Log.d(TAG, "ДЦ" + dc + " " + route);
                         return ws;
                     } catch (IOException e) {
-                        Log.d(TAG, "ДЦ" + dc + " " + domain + " через " + ip + (fronted ? " (фронтинг)" : "") + ": " + e);
+                        if (failures.length() != 0) failures.append(" | ");
+                        failures.append(route).append(": ").append(e.getMessage());
                     }
                 }
             }
@@ -470,7 +482,7 @@ public final class WsProxy {
     }
 
     private static Socket openTcp(int dc) {
-        String ip = DC_DEFAULT_IPS.get(dc == 203 ? 203 : dc);
+        String ip = DC_DEFAULT_IPS.get(dc);
         if (ip == null) {
             return null;
         }

@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.view.KeyEvent;
 import android.view.TextureView;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -69,6 +70,12 @@ public abstract class InstantCameraViewBase extends FrameLayout {
             boolean isNewDesign
     ) {
         return new InstantCameraView2(context, delegate, resourcesProvider, isNewDesign);
+    }
+
+    public abstract void setUseFrontCamera(boolean front);
+
+    public boolean handleVolumeKey(KeyEvent event) {
+        return false;
     }
 
     /** Sets the host animation callback. */

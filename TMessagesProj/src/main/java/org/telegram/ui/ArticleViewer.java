@@ -1679,7 +1679,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                     popupWindow.dismiss(true);
                 }
             });
-            popupLayout.addView(deleteView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 48));
+            popupLayout.addView(deleteView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 48));
 
             popupWindow = new ActionBarPopupWindow(popupLayout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
             popupWindow.setAnimationEnabled(false);

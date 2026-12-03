@@ -34,6 +34,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.AnimationNotificationsLocker;
 import org.telegram.messenger.Utilities;
+import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.PopupSwipeBackLayout;
 import org.telegram.ui.Components.chat.ViewPositionWatcher;
@@ -526,6 +527,23 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
         final float t = animationTime();
         final float f = animFrom;
+        if (app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking()) {
+            float progress = Utilities.clamp01(t / (opened ? 0.18f : 0.14f));
+            float eased = opened ? CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(progress)
+                    : progress * progress * (3f - 2f * progress);
+            menuW = menuH = lerp(f, opened ? 1f : 0f, eased);
+            wobble = 0;
+            if (progress >= 1f) {
+                if (opened) {
+                    setAnimating(false);
+                } else {
+                    post(() -> {
+                        if (!opened && animating) finish();
+                    });
+                }
+            }
+            return;
+        }
         if (opened) {
             wobble = 0;
             menuW = t > 0.7f ? 1f : f + (1f - f) * (float) springStep(t, 0.78, 0.30);        // ≈2% overshoot
@@ -721,7 +739,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         if (noBacking) {
             // Skip backing box, blur glass, dim sheet, wobble, and clipPath entirely in no-backing mode.
             final float s = lerp(0.92f, 1f, m);
-            final float ca = smooth(0.05f, 0.75f, m);
+            final float ca = m;
             final View icon = startFromPill ? bar.getMenuView() : item.getIconView();
             final float ia = 1f - Utilities.clamp01(m / (opened ? 0.35f : 0.65f));
             if (ia > 0.004f && icon != null) {

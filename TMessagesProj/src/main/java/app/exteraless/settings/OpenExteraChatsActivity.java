@@ -1411,7 +1411,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
 
     private static final int CAMERA_TYPE_SYSTEM = 0;
     private static final int CAMERA_TYPE_CAMERA2 = 1;
-    private static final int CAMERA_TYPE_CAMERA_X = 2;
+    private static final int CAMERA_TYPE_CAMERA_X = ChatsConfig.CAMERA_TYPE_CAMERA_X;
     private static final int CAMERA_TYPE_TELEGRAM = 3;
     /** Индекс варианта «спрашивать каждый раз» в NaConfig.cameraInVideoMessages. */
     private static final int VIDEO_CAMERA_ASK = 2;

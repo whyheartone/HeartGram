@@ -19,6 +19,7 @@ import android.hardware.camera2.params.StreamConfigurationMap;
 import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Range;
 import android.util.Size;
@@ -29,12 +30,17 @@ import android.view.View;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.camera.core.SurfaceRequest;
 import androidx.core.content.ContextCompat;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Set;
+
+import app.exteraless.camera.CameraXSession;
+import app.exteraless.chats.ChatsConfig;
+import org.telegram.ui.Stories.recorder.DualCameraView;
 
 final class RoundVideoCameraController {
 
@@ -56,6 +62,7 @@ final class RoundVideoCameraController {
     }
 
     static final class CameraInfo {
+        final String cameraId;
         final RoundVideoSession.CameraFacing facing;
         final RoundVideoSession.CameraResolution cameraResolution;
         final RoundVideoSession.FrameRate frameRate;
@@ -65,6 +72,7 @@ final class RoundVideoCameraController {
         final boolean torchAvailable;
 
         CameraInfo(
+                String cameraId,
                 RoundVideoSession.CameraFacing facing,
                 RoundVideoSession.CameraResolution cameraResolution,
                 RoundVideoSession.FrameRate frameRate,
@@ -73,6 +81,7 @@ final class RoundVideoCameraController {
                 float maximumZoomRatio,
                 boolean torchAvailable
         ) {
+            this.cameraId = cameraId;
             this.facing = facing;
             this.cameraResolution = cameraResolution;
             this.frameRate = frameRate;
@@ -147,6 +156,7 @@ final class RoundVideoCameraController {
     private static final int TORCH_VERIFICATION_RETRY_FRAME = 3;
     private static final int TORCH_VERIFICATION_FAILURE_FRAME = 6;
     private static final long COMMON_START_TIMEOUT_MS = 3_000L;
+    private static final long CAMERA_X_START_TIMEOUT_MS = 8_000L;
 
     private final Context context;
     private final CameraManager cameraManager;
@@ -160,9 +170,18 @@ final class RoundVideoCameraController {
     private final RoundVideoDiagnostics diagnostics;
     private final Callback callback;
     private final Rect zoomCropRect = new Rect();
+    private final boolean useCameraX;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    // The generation belongs to the camera thread. The CameraX lifecycle belongs to the main thread.
+    private volatile int cameraXGeneration;
+    private CameraXSession cameraXSession;
+    private int cameraXBoundGeneration;
+    private boolean cameraXOpening;
+    private boolean cameraXConfigured;
 
     private HandlerThread cameraThread;
-    private Handler cameraHandler;
+    private volatile Handler cameraHandler;
     private String cameraId;
     private CameraCharacteristics characteristics;
     private volatile Size recordingSize;
@@ -188,6 +207,7 @@ final class RoundVideoCameraController {
     private OutputPair regularFallbackPair;
     private long timelineOffsetUs;
     private volatile float zoomProgress;
+    private RoundVideoSession.CameraFacing zoomFacing;
     private float minimumZoomRatio = 1f;
     private float maximumZoomRatio = 1f;
     private boolean torchEnabled;
@@ -283,6 +303,11 @@ final class RoundVideoCameraController {
             view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom
     ) -> updatePreviewTransform();
 
+    private final Runnable cameraXStartTimeout = () -> {
+        if (active && !stopping) reportCameraLoss(new IOException("Timed out waiting for CameraX frames"));
+    };
+    private final Runnable applyCameraXZoom = this::applyCameraXZoomOnMainThread;
+
     private final Runnable commonStartTimeoutRunnable = () -> {
         RoundVideoCodecRecorder pendingRecorder = commonStartRecorder;
         if (!active || stopping || pendingRecorder == null || recorder != pendingRecorder) return;
@@ -314,6 +339,7 @@ final class RoundVideoCameraController {
         this.compositionEnabled = compositionEnabled;
         this.diagnostics = diagnostics;
         this.callback = callback;
+        this.useCameraX = ChatsConfig.cameraType() == ChatsConfig.CAMERA_TYPE_CAMERA_X;
         previewView.addOnLayoutChangeListener(layoutChangeListener);
     }
 
@@ -353,6 +379,10 @@ final class RoundVideoCameraController {
         return true;
     }
 
+    float getZoomProgress() {
+        return zoomProgress;
+    }
+
     boolean setZoom(float progress) {
         zoomProgress = clamp(progress, 0f, 1f);
         Handler handler = cameraHandler;
@@ -374,7 +404,16 @@ final class RoundVideoCameraController {
                     + ", available=" + isTorchAvailable()
                     + ", cameraId=" + cameraId
                     + ", facing=" + activeFacing);
-            applyRepeatingRequest();
+            if (useCameraX) {
+                int generation = cameraXGeneration;
+                mainHandler.post(() -> {
+                    if (generation == cameraXGeneration && cameraXSession != null) {
+                        cameraXSession.setTorchEnabled(enabled);
+                    }
+                });
+            } else {
+                applyRepeatingRequest();
+            }
         });
         return true;
     }
@@ -556,7 +595,7 @@ final class RoundVideoCameraController {
 
     private void ensureThread() {
         if (cameraThread != null) return;
-        cameraThread = new HandlerThread("RoundVideoCamera2");
+        cameraThread = new HandlerThread(useCameraX ? "RoundVideoCameraX" : "RoundVideoCamera2");
         cameraThread.start();
         cameraHandler = new Handler(cameraThread.getLooper());
     }
@@ -569,6 +608,11 @@ final class RoundVideoCameraController {
      */
     private void applyZoomRequest() {
         float targetRatio = minimumZoomRatio + zoomProgress * (maximumZoomRatio - minimumZoomRatio);
+        if (useCameraX) {
+            mainHandler.removeCallbacks(applyCameraXZoom);
+            mainHandler.post(applyCameraXZoom);
+            return;
+        }
         if (dualActiveMode && Math.abs(targetRatio - 1f) > 0.01f) {
             if (!active || switchingCamera || captureSession == null
                     || !activeDualSessionConfigured) {
@@ -578,6 +622,13 @@ final class RoundVideoCameraController {
             return;
         }
         applyRepeatingRequest();
+    }
+
+    private void applyCameraXZoomOnMainThread() {
+        if (cameraXBoundGeneration == cameraXGeneration && cameraXSession != null && active && !stopping) {
+            float ratio = minimumZoomRatio + zoomProgress * (maximumZoomRatio - minimumZoomRatio);
+            cameraXSession.setZoomRatio(ratio);
+        }
     }
 
     private final TextureView.SurfaceTextureListener previewListener =
@@ -613,7 +664,7 @@ final class RoundVideoCameraController {
 
                 @Override
                 public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surfaceTexture) {
-                    if (awaitingSwitchPreviewFrame) {
+                    if (awaitingSwitchPreviewFrame && !useCameraX) {
                         awaitingSwitchPreviewFrame = false;
                         diagnostics.log("camera switch first preview frame: path="
                                 + (dualActiveMode ? "DUAL_ACTIVE" : "SEQUENTIAL")
@@ -674,9 +725,14 @@ final class RoundVideoCameraController {
             reportError(new SecurityException("Audio recording permission is not granted"));
             return;
         }
+        if (useCameraX) {
+            openCameraXIfReady();
+            return;
+        }
         try {
             switchSelectionStartedNs = SystemClock.elapsedRealtimeNanos();
             selectCameraAndSizes(requestedFacing);
+            initializeZoomForSelectedCamera();
             long selectionElapsedMs = elapsedMs(switchSelectionStartedNs);
             if (cameraDevice == null && recorder == null) {
                 prepareDualActiveSupport();
@@ -712,6 +768,112 @@ final class RoundVideoCameraController {
             openCameraTracked(cameraId, false);
         } catch (Exception e) {
             reportError(e);
+        }
+    }
+
+    private void openCameraXIfReady() {
+        SurfaceTexture previewTexture = previewView.getSurfaceTexture();
+        Handler handler = cameraHandler;
+        if (previewTexture == null || handler == null || cameraXOpening || cameraXConfigured || stopping) return;
+        final int generation = ++cameraXGeneration;
+        final RoundVideoSession.CameraFacing facing = requestedFacing;
+        final boolean prefer60 = encoderFrameRate == 60
+                || (encoderFrameRate == 0 && requestedFrameRate == RoundVideoSession.FrameRate.FPS_60);
+        cameraXOpening = true;
+        configurePreviewBuffer(previewTexture);
+        if (previewSurface == null) previewSurface = new Surface(previewTexture);
+        handler.removeCallbacks(cameraXStartTimeout);
+        handler.postDelayed(cameraXStartTimeout, CAMERA_X_START_TIMEOUT_MS);
+        mainHandler.post(() -> {
+            if (generation != cameraXGeneration || !active || stopping) return;
+            closeCameraXOnMainThread();
+            CameraXSession session = new CameraXSession(new CameraXSession.CameraLifecycle(),
+                    request -> onCameraXSurfaceRequested(generation, facing, request));
+            cameraXSession = session;
+            cameraXBoundGeneration = generation;
+            session.configureForRecorder(prefer60, error -> postToCameraThread(() -> {
+                if (generation == cameraXGeneration && active && !stopping) reportCameraLoss(error);
+            }));
+            session.initCamera(context, facing == RoundVideoSession.CameraFacing.FRONT, false, null);
+        });
+    }
+
+    private void onCameraXSurfaceRequested(int generation, RoundVideoSession.CameraFacing facing,
+                                           @NonNull SurfaceRequest request) {
+        CameraXSession session = cameraXSession;
+        Handler handler = cameraHandler;
+        if (generation != cameraXGeneration || session == null || handler == null || !active || stopping) {
+            request.willNotProvideSurface();
+            return;
+        }
+        String id = session.getActiveCameraId();
+        float min = session.getMinZoomRatio();
+        float max = session.getMaxZoomRatio();
+        int fps = session.getRecordingFrameRate();
+        if (!handler.post(() -> configureCameraXSurface(generation, facing, id, min, max, fps, request))) {
+            request.willNotProvideSurface();
+        }
+    }
+
+    private void configureCameraXSurface(int generation, RoundVideoSession.CameraFacing facing,
+                                         @Nullable String id, float min, float max, int fps,
+                                         @NonNull SurfaceRequest request) {
+        if (generation != cameraXGeneration || !active || stopping) {
+            request.willNotProvideSurface();
+            return;
+        }
+        try {
+            cameraId = id;
+            characteristics = id == null ? null : cameraManager.getCameraCharacteristics(id);
+            selectedFacing = activeFacing = facing;
+            activeCameraResolution = requestedCameraResolution;
+            activeFrameRate = fps >= 60 ? RoundVideoSession.FrameRate.FPS_60 : RoundVideoSession.FrameRate.FPS_30;
+            recordingSize = request.getResolution();
+            sourceCropSize = Math.min(shortSide(recordingSize), getSourceCropSize(outputResolution, activeCameraResolution));
+            minimumZoomRatio = min;
+            maximumZoomRatio = Math.min(max, MAXIMUM_UI_ZOOM_RATIO);
+            initializeZoomForSelectedCamera();
+            if (recorder == null) {
+                createRecordingPipeline();
+            } else {
+                glProcessor.updateInputConfiguration(recordingSize, sourceCropSize, isCameraTimestampRealtime());
+            }
+            cameraXOpening = false;
+            cameraXConfigured = true;
+            boolean wasSwitch = notifySwitchCompletion;
+            notifySwitchCompletion = switchingCamera = false;
+            glProcessor.onCameraSessionConfigured();
+            if (wasSwitch) {
+                glProcessor.setCameraSwitchFirstFrameListener(() -> postToCameraThread(() -> {
+                    if (generation == cameraXGeneration && active && !stopping) {
+                        Handler handler = cameraHandler;
+                        if (handler != null) handler.removeCallbacks(cameraXStartTimeout);
+                        callback.onCameraSwitchFirstFrame();
+                    }
+                }));
+            }
+            Surface surface = recordingSurface;
+            mainHandler.post(() -> {
+                if (generation == cameraXGeneration && active && !stopping) {
+                    applyCameraXZoomOnMainThread();
+                    request.provideSurface(surface, ContextCompat.getMainExecutor(context), result -> {});
+                } else {
+                    request.willNotProvideSurface();
+                }
+            });
+            callback.onConfigured(new CameraInfo(id, facing, activeCameraResolution, activeFrameRate,
+                    recordingSize, minimumZoomRatio, maximumZoomRatio, isTorchAvailable()), wasSwitch);
+        } catch (Exception e) {
+            request.willNotProvideSurface();
+            reportCameraLoss(e);
+        }
+    }
+
+    private void closeCameraXOnMainThread() {
+        mainHandler.removeCallbacks(applyCameraXZoom);
+        if (cameraXSession != null) {
+            cameraXSession.closeCamera();
+            cameraXSession = null;
         }
     }
 
@@ -823,15 +985,20 @@ final class RoundVideoCameraController {
     }
 
     private void switchCameraIfNeeded(@NonNull RoundVideoSession.CameraFacing facing) {
-        if (!active || switchingCamera || facing == activeFacing) return;
+        if (!active || switchingCamera || facing == activeFacing || (useCameraX && !cameraXConfigured)) return;
         switchingCamera = true;
         notifySwitchCompletion = true;
         torchEnabled = false;
         torchVerificationPending = false;
-        zoomProgress = 0f;
         callback.onCameraSwitchStarted(facing);
         cameraSwitchStartedNs = SystemClock.elapsedRealtimeNanos();
         diagnostics.log("camera device switch started: from=" + activeFacing + ", to=" + facing);
+        if (useCameraX) {
+            glProcessor.beginCameraSwitch(activeFacing, facing);
+            cameraXConfigured = false;
+            openCameraXIfReady();
+            return;
+        }
         if (switchDualActiveCamera(facing)) {
             return;
         }
@@ -880,6 +1047,7 @@ final class RoundVideoCameraController {
         CameraSelection targetSelection = warmCameraSelection;
         warmCameraSelection = previousSelection;
         applySelection(targetSelection);
+        initializeZoomForSelectedCamera();
         activeFacing = facing;
         try {
             repeatingBuilder = createRepeatingRequestBuilder(
@@ -936,6 +1104,7 @@ final class RoundVideoCameraController {
         previewView.post(RoundVideoCameraController.this::updatePreviewTransform);
         callback.onConfigured(
                 new CameraInfo(
+                        cameraId,
                         activeFacing,
                         activeCameraResolution,
                         activeFrameRate,
@@ -1471,6 +1640,7 @@ final class RoundVideoCameraController {
                         previewView.post(RoundVideoCameraController.this::updatePreviewTransform);
                         callback.onConfigured(
                                 new CameraInfo(
+                                        cameraId,
                                         activeFacing,
                                         activeCameraResolution,
                                         activeFrameRate,
@@ -1541,11 +1711,13 @@ final class RoundVideoCameraController {
             };
 
     private void startRecordingAfterFirstFrame() {
-        if (!active || captureSession == null || recorder == null || recorder.isStarted()) return;
+        if (!active || stopping || (useCameraX ? !cameraXConfigured : captureSession == null)
+                || recorder == null || recorder.isStarted()) return;
+        Handler handler = cameraHandler;
+        if (useCameraX && handler != null) handler.removeCallbacks(cameraXStartTimeout);
         try {
             RoundVideoCodecRecorder currentRecorder = recorder;
             commonStartRecorder = currentRecorder;
-            Handler handler = cameraHandler;
             if (handler != null) {
                 handler.removeCallbacks(commonStartTimeoutRunnable);
                 handler.postDelayed(commonStartTimeoutRunnable, COMMON_START_TIMEOUT_MS);
@@ -1570,7 +1742,7 @@ final class RoundVideoCameraController {
             @NonNull RoundVideoCodecRecorder expectedRecorder
     ) {
         if (!active || stopping || recorder != expectedRecorder
-                || captureSession == null || glProcessor == null) {
+                || (useCameraX ? !cameraXConfigured : captureSession == null) || glProcessor == null) {
             return;
         }
         try {
@@ -1683,6 +1855,13 @@ final class RoundVideoCameraController {
                 CaptureRequest.CONTROL_CAPTURE_INTENT_VIDEO_RECORD
         );
         setContinuousVideoAf(builder, selection.characteristics);
+        final int[] stabilizationModes = selection.characteristics.get(
+                CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES);
+        if (ChatsConfig.cameraStabilization.Bool()
+                && contains(stabilizationModes, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)) {
+            builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
+        }
         if (selection.fpsRange != null) {
             builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, selection.fpsRange);
             if (logConfiguration) {
@@ -2121,8 +2300,20 @@ final class RoundVideoCameraController {
         resetCaptureFpsMeasurement();
     }
 
+    private void initializeZoomForSelectedCamera() {
+        if (zoomFacing == selectedFacing) return;
+        zoomFacing = selectedFacing;
+        float range = maximumZoomRatio - minimumZoomRatio;
+        float ratio = RoundVideoSession.defaultZoomRatio(selectedFacing, minimumZoomRatio, maximumZoomRatio);
+        zoomProgress = range > 0f ? (ratio - minimumZoomRatio) / range : 0f;
+    }
+
     private void prepareDualActiveSupport() {
-        if (dualDisabled) {
+        // Concurrent capture always starts at 1x. Use the actual crop from the first frame.
+        float ratio = minimumZoomRatio + zoomProgress * (maximumZoomRatio - minimumZoomRatio);
+        if (dualDisabled || !DualCameraView.roundDualAvailableStatic(context)
+                || ChatsConfig.startWithWideAngleCamera.Bool()
+                || Math.abs(ratio - 1f) > 0.01f) {
             return;
         }
         if (dualPairSupported) {
@@ -2564,6 +2755,13 @@ final class RoundVideoCameraController {
     }
 
     private void closeCameraAndSurfaces() {
+        if (useCameraX) {
+            ++cameraXGeneration;
+            cameraXConfigured = cameraXOpening = false;
+            Handler handler = cameraHandler;
+            if (handler != null) handler.removeCallbacks(cameraXStartTimeout);
+            mainHandler.post(this::closeCameraXOnMainThread);
+        }
         cancelCommonStartWait();
         switchingCamera = false;
         afterClose = AfterClose.NONE;

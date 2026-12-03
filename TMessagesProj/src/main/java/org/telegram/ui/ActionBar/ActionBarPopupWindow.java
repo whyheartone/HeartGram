@@ -356,7 +356,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                     super.addView(child, index, params);
                     applyItemsOverrides(child);
 
-                    if (cascadeEnabled && child instanceof ActionBarMenuSubItem && ExteraConfig.getGroupMessageMenu()) {
+                    if (!noBacking && cascadeEnabled && child instanceof ActionBarMenuSubItem && ExteraConfig.getGroupMessageMenu()) {
                         int itemIndex = (int) IntStream.range(0, getChildCount())
                                 .mapToObj(this::getChildAt)
                                 .filter(childAt -> childAt instanceof ActionBarMenuSubItem && childAt.getVisibility() == View.VISIBLE)
@@ -748,7 +748,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                     canvas.restoreToCount(saveCount);
                 }
             }
-            if (reactionsEnterProgress != 1f) {
+            if (backgroundDrawable != null && reactionsEnterProgress != 1f) {
                 canvas.saveLayerAlpha((float) AndroidUtilities.rectTmp2.left, (float) AndroidUtilities.rectTmp2.top, AndroidUtilities.rectTmp2.right, AndroidUtilities.rectTmp2.bottom, (int) (255 * reactionsEnterProgress), Canvas.ALL_SAVE_FLAG);
                 float scale = 0.5f + reactionsEnterProgress * 0.5f;
                 canvas.scale(scale, scale, AndroidUtilities.rectTmp2.right, AndroidUtilities.rectTmp2.top);
@@ -958,7 +958,11 @@ public class ActionBarPopupWindow extends PopupWindow {
             setTouchInterceptor((v, e) -> {
                 if (e.getAction() == MotionEvent.ACTION_DOWN) {
                     Drawable backgroundDrawable = ((ActionBarPopupWindowLayout) contentView).getBackgroundDrawable();
-                    AndroidUtilities.rectTmp.set(backgroundDrawable.getBounds());
+                    if (backgroundDrawable != null && !backgroundDrawable.getBounds().isEmpty()) {
+                        AndroidUtilities.rectTmp.set(backgroundDrawable.getBounds());
+                    } else {
+                        AndroidUtilities.rectTmp.set(0, 0, contentView.getWidth(), contentView.getHeight());
+                    }
                     AndroidUtilities.rectTmp.offset(contentView.getX(), contentView.getY());
                     if (!AndroidUtilities.rectTmp.contains(e.getX(), e.getY())) {
                         dismiss();
@@ -1065,7 +1069,30 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
     }
 
+    private static boolean useNoBackingAnimation() {
+        return app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking();
+    }
+
+    private static AnimatorSet createNoBackingAnimation(ActionBarPopupWindowLayout content) {
+        content.setTranslationY(0);
+        content.setPivotX(content.getMeasuredWidth());
+        content.setPivotY(content.shownFromBottom ? content.getMeasuredHeight() : 0);
+        AnimatorSet animation = new AnimatorSet();
+        animation.playTogether(
+                ObjectAnimator.ofFloat(content, View.ALPHA, 0f, 1f),
+                ObjectAnimator.ofFloat(content, View.SCALE_X, 0.96f, 1f),
+                ObjectAnimator.ofFloat(content, View.SCALE_Y, 0.96f, 1f));
+        animation.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        animation.setDuration(180);
+        return animation;
+    }
+
     public static AnimatorSet startAnimation(ActionBarPopupWindowLayout content) {
+        if (useNoBackingAnimation()) {
+            AnimatorSet animation = createNoBackingAnimation(content);
+            animation.start();
+            return animation;
+        }
         content.startAnimationPending = true;
         content.setTranslationY(0);
         content.setAlpha(1.0f);
@@ -1162,6 +1189,22 @@ public class ActionBarPopupWindow extends PopupWindow {
                         content.startAnimationPending = true;
                     }
                 }
+            }
+            if (content == null) {
+                return;
+            }
+            if (useNoBackingAnimation()) {
+                final ActionBarPopupWindowLayout layout = content;
+                windowAnimatorSet = createNoBackingAnimation(layout);
+                windowAnimatorSet.addListener(new AnimatorListenerAdapter() {
+                    @Override
+                    public void onAnimationEnd(Animator animation) {
+                        windowAnimatorSet = null;
+                        layout.startAnimationPending = false;
+                    }
+                });
+                windowAnimatorSet.start();
+                return;
             }
             content.setTranslationY(0);
             content.setAlpha(1.0f);

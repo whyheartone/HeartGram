@@ -398,6 +398,7 @@ public final class RoundVideoSession {
     public static final class CameraCapabilities {
         private final CameraFacing requestedFacing;
         private final CameraFacing activeFacing;
+        private final String activeCameraId;
         private final CameraResolution requestedResolution;
         private final CameraResolution activeResolution;
         private final FrameRate requestedFrameRate;
@@ -409,6 +410,7 @@ public final class RoundVideoSession {
         private CameraCapabilities(
                 CameraFacing requestedFacing,
                 CameraFacing activeFacing,
+                String activeCameraId,
                 CameraResolution requestedResolution,
                 CameraResolution activeResolution,
                 FrameRate requestedFrameRate,
@@ -419,6 +421,7 @@ public final class RoundVideoSession {
         ) {
             this.requestedFacing = requestedFacing;
             this.activeFacing = activeFacing;
+            this.activeCameraId = activeCameraId;
             this.requestedResolution = requestedResolution;
             this.activeResolution = activeResolution;
             this.requestedFrameRate = requestedFrameRate;
@@ -433,6 +436,8 @@ public final class RoundVideoSession {
 
         /** Returns the configured camera, or null before Camera2 is ready. */
         public @Nullable CameraFacing getActiveFacing() { return activeFacing; }
+
+        public @Nullable String getActiveCameraId() { return activeCameraId; }
 
         /** Returns the source resolution requested when the session was created. */
         public @NonNull CameraResolution getRequestedResolution() { return requestedResolution; }
@@ -528,6 +533,7 @@ public final class RoundVideoSession {
     private State state = State.IDLE;
     private CameraFacing requestedFacing;
     private CameraFacing activeFacing;
+    private String activeCameraId;
     private CameraResolution activeCameraResolution;
     private FrameRate activeFrameRate;
     private FlashType flashType = FlashType.NONE;
@@ -648,7 +654,7 @@ public final class RoundVideoSession {
         recordedDurationMs = getRecordedDurationMs();
         pauseCount++;
         diagnostics.log("pause requested: durationMs=" + recordedDurationMs);
-        disableCameraEffects();
+        disableFlash();
         mainHandler.removeCallbacks(durationLimitRunnable);
         setState(State.PAUSING);
         cameraStopPending = cameraController.stopSegment();
@@ -742,7 +748,7 @@ public final class RoundVideoSession {
                 + ", state=" + state);
         requestedFacing = facing;
         if (state == State.RECORDING || state == State.STARTING) {
-            disableCameraEffects();
+            disableFlash();
             cameraSwitching = cameraController.setCameraFacing(facing);
         }
         notifyCapabilities();
@@ -789,7 +795,7 @@ public final class RoundVideoSession {
         if (state == State.RECORDING) {
             recordedDurationMs = getRecordedDurationMs();
             finishAfterCameraStops = true;
-            disableCameraEffects();
+            disableFlash();
             mainHandler.removeCallbacks(durationLimitRunnable);
             setState(State.FINISHING);
             cameraStopPending = cameraController.stopSegment();
@@ -811,7 +817,7 @@ public final class RoundVideoSession {
         // A generation completed on the output thread is still cancellable until its result is
         // delivered on the main thread, which happens together with the COMPLETED state.
         cancelOutput(OutputInvalidationReason.CANCELLED, true);
-        disableCameraEffects();
+        disableFlash();
         releasePlayer();
         setState(State.RELEASED);
         if (cameraStopPending || cameraController.stopSegment()) {
@@ -839,7 +845,7 @@ public final class RoundVideoSession {
             if (releaseAfterCompletion) return;
             releaseAfterCompletion = true;
             diagnostics.log("release deferred: output is still finishing");
-            disableCameraEffects();
+            disableFlash();
             releasePlayer();
             return;
         }
@@ -847,7 +853,7 @@ public final class RoundVideoSession {
             cancel();
             return;
         }
-        disableCameraEffects();
+        disableFlash();
         releasePlayer();
         cameraController.release();
         cleanupStarted = true;
@@ -954,6 +960,7 @@ public final class RoundVideoSession {
     ) {
         if (isTerminalState()) return;
         activeFacing = info.facing;
+        activeCameraId = info.cameraId;
         activeCameraResolution = info.cameraResolution;
         activeFrameRate = info.frameRate;
         minimumZoomRatio = info.minimumZoomRatio;
@@ -961,6 +968,7 @@ public final class RoundVideoSession {
         flashType = info.facing == CameraFacing.FRONT
                 ? screenFlashController == null ? FlashType.NONE : FlashType.SCREEN
                 : info.torchAvailable ? FlashType.TORCH : FlashType.NONE;
+        zoomProgress = cameraController.getZoomProgress();
         notifyCapabilities();
         diagnostics.log("camera configured: facing=" + info.facing
                 + ", mode=" + info.cameraResolution
@@ -1015,6 +1023,12 @@ public final class RoundVideoSession {
             return;
         }
         if (state != State.PAUSING) return;
+        if (!app.exteraless.chats.ChatsConfig.staticZoom.Bool()) {
+            float range = maximumZoomRatio - minimumZoomRatio;
+            float ratio = defaultZoomRatio(activeFacing, minimumZoomRatio, maximumZoomRatio);
+            zoomProgress = range > 0f ? (ratio - minimumZoomRatio) / range : 0f;
+            cameraController.setZoom(zoomProgress);
+        }
         createPreviewSnapshot();
     }
 
@@ -1437,6 +1451,7 @@ public final class RoundVideoSession {
         listener.onCameraCapabilitiesChanged(new CameraCapabilities(
                 requestedFacing,
                 activeFacing,
+                activeCameraId,
                 requestedCameraResolution,
                 activeCameraResolution,
                 requestedFrameRate,
@@ -1447,10 +1462,13 @@ public final class RoundVideoSession {
         ));
     }
 
-    private void disableCameraEffects() {
-        zoomProgress = 0f;
+    public static float defaultZoomRatio(CameraFacing facing, float minimum, float maximum) {
+        return facing == CameraFacing.BACK && app.exteraless.chats.ChatsConfig.startWithWideAngleCamera.Bool()
+                ? minimum : clamp(1f, minimum, maximum);
+    }
+
+    private void disableFlash() {
         flashEnabled = false;
-        cameraController.setZoom(0f);
         cameraController.setTorchEnabled(false);
         setScreenFlashEnabled(false);
     }
@@ -1491,7 +1509,7 @@ public final class RoundVideoSession {
         if (state == State.ERROR || state == State.RELEASED) return;
         diagnostics.error("fatal error in state=" + state, error);
         if (!cancelOutput(OutputInvalidationReason.ERROR, false)) return;
-        disableCameraEffects();
+        disableFlash();
         releasePlayer();
         mainHandler.removeCallbacks(durationLimitRunnable);
         OutputGeneration generation = outputGeneration;

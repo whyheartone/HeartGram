@@ -355,6 +355,12 @@ final class RoundVideoGlProcessor {
         firstFrameListener = listener;
     }
 
+    private volatile Runnable cameraSwitchFirstFrameListener;
+
+    public void setCameraSwitchFirstFrameListener(@Nullable Runnable listener) {
+        cameraSwitchFirstFrameListener = listener;
+    }
+
     public void onCameraSessionConfigured() {
         Handler currentHandler = handler;
         if (!started || currentHandler == null) return;
@@ -716,6 +722,9 @@ final class RoundVideoGlProcessor {
                 overlayRenderer.captureSwitchFrame(cameraTexture, matrix, true);
                 hasNewCameraFrame = true;
                 if (firstNewFrame) {
+                    Runnable listener = cameraSwitchFirstFrameListener;
+                    cameraSwitchFirstFrameListener = null;
+                    if (listener != null) listener.run();
                     long now = SystemClock.elapsedRealtimeNanos();
                     long waitNs = now - cameraSwitchStartNs;
                     int updatedAverageMs = RoundVideoSwitchTimingStore.recordAndGetAverageMs(

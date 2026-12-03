@@ -1306,7 +1306,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     } else if (position == pillStackRow) {
                         cell.setTextAndValueAndIcon(getString(R.string.OEAppearancePillStack), getString(R.string.OEAppearancePillStackInfo), R.drawable.outline_header_search, true);
                     } else if (position == playerStyleRow) {
-                        cell.setTextAndValueAndIcon(getString(R.string.OEPlayerStyleTitle), getString(R.string.OEPlayerStyleInfo), R.drawable.msg_filled_data_music, true);
+                        cell.setTextAndValueAndIcon(getString(R.string.PlayerSettings), getString(R.string.OEPlayerStyleInfo), R.drawable.msg_filled_data_music, true);
                     } else if (position == md3EditorRow) {
                         cell.setTextAndValueAndIcon("Material Design 3", getString(R.string.HGMd3EditorInfo), R.drawable.msg_theme, true);
                     } else if (position == hidingRow) {

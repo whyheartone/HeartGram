@@ -309,8 +309,6 @@ import org.telegram.ui.Cells.StickerCell;
 import org.telegram.ui.Cells.TextSelectionHelper;
 import org.telegram.ui.Cells.UserInfoCell;
 import org.telegram.ui.Components.*;
-import org.telegram.utils.recorder.round.RoundVideoSession;
-import org.telegram.utils.settings.SharedSettings;
 import org.telegram.ui.Components.FloatingDebug.FloatingDebugController;
 import org.telegram.ui.Components.FloatingDebug.FloatingDebugProvider;
 import org.telegram.ui.Components.Forum.ForumUtilities;
@@ -2809,7 +2807,7 @@ public class ChatActivity extends BaseFragment implements
         public void setVideoRecordingCameraFront(boolean front) {
             checkInstantCameraView();
             if (instantCameraView != null) {
-                SharedSettings.roundVideoLastCamera.set(front ? RoundVideoSession.CameraFacing.FRONT : RoundVideoSession.CameraFacing.BACK);
+                instantCameraView.setUseFrontCamera(front);
             }
         }
 
@@ -34841,7 +34839,9 @@ public class ChatActivity extends BaseFragment implements
 
             ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(getParentActivity(), R.drawable.popup_fixed_alert4, themeDelegate, flags);
             popupLayout.setMinimumWidth(AndroidUtilities.dp(200));
-            popupLayout.setCascadeEnabled(true);
+            final boolean noMenuBacking = app.heartgram.tiles.ChatTiles.menus()
+                    && app.heartgram.tiles.ChatTiles.menuNoBacking();
+            popupLayout.setCascadeEnabled(!noMenuBacking);
             Rect backgroundPaddings = new Rect();
             Drawable shadowDrawable = getParentActivity().getResources().getDrawable(R.drawable.popup_fixed_alert4).mutate();
             shadowDrawable.getPadding(backgroundPaddings);
@@ -34850,14 +34850,16 @@ public class ChatActivity extends BaseFragment implements
             // Гейт тот же, что в exteraGram: настройка + доступный блюр.
             // Флаг выключен или блюр недоступен -> ниже ничего не меняется, popup остаётся прежним.
             final boolean glassMenu = GlassMenuHelper.isEnabled(currentAccount, themeDelegate);
-            if (glassMenu) {
+            if (glassMenu && !noMenuBacking) {
                 GlassMenuHelper.applyToPopup(scrimBlur3Factory, themeDelegate, popupLayout);
             }
             MessageSeenView messageSeenView = null;
 
-            updateScrimSourceBitmap();
+            if (!noMenuBacking || isReactionsAvailableFinal) {
+                updateScrimSourceBitmap();
+            }
 
-            if (!(app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking())) {
+            if (!noMenuBacking) {
                 popupLayout.setBackground(scrimBlur3Factory.create(popupLayout, true)
                     .setColorProvider(BlurredBackgroundProviderImpl.messageMenuBackground(resourceProvider))
                     .setRadius(dp(12))
@@ -36286,7 +36288,8 @@ public class ChatActivity extends BaseFragment implements
             scrimPopupWindow.setDismissAnimationDuration(220);
             scrimPopupWindow.setOutsideTouchable(true);
             scrimPopupWindow.setClippingEnabled(true);
-            if (!isReactionsAvailable || reactionsLayout == null || !ReactionsContainerLayout.allowSmoothEnterTransition()) {
+            if (!noMenuBacking && (!isReactionsAvailable || reactionsLayout == null
+                    || !ReactionsContainerLayout.allowSmoothEnterTransition())) {
                 scrimPopupWindow.setAnimationStyle(R.style.PopupContextAnimation);
             } else {
                 scrimPopupWindow.setAnimationStyle(0);
@@ -36346,6 +36349,9 @@ public class ChatActivity extends BaseFragment implements
                     return;
                 }
                 scrimPopupWindow.showAtLocation(chatListView, Gravity.LEFT | Gravity.TOP, finalPopupX, finalPopupY);
+                if (noMenuBacking) {
+                    ActionBarPopupWindow.startAnimation(popupLayout);
+                }
                 if (isReactionsAvailableFinal && finalReactionsLayout != null) {
                     finalReactionsLayout.startEnterAnimation(true);
                 }
@@ -36355,7 +36361,7 @@ public class ChatActivity extends BaseFragment implements
                         scrimPopupWindowItems[0].performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
                         scrimPopupWindowItems[0].sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED);
                     }
-                }, 420);
+                }, noMenuBacking ? 180 : 420);
             };
             if (waitForLangDetection.get()) {
                 onLangDetectionDone.set(showMenu);
@@ -36366,7 +36372,7 @@ public class ChatActivity extends BaseFragment implements
             chatLayoutManager.setCanScrollVertically(false);
             // openExtera: снимок экрана как источник блюра для меню
             // dimBehindView(v, true) идёт без блюра, поэтому scrimBlur3SourceBitmap иначе остался бы пустым.
-            if (glassMenu && scrimBlur3SourceBitmap.getBitmap() == null) {
+            if (glassMenu && (!noMenuBacking || isReactionsAvailableFinal) && scrimBlur3SourceBitmap.getBitmap() == null) {
                 GlassMenuHelper.captureBlur(scrimBlur3SourceBitmap, scrimBlur3Factory, fragmentView);
             }
             dimBehindView(v, true);

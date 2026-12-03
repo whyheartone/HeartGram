@@ -87,6 +87,7 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     private float rvMinZoom = 1f;
     private float rvMaxZoom = 1f;
     private boolean rvFrontFace;
+    private String rvCameraId;
     private float rvInitialZoom = 1f;
 
     private float defaultZoom = 1f;
@@ -442,6 +443,10 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     // ---------- привязка к сессии ----------
 
     public void bindRoundVideo(float minRatio, float maxRatio, boolean frontFace, float initialRatio, boolean morph) {
+        bindRoundVideo(null, minRatio, maxRatio, frontFace, initialRatio, morph);
+    }
+
+    public void bindRoundVideo(String cameraId, float minRatio, float maxRatio, boolean frontFace, float initialRatio, boolean morph) {
         switchingCamera = false;
         if (morph && getVisibility() == VISIBLE && isLaidOut()) {
             prepareZoomConfigurationTransition();
@@ -455,6 +460,7 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
         rvMinZoom = minRatio;
         rvMaxZoom = maxRatio;
         rvFrontFace = frontFace;
+        rvCameraId = cameraId;
         rvInitialZoom = clamp(initialRatio, minRatio, maxRatio);
         animateNextConfiguration = morph;
         if (morph) {
@@ -555,6 +561,7 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     }
 
     private String activeCameraId() {
+        if (backend == Backend.ROUND_VIDEO) return rvCameraId;
         if (backend == Backend.CAMERA_X && cameraXSession != null) {
             return cameraXSession.getActiveCameraId();
         }

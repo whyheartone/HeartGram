@@ -2070,11 +2070,14 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void dispatchVolumeEvent(KeyEvent event) {
+        PeerStoriesView peerStoriesView = storiesViewPager.getCurrentPeerView();
+        if (peerStoriesView != null && peerStoriesView.handleRoundVideoVolumeKey(event)) {
+            return;
+        }
         if (isInSilentMode) {
             toggleSilentMode();
             return;
         }
-        PeerStoriesView peerStoriesView = storiesViewPager.getCurrentPeerView();
         if (peerStoriesView != null && !peerStoriesView.currentStory.hasSound() && peerStoriesView.currentStory.isVideo()) {
             peerStoriesView.showNoSoundHint(true);
             return;

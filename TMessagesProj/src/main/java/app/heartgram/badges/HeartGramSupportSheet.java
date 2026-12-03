@@ -2,6 +2,7 @@ package app.heartgram.badges;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import android.animation.ObjectAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
@@ -22,6 +23,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.CubicBezierInterpolator;
 
 import app.heartgram.HeartGramLabels;
 
@@ -58,7 +60,7 @@ public final class HeartGramSupportSheet {
 
         final LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(12), dp(20), dp(16));
+        root.setPadding(dp(20), dp(6), dp(20), dp(16));
         root.setBackgroundColor(Theme.getColor(Theme.key_dialogBackground));
 
         // 3D-сердце HeartGram без блёсток; если открыли значок поддержавшего с кастомным эмодзи — показываем его.
@@ -70,16 +72,18 @@ public final class HeartGramSupportSheet {
             art.addView(stars, new FrameLayout.LayoutParams(-1, -1));
             art.addView(HeartGramBadgeSheet.createEmojiView(context, shown, stars::setColor), new FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER));
         } else {
-            art.addView(HeartGramBadgeSheet.createHeart3DView(context, null, fragment.getResourceProvider()), new FrameLayout.LayoutParams(dp(128), dp(128), Gravity.CENTER));
+            art.addView(HeartGramBadgeSheet.createHeart3DView(context, null, fragment.getResourceProvider()), new FrameLayout.LayoutParams(dp(110), dp(110), Gravity.CENTER));
         }
-        LinearLayout.LayoutParams artLp = new LinearLayout.LayoutParams(dp(230), dp(146));
+        LinearLayout.LayoutParams artLp = new LinearLayout.LayoutParams(dp(230), dp(106));
+        art.setClipChildren(false);
         artLp.gravity = Gravity.CENTER_HORIZONTAL;
         root.addView(art, artLp);
+        root.setClipChildren(false);
 
         TextView title = text(context, tr("Поддержать ", "Support ") + HeartGramBadges.projectName(), 20, true,
                 Theme.getColor(Theme.key_dialogTextBlack), Gravity.CENTER);
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, -2);
-        titleLp.topMargin = dp(8);
+        titleLp.topMargin = dp(2);
         root.addView(title, titleLp);
 
         TextView about = text(context, tr("Донат идёт на развитие клиента. Тем, кто поддержал, выдаётся уникальный значок рядом с именем.",
@@ -153,7 +157,8 @@ public final class HeartGramSupportSheet {
                     ilp.width = halfW;
                     tierIndicator.setLayoutParams(ilp);
                 }
-                tierIndicator.setTranslationX(t * halfW);
+                float direction = tiersTrack.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? -1f : 1f;
+                tierIndicator.setTranslationX(direction * t * halfW);
             }
             final int activeText = Theme.getColor(Theme.key_featuredStickers_buttonText);
             final int inactiveText = Theme.getColor(Theme.key_dialogTextBlack);
@@ -164,6 +169,22 @@ public final class HeartGramSupportSheet {
         };
         tiersTrack.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or_, ob) -> updateIndicatorGeometry.run());
         updateIndicatorGeometry.run();
+
+        final ObjectAnimator heartbeat = ObjectAnimator.ofFloat(art, View.SCALE_X, 1f, 1.10f, 1f, 1.05f, 1f);
+        heartbeat.setDuration(480);
+        heartbeat.setInterpolator(CubicBezierInterpolator.DEFAULT);
+        heartbeat.addUpdateListener(a -> art.setScaleY((float) a.getAnimatedValue()));
+        art.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View view) {
+                heartbeat.start();
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View view) {
+                heartbeat.cancel();
+            }
+        });
 
         final Runnable animateSwitch = () -> {
             if (chipAnim[0] != null) {
@@ -178,11 +199,8 @@ public final class HeartGramSupportSheet {
             });
             chipAnim[0].start();
 
-            art.animate().cancel();
-            art.animate().scaleX(1.05f).scaleY(1.05f).setDuration(130)
-                    .withEndAction(() -> art.animate().scaleX(1f).scaleY(1f).setDuration(210)
-                            .setInterpolator(org.telegram.ui.Components.CubicBezierInterpolator.EASE_OUT_BACK).start())
-                    .start();
+            heartbeat.cancel();
+            heartbeat.start();
         };
         tierBasic.setOnClickListener(v -> {
             if (cool[0]) {
@@ -232,24 +250,35 @@ public final class HeartGramSupportSheet {
 
     private static final class StepHolder {
         final LinearLayout row;
-        final TextView basicBody;
-        final TextView coolBody;
+        TextView basicBody;
+        TextView coolBody;
+        final FrameLayout bodyStack;
+        float progress;
 
-        StepHolder(LinearLayout row, TextView basicBody, TextView coolBody) {
+        StepHolder(LinearLayout row) {
             this.row = row;
-            this.basicBody = basicBody;
-            this.coolBody = coolBody;
+            bodyStack = new FrameLayout(row.getContext()) {
+                @Override
+                protected void onMeasure(int widthSpec, int heightSpec) {
+                    super.onMeasure(widthSpec, heightSpec);
+                    if (coolBody == null) return;
+                    int first = basicBody.getMeasuredHeight();
+                    int second = coolBody.getMeasuredHeight();
+                    setMeasuredDimension(getMeasuredWidth(), Math.round(first + (second - first) * progress));
+                }
+            };
         }
 
         void setMorphProgress(float t) {
-            if (coolBody == null) {
-                return;
-            }
-            float shift = dp(6);
+            if (coolBody == null || progress == t) return;
+            progress = t;
             basicBody.setAlpha(1f - t);
-            basicBody.setTranslationY(-shift * t);
             coolBody.setAlpha(t);
-            coolBody.setTranslationY(shift * (1f - t));
+            basicBody.setImportantForAccessibility(t < 0.5f ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                    : View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            coolBody.setImportantForAccessibility(t >= 0.5f ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                    : View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            bodyStack.requestLayout();
         }
     }
 
@@ -269,12 +298,12 @@ public final class HeartGramSupportSheet {
         col.setOrientation(LinearLayout.VERTICAL);
         col.addView(text(context, title, 16, true, Theme.getColor(Theme.key_dialogTextBlack), Gravity.START));
 
-        // Оба текста лежат в одном FrameLayout фиксированной максимальной высоты, чтобы нижние кнопки не прыгали
-        FrameLayout bodyStack = new FrameLayout(context);
+        StepHolder step = new StepHolder(row);
         TextView basicTv = text(context, "", 14, false, Theme.getColor(Theme.key_dialogTextGray2), Gravity.START);
         basicTv.setPadding(0, dp(2), 0, 0);
         applyBodyText(context, basicTv, basicText, contact, ton);
-        bodyStack.addView(basicTv, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        step.basicBody = basicTv;
+        step.bodyStack.addView(basicTv, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
 
         TextView coolTv = null;
         if (coolText != null) {
@@ -282,11 +311,13 @@ public final class HeartGramSupportSheet {
             coolTv.setPadding(0, dp(2), 0, 0);
             applyBodyText(context, coolTv, coolText, contact, ton);
             coolTv.setAlpha(0f);
-            bodyStack.addView(coolTv, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+            coolTv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            step.coolBody = coolTv;
+            step.bodyStack.addView(coolTv, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
         }
-        col.addView(bodyStack, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        col.addView(step.bodyStack, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         row.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
-        return new StepHolder(row, basicTv, coolTv);
+        return step;
     }
 
     private static void applyBodyText(Context context, TextView text, String body, final String contact, boolean ton) {

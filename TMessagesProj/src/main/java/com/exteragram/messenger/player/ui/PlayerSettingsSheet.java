@@ -58,6 +58,7 @@ import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.LayoutHelper;
 
@@ -118,6 +119,7 @@ public class PlayerSettingsSheet extends BottomSheet {
     private static int selectedTab = PlayerSettingsPreviewView.MODE_APPEARANCE;
 
     private final Delegate delegate;
+    private final boolean settingsRows;
     private final SwitchingResourcesProvider colors;
     private final Theme.ResourcesProvider baseResourcesProvider;
     private boolean externalColorUpdates;
@@ -137,14 +139,21 @@ public class PlayerSettingsSheet extends BottomSheet {
     private Chip yandexLogoutChip;
 
     public PlayerSettingsSheet(Context context, BaseFragment fragment, Theme.ResourcesProvider resourcesProvider, Delegate delegate) {
-        this(context, fragment, resourcesProvider, new SwitchingResourcesProvider(resourcesProvider), delegate);
+        this(context, fragment, resourcesProvider, delegate, false);
     }
 
-    private PlayerSettingsSheet(Context context, BaseFragment fragment, Theme.ResourcesProvider rawProvider, SwitchingResourcesProvider colors, Delegate delegate) {
+    public PlayerSettingsSheet(Context context, BaseFragment fragment, Theme.ResourcesProvider resourcesProvider,
+                               Delegate delegate, boolean settingsRows) {
+        this(context, fragment, resourcesProvider, new SwitchingResourcesProvider(resourcesProvider), delegate, settingsRows);
+    }
+
+    private PlayerSettingsSheet(Context context, BaseFragment fragment, Theme.ResourcesProvider rawProvider,
+                                SwitchingResourcesProvider colors, Delegate delegate, boolean settingsRows) {
         super(context, false, colors);
         this.baseResourcesProvider = fragment != null ? fragment.getResourceProvider() : rawProvider;
         this.colors = colors;
         this.delegate = delegate != null ? delegate : new Delegate() {};
+        this.settingsRows = settingsRows;
 
         setApplyTopPadding(false);
         setApplyBottomPadding(false);
@@ -244,7 +253,18 @@ public class PlayerSettingsSheet extends BottomSheet {
 
     private void buildAppearanceSection(Context context) {
         final Md3Card card = createCard(context, getString(R.string.Appearance), sections[0]);
-        final ChipGroup chips = createChipGroup(context, card);
+        final ViewGroup chips = createToggleGroup(context, card);
+
+        if (settingsRows) {
+            addChip(chips, getString(R.string.OEPlayerUseHeartGram), ExteraConfig::getNewPlayerStyle, value -> {
+                ExteraConfig.setNewPlayerStyle(value);
+                reloadPlayerAppearance();
+            });
+            addChip(chips, getString(R.string.OEAppearanceMd3Player), AppearanceConfig.md3Player::Bool, value -> {
+                AppearanceConfig.md3Player.setConfigBool(value);
+                reloadPlayerAppearance();
+            });
+        }
 
         addChip(chips, getString(R.string.PlayerCoverColors), ExteraConfig::getPlayerCoverColors, value -> {
             ExteraConfig.setPlayerCoverColors(value);
@@ -306,7 +326,12 @@ public class PlayerSettingsSheet extends BottomSheet {
             yandexLogoutChip.setDanger(true);
             yandexLogoutChip.setVisibility(YandexCanvasRepository.isLoggedIn() ? View.VISIBLE : View.GONE);
             parts.add(yandexLogoutChip);
-            chips.addView(yandexLogoutChip);
+            if (settingsRows) {
+                yandexLogoutChip.setGravity(Gravity.CENTER);
+                chips.addView(yandexLogoutChip, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 6, 0, 0));
+            } else {
+                chips.addView(yandexLogoutChip);
+            }
         }
 
         addCardInfo(card, getString(R.string.PlayerRhythmBackgroundInfo) + "\n" + getString(R.string.PlayerMotionCoversEnabled));
@@ -314,7 +339,7 @@ public class PlayerSettingsSheet extends BottomSheet {
 
     private void buildLyricsSection(Context context) {
         final Md3Card providersCard = createCard(context, getString(R.string.PlayerLyricsOnline), sections[1]);
-        final ChipGroup onlineGroup = createChipGroup(context, providersCard);
+        final ViewGroup onlineGroup = createToggleGroup(context, providersCard);
         addDynamicChip(onlineGroup,
                 () -> {
                     final LyricsProvider[] all = LyricsProvider.values();
@@ -333,7 +358,7 @@ public class PlayerSettingsSheet extends BottomSheet {
                     onSettingChanged(previewView::refresh, this.delegate::onLyricsOnlineChanged);
                 });
 
-        final ChipGroup providersGroup = createChipGroup(context, providersCard);
+        final ViewGroup providersGroup = createToggleGroup(context, providersCard);
         for (LyricsProvider provider : LyricsProvider.values()) {
             addChip(providersGroup, provider.title,
                     () -> ExteraConfig.getLyricsProviders().contains(provider.id),
@@ -403,7 +428,7 @@ public class PlayerSettingsSheet extends BottomSheet {
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
         });
 
-        final ChipGroup chips = createChipGroup(context, appearanceCard);
+        final ViewGroup chips = createToggleGroup(context, appearanceCard);
         addChip(chips, getString(R.string.PlayerCoverColorsMini), ExteraConfig::getPlayerMiniCoverColors, value -> {
             ExteraConfig.setPlayerMiniCoverColors(value);
             onSettingChanged(previewView::refresh, this.delegate::onCoverColorsChanged);
@@ -436,20 +461,43 @@ public class PlayerSettingsSheet extends BottomSheet {
         return card;
     }
 
-    private ChipGroup createChipGroup(Context context, Md3Card card) {
-        final ChipGroup group = new ChipGroup(context);
+    private void reloadPlayerAppearance() {
+        previewView.refresh();
+        refreshParts();
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+    }
+
+    private ViewGroup createToggleGroup(Context context, Md3Card card) {
+        final ViewGroup group;
+        if (settingsRows) {
+            LinearLayout rows = new LinearLayout(context);
+            rows.setOrientation(LinearLayout.VERTICAL);
+            group = rows;
+        } else {
+            group = new ChipGroup(context);
+        }
         card.body.addView(group, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 10, 0, 2));
         return group;
     }
 
-    private Chip addChip(ChipGroup group, String label, BoolSupplier getter, BoolConsumer onChange) {
+    private void addChip(ViewGroup group, String label, BoolSupplier getter, BoolConsumer onChange) {
+        if (settingsRows) {
+            addSettingsRow(group, () -> label, getter, onChange);
+            return;
+        }
         final Chip chip = new Chip(group.getContext(), label, getter, onChange);
         parts.add(chip);
         group.addView(chip);
-        return chip;
     }
 
-    private void addDynamicChip(ChipGroup group, java.util.function.Supplier<String> labelSupplier, BoolSupplier getter, BoolConsumer onChange) {
+    private void addDynamicChip(ViewGroup group, java.util.function.Supplier<String> labelSupplier, BoolSupplier getter, BoolConsumer onChange) {
+        if (settingsRows) {
+            addSettingsRow(group, labelSupplier, getter, value -> {
+                onChange.accept(value);
+                refreshParts();
+            });
+            return;
+        }
         final Chip chip = new Chip(group.getContext(), labelSupplier.get(), getter, value -> {
             onChange.accept(value);
             refreshParts();
@@ -462,6 +510,29 @@ public class PlayerSettingsSheet extends BottomSheet {
         };
         parts.add(chip);
         group.addView(chip);
+    }
+
+    private void addSettingsRow(ViewGroup group, java.util.function.Supplier<String> label,
+                                BoolSupplier getter, BoolConsumer onChange) {
+        TextCheckCell row = new TextCheckCell(group.getContext(), 0, false, colors);
+        row.setHeight(48);
+        row.setTextAndCheck(label.get(), getter.get(), false);
+        row.setOnClickListener(v -> {
+            onChange.accept(!getter.get());
+            row.setChecked(getter.get());
+        });
+        parts.add(new Part() {
+            @Override
+            public void bind(SheetPalette palette) {
+                row.setBackground(Theme.createSelectorDrawable(palette.ripple(), 2));
+            }
+
+            @Override
+            public void refresh() {
+                row.setTextAndCheck(label.get(), getter.get(), false);
+            }
+        });
+        group.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
     }
 
     private void addSegmented(Md3Card card, String[] options, IntSupplier getter, IntConsumer onSelect) {

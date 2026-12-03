@@ -36,7 +36,8 @@
     <string name="OEPlayerTracks_other">%1$d треков</string>
     <string name="OEPlayerCustomize">Настроить плеер</string>
     <string name="OEPlayerStyleTitle">Вид плеера</string>
-    <string name="OEPlayerStyleInfo">Обложка, расположение и цвета музыкального плеера</string>
+    <string name="OEPlayerStyleInfo">Музыкальный плеер, мини-плеер и тексты песен</string>
+    <string name="OEPlayerUseHeartGram">Музыкальный плеер HeartGram</string>
     <string name="OEPlayerStyleCover">Обложка</string>
     <string name="OEPlayerCoverCard">Карточка</string>
     <string name="OEPlayerCoverWide">Широкая</string>

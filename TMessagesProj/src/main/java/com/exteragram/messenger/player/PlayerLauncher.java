@@ -57,7 +57,8 @@ public final class PlayerLauncher {
                 fragment.getParentActivity(),
                 fragment,
                 PlayerColors.forPlayingMusic(base).wrapSettings(base),
-                new com.exteragram.messenger.player.ui.PlayerSettingsSheet.Delegate() {}
+                new com.exteragram.messenger.player.ui.PlayerSettingsSheet.Delegate() {},
+                true
         ).show();
     }
 }

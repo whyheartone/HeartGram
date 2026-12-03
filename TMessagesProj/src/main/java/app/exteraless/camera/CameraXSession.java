@@ -150,11 +150,20 @@ public class CameraXSession {
     private boolean isDualMode;
     private boolean isBinding;
     private boolean isTorchOn;
+    private boolean recorderControlsZoom;
+    private Boolean recorderPrefer60Fps;
+    private java.util.function.Consumer<Exception> recorderErrorListener;
     private volatile int recordingFrameRate = 30;
 
     public CameraXSession(CameraLifecycle lifecycle, Preview.SurfaceProvider surfaceProvider) {
         this.lifecycle = lifecycle;
         this.surfaceProviderPrimary = surfaceProvider;
+    }
+
+    public void configureForRecorder(boolean prefer60Fps, java.util.function.Consumer<Exception> onError) {
+        recorderControlsZoom = true;
+        recorderPrefer60Fps = prefer60Fps;
+        recorderErrorListener = onError;
     }
 
     // ---- Создание и разбор ----
@@ -167,6 +176,7 @@ public class CameraXSession {
         } catch (Throwable t) {
             FileLog.e(t);
             isInitiated = false;
+            if (recorderErrorListener != null) recorderErrorListener.accept(new IllegalStateException("CameraX initialization failed", t));
             return;
         }
         future.addListener(() -> {
@@ -177,6 +187,10 @@ public class CameraXSession {
                 }
                 isDualMode = dual && supportsConcurrentFrontBackPair();
                 rebindCamera();
+                if (!isReady() && recorderErrorListener != null) {
+                    recorderErrorListener.accept(new IllegalStateException("CameraX could not bind a camera"));
+                    return;
+                }
                 lifecycle.start();
                 if (onReady != null) {
                     onReady.run();
@@ -184,6 +198,7 @@ public class CameraXSession {
             } catch (Exception e) {
                 FileLog.e(e);
                 isInitiated = false;
+                if (recorderErrorListener != null) recorderErrorListener.accept(e);
             }
         }, ContextCompat.getMainExecutor(context));
     }
@@ -195,15 +210,20 @@ public class CameraXSession {
             return;
         }
         try {
-            if (provider != null) {
-                provider.unbindAll();
-            }
+            unbindUseCases();
         } catch (Exception e) {
             FileLog.e(e);
         } finally {
             lifecycle.stop();
             isInitiated = false;
             clearCameraReferences();
+        }
+    }
+
+    private void unbindUseCases() {
+        // The recorder destroys its private lifecycle on close, releasing its entire SessionConfig.
+        if (provider != null && !recorderControlsZoom) {
+            provider.unbindAll();
         }
     }
 
@@ -217,7 +237,7 @@ public class CameraXSession {
         recordingFrameRate = 30;
         clearCameraReferences();
         try {
-            provider.unbindAll();
+            unbindUseCases();
             if (isDualMode) {
                 bindDualUseCases();
             } else {
@@ -228,7 +248,7 @@ public class CameraXSession {
             FileLog.e(e);
             isInitiated = false;
             try {
-                provider.unbindAll();
+                unbindUseCases();
             } catch (Exception e2) {
                 FileLog.e(e2);
             }
@@ -263,7 +283,8 @@ public class CameraXSession {
                 isInitiated = false;
                 return;
             }
-            final boolean extendedFps = ChatsConfig.extendedFramesPerSecond.Bool();
+            final boolean extendedFps = recorderPrefer60Fps != null
+                    ? recorderPrefer60Fps : ChatsConfig.extendedFramesPerSecond.Bool();
             final boolean stabilization = ChatsConfig.cameraStabilization.Bool()
                     && isPreviewStabilizationSupported(cameraSelector);
 
@@ -304,7 +325,7 @@ public class CameraXSession {
             }
             cameraControl = camera.getCameraControl();
             observeCameraState(camera);
-            applyInitialZoom(camera, cameraControl);
+            if (!recorderControlsZoom) applyInitialZoom(camera, cameraControl);
             updateTorchState();
         } catch (Exception e) {
             FileLog.e(e);
@@ -919,6 +940,9 @@ public class CameraXSession {
                 FileLog.e("CameraX camera state error: code=" + error.getCode() + " type=" + state.getType());
                 if (error.getCause() != null) {
                     FileLog.e(error.getCause());
+                }
+                if (recorderErrorListener != null && error.getType() == CameraState.ErrorType.CRITICAL) {
+                    recorderErrorListener.accept(new IllegalStateException("CameraX error " + error.getCode(), error.getCause()));
                 }
             });
         } catch (Exception e) {

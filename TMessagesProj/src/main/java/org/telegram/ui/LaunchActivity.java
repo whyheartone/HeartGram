@@ -9098,6 +9098,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 baseFragment.getLastStoryViewer().dispatchKeyEvent(event);
                 return true;
             }
+            if (baseFragment instanceof ChatActivity chat
+                    && chat.instantCameraView != null && chat.instantCameraView.handleVolumeKey(event)) {
+                return true;
+            }
         }
         if (event.getAction() == KeyEvent.ACTION_DOWN && (event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_UP || event.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN)) {
             if (VoIPService.getSharedInstance() != null) {

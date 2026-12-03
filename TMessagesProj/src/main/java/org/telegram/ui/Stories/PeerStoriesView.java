@@ -47,6 +47,7 @@ import android.text.style.ReplacementSpan;
 import android.text.style.URLSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.HapticFeedbackConstants;
 import android.view.Menu;
 import android.view.MotionEvent;
@@ -372,6 +373,10 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
     private float animatingKeyboardHeight;
     private ChatAttachAlert chatAttachAlert;
     private InstantCameraViewBase instantCameraView;
+
+    boolean handleRoundVideoVolumeKey(KeyEvent event) {
+        return instantCameraView != null && instantCameraView.handleVolumeKey(event);
+    }
     private int enterViewBottomOffset;
     private boolean isLongPressed;
 
@@ -3558,6 +3563,14 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             @Override
             public void didPressSuggestionButton() {
                 onHighlightLiveMessage();
+            }
+
+            @Override
+            public void setVideoRecordingCameraFront(boolean front) {
+                checkInstantCameraView();
+                if (instantCameraView != null) {
+                    instantCameraView.setUseFrontCamera(front);
+                }
             }
 
             @Override

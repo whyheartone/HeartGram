@@ -7590,8 +7590,6 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
         });
 
-        int a = 0;
-
         ActionBarMenuSubItem cell = new ActionBarMenuSubItem(getContext(), true, false);
         int disableLinkPreviewStatus = delegate.getDisableLinkPreviewStatus();
 
@@ -7621,7 +7619,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
             });
             cell.setMinimumWidth(AndroidUtilities.dp(196));
-            menuPopupLayout.addView(cell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, 0, 48 * a++, 0, 0));
+            menuPopupLayout.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
 
             if (SharedConfig.inappCamera) {
                 cell = new ActionBarMenuSubItem(getContext(), false, true);
@@ -7662,7 +7660,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 });
 
                 cell.setMinimumWidth(AndroidUtilities.dp(196));
-                menuPopupLayout.addView(cell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, 0, 48 * a++, 0, 0));
+                menuPopupLayout.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
             }
         } else {
             long chatId = ChatsHelper.getChatId();
@@ -7686,7 +7684,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                             getString(R.string.ChatAttachEnterMenuDisableLinkPreview), R.drawable.msg_link);
                 });
                 cell.setMinimumWidth(AndroidUtilities.dp(196));
-                menuPopupLayout.addView(cell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, 0, 48 * a++, 0, 0));
+                menuPopupLayout.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
                 cell = new ActionBarMenuSubItem(getContext(), true, false);
             }
 
@@ -7712,7 +7710,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     return true;
                 });
                 cell.setMinimumWidth(AndroidUtilities.dp(196));
-                menuPopupLayout.addView(cell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, 0, 48 * a++, 0, 0));
+                menuPopupLayout.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
                 cell = new ActionBarMenuSubItem(getContext(), false, false);
             }
 
@@ -7737,7 +7735,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 return true;
             });
             cell.setMinimumWidth(AndroidUtilities.dp(196));
-            menuPopupLayout.addView(cell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, 0, 48 * a++, 0, 0));
+            menuPopupLayout.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
 
             // Replace Text
             cell = new ActionBarMenuSubItem(getContext(), false, false);
@@ -7749,7 +7747,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 showReplace();
             });
             cell.setMinimumWidth(AndroidUtilities.dp(196));
-            menuPopupLayout.addView(cell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, 0, 48 * a++, 0, 0));
+            menuPopupLayout.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
 
             // Attach
             if (attachButton != null) {
@@ -7767,7 +7765,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     }
                 });
                 cell.setMinimumWidth(AndroidUtilities.dp(196));
-                menuPopupLayout.addView(cell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, 0, 48 * a++, 0, 0));
+                menuPopupLayout.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
             }
         }
 
@@ -22692,7 +22690,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         popupLayout.setAnimationEnabled(false);
 
         // front camera option
-        ActionBarMenuSubItem frontItem = new ActionBarMenuSubItem(getContext(), true, false);
+        ActionBarMenuSubItem frontItem = new ActionBarMenuSubItem(getContext(), true, false, resourcesProvider);
         frontItem.setTextAndIcon(getString(R.string.CameraInVideoMessagesFront), R.drawable.msg_openprofile_solar);
         frontItem.setOnClickListener(v -> {
             cameraSelected[0] = true;
@@ -22702,9 +22700,9 @@ public class ChatActivityEnterView extends FrameLayout implements
             onFrontSelected.run();
         });
         frontItem.setMinimumWidth(dp(196));
-        popupLayout.addView(frontItem, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, 0, 0, 0, 0));
+        popupLayout.addView(frontItem, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
         // rear camera option
-        ActionBarMenuSubItem rearItem = new ActionBarMenuSubItem(getContext(), false, true);
+        ActionBarMenuSubItem rearItem = new ActionBarMenuSubItem(getContext(), false, true, resourcesProvider);
         rearItem.setTextAndIcon(getString(R.string.CameraInVideoMessagesRear), R.drawable.msg_rear_camera_solar);
         rearItem.setOnClickListener(v -> {
             cameraSelected[0] = true;
@@ -22716,12 +22714,14 @@ public class ChatActivityEnterView extends FrameLayout implements
         rearItem.setMinimumWidth(dp(196));
         hgCameraItems = new ActionBarMenuSubItem[]{frontItem, rearItem};
         hgCameraHover = null;
-        popupLayout.addView(rearItem, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, 0, 48, 0, 0));
+        popupLayout.addView(rearItem, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
         popupLayout.updateRadialSelectors();
 
         cameraSelectionPopup = new ActionBarPopupWindow(popupLayout, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
         cameraSelectionPopup.setAnimationEnabled(false);
-        cameraSelectionPopup.setAnimationStyle(R.style.PopupContextAnimation2);
+        final boolean noMenuBacking = app.heartgram.tiles.ChatTiles.menus()
+                && app.heartgram.tiles.ChatTiles.menuNoBacking();
+        cameraSelectionPopup.setAnimationStyle(noMenuBacking ? 0 : R.style.PopupContextAnimation2);
         cameraSelectionPopup.setOutsideTouchable(true);
         cameraSelectionPopup.setClippingEnabled(true);
         cameraSelectionPopup.setInputMethodMode(ActionBarPopupWindow.INPUT_METHOD_NOT_NEEDED);
@@ -22756,6 +22756,9 @@ public class ChatActivityEnterView extends FrameLayout implements
             y = Math.max(0, Math.min(y, AndroidUtilities.displaySize.y - popupHeight));
         }
         cameraSelectionPopup.showAtLocation(anchorView, Gravity.LEFT | Gravity.TOP, x, y);
+        if (noMenuBacking) {
+            ActionBarPopupWindow.startAnimation(popupLayout);
+        }
         cameraSelectionPopup.dimBehind();
         if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
     }

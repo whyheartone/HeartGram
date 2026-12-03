@@ -36,7 +36,8 @@
     <string name="OEPlayerTracks_other">%1$d tracks</string>
     <string name="OEPlayerCustomize">Customize player</string>
     <string name="OEPlayerStyleTitle">Player style</string>
-    <string name="OEPlayerStyleInfo">Cover, layout and colors of the music player</string>
+    <string name="OEPlayerStyleInfo">Music player, mini player and lyrics</string>
+    <string name="OEPlayerUseHeartGram">HeartGram music player</string>
     <string name="OEPlayerStyleCover">Cover</string>
     <string name="OEPlayerCoverCard">Card</string>
     <string name="OEPlayerCoverWide">Wide</string>

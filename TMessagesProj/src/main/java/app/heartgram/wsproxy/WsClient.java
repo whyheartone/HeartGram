@@ -60,13 +60,17 @@ final class WsClient implements Closeable {
      */
     static WsClient connect(String ip, String domain, String sni, String path, int timeoutMs) throws IOException {
         Socket raw = new Socket();
+        SSLSocket tls = null;
+        String stage = "TCP/DNS";
         try {
             raw.setTcpNoDelay(true);
             raw.connect(new InetSocketAddress(ip, 443), timeoutMs);
             raw.setSoTimeout(timeoutMs);
+            stage = "TLS";
             final boolean fronted = sni != null;
             SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
-            SSLSocket tls = (SSLSocket) factory.createSocket(raw, fronted ? sni : domain, 443, true);
+            tls = (SSLSocket) factory.createSocket(raw, fronted ? sni : domain, 443, true);
+            tls.setSoTimeout(timeoutMs);
             SSLParameters params = tls.getSSLParameters();
             params.setServerNames(Collections.singletonList(new SNIHostName(fronted ? sni : domain)));
             if (!fronted) {
@@ -75,6 +79,7 @@ final class WsClient implements Closeable {
             tls.setSSLParameters(params);
             tls.startHandshake();
 
+            stage = "WebSocket";
             InputStream in = new BufferedInputStream(tls.getInputStream(), 32 * 1024);
             OutputStream out = tls.getOutputStream();
 
@@ -83,6 +88,7 @@ final class WsClient implements Closeable {
             String key = Base64.encodeToString(keyBytes, Base64.NO_WRAP);
             String request = "GET " + path + " HTTP/1.1\r\n"
                     + "Host: " + domain + "\r\n"
+                    + "Origin: https://web.telegram.org\r\n"
                     + "Upgrade: websocket\r\n"
                     + "Connection: Upgrade\r\n"
                     + "Sec-WebSocket-Key: " + key + "\r\n"
@@ -108,14 +114,17 @@ final class WsClient implements Closeable {
             if (code != 101) {
                 throw new HandshakeException(code, status);
             }
-            raw.setSoTimeout(0);
+            tls.setSoTimeout(0);
             return new WsClient(tls, in, out);
         } catch (IOException | RuntimeException e) {
             try {
-                raw.close();
+                (tls != null ? tls : raw).close();
             } catch (IOException ignored) {
             }
-            throw e instanceof IOException ? (IOException) e : new IOException(e);
+            if (e instanceof HandshakeException) throw (HandshakeException) e;
+            String reason = e.getMessage();
+            throw new IOException(stage + ": " + e.getClass().getSimpleName()
+                    + (reason == null ? "" : " (" + reason + ")"), e);
         }
     }
 
@@ -209,7 +218,7 @@ final class WsClient implements Closeable {
                     length = (length << 8) | readByte();
                 }
             }
-            if (length > MAX_MESSAGE) {
+            if (length < 0 || length > MAX_MESSAGE) {
                 throw new IOException("WS frame too large: " + length);
             }
             byte[] mask = null;
