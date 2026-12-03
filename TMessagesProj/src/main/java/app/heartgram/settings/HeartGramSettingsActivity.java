@@ -1,24 +1,16 @@
 package app.heartgram.settings;
 
 import android.content.Context;
-import android.content.DialogInterface;
 import android.content.SharedPreferences;
-import android.text.InputType;
 import android.view.View;
-import android.widget.EditText;
-import android.widget.FrameLayout;
 
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
-import org.telegram.ui.Cells.TextSettingsCell;
-import org.telegram.ui.Components.LayoutHelper;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,7 +28,7 @@ import tw.nekomimi.nekogram.ui.cells.HeaderCell;
  */
 public class HeartGramSettingsActivity extends BaseNekoSettingsActivity {
 
-    private enum Kind {HEADER, TOGGLE, INFO, WORKER}
+    private enum Kind {HEADER, TOGGLE, INFO}
 
     private static final class Row {
         final Kind kind;
@@ -83,12 +75,11 @@ public class HeartGramSettingsActivity extends BaseNekoSettingsActivity {
                 "Telegram traffic goes through a built-in local proxy and then over WebSocket to Telegram servers. "
                         + "Messages stay encrypted, the proxy cannot read them. Based on tg-ws-proxy (Flowseal)."), false, null));
         rows.add(new Row(Kind.TOGGLE, WsProxyManager.KEY_CLOUDFLARE,
-                tr("Маршрут через Cloudflare", "Route via Cloudflare"), false, () -> {
+                tr("Резервные шлюзы Flowseal", "Flowseal fallback relays"), WsProxyManager.DEFAULT_CLOUDFLARE_FALLBACK, () -> {
                     WsProxyManager.restartIfNeeded();
                     AndroidUtilities.runOnUIThread(this::rebuild, 300);
-                }, tr("Сначала подключаться по HTTPS к шлюзам из списка Flowseal. Помогает, когда прямые шлюзы Telegram недоступны.",
-                        "Connect over HTTPS to Flowseal’s relay list first. This can help when Telegram’s direct gateways are unreachable.")));
-        rows.add(new Row(Kind.WORKER, WsProxyManager.KEY_WORKER, tr("Свой Cloudflare Worker", "Custom Cloudflare Worker"), false, null));
+                }, tr("Прокси автоматически пробует публичные шлюзы Flowseal, если обычный маршрут Telegram не отвечает.",
+                        "The proxy automatically tries public Flowseal relays when the usual Telegram route does not respond.")));
         rows.add(new Row(Kind.TOGGLE, "wsproxy_fronting", tr("Маскировка соединения", "Connection masking"), false, null, tr(
                 "В TLS-рукопожатии подставляется другое имя сервера, чтобы соединение труднее было опознать. Сертификат при этом не проверяется. Включайте, только если без неё не подключается.",
                 "Another server name is sent in the TLS handshake so the connection is harder to recognize. The certificate is not checked. Enable only if it does not connect without it.")));
@@ -156,9 +147,7 @@ public class HeartGramSettingsActivity extends BaseNekoSettingsActivity {
             return;
         }
         final Row row = rows.get(position);
-        if (row.kind == Kind.WORKER) {
-            editWorkerHost(row.title);
-        } else if (row.kind == Kind.TOGGLE) {
+        if (row.kind == Kind.TOGGLE) {
             boolean value = !p().getBoolean(row.key, row.def);
             p().edit().putBoolean(row.key, value).apply();
             if (view instanceof TextCheckCell) {
@@ -168,46 +157,6 @@ public class HeartGramSettingsActivity extends BaseNekoSettingsActivity {
                 row.onToggle.run();
             }
         }
-    }
-
-    private void editWorkerHost(String title) {
-        Context context = getContext();
-        if (context == null) {
-            return;
-        }
-        EditText field = new EditText(context);
-        field.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-        field.setHintTextColor(getThemedColor(Theme.key_dialogTextHint));
-        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        field.setSingleLine(true);
-        field.setHint("telegram.example.workers.dev");
-        field.setText(WsProxyManager.workerHost());
-        FrameLayout container = new FrameLayout(context);
-        container.addView(field, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 20, 6, 20, 0));
-        AlertDialog dialog = new AlertDialog.Builder(context, getResourceProvider())
-                .setTitle(title)
-                .setMessage(tr("Домен Worker, настроенного по инструкции Flowseal. Оставь поле пустым, чтобы отключить этот маршрут.",
-                        "Enter the domain of a Worker configured with Flowseal’s setup. Leave this empty to disable the route."))
-                .setView(container)
-                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
-                .setPositiveButton(LocaleController.getString(R.string.Save), null)
-                .create();
-        showDialog(dialog);
-        View save = dialog.getButton(DialogInterface.BUTTON_POSITIVE);
-        if (save == null) {
-            return;
-        }
-        save.setOnClickListener(v -> {
-            String host = WsProxyManager.normalizeWorkerHost(field.getText().toString());
-            if (host == null) {
-                field.setError(tr("Введи домен без пути и порта", "Enter a domain without a path or port"));
-                return;
-            }
-            p().edit().putString(WsProxyManager.KEY_WORKER, host).apply();
-            WsProxyManager.restartIfNeeded();
-            rebuild();
-            dialog.dismiss();
-        });
     }
 
     private boolean isLast(int position) {
@@ -237,11 +186,6 @@ public class HeartGramSettingsActivity extends BaseNekoSettingsActivity {
                         ((TextCheckCell) holder.itemView).setTextAndCheck(row.title, p().getBoolean(row.key, row.def), !isLast(position));
                     }
                     break;
-                case TYPE_SETTINGS:
-                    String host = WsProxyManager.workerHost();
-                    ((TextSettingsCell) holder.itemView).setTextAndValue(row.title,
-                            host.isEmpty() ? tr("Выкл.", "Off") : host, false);
-                    break;
                 case TYPE_INFO_PRIVACY: {
                     TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
                     cell.setText(row.title);
@@ -263,8 +207,6 @@ public class HeartGramSettingsActivity extends BaseNekoSettingsActivity {
                     return TYPE_HEADER;
                 case INFO:
                     return TYPE_INFO_PRIVACY;
-                case WORKER:
-                    return TYPE_SETTINGS;
                 default:
                     return TYPE_CHECK;
             }

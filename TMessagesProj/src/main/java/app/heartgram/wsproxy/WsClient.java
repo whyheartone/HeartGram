@@ -1,5 +1,6 @@
 package app.heartgram.wsproxy;
 
+import android.os.SystemClock;
 import android.util.Base64;
 
 import java.io.BufferedInputStream;
@@ -8,7 +9,9 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.SocketTimeoutException;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -59,9 +62,31 @@ final class WsClient implements Closeable {
      * @param sni    другое имя для SNI, если нужен фронтинг; тогда имя сертификата не проверяется
      */
     static WsClient connect(String ip, String domain, String sni, String path, int timeoutMs) throws IOException {
+        final InetAddress[] addresses;
+        try {
+            addresses = InetAddress.getAllByName(ip);
+        } catch (IOException e) {
+            throw new IOException("DNS: " + e.getMessage(), e);
+        }
+        final long deadline = SystemClock.elapsedRealtime() + timeoutMs;
+        IOException failure = new SocketTimeoutException("TCP: no available addresses");
+        for (int i = 0; i < addresses.length; i++) {
+            long remaining = deadline - SystemClock.elapsedRealtime();
+            if (remaining <= 0) break;
+            final int attemptTimeout = (int) Math.max(1, remaining / (addresses.length - i));
+            try {
+                return connect(addresses[i], domain, sni, path, attemptTimeout);
+            } catch (IOException e) {
+                failure = e;
+            }
+        }
+        throw failure;
+    }
+
+    private static WsClient connect(InetAddress ip, String domain, String sni, String path, int timeoutMs) throws IOException {
         Socket raw = new Socket();
         SSLSocket tls = null;
-        String stage = "TCP/DNS";
+        String stage = "TCP";
         try {
             raw.setTcpNoDelay(true);
             raw.connect(new InetSocketAddress(ip, 443), timeoutMs);

@@ -1,5 +1,6 @@
 package app.heartgram.wsproxy;
 
+import android.os.SystemClock;
 import android.util.Log;
 
 import java.io.IOException;
@@ -21,6 +22,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import javax.crypto.Cipher;
@@ -58,8 +60,27 @@ public final class WsProxy {
     /** Адрес шлюза WebSocket для дата-центров 2 и 4 (так умеет tg-ws-proxy). */
     private static final String GATEWAY_IP = "149.154.167.220";
     // HTTPS relay domains published in Flowseal's tg-ws-proxy pool (MIT).
-    private static final String[] CF_DOMAINS = {"pclead.co.uk", "offshor.co.uk", "cakeisalie.co.uk"};
-    private static final Map<Integer, Integer> lastCloudflareRoute = new ConcurrentHashMap<>();
+    private static final String[] CF_DOMAINS = {
+            "pclead.co.uk", "offshor.co.uk", "cakeisalie.co.uk", "noskomnadzor.co.uk",
+            "lovetrue.co.uk", "sorokdva.co.uk", "pyatdesyatdva.co.uk", "kartoshka.co.uk",
+            "sorokodin.co.uk", "pyatdesyatodin.co.uk", "notelega.co.uk", "ebally.co.uk",
+            "nebally.co.uk", "havegreatday.co.uk", "pomogite.co.uk", "fixtelega.co.uk",
+            "sadnews.co.uk", "onedaychamp.co.uk", "stopblocking.co.uk", "nothingthere.co.uk"
+    };
+    private static final int CF_ROUTES_PER_CONNECTION = 3;
+    private static final int WS_TIMEOUT_MS = 2500;
+    private static final int ROUTE_RETRY_MS = 12_000;
+    private static final Map<Integer, AtomicInteger> relayOffsets = new ConcurrentHashMap<>();
+    private static final Map<Integer, WsRoute> lastSuccessfulRoute = new ConcurrentHashMap<>();
+    private static final Map<WsRoute, Long> routeRetryAfter = new ConcurrentHashMap<>();
+
+    private record WsRoute(String address, String domain, boolean fronted, boolean relay) {
+        String label() {
+            if (relay) return "Cloudflare " + domain;
+            return domain + (address.equals(domain) ? " (DNS)" : " через " + address)
+                    + (fronted ? " (фронтинг)" : "");
+        }
+    }
 
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final ExecutorService POOL = Executors.newCachedThreadPool(r -> {
@@ -76,7 +97,6 @@ public final class WsProxy {
 
     private static ServerSocket server;
     private static volatile boolean running;
-    private static volatile boolean tryFrontingFirst;
 
     private WsProxy() {
     }
@@ -126,6 +146,9 @@ public final class WsProxy {
             closeQuietly(client);
         }
         clients.clear();
+        lastSuccessfulRoute.clear();
+        routeRetryAfter.clear();
+        relayOffsets.clear();
         Log.i(TAG, "остановлен");
     }
 
@@ -390,14 +413,7 @@ public final class WsProxy {
 
             final int dcFinal = dc;
             StringBuilder failures = new StringBuilder();
-            ws = openWorker(dcFinal, failures);
-            if (ws == null && !client.isClosed() && WsProxyManager.cloudflare() && DC_DEFAULT_IPS.containsKey(dcFinal)) {
-                ws = openCloudflare(client, dcFinal, failures);
-            }
-            if (ws != null) connectionsCloudflare.incrementAndGet();
-            if (ws == null && !client.isClosed()) {
-                ws = openWs(client, dcFinal, media, failures);
-            }
+            ws = openWs(client, dcFinal, media, failures);
             if (client.isClosed()) return;
             if (ws != null) {
                 connectionsWs.incrementAndGet();
@@ -461,64 +477,78 @@ public final class WsProxy {
     }
 
     private static WsClient openWs(Socket client, int dc, boolean media, StringBuilder failures) {
-        if (!DC_DEFAULT_IPS.containsKey(dc) && WsProxyManager.dcOverride(dc) == null) return null;
-        int gateway = dc == 203 ? 2 : dc;
-        String[] domains = media
-                ? new String[]{"kws" + gateway + "-1.web.telegram.org", "kws" + gateway + ".web.telegram.org"}
-                : new String[]{"kws" + gateway + ".web.telegram.org"};
-        boolean fronting = WsProxyManager.fronting();
-        List<String> addresses = targetIps(dc);
-        boolean[] modes = tryFrontingFirst ? new boolean[]{true, false} : new boolean[]{false, true};
-        for (String ip : addresses) {
-            for (String domain : domains) {
-                for (boolean fronted : modes) {
-                    if (client.isClosed()) return null;
-                    if (fronted && !fronting) continue;
-                    String address = ip != null ? ip : domain;
-                    String route = domain + (ip != null ? " через " + ip : " (DNS)") + (fronted ? " (фронтинг)" : "");
-                    try {
-                        WsClient ws = WsClient.connect(address, domain, fronted ? FRONTING_SNI : null, "/apiws", 5000);
-                        tryFrontingFirst = fronted;
-                        Log.d(TAG, "ДЦ" + dc + " " + route);
-                        return ws;
-                    } catch (IOException e) {
-                        appendFailure(failures, route, e);
-                    }
+        final boolean knownDc = DC_DEFAULT_IPS.containsKey(dc);
+        if (!knownDc && WsProxyManager.dcOverride(dc) == null) return null;
+        final boolean fronting = WsProxyManager.fronting();
+        final boolean relayAllowed = knownDc && WsProxyManager.cloudflare();
+        final int target = media ? -dc : dc;
+        final int gateway = dc == 203 ? 2 : dc;
+        final String domain = "kws" + gateway + ".web.telegram.org";
+        final String[] domains = media
+                ? new String[]{"kws" + gateway + "-1.web.telegram.org", domain}
+                : new String[]{domain};
+
+        final List<WsRoute> routes = new ArrayList<>();
+        final WsRoute preferred = lastSuccessfulRoute.get(target);
+        if (preferred != null && (!preferred.fronted() || fronting) && (!preferred.relay() || relayAllowed)) {
+            routes.add(preferred);
+        }
+        final String override = WsProxyManager.dcOverride(dc);
+        if (override != null) {
+            for (String host : domains) {
+                addRoute(routes, new WsRoute(override, host, false, false));
+            }
+        }
+        addRoute(routes, new WsRoute(domains[0], domains[0], false, false));
+        if (relayAllowed) {
+            final AtomicInteger offset = relayOffsets.computeIfAbsent(dc, key -> new AtomicInteger());
+            final int first = Math.floorMod(offset.getAndAdd(CF_ROUTES_PER_CONNECTION), CF_DOMAINS.length);
+            for (int i = 0, added = 0; i < CF_DOMAINS.length && added < CF_ROUTES_PER_CONNECTION; i++) {
+                String host = "kws" + dc + "." + CF_DOMAINS[(first + i) % CF_DOMAINS.length];
+                final WsRoute route = new WsRoute(host, host, false, true);
+                if (SystemClock.elapsedRealtime() >= routeRetryAfter.getOrDefault(route, 0L) && !routes.contains(route)) {
+                    routes.add(route);
+                    added++;
                 }
             }
         }
-        return null;
-    }
-
-    private static WsClient openWorker(int dc, StringBuilder failures) {
-        String host = WsProxyManager.workerHost();
-        String destination = DC_DEFAULT_IPS.get(dc);
-        if (host.isEmpty() || destination == null) {
-            return null;
+        final List<String> addresses = targetIps(dc);
+        for (String ip : addresses) {
+            for (String host : domains) {
+                String address = ip != null ? ip : host;
+                addRoute(routes, new WsRoute(address, host, false, false));
+                if (fronting) addRoute(routes, new WsRoute(address, host, true, false));
+            }
         }
-        try {
-            return WsClient.connect(host, host, null, "/apiws?dst=" + destination, 4000);
-        } catch (IOException e) {
-            appendFailure(failures, "Cloudflare Worker", e);
-            return null;
-        }
-    }
 
-    private static WsClient openCloudflare(Socket client, int dc, StringBuilder failures) {
-        int preferred = lastCloudflareRoute.getOrDefault(dc, 0);
-        for (int i = 0; i < CF_DOMAINS.length && !client.isClosed(); i++) {
-            int index = (preferred + i) % CF_DOMAINS.length;
-            String host = "kws" + dc + "." + CF_DOMAINS[index];
+        for (WsRoute route : routes) {
+            if (client.isClosed()) return null;
+            if (SystemClock.elapsedRealtime() < routeRetryAfter.getOrDefault(route, 0L)) continue;
             try {
-                WsClient ws = WsClient.connect(host, host, null, "/apiws", 3000);
-                lastCloudflareRoute.put(dc, index);
-                Log.d(TAG, "ДЦ" + dc + " через Cloudflare " + host);
+                WsClient ws = WsClient.connect(route.address(), route.domain(),
+                        route.fronted() ? FRONTING_SNI : null, "/apiws",
+                        route.equals(preferred) ? WS_TIMEOUT_MS * 2 : WS_TIMEOUT_MS);
+                if (client.isClosed()) {
+                    ws.close();
+                    return null;
+                }
+                routeRetryAfter.remove(route);
+                lastSuccessfulRoute.put(target, route);
+                if (route.relay()) connectionsCloudflare.incrementAndGet();
+                Log.d(TAG, "ДЦ" + target + " " + route.label());
                 return ws;
             } catch (IOException e) {
-                appendFailure(failures, "Cloudflare " + host, e);
+                if (client.isClosed()) return null;
+                routeRetryAfter.put(route, SystemClock.elapsedRealtime() + ROUTE_RETRY_MS);
+                lastSuccessfulRoute.remove(target, route);
+                appendFailure(failures, route.label(), e);
             }
         }
         return null;
+    }
+
+    private static void addRoute(List<WsRoute> routes, WsRoute route) {
+        if (!routes.contains(route)) routes.add(route);
     }
 
     private static void appendFailure(StringBuilder failures, String route, IOException error) {

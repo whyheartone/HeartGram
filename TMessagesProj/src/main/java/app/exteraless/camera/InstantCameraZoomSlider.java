@@ -442,6 +442,15 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
 
     // ---------- привязка к сессии ----------
 
+    public void showRoundVideoStarting() {
+        resetBinding(false);
+        setExpanded(false, false);
+        setDisplayNormalizationFactor(1f);
+        setZoomConfiguration(1f, 2f, new float[]{1f}, new float[]{1f}, 1f, false);
+        showAnimated();
+        setEnabled(false);
+    }
+
     public void bindRoundVideo(float minRatio, float maxRatio, boolean frontFace, float initialRatio, boolean morph) {
         bindRoundVideo(null, minRatio, maxRatio, frontFace, initialRatio, morph);
     }

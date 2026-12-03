@@ -9,8 +9,6 @@ import org.telegram.messenger.SharedConfig;
 
 import java.security.SecureRandom;
 import java.util.ArrayList;
-import java.util.Locale;
-import java.util.regex.Pattern;
 
 import app.heartgram.HeartGramPrefs;
 
@@ -24,9 +22,7 @@ public final class WsProxyManager {
     private static final String K_ENABLED = "wsproxy_enabled", K_PORT = "wsproxy_port", K_SECRET = "wsproxy_secret",
             K_FRONTING = "wsproxy_fronting", K_TCP = "wsproxy_tcp", K_DC = "wsproxy_dc_ips", K_REGISTERED = "wsproxy_registered";
     public static final String KEY_CLOUDFLARE = "wsproxy_cloudflare";
-    public static final String KEY_WORKER = "wsproxy_cloudflare_worker";
-    private static final Pattern WORKER_HOST = Pattern.compile(
-            "(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?");
+    public static final boolean DEFAULT_CLOUDFLARE_FALLBACK = true;
     public static final int DEFAULT_PORT = 14430;
 
     private WsProxyManager() {
@@ -53,28 +49,8 @@ public final class WsProxyManager {
         return p().getBoolean(K_TCP, false);
     }
 
-    public static String workerHost() {
-        String host = normalizeWorkerHost(p().getString(KEY_WORKER, ""));
-        return host == null ? "" : host;
-    }
-
-    /** Empty input clears the setting. Invalid input is rejected without changing the route. */
-    public static String normalizeWorkerHost(String value) {
-        String host = value.trim().toLowerCase(Locale.ROOT);
-        if (host.isEmpty()) {
-            return "";
-        }
-        if (host.startsWith("https://")) {
-            host = host.substring("https://".length());
-        }
-        if (host.endsWith("/")) {
-            host = host.substring(0, host.length() - 1);
-        }
-        return WORKER_HOST.matcher(host).matches() ? host : null;
-    }
-
     static boolean cloudflare() {
-        return p().getBoolean(KEY_CLOUDFLARE, false);
+        return p().getBoolean(KEY_CLOUDFLARE, DEFAULT_CLOUDFLARE_FALLBACK);
     }
 
     /** Ручные адреса шлюзов в виде «2:149.154.167.220,4:149.154.167.220»; для остальных ДЦ берутся стандартные. */

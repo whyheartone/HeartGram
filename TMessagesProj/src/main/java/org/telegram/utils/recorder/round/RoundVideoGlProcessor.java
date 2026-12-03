@@ -329,7 +329,10 @@ final class RoundVideoGlProcessor {
             if (!started || switchState != SWITCH_NONE || !hasCameraFrame) {
                 return;
             }
-            overlayRenderer.captureSwitchFrame(textureId, textureMatrix, false);
+            overlayRenderer.captureSwitchFrame(
+                    secondaryInputActive ? secondaryTextureId : textureId,
+                    secondaryInputActive ? secondaryTextureMatrix : textureMatrix,
+                    false);
             hasNewCameraFrame = false;
             newCameraSessionReady = false;
             switchOldBlurRadiusPx = 0f;
@@ -353,12 +356,6 @@ final class RoundVideoGlProcessor {
 
     public void setFirstFrameListener(@Nullable Runnable listener) {
         firstFrameListener = listener;
-    }
-
-    private volatile Runnable cameraSwitchFirstFrameListener;
-
-    public void setCameraSwitchFirstFrameListener(@Nullable Runnable listener) {
-        cameraSwitchFirstFrameListener = listener;
     }
 
     public void onCameraSessionConfigured() {
@@ -722,9 +719,6 @@ final class RoundVideoGlProcessor {
                 overlayRenderer.captureSwitchFrame(cameraTexture, matrix, true);
                 hasNewCameraFrame = true;
                 if (firstNewFrame) {
-                    Runnable listener = cameraSwitchFirstFrameListener;
-                    cameraSwitchFirstFrameListener = null;
-                    if (listener != null) listener.run();
                     long now = SystemClock.elapsedRealtimeNanos();
                     long waitNs = now - cameraSwitchStartNs;
                     int updatedAverageMs = RoundVideoSwitchTimingStore.recordAndGetAverageMs(

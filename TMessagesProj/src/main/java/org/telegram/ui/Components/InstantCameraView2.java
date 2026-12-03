@@ -425,6 +425,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         RoundVideoSession.CameraFacing initialFacing = nextFacing != null ? nextFacing
                 : cameraMode == 1 ? RoundVideoSession.CameraFacing.BACK : RoundVideoSession.CameraFacing.FRONT;
         nextFacing = null;
+        capabilities = zoomSliderCapabilities = null;
+        zoomPresetProgress = zoomProgress = 0f;
+        zoomSlider.showRoundVideoStarting();
         session = new RoundVideoSession.Builder(getContext(), textureView)
                 .setOutputDirectory(new File(ApplicationLoader.getFilesDirFixed(), "cache"))
                 .setInitialFacing(initialFacing)
@@ -1093,9 +1096,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private void updateRoundVideoZoomSlider(boolean stateChanged) {
-        if (stateInfo == null || !stateInfo.canControlCamera()) {
-            if (stateChanged && stateInfo != null
-                    && stateInfo.getState() != RoundVideoSession.State.RECORDING) {
+        if (stateInfo == null || stateInfo.isCameraSwitching()) {
+            return;
+        }
+        final RoundVideoSession.State state = stateInfo.getState();
+        final boolean starting = state == RoundVideoSession.State.STARTING
+                || state == RoundVideoSession.State.RESUMING;
+        if (!starting && state != RoundVideoSession.State.RECORDING) {
+            if (stateChanged) {
                 if (zoomAnimator != null) zoomAnimator.cancel();
                 if (pinchZoomActive) {
                     pinchZoomActive = false;
@@ -1106,25 +1114,35 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             }
             return;
         }
-        // While switching, wait for the state callback with the configured camera and its zoom.
+        if (starting && stateChanged && zoomSlider.getVisibility() != VISIBLE) {
+            zoomSlider.showRoundVideoStarting();
+        }
         if (!stateChanged && cameraFlipInProgress) return;
-        if (capabilities == zoomSliderCapabilities) return;
-        RoundVideoSession.CameraCapabilities previous = zoomSliderCapabilities;
+        if (capabilities == null || capabilities.getActiveFacing() == null) return;
+        final boolean controlsEnabled = stateInfo.canControlCamera() && !cameraFlipInProgress;
+        final RoundVideoSession.CameraCapabilities previous = zoomSliderCapabilities;
         zoomSliderCapabilities = capabilities;
-        if (capabilities == null || !capabilities.isZoomSupported()) {
+        if (!capabilities.isZoomSupported()) {
             zoomSlider.unbindSession();
             return;
         }
-        float minimum = capabilities.getMinimumZoomRatio();
-        float maximum = capabilities.getMaximumZoomRatio();
+        final float minimum = capabilities.getMinimumZoomRatio();
+        final float maximum = capabilities.getMaximumZoomRatio();
+        final RoundVideoSession.CameraFacing facing = capabilities.getActiveFacing();
+        final float ratio = starting
+                ? RoundVideoSession.defaultZoomRatio(facing, minimum, maximum)
+                : minimum + zoomProgress * (maximum - minimum);
         if (previous != null
                 && TextUtils.equals(previous.getActiveCameraId(), capabilities.getActiveCameraId())
-                && previous.getActiveFacing() == capabilities.getActiveFacing()
+                && previous.getActiveFacing() == facing
                 && previous.getMinimumZoomRatio() == minimum
-                && previous.getMaximumZoomRatio() == maximum) return;
-        boolean front = capabilities.getActiveFacing() == RoundVideoSession.CameraFacing.FRONT;
-        zoomSlider.bindRoundVideo(capabilities.getActiveCameraId(), minimum, maximum, front,
-                minimum + zoomProgress * (maximum - minimum), cameraFlipInProgress);
+                && previous.getMaximumZoomRatio() == maximum) {
+            zoomSlider.setRoundVideoZoomRatio(ratio);
+        } else {
+            zoomSlider.bindRoundVideo(capabilities.getActiveCameraId(), minimum, maximum,
+                    facing == RoundVideoSession.CameraFacing.FRONT, ratio, zoomSlider.getVisibility() == VISIBLE);
+        }
+        zoomSlider.setEnabled(controlsEnabled);
     }
 
     private boolean handleZoomTouch(View view, MotionEvent event) {
@@ -1391,6 +1409,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             return;
         }
         cameraFlipInProgress = false;
+        updateRoundVideoZoomSlider(true);
         FileLog.d("RoundVideo camera flip completed: elapsedMs="
                 + getCameraFlipElapsedMs());
         updateButtons();

@@ -835,26 +835,34 @@ final class RoundVideoCameraController {
             maximumZoomRatio = Math.min(max, MAXIMUM_UI_ZOOM_RATIO);
             diagnostics.log("CameraX zoom range: id=" + id + ", min=" + minimumZoomRatio + ", max=" + maximumZoomRatio);
             initializeZoomForSelectedCamera();
+            boolean wasSwitch = notifySwitchCompletion;
             if (recorder == null) {
                 createRecordingPipeline();
             } else {
-                glProcessor.updateInputConfiguration(recordingSize, sourceCropSize, isCameraTimestampRealtime());
+                // A different input surface keeps queued frames from the closing camera
+                // out of the transition to the newly configured camera.
+                if (wasSwitch) activeInputSecondary = !activeInputSecondary;
+                if (activeInputSecondary) {
+                    glProcessor.configureSecondaryInput(recordingSize, sourceCropSize, isCameraTimestampRealtime());
+                } else {
+                    glProcessor.updateInputConfiguration(recordingSize, sourceCropSize, isCameraTimestampRealtime());
+                }
+                if (wasSwitch) {
+                    glProcessor.setSecondaryInputActive(activeInputSecondary, () -> postToCameraThread(() -> {
+                        if (generation == cameraXGeneration && active && !stopping) {
+                            switchingCamera = false;
+                            Handler handler = cameraHandler;
+                            if (handler != null) handler.removeCallbacks(cameraXStartTimeout);
+                            callback.onCameraSwitchFirstFrame();
+                        }
+                    }));
+                }
             }
             cameraXOpening = false;
             cameraXConfigured = true;
-            boolean wasSwitch = notifySwitchCompletion;
-            notifySwitchCompletion = switchingCamera = false;
+            notifySwitchCompletion = false;
             glProcessor.onCameraSessionConfigured();
-            if (wasSwitch) {
-                glProcessor.setCameraSwitchFirstFrameListener(() -> postToCameraThread(() -> {
-                    if (generation == cameraXGeneration && active && !stopping) {
-                        Handler handler = cameraHandler;
-                        if (handler != null) handler.removeCallbacks(cameraXStartTimeout);
-                        callback.onCameraSwitchFirstFrame();
-                    }
-                }));
-            }
-            Surface surface = recordingSurface;
+            Surface surface = activeInputSecondary ? secondaryRecordingSurface : recordingSurface;
             mainHandler.post(() -> {
                 if (generation == cameraXGeneration && active && !stopping) {
                     applyCameraXZoomOnMainThread();
@@ -925,7 +933,7 @@ final class RoundVideoCameraController {
                 recordingSize,
                 encoderSurface,
                 previewSurface,
-                dualActiveMode,
+                dualActiveMode || useCameraX,
                 outputSize,
                 sourceCropSize,
                 isCameraTimestampRealtime(),
@@ -956,10 +964,8 @@ final class RoundVideoCameraController {
                     secondarySelection.sourceCropSize,
                     isCameraTimestampRealtime(secondarySelection.characteristics)
             );
-            secondaryRecordingSurface = glProcessor.getSecondaryCameraSurface();
-        } else {
-            secondaryRecordingSurface = null;
         }
+        secondaryRecordingSurface = dualActiveMode || useCameraX ? glProcessor.getSecondaryCameraSurface() : null;
     }
 
     private void createRecordingPipelineWithFallback() throws IOException {

@@ -1098,6 +1098,7 @@ public class ActionBarPopupWindow extends PopupWindow {
             appear.setStartDelay(delay);
             slide.setStartDelay(delay);
             appear.setDuration(150);
+            appear.addUpdateListener(animator -> content.linearLayout.invalidate());
             slide.setDuration(150);
             transitions.add(appear);
             transitions.add(slide);
