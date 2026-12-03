@@ -257,7 +257,7 @@ public final class GitHubUpdater {
             return versionOrder > 0;
         }
         int[] remoteBeta = betaParts(release.tag, release.name, release.apkName);
-        int[] localBeta = betaParts(BuildConfig.BUILD_BETA_LABEL);
+        int[] localBeta = betaParts(BuildConfig.BUILD_BETA_LABEL, BuildConfig.VERSION_NAME);
         if (remoteBeta != null && localBeta != null) {
             return compareBeta(remoteBeta, localBeta) > 0;
         }
@@ -337,9 +337,7 @@ public final class GitHubUpdater {
             }
             boolean offer = found != null && (Boolean.TRUE.equals(isNewer) || force && isNewer == null);
             boolean skipped = isSkipped(found);
-            if (!failed) {
-                setPending(found != null && Boolean.TRUE.equals(isNewer) && matchesCurrentChannel(found) && !skipped ? found : null);
-            }
+            syncFromSheet(found, isNewer, failed);
             if (offer && (force || !skipped)) {
                 show(found);
             } else if (force) {
@@ -530,21 +528,18 @@ public final class GitHubUpdater {
         if (localResult != null) {
             return localResult;
         }
-        Integer versionOrder = compareVersion(release);
-        if (versionOrder != null && versionOrder != 0) {
-            return versionOrder > 0;
-        }
         String commit = BuildConfig.BUILD_COMMIT_ID;
         if (!TextUtils.isEmpty(commit)) {
             JSONObject compare = getJson(API + "/compare/" + commit + "..." + Uri.encode(release.tag));
-            if (compare != null) {
+            if (compare != null && compare.has("ahead_by")
+                    && !(release.prerelease && "identical".equals(compare.optString("status")))) {
                 return compare.optInt("ahead_by", 0) > 0;
             }
         }
-        if (BuildConfig.BUILD_TIMESTAMP > 0) {
+        if (BuildConfig.BUILD_TIMESTAMP > 0 && release.published > 0) {
             return release.published > BuildConfig.BUILD_TIMESTAMP * 1000L;
         }
-        return versionOrder != null ? Boolean.FALSE : null;
+        return null;
     }
 
     private static long parseDate(String value) {

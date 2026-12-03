@@ -53,6 +53,7 @@ public class UpdaterSheet extends BottomSheet {
     private static final int STATE_AVAILABLE = 2;
     private static final int STATE_FAILED = 3;
     private static final int STATE_NO_RELEASE = 4;
+    private static final int STATE_VERSION_UNKNOWN = 5;
 
     private static final int[] CHANNELS = {
             UpdateHelper.UPDATE_OFF,
@@ -415,7 +416,9 @@ public class UpdaterSheet extends BottomSheet {
                 setState(STATE_FAILED);
             } else if (found == null) {
                 setState(STATE_NO_RELEASE);
-            } else if (found != null && Boolean.TRUE.equals(newer)) {
+            } else if (newer == null) {
+                setState(STATE_VERSION_UNKNOWN);
+            } else if (newer) {
                 setState(STATE_AVAILABLE);
             } else {
                 setState(STATE_LATEST);
@@ -452,6 +455,11 @@ public class UpdaterSheet extends BottomSheet {
                 statusImage.setImageResource(R.drawable.msg_info);
                 statusTitle.setText(getString(R.string.OEUpdaterNoRelease));
                 subtitle = checkedText();
+                break;
+            case STATE_VERSION_UNKNOWN:
+                statusImage.setImageResource(R.drawable.msg_info);
+                statusTitle.setText(getString(R.string.OEUpdaterVersionUnknown));
+                subtitle = release.displayVersion();
                 break;
             case STATE_AVAILABLE:
                 statusImage.setImageResource(R.drawable.msg_download);
@@ -539,7 +547,7 @@ public class UpdaterSheet extends BottomSheet {
             } else {
                 startDownload();
             }
-        } else if (state == STATE_LATEST || state == STATE_FAILED || state == STATE_NO_RELEASE) {
+        } else if (state == STATE_LATEST || state == STATE_FAILED || state == STATE_NO_RELEASE || state == STATE_VERSION_UNKNOWN) {
             check();
         }
     }

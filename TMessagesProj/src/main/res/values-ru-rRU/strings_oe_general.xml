@@ -177,6 +177,7 @@
     <string name="OEUpdaterChecking">Проверяем обновления…</string>
     <string name="OEUpdaterLatest">У вас последняя версия</string>
     <string name="OEUpdaterNoRelease">В этом канале нет опубликованных обновлений</string>
+    <string name="OEUpdaterVersionUnknown">Не удалось сравнить установленную сборку</string>
     <string name="OEUpdaterAvailable">Доступна версия %1$s</string>
     <string name="OEUpdaterFailedInfo">Проверьте подключение и попробуйте ещё раз</string>
     <string name="OEUpdaterCheckedJustNow">Проверено только что</string>
