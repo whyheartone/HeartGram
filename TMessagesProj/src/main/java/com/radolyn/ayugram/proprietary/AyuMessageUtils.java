@@ -660,6 +660,24 @@ public abstract class AyuMessageUtils {
             }
         }
         File pathToMessage = FileLoader.getInstance(prefs.getAccountId()).getPathToMessage(message);
+        if (!pathToMessage.isFile() && MessageObject.isRoundVideoMessage(message)
+                && !TextUtils.isEmpty(message.attachPath)) {
+            File source = new File(message.attachPath);
+            if (source.isFile()) {
+                File target = new File(AyuMessagesController.attachmentsPath, AyuUtils.getFilename(message, source));
+                File temporary = null;
+                try {
+                    if (target.isFile() && target.length() == source.length()) return target;
+                    temporary = File.createTempFile("ayu-round-", ".mp4", target.getParentFile());
+                    if (AndroidUtilities.copyFile(source, temporary)
+                            && temporary.length() == source.length() && temporary.renameTo(target)) return target;
+                } catch (Exception e) {
+                    FileLog.e("Copying archived round video failed", e);
+                } finally {
+                    if (temporary != null) temporary.delete();
+                }
+            }
+        }
         if (!pathToMessage.exists() && !pathToMessage.getAbsolutePath().endsWith("/cache")) {
             pathToMessage = FileLoader.getInstance(prefs.getAccountId()).getPathToMessage(message, false);
         }
@@ -673,6 +691,10 @@ public abstract class AyuMessageUtils {
     }
 
     public static File copyViewOnceAttachment(AyuSavePreferences prefs) {
+        return copyViewOnceAttachment(prefs, null);
+    }
+
+    public static File copyViewOnceAttachment(AyuSavePreferences prefs, File downloadedFile) {
         TLRPC.Message message = prefs.getMessage();
         final File directory = AyuMessagesController.getViewOnceDirectory();
         final String extension = message.media instanceof TLRPC.TL_messageMediaPhoto ? ".jpg"
@@ -682,20 +704,24 @@ public abstract class AyuMessageUtils {
         if (!directory.isDirectory() && !directory.mkdirs() && !directory.isDirectory()) return new File("/");
 
         final FileLoader loader = FileLoader.getInstance(prefs.getAccountId());
-        File source = TextUtils.isEmpty(message.attachPath) ? null : new File(message.attachPath);
-        if (source == null || !source.isFile()) source = loader.getPathToMessage(message, false);
-        if (!source.isFile()) {
-            File cached = loader.getPathToMessage(message, true, false);
-            if (cached.isFile()) source = cached;
-        }
+        File attachment = TextUtils.isEmpty(message.attachPath) ? null : new File(message.attachPath);
+        File cached = loader.getPathToMessage(message, true, false);
+        File normal = message.media.document != null
+                ? loader.getPathToAttach(message.media.document, null, false, false)
+                : loader.getPathToAttach(message.media.photo, null, false, false);
 
         File temporary = null;
         try {
             temporary = File.createTempFile("ayu-", extension, directory);
-            final boolean copied = source.isFile()
-                    ? AndroidUtilities.copyFile(source, temporary) && temporary.length() == source.length()
-                    : decryptAttachment(source, temporary).equals(temporary);
-            if (copied && temporary.length() > 0 && temporary.renameTo(target)) return target;
+            for (File source : new File[]{downloadedFile, attachment, cached, normal}) {
+                if (source == null || TextUtils.isEmpty(source.getName())) continue;
+                boolean copied = source.getName().endsWith(".enc")
+                        ? decryptAttachment(source, temporary).equals(temporary)
+                        : source.isFile() && AndroidUtilities.copyFile(source, temporary) && temporary.length() == source.length();
+                if (copied && temporary.length() > 0 && temporary.renameTo(target)) return target;
+            }
+            if (!TextUtils.isEmpty(cached.getName()) && decryptAttachment(cached, temporary).equals(temporary)
+                    && temporary.length() > 0 && temporary.renameTo(target)) return target;
             if (target.isFile() && target.length() > 0) return target;
         } catch (Exception e) {
             FileLog.e("Copying view-once attachment failed", e);
@@ -717,8 +743,8 @@ public abstract class AyuMessageUtils {
     }
 
     private static File decryptAttachment(File source, File target) {
-        File directory = FileLoader.getDirectory(4);
-        File encryptedFile = new File(directory, source.getName() + ".enc");
+        File directory = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE);
+        File encryptedFile = source.getName().endsWith(".enc") ? source : new File(directory, source.getName() + ".enc");
         if (encryptedFile.exists()) {
             File internalCacheDir = FileLoader.getInternalCacheDir();
             File keyFile = new File(internalCacheDir, encryptedFile.getName() + ".key");

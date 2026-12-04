@@ -28614,6 +28614,52 @@ public class ChatActivity extends BaseFragment implements
 
     private ArrayList<MessageObject> notPushedSponsoredMessages;
 
+    private void burnAyuMedia(MessageObject message, File downloadedFile, boolean mayDownload) {
+        final AyuSavePreferences prefs = new AyuSavePreferences(message.messageOwner, currentAccount);
+        prefs.setDialogId(message.getDialogId());
+        final boolean viewOnce = AyuMessageUtils.isViewOnceMedia(prefs.getMessage());
+        Utilities.globalQueue.postRunnable(() -> {
+            final AyuMessagesController archive = AyuMessagesController.getInstance();
+            final boolean canSave = AyuMessageUtils.shouldSaveMedia(currentAccount, prefs.getDialogId())
+                    && AyuSavePreferences.saveDeletedMessageFor(currentAccount, prefs.getDialogId(), prefs.getFromUserId());
+            if (canSave && viewOnce && downloadedFile != null) {
+                AyuMessageUtils.copyViewOnceAttachment(prefs, downloadedFile);
+            }
+            final TLRPC.Message retained = canSave && viewOnce ? archive.recoverViewOnce(prefs) : null;
+            if (canSave && !viewOnce) archive.onMessageDeleted(prefs, false);
+            final String path = viewOnce ? null : archive.getMediaPath(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId());
+            final boolean saved = retained != null || !TextUtils.isEmpty(path) && new File(path).isFile();
+            AndroidUtilities.runOnUIThread(() -> {
+                if (getDialogId() != prefs.getDialogId() || getParentActivity() == null) return;
+                if (!saved) {
+                    if (canSave && mayDownload && com.radolyn.ayugram.messages.AyuForwardLoader.loadForBurn(
+                            this, message, file -> burnAyuMedia(message, file, false))) return;
+                    BulletinFactory.of(this).createErrorBulletin(canSave
+                            ? app.heartgram.HeartGramLabels.tr("Не удалось сохранить файл. Сообщение осталось в чате.",
+                                    "The file could not be saved. The message is still in the chat.")
+                            : app.heartgram.HeartGramLabels.tr("В AyuMoments выключено сохранение медиа для этого чата.",
+                                    "AyuMoments media saving is disabled for this chat.")).show();
+                    return;
+                }
+                if (message.messageOwner.ttl <= 0 && message.messageOwner.media != null) {
+                    message.messageOwner.ttl = message.messageOwner.media.ttl_seconds;
+                }
+                if (retained != null && currentEncryptedChat == null) {
+                    getMessagesController().markMessageAsRead2(dialog_id, message.getId(), null, 0, 0, false);
+                } else {
+                    AyuState.setAllowReadPacket(true, 1);
+                    sendSecretMessageRead(message, true, true);
+                }
+                if (retained != null) {
+                    restoreSavedViewOnce(messagesDict[0].get(message.getId()), retained);
+                    final long taskId = getMessagesController().createDeleteShowOnceTask(dialog_id, message.getId());
+                    getMessagesController().doDeleteShowOnceTask(taskId, dialog_id, message.getId());
+                }
+                BotWebViewVibrationEffect.SELECTION_CHANGE.vibrate();
+            });
+        });
+    }
+
     private boolean restoreSavedViewOnce(MessageObject current, TLRPC.Message saved) {
         if (current == null || current.isOut() != MessageObject.isOut(saved)
                 || current.getId() != saved.id
@@ -37367,44 +37413,7 @@ public class ChatActivity extends BaseFragment implements
                 presentFragment(new AyuMessageHistory(selectedObject));
                 break;
             case AyuConstants.OPTION_TTL: {
-                final MessageObject message = selectedObject;
-                final boolean viewOnce = AyuMessageUtils.isViewOnceMedia(message.messageOwner);
-                final AyuSavePreferences prefs = new AyuSavePreferences(message.messageOwner, currentAccount);
-                prefs.setDialogId(message.getDialogId());
-                Utilities.globalQueue.postRunnable(() -> {
-                    final AyuMessagesController archive = AyuMessagesController.getInstance();
-                    final TLRPC.Message retained = viewOnce ? archive.recoverViewOnce(prefs) : null;
-                    if (!viewOnce) archive.onMessageDeleted(prefs, false);
-                    final String path = viewOnce ? null : archive.getMediaPath(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId());
-                    final boolean saved = retained != null || !TextUtils.isEmpty(path) && new File(path).isFile();
-                    AndroidUtilities.runOnUIThread(() -> {
-                        if (getDialogId() != message.getDialogId() || getParentActivity() == null) return;
-                        if (!saved) {
-                            BulletinFactory.of(ChatActivity.this).createErrorBulletin(app.heartgram.HeartGramLabels.tr(
-                                    "Медиа ещё не сохранено в AyuMoments. Проверь «Сохранять медиа» и дай файлу загрузиться.",
-                                    "Media hasn't been saved in AyuMoments yet. Check Save media and let the file download.")).show();
-                            return;
-                        }
-                        if (message.messageOwner.ttl <= 0 && message.messageOwner.media != null) {
-                            message.messageOwner.ttl = message.messageOwner.media.ttl_seconds;
-                        }
-                        if (retained != null) {
-                            if (currentEncryptedChat == null) {
-                                getMessagesController().markMessageAsRead2(dialog_id, message.getId(), null, 0, 0, false);
-                            } else {
-                                AyuState.setAllowReadPacket(true, 1);
-                                sendSecretMessageRead(message, true, true);
-                            }
-                            restoreSavedViewOnce(messagesDict[0].get(message.getId()), retained);
-                            final long taskId = getMessagesController().createDeleteShowOnceTask(dialog_id, message.getId());
-                            getMessagesController().doDeleteShowOnceTask(taskId, dialog_id, message.getId());
-                        } else {
-                            AyuState.setAllowReadPacket(true, 1);
-                            sendSecretMessageRead(message, true, true);
-                        }
-                        BotWebViewVibrationEffect.SELECTION_CHANGE.vibrate();
-                    });
-                });
+                burnAyuMedia(selectedObject, null, true);
                 break;
             }
             case AyuConstants.OPTION_TTL_SAVE:

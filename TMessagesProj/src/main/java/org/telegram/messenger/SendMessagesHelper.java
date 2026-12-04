@@ -8121,7 +8121,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                 }
                                 getMessagesStorage().updateMessageStateAndId(newMsgObj.random_id, MessageObject.getPeerId(newMsgObj.peer_id), oldId, newMsgObj.id, 0, false, mode, newMsgObj.quick_reply_shortcut_id);
                                 if (mode == ChatActivity.MODE_DEFAULT) {
-                                    AyuMessagesController.keepOutgoingViewOnceFile(newMsgObj, currentAccount);
+                                    AyuMessagesController.keepOutgoingViewOnceFile(newMsgObj, currentAccount, attachPath);
                                 }
                                 getMessagesStorage().putMessages(sentMessages, true, false, false, 0, mode, newMsgObj.quick_reply_shortcut_id);
                                 if (MessageObject.isEphemeralAndNotWelcome(newMsgObj)) {
@@ -8676,7 +8676,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                     }
                                     getMessagesStorage().updateMessageStateAndId(newMsgObj.random_id, MessageObject.getPeerId(newMsgObj.peer_id), oldId, newMsgObj.id, 0, false, scheduled ? 1 : 0, newMsgObj.quick_reply_shortcut_id);
                                     if (!scheduled) {
-                                        AyuMessagesController.keepOutgoingViewOnceFile(newMsgObj, currentAccount);
+                                        AyuMessagesController.keepOutgoingViewOnceFile(newMsgObj, currentAccount, attachPath);
                                     }
                                     getMessagesStorage().putMessages(sentMessages, true, false, false, 0, mode, newMsgObj.quick_reply_shortcut_id);
                                     if (MessageObject.isEphemeralAndNotWelcome(newMsgObj)) {

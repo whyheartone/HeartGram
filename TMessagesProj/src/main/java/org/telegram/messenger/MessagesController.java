@@ -18385,7 +18385,9 @@ public class MessagesController extends BaseController implements NotificationCe
                                 if (recovered != null) {
                                     retainedViewOnce.add(recovered);
                                 } else {
-                                    ayuMessagesController.onMessageDeleted(prefs);
+                                    if (!AyuState.isDeletePermitted(dialogId, msg.id)) {
+                                        ayuMessagesController.onMessageDeleted(prefs, false);
+                                    }
                                 }
                             }
                         }

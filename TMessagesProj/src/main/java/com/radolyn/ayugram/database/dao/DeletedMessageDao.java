@@ -92,6 +92,9 @@ public interface DeletedMessageDao {
     @Query("UPDATE deletedmessage SET mediaPath = :newPath WHERE userId = :userId AND dialogId = :dialogId AND messageId = :messageId AND (mediaPath IS NULL OR mediaPath = '')")
     void updateMediaPathIfEmpty(long userId, long dialogId, int messageId, String newPath);
 
-    @Query("UPDATE deletedmessage SET mediaPath = :newPath WHERE userId = :userId AND dialogId = :dialogId AND messageId = :messageId AND mediaPath IS :previousPath")
-    void replaceMediaPath(long userId, long dialogId, int messageId, String previousPath, String newPath);
+    @Query("UPDATE deletedmessage SET mediaPath = :newPath, documentType = :documentType, mimeType = :mimeType, "
+            + "documentAttributesSerialized = :attributes, thumbsSerialized = :thumbs, hqThumbPath = :thumbPath "
+            + "WHERE userId = :userId AND dialogId = :dialogId AND messageId = :messageId AND mediaPath IS :previousPath")
+    void replaceMedia(long userId, long dialogId, int messageId, String previousPath, String newPath,
+                      int documentType, String mimeType, byte[] attributes, byte[] thumbs, String thumbPath);
 }

@@ -5,6 +5,7 @@ import android.text.TextUtils;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.ImageLocation;
+import org.telegram.messenger.ImageLoader;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.NotificationCenter;
@@ -14,8 +15,10 @@ import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.BulletinFactory;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.function.Consumer;
 
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 
@@ -29,6 +32,7 @@ public final class AyuForwardLoader implements NotificationCenter.NotificationCe
     private final int total;
     private AlertDialog dialog;
     private boolean finished;
+    private Consumer<File> onBurnMediaReady;
 
     private AyuForwardLoader(BaseFragment fragment, ArrayList<MessageObject> messages, Runnable onReady) {
         this.fragment = fragment;
@@ -70,6 +74,16 @@ public final class AyuForwardLoader implements NotificationCenter.NotificationCe
         loader.start();
     }
 
+    public static boolean loadForBurn(BaseFragment fragment, MessageObject message, Consumer<File> onReady) {
+        ArrayList<MessageObject> single = new ArrayList<>();
+        single.add(message);
+        AyuForwardLoader loader = new AyuForwardLoader(fragment, single, null);
+        if (loader.total == 0) return false;
+        loader.onBurnMediaReady = onReady;
+        loader.start();
+        return true;
+    }
+
     private void start() {
         final NotificationCenter center = NotificationCenter.getInstance(account);
         center.addObserver(this, NotificationCenter.fileLoaded);
@@ -85,19 +99,24 @@ public final class AyuForwardLoader implements NotificationCenter.NotificationCe
         for (MessageObject message : new ArrayList<>(pending.values())) {
             requestLoad(message);
         }
-        checkExisting();
+        if (onBurnMediaReady == null) checkExisting();
     }
 
     private void requestLoad(MessageObject message) {
         final FileLoader loader = FileLoader.getInstance(account);
         final TLRPC.Document document = message.getDocument();
+        final int cacheType = onBurnMediaReady == null ? 0
+                : message.shouldEncryptPhotoOrVideo() ? ImageLoader.CACHE_TYPE_ENCRYPTED : 1;
         if (document != null) {
-            loader.loadFile(document, message, FileLoader.PRIORITY_HIGH, 0);
+            loader.loadFile(document, message, FileLoader.PRIORITY_HIGH, cacheType);
             return;
         }
-        final TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(message.photoThumbs, AndroidUtilities.getPhotoSize());
+        final TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(
+                message.getPhoto() == null ? message.photoThumbs : message.getPhoto().sizes, AndroidUtilities.getPhotoSize());
         if (size != null) {
-            loader.loadFile(ImageLocation.getForObject(size, message.photoThumbsObject), message, null, FileLoader.PRIORITY_HIGH, 0);
+            ImageLocation location = message.getPhoto() == null ? ImageLocation.getForObject(size, message.photoThumbsObject)
+                    : ImageLocation.getForPhoto(size, message.getPhoto());
+            loader.loadFile(location, message, null, FileLoader.PRIORITY_HIGH, cacheType);
         }
     }
 
@@ -177,6 +196,11 @@ public final class AyuForwardLoader implements NotificationCenter.NotificationCe
             return;
         }
         if (id == NotificationCenter.fileLoaded) {
+            if (onBurnMediaReady != null) {
+                finish();
+                onBurnMediaReady.accept(args.length > 1 && args[1] instanceof File ? (File) args[1] : null);
+                return;
+            }
             pending.remove(name);
             progress.remove(name);
             update();

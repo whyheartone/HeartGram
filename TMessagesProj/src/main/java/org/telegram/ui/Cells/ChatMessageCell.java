@@ -10,6 +10,7 @@ package org.telegram.ui.Cells;
 
 import com.exteragram.messenger.icons.SvgDocumentPreview;
 import com.radolyn.ayugram.proprietary.AyuMessageUtils;
+import com.radolyn.ayugram.messages.AyuSavePreferences;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
@@ -342,7 +343,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.startSpoilers) {
+        if (id == NotificationCenter.fileLoaded) {
+            MessageObject message = currentMessageObject;
+            if (message != null && message == requestedAyuRoundPreview && message.isRoundOnce()
+                    && args.length > 1 && message.getFileName().equals(args[0]) && args[1] instanceof File) {
+                prepareAyuRoundPreview(message, (File) args[1]);
+            }
+        } else if (id == NotificationCenter.startSpoilers) {
             setSpoilersSuppressed(false);
         } else if (id == NotificationCenter.stopSpoilers) {
             setSpoilersSuppressed(true);
@@ -361,6 +368,39 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 setMessageObject(messageObject, currentMessagesGroup, pinnedBottom, pinnedTop, firstInChat);
             }
         }
+    }
+
+    private void requestAyuRoundPreview(MessageObject message) {
+        if (!isAttachedToWindow() || message == requestedAyuRoundPreview || !message.isRoundOnce()
+                || message.isSending() || message.isHiddenSensitive() || message.messageOwner.media.spoiler
+                || !AyuMessageUtils.shouldSaveMedia(currentAccount, message.getDialogId())) return;
+        requestedAyuRoundPreview = message;
+        ayuRoundPreviewFile = null;
+        prepareAyuRoundPreview(message, null);
+    }
+
+    private void prepareAyuRoundPreview(MessageObject message, File downloadedFile) {
+        final AyuSavePreferences prefs = new AyuSavePreferences(message.messageOwner, currentAccount);
+        prefs.setDialogId(message.getDialogId());
+        Utilities.globalQueue.postRunnable(() -> {
+            if (!AyuMessageUtils.isViewOnceMedia(prefs.getMessage())
+                    || !AyuSavePreferences.saveDeletedMessageFor(prefs.getAccountId(), prefs.getDialogId(), prefs.getFromUserId())) return;
+            File preview = AyuMessageUtils.copyViewOnceAttachment(prefs, downloadedFile);
+            boolean ready = preview.isFile();
+            if (ready) AyuMessageUtils.stageViewOnceMessage(prefs);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!isAttachedToWindow() || currentMessageObject != message || !message.isRoundOnce()) return;
+                if (ready) {
+                    if (requestedAyuRoundPreview != message) return;
+                    ayuRoundPreviewFile = preview;
+                    message.forceUpdate = true;
+                    setMessageObject(message, currentMessagesGroup, pinnedBottom, pinnedTop, firstInChat, lastInChatList);
+                } else if (downloadedFile == null && message.getDocument() != null) {
+                    FileLoader.getInstance(currentAccount).loadFile(message.getDocument(), message, FileLoader.PRIORITY_NORMAL,
+                            message.shouldEncryptPhotoOrVideo() ? ImageLoader.CACHE_TYPE_ENCRYPTED : 1);
+                }
+            });
+        });
     }
 
     public void setAvatar(MessageObject messageObject) {
@@ -1863,6 +1903,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     public final ChatMessageTransitionParams transitionParams = new ChatMessageTransitionParams(this);
     boolean edited;
     boolean ayuDeleted;
+    private MessageObject requestedAyuRoundPreview;
+    private File ayuRoundPreviewFile;
     private boolean lastAyuDeleted;
     boolean imageDrawn;
     private boolean photoImageOutOfBounds;
@@ -5970,6 +6012,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         app.heartgram.animations.MessageAnimations.onDetach(this);
+        requestedAyuRoundPreview = null;
+        ayuRoundPreviewFile = null;
 
         if (observersGroup != null) {
             observersGroup.removeAllObservers();
@@ -6094,12 +6138,14 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         observersGroup = NotificationCenter.getInstance(currentAccount)
             .createObserversGroup(this)
             .add(NotificationCenter.userInfoDidLoad)
+            .add(NotificationCenter.fileLoaded)
             .addGlobal(NotificationCenter.startSpoilers)
             .addGlobal(NotificationCenter.stopSpoilers)
             .addGlobal(NotificationCenter.emojiLoaded)
             .addGlobal(NotificationCenter.didUpdatePremiumGiftStickers);
 
         if (currentMessageObject != null) {
+            requestAyuRoundPreview(currentMessageObject);
             currentMessageObject.animateComments = false;
             if (currentMessageObject.richLayout != null) {
                 currentMessageObject.richLayout.attach(this);
@@ -6527,6 +6573,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 currentMessageObject.richLayout.detach(this);
             }
             currentMessageObject = messageObject;
+            requestAyuRoundPreview(messageObject);
             currentMessagesGroup = groupedMessages;
             wasAllChats = isAllChats;
             lastTime = -2;
@@ -9928,6 +9975,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     }
 
                     boolean noSize = false;
+                    File ayuRoundPreview = messageObject == requestedAyuRoundPreview && messageObject.isRoundOnce()
+                            ? ayuRoundPreviewFile : null;
                     if (messageObject.type == MessageObject.TYPE_VIDEO || messageObject.type == MessageObject.TYPE_GIF || messageObject.type == MessageObject.TYPE_ROUND_VIDEO) {
                         noSize = true;
                     }
@@ -10023,9 +10072,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                 photoImage.setImageBitmap((Drawable) null);
                             }
                         }
-                    } else if (AyuMessageUtils.isSavedRound(messageObject)) {
+                    } else if (AyuMessageUtils.isSavedRound(messageObject) || ayuRoundPreview != null) {
                         photoImage.setCrossfadeWithOldImage(false);
-                        photoImage.setImage(ImageLocation.getForPath(messageObject.messageOwner.attachPath),
+                        photoImage.setColorFilter(null);
+                        String path = ayuRoundPreview == null ? messageObject.messageOwner.attachPath : ayuRoundPreview.getAbsolutePath();
+                        photoImage.setImage(ImageLocation.getForVideoPath(path),
                                 currentPhotoFilter + "_pframe", null, null, null, 0, null, messageObject, 0);
                     } else if (messageObject.type == MessageObject.TYPE_GIF || messageObject.type == MessageObject.TYPE_ROUND_VIDEO) {
                         String fileName = FileLoader.getAttachFileName(messageObject.getDocument());

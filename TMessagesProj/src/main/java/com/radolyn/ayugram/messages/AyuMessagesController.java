@@ -202,13 +202,16 @@ public class AyuMessagesController {
         onMessageDeleted(prefs, true);
     }
 
-    public static void keepOutgoingViewOnceFile(TLRPC.Message message, int accountId) {
+    public static void keepOutgoingViewOnceFile(TLRPC.Message message, int accountId, String originalAttachmentPath) {
         if (!AyuMessageUtils.isViewOnceMedia(message) || !MessageObject.isOut(message)) return;
         final long dialogId = MessageObject.getDialogId(message);
         if (!AyuMessageUtils.shouldSaveMedia(accountId, dialogId)) return;
         AyuSavePreferences prefs = new AyuSavePreferences(message, accountId);
         prefs.setDialogId(dialogId);
         if (AyuSavePreferences.saveDeletedMessageFor(accountId, dialogId, prefs.getFromUserId())) {
+            if (!TextUtils.isEmpty(originalAttachmentPath)) {
+                AyuMessageUtils.copyViewOnceAttachment(prefs, new File(originalAttachmentPath));
+            }
             AyuMessageUtils.stageViewOnceMessage(prefs);
         }
     }
@@ -277,8 +280,9 @@ public class AyuMessagesController {
                 final DeletedMessage attachment = new DeletedMessage();
                 AyuMessageUtils.mapMedia(prefs, attachment, true);
                 if (!TextUtils.isEmpty(attachment.mediaPath) && new java.io.File(attachment.mediaPath).isFile()) {
-                    deletedMessageDao.replaceMediaPath(prefs.getUserId(), prefs.getDialogId(),
-                            prefs.getMessageId(), savedPath, attachment.mediaPath);
+                    deletedMessageDao.replaceMedia(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId(),
+                            savedPath, attachment.mediaPath, attachment.documentType, attachment.mimeType,
+                            attachment.documentAttributesSerialized, attachment.thumbsSerialized, attachment.hqThumbPath);
                 }
             }
             return;
