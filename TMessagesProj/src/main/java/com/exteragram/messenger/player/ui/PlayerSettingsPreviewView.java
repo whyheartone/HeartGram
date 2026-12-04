@@ -538,7 +538,7 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
     private void drawMiniFallbackPreview(Canvas canvas, float left, float top, float right, float bottom) {
         miniRect.set(left, top, right, bottom);
         final boolean miniCoverOn = ExteraConfig.getPlayerMiniCoverColors();
-        final int coverMode = app.exteraless.appearance.AppearanceConfig.playerMiniCover.Int();
+        final int coverMode = app.exteraless.player.PlayerStyle.miniCover();
         final int progressMode = app.exteraless.appearance.AppearanceConfig.playerMiniProgress.Int();
         final boolean showArtist = app.exteraless.appearance.AppearanceConfig.miniPlayerShowArtist.Bool();
         final int miniAccent = miniCoverOn
@@ -553,10 +553,11 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
         canvas.drawRoundRect(miniRect, miniRadius, miniRadius, miniPaint);
 
         final float textLeft;
-        if (coverMode != 2) {
-            final float mcSize = dp(34);
+        if (coverMode != app.exteraless.player.PlayerStyle.MINI_COVER_HIDDEN) {
+            final int mcSize = dp(34);
             miniCoverRect.set(miniRect.left + dp(10), miniRect.centerY() - mcSize / 2f, miniRect.left + dp(10) + mcSize, miniRect.centerY() + mcSize / 2f);
-            drawCoverArtwork(canvas, miniCoverRect, miniCoverReceiver, coverMode == 1 ? mcSize / 2f : dp(9), false, false);
+            drawCoverArtwork(canvas, miniCoverRect, miniCoverReceiver,
+                    app.exteraless.player.PlayerStyle.miniCoverRadiusPx(mcSize), false, false);
             textLeft = miniCoverRect.right + dp(12);
         } else {
             textLeft = miniRect.left + dp(14);

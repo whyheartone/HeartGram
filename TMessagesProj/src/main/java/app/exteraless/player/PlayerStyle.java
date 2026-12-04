@@ -1,5 +1,7 @@
 package app.exteraless.player;
 
+import static org.telegram.messenger.AndroidUtilities.dp;
+
 import android.text.TextUtils;
 
 import java.util.ArrayList;
@@ -187,6 +189,10 @@ public final class PlayerStyle {
 
     public static int miniCover() {
         return choice(AppearanceConfig.playerMiniCover, MINI_COVER_HIDDEN);
+    }
+
+    public static int miniCoverRadiusPx(int coverSizePx) {
+        return miniCover() == MINI_COVER_ROUND ? coverSizePx / 2 : Math.min(dp(9), coverSizePx / 2);
     }
 
     public static int miniCornerRadiusDp() {

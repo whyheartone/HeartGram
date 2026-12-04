@@ -429,7 +429,7 @@ public class PlayerSettingsSheet extends BottomSheet {
                 getString(R.string.OEPlayerMiniCoverRounded),
                 getString(R.string.OEPlayerMiniCoverRound),
                 getString(R.string.OEPlayerMiniCoverHidden)
-        }, AppearanceConfig.playerMiniCover::Int, index -> {
+        }, app.exteraless.player.PlayerStyle::miniCover, index -> {
             AppearanceConfig.playerMiniCover.setConfigInt(index);
             previewView.refresh();
             refreshParts();

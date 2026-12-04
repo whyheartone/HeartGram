@@ -25,6 +25,7 @@ import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
@@ -166,7 +167,10 @@ public class PlayerStyleEditor extends LinearLayout {
         addInfo(R.string.OEPlayerStyleCover);
         addSegmented(new String[]{
                 getString(R.string.OEPlayerMiniCoverRounded), getString(R.string.OEPlayerMiniCoverRound), getString(R.string.OEPlayerMiniCoverHidden)
-        }, PlayerStyle::miniCover, value -> AppearanceConfig.playerMiniCover.setConfigInt(value));
+        }, PlayerStyle::miniCover, value -> {
+            AppearanceConfig.playerMiniCover.setConfigInt(value);
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+        });
         addInfo(R.string.OEPlayerMiniShape);
         addSegmented(new String[]{
                 getString(R.string.OEPlayerMiniShapeRounded), getString(R.string.OEPlayerMiniShapePill), getString(R.string.OEPlayerMiniShapeSquare)

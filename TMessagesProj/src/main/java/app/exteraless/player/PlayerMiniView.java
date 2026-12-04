@@ -266,7 +266,7 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
             coverParams.height = dp(coverSize);
             cover.setLayoutParams(coverParams);
         }
-        coverRadius = coverMode == PlayerStyle.MINI_COVER_ROUND ? dp(coverSize) / 2 : dp(compact ? 10 : 12);
+        coverRadius = PlayerStyle.miniCoverRadiusPx(dp(coverSize));
         cover.setRadius(coverRadius);
         LinearLayout.LayoutParams textParams = (LinearLayout.LayoutParams) texts.getLayoutParams();
         int textStart = coverVisible ? dp(12) : dp(shape == PlayerStyle.MINI_SHAPE_PILL ? 10 : 6);

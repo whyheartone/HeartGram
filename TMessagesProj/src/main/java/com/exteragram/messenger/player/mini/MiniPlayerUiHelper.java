@@ -61,6 +61,7 @@ import com.exteragram.messenger.utils.ui.material.ColorTones;
 import com.exteragram.messenger.utils.ui.material.Material3Tokens;
 
 import app.exteraless.appearance.AppearanceConfig;
+import app.exteraless.player.PlayerStyle;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ImageReceiver;
@@ -74,9 +75,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedLinearLayout;
 import org.telegram.ui.Components.AudioPlayerAlert;
 import org.telegram.ui.Components.AvatarDrawable;
-import org.telegram.ui.Components.ChatActivityTopPanelLayout;
 import org.telegram.ui.Components.CubicBezierInterpolator;
-import org.telegram.ui.Components.DialogsActivityTopPanelLayout;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.PlayPauseDrawable;
 import org.telegram.ui.Components.RLottieImageView;
@@ -97,7 +96,6 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
     private static final int TEXT_RIGHT_DP = PADDING_DP + BUTTON_SIZE_DP * 3 + 8;
     private static final int TITLE_TOP_DP = 6;
     private static final int SUBTITLE_TOP_DP = 24;
-    private static final int CHAT_CAPSULE_RADIUS_DP = 18;
     private static final int SKIP_ICON_DP = 16;
     private static final int PLAY_ICON_DP = 14;
     private static final int PLACEHOLDER_ICON_DP = 20;
@@ -305,7 +303,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
         host.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
             public void onViewAttachedToWindow(@NonNull View v) {
-                coverView.setCoverRadius(dp(resolveCoverRadiusDp()));
+                coverView.setCoverRadius(PlayerStyle.miniCoverRadiusPx(dp(COVER_SIZE_DP)));
                 observeColors(true);
                 if (active) {
                     updateColors();
@@ -369,37 +367,6 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
     private static FrameLayout.LayoutParams createSlot(int slot) {
         final int right = PADDING_DP + BUTTON_SIZE_DP * (2 - slot);
         return LayoutHelper.createFrame(BUTTON_SIZE_DP, BUTTON_SIZE_DP, Gravity.TOP | Gravity.RIGHT, 0, (HEIGHT_DP - BUTTON_SIZE_DP) / 2f, right, 0);
-    }
-
-    private int resolveCapsuleRadiusDp() {
-        for (ViewParent parent = host.getParent(); parent != null; parent = parent.getParent()) {
-            if (parent instanceof DialogsActivityTopPanelLayout) {
-                return ((DialogsActivityTopPanelLayout) parent).getDefaultRadiusDp();
-            } else if (parent instanceof ChatActivityTopPanelLayout) {
-                break;
-            }
-        }
-        return CHAT_CAPSULE_RADIUS_DP;
-    }
-
-    private int resolveCoverRadiusDp() {
-        if (AppearanceConfig.playerMiniCover.Int() == 1) {
-            return COVER_SIZE_DP / 2;
-        }
-        return Math.max(0, Math.min(COVER_SIZE_DP / 2, Math.min(resolveCapsuleRadiusDp(), HEIGHT_DP / 2) - PADDING_DP));
-    }
-
-    private void updateCoverRadius(float shrink) {
-        if (AppearanceConfig.playerMiniCover.Int() == 1) {
-            coverView.setRadiusOverride(dp(COVER_SIZE_DP) / 2f);
-            return;
-        }
-        if (shrink <= 0f || voice) {
-            coverView.setRadiusOverride(-1f);
-            return;
-        }
-        final float capsule = Math.min(dp(resolveCapsuleRadiusDp()), (dp(HEIGHT_DP) - shrink) / 2f);
-        coverView.setRadiusOverride(Math.max(0f, Math.min(dp(COVER_SIZE_DP) / 2f, capsule - dp(PADDING_DP))));
     }
 
     private TextView createLine(Context context, int textSizeDp, boolean title) {
@@ -503,7 +470,6 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             swipeClosing = false;
             swipeCollapse = 0f;
             swipeOffset = 0f;
-            updateCoverRadius(0f);
             host.requestLayout();
             host.invalidate();
         }
@@ -516,7 +482,6 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             final String title = messageObject.getMusicTitle();
             titleView.setText(voice ? author : title, animate);
             subtitleView.setText(voice ? title : author, animate);
-            coverView.setCoverRadius(dp(resolveCoverRadiusDp()));
             coverView.set(messageObject, voice, animate);
             updateColors();
             requestCoverColors();
@@ -527,11 +492,9 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             }
         }
 
-        final int coverMode = AppearanceConfig.playerMiniCover.Int();
-        final boolean hideCover = coverMode == 2;
+        final boolean hideCover = PlayerStyle.miniCover() == PlayerStyle.MINI_COVER_HIDDEN;
         coverView.setVisibility(hideCover ? View.GONE : View.VISIBLE);
-        coverView.setCoverRadius(dp(resolveCoverRadiusDp()));
-        coverView.setRadiusOverride(coverMode == 1 ? dp(COVER_SIZE_DP) / 2f : -1f);
+        coverView.setCoverRadius(PlayerStyle.miniCoverRadiusPx(dp(COVER_SIZE_DP)));
 
         final boolean showArtist = AppearanceConfig.miniPlayerShowArtist.Bool();
         subtitleView.setVisibility(showArtist ? View.VISIBLE : View.GONE);
@@ -749,7 +712,6 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
         if (swipeClosing) {
             final float full = dp(HEIGHT_DP);
             translation = full - (full - collapseFrom) * getEntryVisibility();
-            updateCoverRadius(translation);
             host.postInvalidateOnAnimation();
         }
         if (translation <= 0f) {
@@ -791,7 +753,6 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
     }
 
     private void applySwipeShrink() {
-        updateCoverRadius(getSwipeShrink());
         setPanelLayoutAnimationSkipped(true);
         host.requestLayout();
         host.invalidate();
@@ -1077,7 +1038,6 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
 
         private int current;
         private float swap = 1f;
-        private float radiusOverride = -1f;
         private int containerColor;
 
         CoverView(Context context, Utilities.Callback<ImageReceiver> onImageSet) {
@@ -1114,18 +1074,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             }
             coverRadius = radius;
             for (int i = 0; i < 2; i++) {
-                receivers[i].setRoundRadius(radiusOverride >= 0f ? (int) radiusOverride : radius);
-            }
-            invalidate();
-        }
-
-        void setRadiusOverride(float radius) {
-            if (radiusOverride == radius) {
-                return;
-            }
-            radiusOverride = radius;
-            for (int i = 0; i < 2; i++) {
-                receivers[i].setRoundRadius(radius >= 0f ? (int) radius : coverRadius);
+                receivers[i].setRoundRadius(radius);
             }
             invalidate();
         }
@@ -1148,7 +1097,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             }
             final ImageReceiver receiver = receivers[current];
             voices[current] = voice;
-            receiver.setRoundRadius(radiusOverride >= 0f ? (int) radiusOverride : coverRadius);
+            receiver.setRoundRadius(coverRadius);
             placeholders[current] = false;
             if (voice) {
                 final TLObject peer = PlayerCovers.getVoicePeer(messageObject);
@@ -1204,12 +1153,11 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             }
             final float w = getWidth();
             final float h = getHeight();
-            final float radius = radiusOverride >= 0f ? radiusOverride : coverRadius;
             canvas.save();
             canvas.scale(scale, scale, w / 2f, h / 2f);
             placeholderPaint.setColor(containerColor);
             placeholderPaint.setAlpha((int) (Color.alpha(containerColor) * alpha));
-            canvas.drawRoundRect(0, 0, w, h, radius, radius, placeholderPaint);
+            canvas.drawRoundRect(0, 0, w, h, coverRadius, coverRadius, placeholderPaint);
             final ImageReceiver receiver = receivers[index];
             if (placeholderIcon != null && !voices[index] && (placeholders[index] || !receiver.hasBitmapImage() || receiver.getCurrentAlpha() < 1f)) {
                 final int size = dp(PLACEHOLDER_ICON_DP);
