@@ -26373,10 +26373,21 @@ public class ChatActivity extends BaseFragment implements
             TLRPC.Message message = (TLRPC.Message) args[0];
             MessageObject existMessageObject = messagesDict[0].get(message.id);
             if (args.length > 1 && Boolean.TRUE.equals(args[1])) {
-                restoreSavedViewOnce(existMessageObject, message);
+                if (MessageObject.getDialogId(message) != getDialogId() || chatMode != MODE_DEFAULT
+                        || AyuState.isDeletePermitted(getDialogId(), message.id)) return;
+                if (existMessageObject != null) {
+                    restoreSavedViewOnce(existMessageObject, message);
+                } else if (!isThreadChat() && !isTopic && !loading && forwardEndReached[0]
+                        && (messages.isEmpty() || message.id >= maxMessageId[0])) {
+                    MessageObject restored = new MessageObject(currentAccount, message, true, true);
+                    restored.setIsRead();
+                    restored.setContentIsRead();
+                    processNewMessages(new ArrayList<>(Collections.singletonList(restored)), false);
+                }
                 return;
             }
             if (existMessageObject != null) {
+                if (AyuMessageUtils.isSavedViewOnce(existMessageObject.messageOwner)) return;
                 existMessageObject.messageOwner.media = message.media;
                 existMessageObject.messageOwner.attachPath = message.attachPath;
                 existMessageObject.generateThumbs(false);
@@ -28597,13 +28608,15 @@ public class ChatActivity extends BaseFragment implements
 
     private boolean restoreSavedViewOnce(MessageObject current, TLRPC.Message saved) {
         if (current == null || current.isOut() != MessageObject.isOut(saved)
+                || current.getId() != saved.id
                 || current.getDialogId() != MessageObject.getDialogId(saved)
-                || !AyuMessageUtils.isViewOnceMedia(current.messageOwner) || !saved.ayuDeleted
-                || saved.media == null || TextUtils.isEmpty(saved.attachPath)
+                || !AyuMessageUtils.isSavedViewOnce(saved) || saved.media == null
                 || !new File(saved.attachPath).isFile()) return false;
         current.messageOwner.media = saved.media;
         current.messageOwner.attachPath = saved.attachPath;
         current.messageOwner.ttl = 0;
+        current.messageOwner.destroyTime = 0;
+        current.messageOwner.destroyTimeMillis = 0;
         current.messageOwner.noforwards = true;
         current.messageOwner.ayuDeleted = true;
         current.forceExpired = false;
@@ -28678,8 +28691,7 @@ public class ChatActivity extends BaseFragment implements
             MessageObject messageObject = arr.get(a);
             if (messageObject.isAyuDeleted()) {
                 MessageObject current = messagesDict[0].get(messageObject.getId());
-                if (current != null && (current.type == MessageObject.TYPE_DATE || current.isAyuDeleted())
-                        && restoreSavedViewOnce(current, messageObject.messageOwner)) continue;
+                if (restoreSavedViewOnce(current, messageObject.messageOwner)) continue;
             }
             if (!isAd) {
                 isAd = messageObject.isSponsored();
@@ -30126,6 +30138,9 @@ public class ChatActivity extends BaseFragment implements
                 messageObjects.remove(a);
                 a--;
             }
+
+            if (restoreSavedViewOnce(old, messageObject.messageOwner)
+                    || AyuMessageUtils.isSavedViewOnce(old.messageOwner)) continue;
 
             addToPolls(messageObject, old);
             if (isFeedSearch()) {
@@ -37344,14 +37359,15 @@ public class ChatActivity extends BaseFragment implements
                 break;
             case AyuConstants.OPTION_TTL: {
                 final MessageObject message = selectedObject;
+                final boolean viewOnce = AyuMessageUtils.isViewOnceMedia(message.messageOwner);
                 final AyuSavePreferences prefs = new AyuSavePreferences(message.messageOwner, currentAccount);
                 prefs.setDialogId(message.getDialogId());
                 Utilities.globalQueue.postRunnable(() -> {
                     final AyuMessagesController archive = AyuMessagesController.getInstance();
-                    final TLRPC.Message retained = archive.recoverViewOnce(prefs);
-                    if (retained == null) archive.onMessageDeleted(prefs, false);
-                    final String path = archive.getMediaPath(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId());
-                    final boolean saved = !TextUtils.isEmpty(path) && new File(path).isFile();
+                    final TLRPC.Message retained = viewOnce ? archive.recoverViewOnce(prefs) : null;
+                    if (!viewOnce) archive.onMessageDeleted(prefs, false);
+                    final String path = viewOnce ? null : archive.getMediaPath(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId());
+                    final boolean saved = retained != null || !TextUtils.isEmpty(path) && new File(path).isFile();
                     AndroidUtilities.runOnUIThread(() -> {
                         if (getDialogId() != message.getDialogId() || getParentActivity() == null) return;
                         if (!saved) {
@@ -37365,9 +37381,11 @@ public class ChatActivity extends BaseFragment implements
                         }
                         AyuState.setAllowReadPacket(true, 1);
                         sendSecretMessageRead(message, true, true);
-                        final Runnable delete = sendSecretMediaDelete(message, true);
-                        if (delete != null) delete.run();
-                        if (retained != null) restoreSavedViewOnce(message, retained);
+                        if (retained != null) {
+                            restoreSavedViewOnce(messagesDict[0].get(message.getId()), retained);
+                            final long taskId = getMessagesController().createDeleteShowOnceTask(dialog_id, message.getId());
+                            getMessagesController().doDeleteShowOnceTask(taskId, dialog_id, message.getId());
+                        }
                         BotWebViewVibrationEffect.SELECTION_CHANGE.vibrate();
                     });
                 });

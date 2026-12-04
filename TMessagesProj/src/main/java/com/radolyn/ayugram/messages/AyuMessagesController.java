@@ -22,6 +22,7 @@ import com.radolyn.ayugram.database.entities.DeletedMessageFull;
 import com.radolyn.ayugram.database.entities.DeletedMessageReaction;
 import com.radolyn.ayugram.database.entities.EditedMessage;
 import com.radolyn.ayugram.proprietary.AyuMessageUtils;
+import com.radolyn.ayugram.utils.AyuState;
 import com.radolyn.ayugram.proprietary.AyuHistoryHook;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -29,6 +30,7 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 
@@ -207,22 +209,38 @@ public class AyuMessagesController {
         AyuSavePreferences prefs = new AyuSavePreferences(message, accountId);
         prefs.setDialogId(dialogId);
         if (AyuSavePreferences.saveDeletedMessageFor(accountId, dialogId, prefs.getFromUserId())) {
-            AyuMessageUtils.copyViewOnceAttachment(prefs);
+            AyuMessageUtils.stageViewOnceMessage(prefs);
         }
     }
 
     public TLRPC.Message recoverViewOnce(AyuSavePreferences prefs) {
-        final TLRPC.Message original = prefs.getMessage();
-        if (!AyuMessageUtils.isViewOnceMedia(original)
-                || !AyuMessageUtils.shouldSaveMedia(prefs.getAccountId(), prefs.getDialogId())) return null;
-        onMessageDeleted(prefs, false);
-        DeletedMessageFull saved = getMessage(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId());
-        if (saved == null || saved.message == null || TextUtils.isEmpty(saved.message.mediaPath)
-                || !new File(saved.message.mediaPath).isFile()) return null;
-        TLRPC.Message recovered = AyuHistoryHook.map(saved, prefs.getAccountId());
-        recovered.noforwards = true;
-        recovered.media_unread = false;
-        return recovered.media == null ? null : recovered;
+        return recoverViewOnce(prefs.getAccountId(), prefs.getDialogId(), prefs.getMessageId(), prefs);
+    }
+
+    public TLRPC.Message recoverViewOnce(int accountId, long dialogId, int messageId, AyuSavePreferences prefs) {
+        if (AyuState.isDeletePermitted(dialogId, messageId)
+                || !AyuMessageUtils.shouldSaveMedia(accountId, dialogId)) return null;
+        final long userId = UserConfig.getInstance(accountId).getClientUserId();
+        final TLRPC.Message staged = AyuMessageUtils.readStagedViewOnce(userId, dialogId, messageId);
+        if (staged != null) {
+            prefs = new AyuSavePreferences(staged, accountId);
+        }
+        if (prefs != null && AyuMessageUtils.isViewOnceMedia(prefs.getMessage())) {
+            // Validate the copy before adding a row. A failed download can still be retried.
+            if (AyuSavePreferences.saveDeletedMessageFor(accountId, dialogId, prefs.getFromUserId())
+                    && AyuMessageUtils.copyViewOnceAttachment(prefs).isFile()) {
+                onMessageDeleted(prefs, false);
+            }
+        }
+        DeletedMessageFull saved = getMessage(userId, dialogId, messageId);
+        if (saved == null || saved.message == null || TextUtils.isEmpty(saved.message.mediaPath)) return null;
+        File file = new File(saved.message.mediaPath);
+        if (!AyuMessagesController.getViewOnceDirectory().equals(file.getParentFile()) || !file.isFile()) return null;
+        TLRPC.Message recovered = AyuHistoryHook.map(saved, accountId);
+        if (recovered.media == null || !AyuSavePreferences.saveDeletedMessageFor(accountId, dialogId,
+                recovered.from_id == null ? 0 : recovered.from_id.user_id)) return null;
+        AyuMessageUtils.clearStagedViewOnce(userId, dialogId, messageId);
+        return recovered;
     }
 
     public void onMessageDeleted(AyuSavePreferences prefs, boolean useQueue) {

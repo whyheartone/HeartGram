@@ -181,12 +181,16 @@ final class RoundVideoCameraController {
     private int cameraXBoundGeneration;
     private boolean cameraXOpening;
     private boolean cameraXConfigured;
+    private boolean cameraXUseSeparateUltrawide;
+    private boolean cameraXSeparateUltrawideUnavailable;
+    private float cameraXPendingZoomRatio = Float.NaN;
     private CameraXInput cameraXActiveInput;
     private CameraXInput cameraXStandbyInput;
     private SurfaceRequest cameraXPendingStandby;
 
     private record CameraXInput(RoundVideoSession.CameraFacing facing, String id, Size size,
-                                float minZoom, float maxZoom, int fps) {}
+                                float minZoom, float maxZoom, int fps, float separateUltrawide,
+                                boolean ultrawideActive, float mainMaxZoom) {}
 
     private HandlerThread cameraThread;
     private volatile Handler cameraHandler;
@@ -312,7 +316,7 @@ final class RoundVideoCameraController {
     ) -> updatePreviewTransform();
 
     private final Runnable cameraXStartTimeout = () -> {
-        if (active && !stopping) reportCameraLoss(new IOException("Timed out waiting for CameraX frames"));
+        if (active && !stopping) onCameraXError(new IOException("Timed out waiting for CameraX frames"));
     };
     private final Runnable applyCameraXZoom = this::applyCameraXZoomOnMainThread;
 
@@ -617,6 +621,22 @@ final class RoundVideoCameraController {
     private void applyZoomRequest() {
         float targetRatio = minimumZoomRatio + zoomProgress * (maximumZoomRatio - minimumZoomRatio);
         if (useCameraX) {
+            CameraXInput input = cameraXActiveInput;
+            if (input != null && !switchingCamera && !cameraXSeparateUltrawideUnavailable
+                    && input.separateUltrawide() < 1f && (input.ultrawideActive() || input.minZoom() >= 0.95f)
+                    && input.facing() == RoundVideoSession.CameraFacing.BACK) {
+                boolean useUltrawide = input.ultrawideActive() ? targetRatio < 1f : targetRatio < 0.97f;
+                if (useUltrawide != input.ultrawideActive()) {
+                    cameraXUseSeparateUltrawide = useUltrawide;
+                    cameraXPendingZoomRatio = targetRatio;
+                    switchingCamera = notifySwitchCompletion = true;
+                    callback.onCameraSwitchStarted(activeFacing);
+                    glProcessor.beginCameraSwitch(activeFacing, activeFacing, true);
+                    cameraXConfigured = false;
+                    openCameraXIfReady();
+                    return;
+                }
+            }
             mainHandler.removeCallbacks(applyCameraXZoom);
             mainHandler.post(applyCameraXZoom);
             return;
@@ -635,7 +655,12 @@ final class RoundVideoCameraController {
     private void applyCameraXZoomOnMainThread() {
         if (cameraXBoundGeneration == cameraXGeneration && cameraXSession != null && active && !stopping) {
             float ratio = minimumZoomRatio + zoomProgress * (maximumZoomRatio - minimumZoomRatio);
-            cameraXSession.setZoomRatio(ratio);
+            ZoomState state = cameraXSession.getZoomState(activeFacing == RoundVideoSession.CameraFacing.FRONT);
+            if (state == null) return;
+            if (cameraXSession.isRecorderUltrawideActive()) {
+                ratio /= cameraXSession.getRecorderUltrawideRatio(false);
+            }
+            cameraXSession.setZoomRatio(Math.max(state.getMinZoomRatio(), Math.min(state.getMaxZoomRatio(), ratio)));
         }
     }
 
@@ -788,6 +813,7 @@ final class RoundVideoCameraController {
         final boolean prefer60 = encoderFrameRate == 60
                 || (encoderFrameRate == 0 && requestedFrameRate == RoundVideoSession.FrameRate.FPS_60);
         final boolean warmSwitch = recorder == null && CameraXSession.isRoundDualAvailable(context);
+        final boolean useUltrawide = cameraXUseSeparateUltrawide && facing == RoundVideoSession.CameraFacing.BACK;
         cameraXOpening = true;
         cameraXActiveInput = cameraXStandbyInput = null;
         if (cameraXPendingStandby != null) {
@@ -811,11 +837,23 @@ final class RoundVideoCameraController {
             }
             cameraXSession = session;
             cameraXBoundGeneration = generation;
-            session.configureForRecorder(prefer60, error -> postToCameraThread(() -> {
-                if (generation == cameraXGeneration && active && !stopping) reportCameraLoss(error);
+            session.configureForRecorder(prefer60, useUltrawide, error -> postToCameraThread(() -> {
+                if (generation == cameraXGeneration && active && !stopping) onCameraXError(error);
             }));
             session.initCamera(context, facing == RoundVideoSession.CameraFacing.FRONT, warmSwitch, null);
         });
+    }
+
+    private void onCameraXError(Exception error) {
+        if (!cameraXUseSeparateUltrawide || !switchingCamera) {
+            reportCameraLoss(error);
+            return;
+        }
+        diagnostics.log("Separate ultrawide unavailable: " + error);
+        cameraXUseSeparateUltrawide = false;
+        cameraXSeparateUltrawideUnavailable = true;
+        cameraXOpening = cameraXConfigured = false;
+        openCameraXIfReady();
     }
 
     private void onCameraXSurfaceRequested(int generation, RoundVideoSession.CameraFacing initialFacing,
@@ -831,7 +869,8 @@ final class RoundVideoCameraController {
         ZoomState zoom = session.getZoomState(front);
         CameraXInput input = new CameraXInput(facing, session.getCameraId(front), request.getResolution(),
                 zoom == null ? 1f : zoom.getMinZoomRatio(), zoom == null ? 1f : zoom.getMaxZoomRatio(),
-                session.getRecordingFrameRate());
+                session.getRecordingFrameRate(), session.getRecorderUltrawideRatio(front),
+                !front && session.isRecorderUltrawideActive(), session.getRecorderMainMaxZoom());
         if (!handler.post(() -> {
             if (facing == initialFacing) {
                 configureCameraXSurface(generation, input, request);
@@ -908,9 +947,17 @@ final class RoundVideoCameraController {
         activeFrameRate = input.fps() >= 60 ? RoundVideoSession.FrameRate.FPS_60 : RoundVideoSession.FrameRate.FPS_30;
         recordingSize = input.size();
         sourceCropSize = Math.min(shortSide(recordingSize), getSourceCropSize(outputResolution, activeCameraResolution));
-        minimumZoomRatio = input.minZoom();
-        maximumZoomRatio = Math.min(input.maxZoom(), MAXIMUM_UI_ZOOM_RATIO);
+        boolean separateUltrawide = !cameraXSeparateUltrawideUnavailable && input.separateUltrawide() < 1f
+                && (input.ultrawideActive() || input.minZoom() >= 0.95f);
+        minimumZoomRatio = separateUltrawide ? input.separateUltrawide() : input.minZoom();
+        maximumZoomRatio = Math.min(input.ultrawideActive() ? input.mainMaxZoom() : input.maxZoom(), MAXIMUM_UI_ZOOM_RATIO);
         initializeZoomForSelectedCamera();
+        if (Float.isFinite(cameraXPendingZoomRatio)) {
+            float ratio = Math.max(minimumZoomRatio, Math.min(maximumZoomRatio, cameraXPendingZoomRatio));
+            float range = maximumZoomRatio - minimumZoomRatio;
+            zoomProgress = range > 0f ? (ratio - minimumZoomRatio) / range : 0f;
+            cameraXPendingZoomRatio = Float.NaN;
+        }
         diagnostics.log("CameraX zoom range: id=" + cameraId + ", min=" + minimumZoomRatio + ", max=" + maximumZoomRatio);
         return new CameraInfo(cameraId, activeFacing, activeCameraResolution, activeFrameRate,
                 recordingSize, minimumZoomRatio, maximumZoomRatio, isTorchAvailable());
@@ -1102,6 +1149,7 @@ final class RoundVideoCameraController {
         diagnostics.log("camera device switch started: from=" + activeFacing + ", to=" + facing);
         if (useCameraX) {
             if (switchWarmCameraX(facing)) return;
+            cameraXUseSeparateUltrawide = false;
             glProcessor.beginCameraSwitch(activeFacing, facing, true);
             cameraXConfigured = false;
             openCameraXIfReady();

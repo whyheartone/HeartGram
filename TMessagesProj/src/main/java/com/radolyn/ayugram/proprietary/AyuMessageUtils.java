@@ -23,6 +23,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.secretmedia.EncryptedFileInputStream;
 import org.telegram.tgnet.NativeByteBuffer;
+import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 
@@ -41,6 +42,70 @@ public abstract class AyuMessageUtils {
                 && (message.media instanceof TLRPC.TL_messageMediaPhoto
                     || message.media instanceof TLRPC.TL_messageMediaDocument)
                 && (message.ttl == Integer.MAX_VALUE || message.media.ttl_seconds == Integer.MAX_VALUE);
+    }
+
+    public static boolean isSavedViewOnce(TLRPC.Message message) {
+        return message != null && message.ayuDeleted && !TextUtils.isEmpty(message.attachPath)
+                && AyuMessagesController.getViewOnceDirectory().equals(new File(message.attachPath).getParentFile());
+    }
+
+    private static File viewOnceFile(long userId, long dialogId, int messageId, String extension) {
+        return new File(AyuMessagesController.getViewOnceDirectory(),
+                userId + "_" + dialogId + "_" + messageId + extension);
+    }
+
+    public static void stageViewOnceMessage(AyuSavePreferences prefs) {
+        if (!copyViewOnceAttachment(prefs).isFile()) return;
+        File target = viewOnceFile(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId(), ".msg");
+        if (target.isFile()) return;
+        SerializedData data = new SerializedData();
+        File temporary = null;
+        try {
+            prefs.getMessage().serializeToStream(data);
+            temporary = File.createTempFile("ayu-", ".msg", target.getParentFile());
+            try (FileOutputStream stream = new FileOutputStream(temporary)) {
+                stream.write(data.toByteArray());
+            }
+            if (!temporary.renameTo(target) && !target.isFile()) {
+                FileLog.d("Could not stage view-once message metadata");
+            }
+        } catch (Exception e) {
+            FileLog.e("Staging view-once message failed", e);
+        } finally {
+            data.cleanup();
+            if (temporary != null) temporary.delete();
+        }
+    }
+
+    public static TLRPC.Message readStagedViewOnce(long userId, long dialogId, int messageId) {
+        File file = viewOnceFile(userId, dialogId, messageId, ".msg");
+        if (!file.isFile()) return null;
+        SerializedData data = null;
+        try {
+            data = new SerializedData(file);
+            TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(true), true);
+            if (isViewOnceMedia(message) && message.id == messageId) {
+                message.dialog_id = dialogId;
+                return message;
+            }
+        } catch (Exception e) {
+            FileLog.e("Reading staged view-once message failed", e);
+        } finally {
+            if (data != null) data.cleanup();
+        }
+        return null;
+    }
+
+    public static void clearStagedViewOnce(long userId, long dialogId, int messageId) {
+        viewOnceFile(userId, dialogId, messageId, ".msg").delete();
+    }
+
+    public static void discardStagedViewOnce(long userId, long dialogId, int messageId) {
+        File metadata = viewOnceFile(userId, dialogId, messageId, ".msg");
+        if (!metadata.delete()) return;
+        for (String extension : new String[]{".jpg", ".ogg", ".mp4"}) {
+            viewOnceFile(userId, dialogId, messageId, extension).delete();
+        }
     }
 
     public static <T extends TLObject> ArrayList<T> deserializeMultiple(byte[] serializedData, Function<NativeByteBuffer, T> deserializer) {
@@ -186,7 +251,7 @@ public abstract class AyuMessageUtils {
         out.topicId = prefs.getTopicId();
         out.messageId = message.id;
         out.date = message.date;
-        out.flags = message.flags;
+        out.flags = message.out ? message.flags | 2 : message.flags & ~2;
         out.editDate = message.edit_date;
         out.views = message.views;
         out.forwards = message.forwards;
@@ -536,11 +601,7 @@ public abstract class AyuMessageUtils {
                 } catch (Exception e) {
                     FileLog.e("failed to save media", e);
                 }
-                String absolutePath = finalFile.getAbsolutePath();
-                if (absolutePath.equals("/")) {
-                    absolutePath = null;
-                }
-                out.mediaPath = absolutePath;
+                out.mediaPath = finalFile.isFile() ? finalFile.getAbsolutePath() : null;
 
                 // Serialize media object to preserve metadata even if file doesn't exist
                 // This allows showing file info, thumbnails, and attributes even without the actual file
@@ -612,16 +673,15 @@ public abstract class AyuMessageUtils {
         final File directory = AyuMessagesController.getViewOnceDirectory();
         final String extension = message.media instanceof TLRPC.TL_messageMediaPhoto ? ".jpg"
                 : MessageObject.isVoiceMessage(message) ? ".ogg" : ".mp4";
-        final File target = new File(directory, prefs.getUserId() + "_" + prefs.getDialogId() + "_"
-                + prefs.getMessageId() + extension);
+        final File target = viewOnceFile(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId(), extension);
         if (target.isFile() && target.length() > 0) return target;
         if (!directory.isDirectory() && !directory.mkdirs() && !directory.isDirectory()) return new File("/");
 
         final FileLoader loader = FileLoader.getInstance(prefs.getAccountId());
         File source = TextUtils.isEmpty(message.attachPath) ? null : new File(message.attachPath);
-        if (source == null || !source.isFile()) source = loader.getPathToMessage(message);
+        if (source == null || !source.isFile()) source = loader.getPathToMessage(message, false);
         if (!source.isFile()) {
-            File cached = loader.getPathToMessage(message, false);
+            File cached = loader.getPathToMessage(message, true, false);
             if (cached.isFile()) source = cached;
         }
 

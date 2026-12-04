@@ -5622,16 +5622,23 @@ public class MessagesStorage extends BaseController {
                     NativeByteBuffer data = cursor.byteBufferValue(0);
                     if (data != null) {
                         TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
-                        message.readAttachPath(data, getUserConfig().clientUserId);
-                        data.reuse();
+                        try {
+                            if (message == null) continue;
+                            message.readAttachPath(data, getUserConfig().clientUserId);
+                        } finally {
+                            data.reuse();
+                        }
+                        message.id = cursor.intValue(1);
+                        message.date = cursor.intValue(2);
+                        message.dialog_id = dialogId;
+                        if (AyuMessageUtils.isViewOnceMedia(message) || MessageObject.isMediaEmpty(message, false)
+                                || message.media != null && (message.media.document instanceof TLRPC.TL_documentEmpty
+                                || message.media.photo instanceof TLRPC.TL_photoEmpty)) {
+                            AyuSavePreferences prefs = new AyuSavePreferences(message, currentAccount);
+                            TLRPC.Message recovered = AyuMessagesController.getInstance().recoverViewOnce(prefs);
+                            if (recovered != null) retainedViewOnce.put(message.id, recovered);
+                        }
                         if (message.media != null) {
-                            if (AyuMessageUtils.isViewOnceMedia(message)
-                                    && NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
-                                AyuSavePreferences prefs = new AyuSavePreferences(message, currentAccount);
-                                prefs.setDialogId(dialogId);
-                                TLRPC.Message recovered = AyuMessagesController.getInstance().recoverViewOnce(prefs);
-                                if (recovered != null) retainedViewOnce.put(message.id, recovered);
-                            }
                             if (!addFilesToDelete(message, filesToDelete, idsToDelete, namesToDelete, true)) {
                                 continue;
                             } else {
@@ -5751,12 +5758,16 @@ public class MessagesStorage extends BaseController {
                         state.dispose();
                         state = null;
                     }
+                }
+                if (!messages.isEmpty() || retainedViewOnce.size() > 0) {
                     AndroidUtilities.runOnUIThread(() -> {
-                        for (int a = 0; a < messages.size(); a++) {
-                            TLRPC.Message expired = messages.get(a);
-                            TLRPC.Message retained = retainedViewOnce.get(expired.id);
-                            getNotificationCenter().postNotificationName(NotificationCenter.updateMessageMedia,
-                                    retained == null ? expired : retained, retained != null);
+                        for (TLRPC.Message expired : messages) {
+                            if (retainedViewOnce.get(expired.id) == null) {
+                                getNotificationCenter().postNotificationName(NotificationCenter.updateMessageMedia, expired);
+                            }
+                        }
+                        for (int i = 0; i < retainedViewOnce.size(); i++) {
+                            getNotificationCenter().postNotificationName(NotificationCenter.updateMessageMedia, retainedViewOnce.valueAt(i), true);
                         }
                     });
                 }
@@ -15421,7 +15432,9 @@ public class MessagesStorage extends BaseController {
                         } finally {
                             data.reuse();
                         }
-                        if (!AyuMessageUtils.isViewOnceMedia(message)) continue;
+                        if (!AyuMessageUtils.isViewOnceMedia(message)
+                                && AyuMessageUtils.readStagedViewOnce(getUserConfig().getClientUserId(),
+                                dialogId, cursor.intValue(0)) == null) continue;
                     }
                     if (arrayList == null) {
                         arrayList = new ArrayList<>();

@@ -151,17 +151,24 @@ public class CameraXSession {
     private boolean isBinding;
     private boolean isTorchOn;
     private boolean recorderControlsZoom;
+    private boolean recorderUsePhysicalUltrawide;
+    private RearUltrawide recorderUltrawide;
+    private boolean recorderUltrawideActive;
     private Boolean recorderPrefer60Fps;
     private java.util.function.Consumer<Exception> recorderErrorListener;
     private volatile int recordingFrameRate = 30;
+
+    private record RearUltrawide(CameraSelector selector, String id, float ratio, float mainMaxZoom) {}
 
     public CameraXSession(CameraLifecycle lifecycle, Preview.SurfaceProvider surfaceProvider) {
         this.lifecycle = lifecycle;
         this.surfaceProviderPrimary = surfaceProvider;
     }
 
-    public void configureForRecorder(boolean prefer60Fps, java.util.function.Consumer<Exception> onError) {
+    public void configureForRecorder(boolean prefer60Fps, boolean usePhysicalUltrawide,
+                                     java.util.function.Consumer<Exception> onError) {
         recorderControlsZoom = true;
+        recorderUsePhysicalUltrawide = usePhysicalUltrawide;
         recorderPrefer60Fps = prefer60Fps;
         recorderErrorListener = onError;
     }
@@ -185,7 +192,8 @@ public class CameraXSession {
                 if (lifecycle.getLifecycle().getCurrentState() == Lifecycle.State.DESTROYED) {
                     return;
                 }
-                isDualMode = dual && supportsConcurrentFrontBackPair();
+                if (recorderControlsZoom) recorderUltrawide = findRearUltrawide(context);
+                isDualMode = dual && !recorderUsePhysicalUltrawide && supportsConcurrentFrontBackPair();
                 rebindCamera();
                 if (!isReady() && recorderErrorListener != null) {
                     recorderErrorListener.accept(new IllegalStateException("CameraX could not bind a camera"));
@@ -279,6 +287,13 @@ public class CameraXSession {
     private void bindSingleUseCases() {
         CameraSelector standard = isFrontface ? CameraSelector.DEFAULT_FRONT_CAMERA : CameraSelector.DEFAULT_BACK_CAMERA;
         if (recorderControlsZoom && !isFrontface) {
+            if (recorderUsePhysicalUltrawide && recorderUltrawide != null) {
+                recorderUltrawideActive = true;
+                bindSingleUseCases(recorderUltrawide.selector());
+                if (camera != null) return;
+                recorderUltrawideActive = false;
+                recorderUltrawide = null;
+            }
             CameraSelector withUltrawide = ultrawideRearSelector();
             if (withUltrawide != null) {
                 bindSingleUseCases(withUltrawide);
@@ -286,6 +301,72 @@ public class CameraXSession {
             }
         }
         bindSingleUseCases(standard);
+    }
+
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    private RearUltrawide findRearUltrawide(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null;
+        try {
+            List<CameraInfo> rear = CameraSelector.DEFAULT_BACK_CAMERA.filter(provider.getAvailableCameraInfos());
+            CameraInfo main = rear.get(0);
+            Camera2CameraInfo mainInfo = Camera2CameraInfo.from(main);
+            String mainId = mainInfo.getCameraId();
+            CameraManager manager = context.getSystemService(CameraManager.class);
+            if (manager == null) return null;
+            CameraCharacteristics mainCharacteristics = manager.getCameraCharacteristics(mainId);
+            float mainFov = CameraLensStops.halfFieldOfViewTangent(mainCharacteristics);
+            if (mainFov <= 0f) return null;
+            Range<Float> mainRange = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                    ? mainCharacteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) : null;
+            Float digitalZoom = mainCharacteristics.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
+            float mainMax = mainRange != null ? mainRange.getUpper() : digitalZoom == null ? 1f : digitalZoom;
+            ArrayList<String> standalone = new ArrayList<>();
+            for (CameraInfo info : rear) standalone.add(Camera2CameraInfo.from(info).getCameraId());
+            Set<String> physical = mainCharacteristics.getPhysicalCameraIds();
+            Set<String> candidates = new HashSet<>(standalone);
+            candidates.addAll(physical);
+            RearUltrawide best = null;
+            for (String id : candidates) {
+                if (id.equals(mainId)) continue;
+                try {
+                    CameraCharacteristics characteristics = manager.getCameraCharacteristics(id);
+                    float fov = CameraLensStops.halfFieldOfViewTangent(characteristics);
+                    float ratio = fov > 0f ? mainFov / fov : 1f;
+                    if (ratio < 0.4f || ratio >= 0.8f || best != null && ratio >= best.ratio()
+                            || CameraLensStops.supportsUltrawideZoom(characteristics) && standalone.contains(id) && !physical.contains(id)) continue;
+                    CameraSelector.Builder selector = new CameraSelector.Builder()
+                            .requireLensFacing(CameraSelector.LENS_FACING_BACK);
+                    String logicalId = standalone.contains(id) ? id : mainId;
+                    selector.addCameraFilter(infos -> {
+                        ArrayList<CameraInfo> matching = new ArrayList<>(1);
+                        for (CameraInfo info : infos) {
+                            if (logicalId.equals(Camera2CameraInfo.from(info).getCameraId())) matching.add(info);
+                        }
+                        return matching;
+                    });
+                    if (!standalone.contains(id)) selector.setPhysicalCameraId(id);
+                    best = new RearUltrawide(selector.build(), id, Math.round(ratio * 10f) / 10f, mainMax);
+                } catch (Exception e) {
+                    FileLog.e("CameraX cannot inspect rear module " + id, e);
+                }
+            }
+            return best;
+        } catch (Exception e) {
+            FileLog.e("CameraX could not discover a separate ultrawide camera", e);
+            return null;
+        }
+    }
+
+    public float getRecorderUltrawideRatio(boolean front) {
+        return front || recorderUltrawide == null ? 1f : recorderUltrawide.ratio();
+    }
+
+    public float getRecorderMainMaxZoom() {
+        return recorderUltrawide == null ? 1f : recorderUltrawide.mainMaxZoom();
+    }
+
+    public boolean isRecorderUltrawideActive() {
+        return recorderUltrawideActive;
     }
 
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
@@ -940,6 +1021,7 @@ public class CameraXSession {
 
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
     public String getCameraId(boolean front) {
+        if (!front && recorderUltrawideActive && recorderUltrawide != null) return recorderUltrawide.id();
         Camera selected = isDualMode ? (front ? cameraFront : cameraBack) : camera;
         if (selected == null) {
             return null;

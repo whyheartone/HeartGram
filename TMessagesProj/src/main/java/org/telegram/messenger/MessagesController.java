@@ -158,6 +158,7 @@ import com.radolyn.ayugram.messages.AyuSavePreferences;
 import com.radolyn.ayugram.messages.AyuMessagesController;
 import com.radolyn.ayugram.utils.AyuGhostUtils;
 import com.radolyn.ayugram.utils.AyuState;
+import com.radolyn.ayugram.proprietary.AyuMessageUtils;
 import com.radolyn.ayugram.utils.LastSeenHelper;
 
 public class MessagesController extends BaseController implements NotificationCenter.NotificationCenterDelegate {
@@ -7616,6 +7617,11 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                 }
                 var existingMessageIds = ayuMessagesController.getExistingMessageIds(userId, dialogId, permittedForAyuDeletion);
+                getMessagesStorage().getStorageQueue().postRunnable(() -> {
+                    for (int mid : permittedForAyuDeletion) {
+                        AyuMessageUtils.discardStagedViewOnce(userId, dialogId, mid);
+                    }
+                });
                 if (!existingMessageIds.isEmpty()) {
                     Utilities.globalQueue.postRunnable(() -> ayuMessagesController.deleteMessages(userId, dialogId, existingMessageIds));
                     ayuDeletedMessagesCount = existingMessageIds.size();
@@ -18369,8 +18375,10 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                     for (var dialogId : dialogIds) {
                         var messagesToSave = MessageHelper.getInstance(currentAccount).getMessagesStorageMessages(dialogId, messageIds);
+                        var missingIds = new HashSet<>(messageIds);
                         if (messagesToSave != null && !messagesToSave.isEmpty()) {
                             for (var msg : messagesToSave) {
+                                missingIds.remove(msg.id);
                                 var topicId = MessageObject.getTopicId(currentAccount, msg, isForum(dialogId));
                                 var prefs = new AyuSavePreferences(msg, currentAccount, dialogId, topicId, msg.id, (int)(currentTime / 1000));
                                 TLRPC.Message recovered = ayuMessagesController.recoverViewOnce(prefs);
@@ -18379,6 +18387,12 @@ public class MessagesController extends BaseController implements NotificationCe
                                 } else {
                                     ayuMessagesController.onMessageDeleted(prefs);
                                 }
+                            }
+                        }
+                        if (dialogId != 0) {
+                            for (int mid : missingIds) {
+                                TLRPC.Message recovered = ayuMessagesController.recoverViewOnce(currentAccount, dialogId, mid, null);
+                                if (recovered != null) retainedViewOnce.add(recovered);
                             }
                         }
                         notificationsToSend.put(dialogId, messageIds);

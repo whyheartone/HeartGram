@@ -248,6 +248,10 @@ public abstract class AyuHistoryHook {
         }
         tlMessage.ayuDeleted = true;
         AyuMessageUtils.mapMedia(deletedMessageFull.message, tlMessage, accountId);
+        if (AyuMessageUtils.isSavedViewOnce(tlMessage)) {
+            tlMessage.noforwards = true;
+            tlMessage.media_unread = false;
+        }
         return tlMessage;
     }
 

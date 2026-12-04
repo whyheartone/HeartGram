@@ -9,7 +9,9 @@ import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
 
 import androidx.core.content.ContextCompat;
+import com.radolyn.ayugram.proprietary.AyuMessageUtils;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AppGlobalConfig;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.LocaleController;
@@ -40,6 +42,8 @@ public class TimeStringHelper {
     public static SpannableStringBuilder deletedSpan;
     public static Drawable deletedDrawable;
     private static ColoredImageSpan deletedImageSpan;
+    private static SpannableStringBuilder burnedSpan;
+    private static ColoredImageSpan burnedImageSpan;
     public static SpannableStringBuilder editedSpan;
     public static Drawable editedDrawable;
     public static SpannableStringBuilder channelLabelSpan;
@@ -84,7 +88,17 @@ public class TimeStringHelper {
 
         spannableStringBuilder
                 .append(messageObject.messageOwner.post_author != null ? " " : "");
-        if (NaConfig.INSTANCE.getUseDeletedIcon().Bool()) {
+        if (!messageObject.isOut() && AyuMessageUtils.isSavedViewOnce(messageObject.messageOwner)) {
+            if (burnedSpan == null) {
+                Drawable drawable = Objects.requireNonNull(ContextCompat.getDrawable(ApplicationLoader.applicationContext, R.drawable.burn_solar)).mutate();
+                burnedImageSpan = new ColoredImageSpan(drawable, true);
+                burnedImageSpan.setSize(AndroidUtilities.dp(12));
+                burnedSpan = new SpannableStringBuilder("\u200B");
+                burnedSpan.setSpan(burnedImageSpan, 0, 1, 0);
+            }
+            burnedImageSpan.setOverrideColor(NaConfig.INSTANCE.getDeletedMarkColor().Int());
+            spannableStringBuilder.append(burnedSpan);
+        } else if (NaConfig.INSTANCE.getUseDeletedIcon().Bool()) {
             spannableStringBuilder.append(deletedSpan);
         } else {
             int deletedStart = spannableStringBuilder.length();
