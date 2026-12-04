@@ -117,7 +117,7 @@ public final class MainMenuHelper {
                 }
                 continue;
             }
-            if (id == MainMenuItem.TELEGRAM_NEWS.getId() || id == MainMenuItem.BYPASS_BLOCKING.getId() || skip.test(id)) {
+            if (id == MainMenuItem.TELEGRAM_NEWS.getId() || skip.test(id)) {
                 continue;
             }
             if (dividerPending) {
@@ -307,9 +307,6 @@ public final class MainMenuHelper {
             case FEED:
                 return new MenuItemInfo(R.drawable.ic_feed, LocaleController.getString(R.string.Feed),
                         () -> FeedActivity.presentFeed(fragment), null);
-            case BYPASS_BLOCKING:
-                return new MenuItemInfo(R.drawable.drawer_proxy_on, app.heartgram.settings.HeartGramSettingsActivity.title(),
-                        () -> fragment.presentFragment(new app.heartgram.settings.HeartGramSettingsActivity()), null);
             case TELEGRAM_NEWS:
                 return new MenuItemInfo(R.drawable.ic_feed, LocaleController.getString(R.string.HGDrawerTelegramNews), () -> {
                     if (MessagesController.getInstance(currentAccount).newsFeedAllowed()) {
@@ -485,7 +482,6 @@ public final class MainMenuHelper {
             case CALLS -> new MenuItemInfo(R.drawable.msg_calls, LocaleController.getString(R.string.Calls), null, null);
             case SAVED -> new MenuItemInfo(R.drawable.msg_saved, LocaleController.getString(R.string.SavedMessages), null, null);
             case FEED -> new MenuItemInfo(R.drawable.ic_feed, LocaleController.getString(R.string.Feed), null, null);
-            case BYPASS_BLOCKING -> new MenuItemInfo(R.drawable.drawer_proxy_on, app.heartgram.settings.HeartGramSettingsActivity.title(), null, null);
             case TELEGRAM_NEWS -> new MenuItemInfo(R.drawable.ic_feed, LocaleController.getString(R.string.HGDrawerTelegramNews), null, null);
             case SETTINGS -> new MenuItemInfo(R.drawable.msg_settings, LocaleController.getString(R.string.Settings), null, null);
             case BROWSER -> new MenuItemInfo(R.drawable.msg2_language, LocaleController.getString(R.string.BrowserSettingsTitle), null, null);

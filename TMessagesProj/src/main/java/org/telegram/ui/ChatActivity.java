@@ -26372,6 +26372,10 @@ public class ChatActivity extends BaseFragment implements
         } else if (id == NotificationCenter.updateMessageMedia) {
             TLRPC.Message message = (TLRPC.Message) args[0];
             MessageObject existMessageObject = messagesDict[0].get(message.id);
+            if (args.length > 1 && Boolean.TRUE.equals(args[1])) {
+                restoreOutgoingViewOnce(existMessageObject, message);
+                return;
+            }
             if (existMessageObject != null) {
                 existMessageObject.messageOwner.media = message.media;
                 existMessageObject.messageOwner.attachPath = message.attachPath;
@@ -28590,6 +28594,26 @@ public class ChatActivity extends BaseFragment implements
     private Runnable updateStreamingTopic;
 
     private ArrayList<MessageObject> notPushedSponsoredMessages;
+
+    private boolean restoreOutgoingViewOnce(MessageObject current, TLRPC.Message saved) {
+        if (current == null || !current.isOut() || current.getDialogId() != MessageObject.getDialogId(saved)
+                || !AyuMessageUtils.isViewOnceMedia(current.messageOwner) || !saved.ayuDeleted
+                || saved.media == null || TextUtils.isEmpty(saved.attachPath)
+                || !new File(saved.attachPath).isFile()) return false;
+        current.messageOwner.media = saved.media;
+        current.messageOwner.attachPath = saved.attachPath;
+        current.messageOwner.ttl = 0;
+        current.messageOwner.noforwards = true;
+        current.messageOwner.ayuDeleted = true;
+        current.forceExpired = false;
+        current.setContentIsRead();
+        current.generateThumbs(false);
+        current.setType();
+        current.checkMediaExistance();
+        if (chatAdapter != null) chatAdapter.updateRowWithMessageObject(current, false, false);
+        return true;
+    }
+
     private void processNewMessages(ArrayList<MessageObject> arr) {
         processNewMessages(arr, true);
     }
@@ -28651,6 +28675,11 @@ public class ChatActivity extends BaseFragment implements
         for (int a = 0, N = arr.size(); a < N; a++) {
             FileLog.d("processNewMessages " + a + " our of " + N);
             MessageObject messageObject = arr.get(a);
+            if (messageObject.isAyuDeleted() && messageObject.isOut()) {
+                MessageObject current = messagesDict[0].get(messageObject.getId());
+                if (current != null && (current.type == MessageObject.TYPE_DATE || current.isAyuDeleted())
+                        && restoreOutgoingViewOnce(current, messageObject.messageOwner)) continue;
+            }
             if (!isAd) {
                 isAd = messageObject.isSponsored();
             }

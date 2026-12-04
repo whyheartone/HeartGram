@@ -47,7 +47,6 @@ public final class MainMenuLayout {
         layout.add(MainMenuItem.WALLET.getId());
         layout.add(MainMenuItem.FEED.getId());
         layout.add(MainMenuItem.TELEGRAM_NEWS.getId());
-        layout.add(MainMenuItem.BYPASS_BLOCKING.getId());
         layout.add(MainMenuItem.BOTS.getId());
         if (bottomBarHidden) {
             layout.add(MainMenuItem.SETTINGS.getId());
@@ -132,7 +131,6 @@ public final class MainMenuLayout {
             readIds(sections.length > 0 ? sections[0] : "", visible, true);
             readIds(sections.length > 1 ? sections[1] : "", hidden, false);
             addNewVisibleItem(visible, hidden, MainMenuItem.TELEGRAM_NEWS, MainMenuItem.FEED);
-            addNewVisibleItem(visible, hidden, MainMenuItem.BYPASS_BLOCKING, MainMenuItem.TELEGRAM_NEWS);
         }
 
         // Пункты, которых нет ни там, ни там, — скрыты.

@@ -12,6 +12,7 @@ import com.radolyn.ayugram.messages.AyuSavePreferences;
 import com.radolyn.ayugram.utils.AyuFileLocation;
 
 import org.telegram.messenger.ChatObject;
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
@@ -35,6 +36,13 @@ import java.util.function.Function;
 import xyz.nextalone.nagram.NaConfig;
 
 public abstract class AyuMessageUtils {
+    public static boolean isViewOnceMedia(TLRPC.Message message) {
+        return message != null && message.media != null
+                && (message.media instanceof TLRPC.TL_messageMediaPhoto
+                    || message.media instanceof TLRPC.TL_messageMediaDocument)
+                && (message.ttl == Integer.MAX_VALUE || message.media.ttl_seconds == Integer.MAX_VALUE);
+    }
+
     public static <T extends TLObject> ArrayList<T> deserializeMultiple(byte[] serializedData, Function<NativeByteBuffer, T> deserializer) {
         ArrayList<T> deserializedList = new ArrayList<>();
         if (serializedData == null || serializedData.length == 0) {
@@ -199,7 +207,9 @@ public abstract class AyuMessageUtils {
             out.replyForumTopic = replyHeader.forum_topic;
             out.replyQuote = replyHeader.quote;
             out.replyQuoteText = replyHeader.quote_text;
-            out.replyQuoteEntities = serializeMultiple(replyHeader.quote_entities);
+            if (NaConfig.INSTANCE.getAyuSaveFormatting().Bool()) {
+                out.replyQuoteEntities = serializeMultiple(replyHeader.quote_entities);
+            }
             // serialize reply_from for quotes
             if (replyHeader.reply_from != null) {
                 NativeByteBuffer data = null;
@@ -224,7 +234,9 @@ public abstract class AyuMessageUtils {
         }
         out.entityCreateDate = prefs.getRequestCatchTime();
         out.text = message.message;
-        out.textEntities = serializeMultiple(message.entities);
+        if (NaConfig.INSTANCE.getAyuSaveFormatting().Bool()) {
+            out.textEntities = serializeMultiple(message.entities);
+        }
         // serialize reply_markup (inline keyboard)
         TLRPC.ReplyMarkup replyMarkup = message.reply_markup;
         if (replyMarkup != null) {
@@ -571,6 +583,9 @@ public abstract class AyuMessageUtils {
     private static File processAttachment(AyuSavePreferences prefs) {
         TLRPC.Message message = prefs.getMessage();
         if (message == null) return new File("/");
+        if (isViewOnceMedia(message)) {
+            return copyViewOnceAttachment(prefs, message);
+        }
         if (message.media instanceof TLRPC.TL_messageMediaStory story && story.storyItem != null && story.storyItem.media != null) {
             TLRPC.MessageMedia storyMedia = story.storyItem.media;
             if (storyMedia.document != null) {
@@ -592,15 +607,51 @@ public abstract class AyuMessageUtils {
         return processAttachment(prefs.getAccountId(), message.media.document);
     }
 
+    private static File copyViewOnceAttachment(AyuSavePreferences prefs, TLRPC.Message message) {
+        final File directory = AyuMessagesController.getViewOnceDirectory();
+        final String extension = message.media instanceof TLRPC.TL_messageMediaPhoto ? ".jpg"
+                : MessageObject.isVoiceMessage(message) ? ".ogg" : ".mp4";
+        final File target = new File(directory, prefs.getUserId() + "_" + prefs.getDialogId() + "_"
+                + prefs.getMessageId() + extension);
+        if (target.isFile() && target.length() > 0) return target;
+        if (!directory.isDirectory() && !directory.mkdirs() && !directory.isDirectory()) return new File("/");
+
+        final FileLoader loader = FileLoader.getInstance(prefs.getAccountId());
+        File source = TextUtils.isEmpty(message.attachPath) ? null : new File(message.attachPath);
+        if (source == null || !source.isFile()) source = loader.getPathToMessage(message);
+        if (!source.isFile()) {
+            File cached = loader.getPathToMessage(message, false);
+            if (cached.isFile()) source = cached;
+        }
+
+        File temporary = null;
+        try {
+            temporary = File.createTempFile("ayu-", extension, directory);
+            final boolean copied = source.isFile()
+                    ? AndroidUtilities.copyFile(source, temporary) && temporary.length() == source.length()
+                    : decryptAttachment(source, temporary).equals(temporary);
+            if (copied && temporary.length() > 0 && temporary.renameTo(target)) return target;
+            if (target.isFile() && target.length() > 0) return target;
+        } catch (Exception e) {
+            FileLog.e("Copying view-once attachment failed", e);
+        } finally {
+            if (temporary != null) temporary.delete();
+        }
+        return new File("/");
+    }
+
     private static File processAttachment(File source, File target) {
-        if (source.exists()) {
+        if (source.isFile()) {
             boolean success = AyuUtils.moveOrCopyFile(source, target);
             if (!success) {
                 FileLog.e("Failed to move/copy media file from " + source.getAbsolutePath() + " to " + target.getAbsolutePath());
             }
             return success ? new File(target.getAbsolutePath()) : new File("/");
         }
+        return decryptAttachment(source, target);
+    }
 
+    private static File decryptAttachment(File source, File target) {
         File directory = FileLoader.getDirectory(4);
         File encryptedFile = new File(directory, source.getName() + ".enc");
         if (encryptedFile.exists()) {

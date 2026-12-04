@@ -165,7 +165,7 @@ public final class SettingsBackupHelper {
 
     private static boolean isExportableHeartGramKey(String key) {
         if (key == null) return false;
-        if ("wsproxy_secret".equals(key) || "wsproxy_registered".equals(key)
+        if (key.startsWith("wsproxy_")
                 || "badge_list_cache".equals(key) || "badge_list_etag".equals(key)
                 || "hwid".equals(key) || "rounddual_available".equals(key)) {
             return false;

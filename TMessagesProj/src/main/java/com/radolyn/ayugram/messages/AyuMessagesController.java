@@ -22,10 +22,13 @@ import com.radolyn.ayugram.database.entities.DeletedMessageFull;
 import com.radolyn.ayugram.database.entities.DeletedMessageReaction;
 import com.radolyn.ayugram.database.entities.EditedMessage;
 import com.radolyn.ayugram.proprietary.AyuMessageUtils;
+import com.radolyn.ayugram.proprietary.AyuHistoryHook;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 
@@ -35,10 +38,15 @@ import java.util.List;
 import java.util.concurrent.Callable;
 
 import tw.nekomimi.nekogram.utils.FileUtil;
+import xyz.nextalone.nagram.NaConfig;
 
 public class AyuMessagesController {
     public static final String attachmentsSubfolder = "Saved Attachments";
     public static final File attachmentsPath = new File(new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), AyuConstants.APP_NAME), attachmentsSubfolder);
+
+    public static File getViewOnceDirectory() {
+        return new File(ApplicationLoader.applicationContext.getFilesDir(), "ayu-view-once");
+    }
     private static AyuMessagesController instance;
     private EditedMessageDao editedMessageDao;
     private DeletedMessageDao deletedMessageDao;
@@ -192,6 +200,29 @@ public class AyuMessagesController {
         onMessageDeleted(prefs, true);
     }
 
+    public static void saveOutgoingViewOnce(TLRPC.Message message, int accountId) {
+        if (!AyuMessageUtils.isViewOnceMedia(message) || !MessageObject.isOut(message)) return;
+        final long dialogId = MessageObject.getDialogId(message);
+        if (!AyuMessageUtils.shouldSaveMedia(accountId, dialogId)) return;
+        AyuSavePreferences prefs = new AyuSavePreferences(message, accountId);
+        prefs.setDialogId(dialogId);
+        getInstance().onMessageDeleted(prefs, false);
+    }
+
+    public TLRPC.Message recoverOutgoingViewOnce(AyuSavePreferences prefs) {
+        final TLRPC.Message original = prefs.getMessage();
+        if (!AyuMessageUtils.isViewOnceMedia(original) || !MessageObject.isOut(original)
+                || !AyuMessageUtils.shouldSaveMedia(prefs.getAccountId(), prefs.getDialogId())) return null;
+        onMessageDeleted(prefs, false);
+        DeletedMessageFull saved = getMessage(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId());
+        if (saved == null || saved.message == null || TextUtils.isEmpty(saved.message.mediaPath)
+                || !new File(saved.message.mediaPath).isFile()) return null;
+        TLRPC.Message recovered = AyuHistoryHook.map(saved, prefs.getAccountId());
+        recovered.noforwards = true;
+        recovered.media_unread = false;
+        return recovered.media == null ? null : recovered;
+    }
+
     public void onMessageDeleted(AyuSavePreferences prefs, boolean useQueue) {
         if (prefs.getMessage() == null) {
             return;
@@ -226,7 +257,8 @@ public class AyuMessagesController {
                 final DeletedMessage attachment = new DeletedMessage();
                 AyuMessageUtils.mapMedia(prefs, attachment, true);
                 if (!TextUtils.isEmpty(attachment.mediaPath) && new java.io.File(attachment.mediaPath).isFile()) {
-                    updateMediaPath(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId(), attachment.mediaPath);
+                    deletedMessageDao.replaceMediaPath(prefs.getUserId(), prefs.getDialogId(),
+                            prefs.getMessageId(), savedPath, attachment.mediaPath);
                 }
             }
             return;
@@ -254,7 +286,7 @@ public class AyuMessagesController {
             return;
         }
 
-        if (msg != null && msg.reactions != null) {
+        if (msg != null && msg.reactions != null && NaConfig.INSTANCE.getAyuSaveReactions().Bool()) {
             processDeletedReactions(fakeMsgId, msg.reactions);
         }
     }
@@ -363,17 +395,14 @@ public class AyuMessagesController {
             return;
         }
 
+        final List<DeletedMessageFull> saved = getMessagesByIds(userId, dialogId, messageIds);
         deletedMessageDao.deleteMessages(userId, dialogId, messageIds);
         editedMessageDao.deleteByDialogIdAndMessageIds(dialogId, messageIds);
 
-        for (int messageId : messageIds) {
-            var msg = getMessage(userId, dialogId, messageId);
-            if (msg == null) {
-                continue;
-            }
-
+        for (DeletedMessageFull msg : saved) {
             if (!TextUtils.isEmpty(msg.message.mediaPath)) {
                 var p = new File(msg.message.mediaPath);
+                if (!getViewOnceDirectory().equals(p.getParentFile())) continue;
                 try {
                     if (p.exists() && !p.delete()) {
                         p.deleteOnExit();
@@ -476,6 +505,7 @@ public class AyuMessagesController {
 
     private void cleanAttachmentsFolder() {
         FileUtil.deleteDirectory(attachmentsPath);
+        FileUtil.deleteDirectory(getViewOnceDirectory());
         initializeAttachmentsFolder();
     }
 }

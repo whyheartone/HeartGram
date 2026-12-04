@@ -225,13 +225,13 @@ public final class EtgBackup {
         }
     }
 
-    // ---- Настройки HeartGram (анимации, плитки, папки, обход блокировок) ----
+    // ---- Настройки HeartGram (анимации, плитки, папки) ----
 
     private static final String SECTION_HEARTGRAM = "heartgram_ui";
-    /** Ключи, которые в бэкап не попадают: секрет прокси, служебные записи и кеш списка значков. */
+    /** Служебные ключи, которые в бэкап не попадают. */
     private static final java.util.Set<String> HG_SKIP = new java.util.HashSet<>(java.util.Arrays.asList(
-            "wsproxy_secret", "wsproxy_registered", "badge_list_cache", "badge_list_etag"));
-    private static final String[] HG_PREFIXES = {"am_", "ta_", "anim_", "media_glow", "glow_", "tiles", "folder_", "wsproxy_", "status_"};
+            "badge_list_cache", "badge_list_etag"));
+    private static final String[] HG_PREFIXES = {"am_", "ta_", "anim_", "media_glow", "glow_", "tiles", "folder_", "status_"};
 
     /** В бэкап идёт всё, что есть в настройках HeartGram, кроме секретов, служебных записей и кеша списка значков. */
     private static boolean hgKnown(String key) {
@@ -469,6 +469,8 @@ public final class EtgBackup {
         bool(list, "formatTimeWithSeconds", NekoConfig.showSeconds);
         bool(list, "relativeLastSeen", OpenExteraConfig.relativeLastSeen);
         bool(list, "filterZalgo", NaConfig.INSTANCE.getZalgoFilter());
+        bool(list, "ayuSaveFormatting", NaConfig.INSTANCE.getAyuSaveFormatting());
+        bool(list, "ayuSaveReactions", NaConfig.INSTANCE.getAyuSaveReactions());
         bool(list, "uploadSpeedBoost", NekoConfig.uploadBoost);
         bool(list, "hidePhoneNumber", NekoConfig.hidePhone);
         bool(list, "hideArchiveFolder", NaConfig.INSTANCE.getHideArchive());

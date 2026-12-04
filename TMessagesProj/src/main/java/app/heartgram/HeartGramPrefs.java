@@ -4,6 +4,10 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.SharedConfig;
+
+import java.util.ArrayList;
+import java.util.Map;
 
 /**
  * Настройки HeartGram: анимации и свечение медиа. Всё выключено, пока человек сам не включит.
@@ -17,6 +21,33 @@ public final class HeartGramPrefs {
 
     public static SharedPreferences prefs() {
         return ApplicationLoader.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+    }
+
+    public static void removeRetiredProxy() {
+        SharedPreferences preferences = prefs();
+        Map<String, ?> stored = preferences.getAll();
+        SharedPreferences.Editor cleanup = null;
+        Object registered = stored.get("wsproxy_registered");
+        Object secret = stored.get("wsproxy_secret");
+        for (String key : stored.keySet()) {
+            if (key.startsWith("wsproxy_")) {
+                if (cleanup == null) cleanup = preferences.edit();
+                cleanup.remove(key);
+            }
+        }
+        if (cleanup == null) return;
+        if (registered instanceof String || secret instanceof String) {
+            SharedConfig.loadProxyList();
+            for (SharedConfig.ProxyInfo info : new ArrayList<>(SharedConfig.proxyList)) {
+                if (!"127.0.0.1".equals(info.address)) continue;
+                String fingerprint = info.address + ":" + info.port + ":" + info.secret;
+                if (fingerprint.equals(registered) || secret instanceof String key
+                        && key.matches("[0-9a-f]{32}") && ("dd" + key).equals(info.secret)) {
+                    SharedConfig.deleteProxy(info);
+                }
+            }
+        }
+        cleanup.apply();
     }
 
     public static boolean animMessages() {

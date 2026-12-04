@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="HGAyuSaveFormatting">Сохранять форматирование текста</string>
+    <string name="HGAyuSaveReactions">Сохранять реакции</string>
     <string name="AppName">Telegram</string>
     <string name="AppNameBeta">Telegram Beta</string>
     <string name="LanguageName">Русский</string>

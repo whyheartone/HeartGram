@@ -18352,6 +18352,7 @@ public class MessagesController extends BaseController implements NotificationCe
             var deletedMessagesFinal = deletedMessages.clone();
             getMessagesStorage().getStorageQueue().postRunnable(() -> {
                 var notificationsToSend = new LongSparseArray<ArrayList<Integer>>();
+                var retainedViewOnce = new ArrayList<TLRPC.Message>();
                 for (int a = 0, size = deletedMessagesFinal.size(); a < size; a++) {
                     var possibleDialogId = deletedMessagesFinal.keyAt(a);
                     var messageIds = deletedMessagesFinal.valueAt(a);
@@ -18372,7 +18373,12 @@ public class MessagesController extends BaseController implements NotificationCe
                             for (var msg : messagesToSave) {
                                 var topicId = MessageObject.getTopicId(currentAccount, msg, isForum(dialogId));
                                 var prefs = new AyuSavePreferences(msg, currentAccount, dialogId, topicId, msg.id, (int)(currentTime / 1000));
-                                ayuMessagesController.onMessageDeleted(prefs);
+                                TLRPC.Message recovered = ayuMessagesController.recoverOutgoingViewOnce(prefs);
+                                if (recovered != null) {
+                                    retainedViewOnce.add(recovered);
+                                } else {
+                                    ayuMessagesController.onMessageDeleted(prefs);
+                                }
                             }
                         }
                         notificationsToSend.put(dialogId, messageIds);
@@ -18384,6 +18390,9 @@ public class MessagesController extends BaseController implements NotificationCe
                             long dialogId = notificationsToSend.keyAt(i);
                             ArrayList<Integer> messageIds = notificationsToSend.valueAt(i);
                             getNotificationCenter().postNotificationName(AyuConstants.MESSAGES_DELETED_NOTIFICATION, dialogId, messageIds);
+                        }
+                        for (TLRPC.Message retained : retainedViewOnce) {
+                            getNotificationCenter().postNotificationName(NotificationCenter.updateMessageMedia, retained, true);
                         }
                     });
                 }

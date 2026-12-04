@@ -38,8 +38,6 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
     private int chatsRow;
     private int pluginsRow;
     private int otherRow;
-    private int heartgramRow;
-    private int wsProxyRow = -1;
     private int privacyHeaderRow;
     private int ayuRow;
     private int privacyDividerRow;
@@ -61,7 +59,7 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
 
         aboutRow = addRow("about");
 
-        privacyHeaderRow = privacyDividerRow = heartgramRow = -1;
+        privacyHeaderRow = privacyDividerRow = -1;
 
         categoriesHeaderRow = addRow("categoriesHeader");
         ayuRow = addRow("ayu");
@@ -69,7 +67,6 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
         appearanceRow = addRow("appearance");
         chatsRow = addRow("chats");
         pluginsRow = addRow("plugins");
-        wsProxyRow = -1; // «Обход блокировок» теперь внутри «Прочее»
         otherRow = addRow("other");
         categoriesDividerRow = addRow();
 
@@ -207,14 +204,10 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
             presentFragment(new app.exteraless.plugins.ui.PluginsActivity());
         } else if (position == otherRow) {
             presentFragment(new OpenExteraOtherActivity());
-        } else if (position == heartgramRow) {
-            presentFragment(new app.heartgram.settings.HeartGramSettingsActivity());
         } else if (position == ayuRow) {
             presentFragment(new OpenExteraAyuMomentsActivity());
         } else if (position == channelRow) {
             getMessagesController().openByUserName("heartgramclient", this, 1);
-        } else if (position == wsProxyRow) {
-            presentFragment(new app.heartgram.settings.HeartGramSettingsActivity());
         } else if (position == sourceRow) {
             org.telegram.messenger.browser.Browser.openUrl(getParentActivity(),
                     "https://github.com/whyheartone/HeartGram");
@@ -274,12 +267,8 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
                     } else if (position == ayuRow) {
                         cell.setTextAndIcon("AyuMoments", R.drawable.ayu_ghost, true);
                         cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
-                    } else if (position == wsProxyRow) {
-                        cell.setTextAndIcon(app.heartgram.HeartGramLabels.tr("Обход блокировок", "Bypass blocking"), R.drawable.msg_language, true);
                     } else if (position == otherRow) {
                         cell.setTextAndIcon(getString(R.string.OpenExteraOther), R.drawable.msg_fave, false);
-                    } else if (position == heartgramRow) {
-                        cell.setTextAndIcon("HeartGram", R.drawable.msg_customize, true);
                     } else if (position == channelRow) {
                         cell.setTextAndValueAndIcon(getString(R.string.ProfileChannel),
                                 "@heartgramclient", R.drawable.msg_channel, true);

@@ -5,7 +5,6 @@
 ## Возможности
 
 - **Анимации**: появление сообщений и дат (стили, скорость, пресеты), плавный набор текста, свечение медиа при просмотре фото и видео.
-- **Обход блокировок**: встроенный локальный прокси, который переносит трафик Telegram в WebSocket; можно включить при входе в аккаунт, на случай если нет VPN
 - **Папки**: три вида (как в Telegram, вкладки, кнопки).
 - **Плитки MD3** в списке чатов и в боковом меню с настройкой скругления и зазора.
 
@@ -55,7 +54,6 @@ HeartGram стоит на открытом коде этих проектов. �
 - [Nekogram](https://github.com/Nekogram/Nekogram)
 - [OctoGram](https://github.com/OctoGramApp/OctoGram)
 - [DiveGram](https://github.com/Snegovikio/DiveGram-Android)
-- [tg-ws-proxy](https://github.com/Flowseal/tg-ws-proxy)
 
 **Дизайн.** Иконки и оформление, унаследованные от exteraGram, созданы его дизайнером
 [@the8055u](https://t.me/the8055u) и студией [@BlueprintDsgn](https://t.me/BlueprintDsgn).

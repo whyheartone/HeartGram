@@ -5615,6 +5615,7 @@ public class MessagesStorage extends BaseController {
                 ArrayList<String> namesToDelete = new ArrayList<>();
                 ArrayList<Pair<Long, Integer>> idsToDelete = new ArrayList<>();
                 ArrayList<TLRPC.Message> messages = new ArrayList<>();
+                SparseArray<TLRPC.Message> retainedViewOnce = new SparseArray<>();
                 ArrayList<TLRPC.Message> changedSavedMessages = null;
                 cursor = database.queryFinalized(String.format(Locale.US, "SELECT data, mid, date, uid, custom_params FROM messages_v2 WHERE mid IN (%s) AND uid = %d", TextUtils.join(",", mids), dialogId));
                 while (cursor.next()) {
@@ -5624,13 +5625,11 @@ public class MessagesStorage extends BaseController {
                         message.readAttachPath(data, getUserConfig().clientUserId);
                         data.reuse();
                         if (message.media != null) {
-                            if (MessageObject.isOut(message) && (message.ttl == Integer.MAX_VALUE
-                                    || message.media.ttl_seconds == Integer.MAX_VALUE)
-                                    && NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
-                                // The attachment must be copied before its original file is removed.
+                            if (MessageObject.isOut(message) && AyuMessageUtils.isViewOnceMedia(message)) {
                                 AyuSavePreferences prefs = new AyuSavePreferences(message, currentAccount);
                                 prefs.setDialogId(dialogId);
-                                AyuMessagesController.getInstance().onMessageDeleted(prefs, false);
+                                TLRPC.Message recovered = AyuMessagesController.getInstance().recoverOutgoingViewOnce(prefs);
+                                if (recovered != null) retainedViewOnce.put(message.id, recovered);
                             }
                             if (!addFilesToDelete(message, filesToDelete, idsToDelete, namesToDelete, true)) {
                                 continue;
@@ -5721,7 +5720,7 @@ public class MessagesStorage extends BaseController {
                         state.bindLong(16, MessageObject.getChannelId(message));
                         NativeByteBuffer customParams = MessageCustomParamsHelper.writeLocalParams(message);
                         if (customParams != null) {
-                            state.bindByteBuffer(16, customParams);
+                            state.bindByteBuffer(17, customParams);
                         } else {
                             state.bindNull(17);
                         }
@@ -5753,7 +5752,10 @@ public class MessagesStorage extends BaseController {
                     }
                     AndroidUtilities.runOnUIThread(() -> {
                         for (int a = 0; a < messages.size(); a++) {
-                            getNotificationCenter().postNotificationName(NotificationCenter.updateMessageMedia, messages.get(a));
+                            TLRPC.Message expired = messages.get(a);
+                            TLRPC.Message retained = retainedViewOnce.get(expired.id);
+                            getNotificationCenter().postNotificationName(NotificationCenter.updateMessageMedia,
+                                    retained == null ? expired : retained, retained != null);
                         }
                     });
                 }
@@ -15402,9 +15404,24 @@ public class MessagesStorage extends BaseController {
             String midsStr = TextUtils.join(",", mids);
             database.executeFast(String.format(Locale.US, "UPDATE messages_v2 SET read_state = read_state | 2 WHERE mid IN (%s) AND uid = %d", midsStr, dialogId)).stepThis().dispose();
             if (date != 0) {
-                cursor = database.queryFinalized(String.format(Locale.US, "SELECT mid, ttl FROM messages_v2 WHERE mid IN (%s) AND uid = %d AND ttl > 0", midsStr, dialogId));
+                final boolean retainOutgoing = AyuMessageUtils.shouldSaveMedia(currentAccount, dialogId);
+                cursor = database.queryFinalized(String.format(Locale.US,
+                        "SELECT %s FROM messages_v2 WHERE mid IN (%s) AND uid = %d%s",
+                        retainOutgoing ? "mid, ttl, data" : "mid", midsStr, dialogId,
+                        retainOutgoing ? "" : " AND ttl > 0"));
                 ArrayList<Integer> arrayList = null;
                 while (cursor.next()) {
+                    if (retainOutgoing && cursor.intValue(1) <= 0) {
+                        NativeByteBuffer data = cursor.byteBufferValue(2);
+                        if (data == null) continue;
+                        TLRPC.Message message;
+                        try {
+                            message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+                        } finally {
+                            data.reuse();
+                        }
+                        if (!AyuMessageUtils.isViewOnceMedia(message) || !MessageObject.isOut(message)) continue;
+                    }
                     if (arrayList == null) {
                         arrayList = new ArrayList<>();
                     }

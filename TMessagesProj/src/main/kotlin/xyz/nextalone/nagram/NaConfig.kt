@@ -587,6 +587,8 @@ object NaConfig {
             ConfigItem.configTypeBool,
             false
         )
+    val ayuSaveFormatting = addConfig("AyuSaveFormatting", ConfigItem.configTypeBool, true)
+    val ayuSaveReactions = addConfig("AyuSaveReactions", ConfigItem.configTypeBool, true)
     val saveDeletedExceptionsMode =
         addConfig(
             "SaveDeletedExceptionsMode",

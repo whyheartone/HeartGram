@@ -277,7 +277,6 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
         }
 
         SharedConfig.loadConfig();
-        app.heartgram.wsproxy.WsProxyManager.onAppStart();
         app.heartgram.HeartGramAnalytics.apply();
         NekoConfig.init();
         NaConfig.init();
@@ -321,6 +320,7 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
             }
         }
 
+        app.heartgram.HeartGramPrefs.removeRetiredProxy();
         PushListenerController.reconcilePushRegistration();
 
         // init fcm

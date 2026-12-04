@@ -66,8 +66,6 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
 
     private static final int ETG_IMPORT_REQUEST_CODE = 22;
 
-    private int wsProxyRow = -1;
-    private int wsProxyDividerRow = -1;
     private int supportRefreshes;
     private int analyticsRow = -1;
     private int supportHeaderRow = -1;
@@ -154,8 +152,6 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
             }
             supportDividerRow = addRow();
         }
-        wsProxyRow = addRow("wsProxy");
-        wsProxyDividerRow = addRow();
 
         if (tw.nekomimi.nekogram.utils.AndroidUtil.hasOwnFirebase()) {
             // отчёты о сбоях и статистика: наш Firebase, обе вещи включаются вручную
@@ -221,10 +217,6 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
 
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
-        if (position == wsProxyRow) {
-            presentFragment(new app.heartgram.settings.HeartGramSettingsActivity());
-            return;
-        }
         if (position == analyticsRow) {
             boolean on = !app.heartgram.HeartGramPrefs.prefs().getBoolean("analytics", false);
             app.heartgram.HeartGramPrefs.prefs().edit().putBoolean("analytics", on).apply();
@@ -743,12 +735,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
                 }
                 case TYPE_TEXT: {
                     TextCell cell = (TextCell) holder.itemView;
-                    if (position == wsProxyRow) {
-                        cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
-                        cell.setTextAndValueAndIcon(app.heartgram.HeartGramLabels.tr("Обход блокировок", "Bypass blocking"),
-                                app.heartgram.wsproxy.WsProxyManager.enabled() ? app.heartgram.HeartGramLabels.tr("Включён", "On") : app.heartgram.HeartGramLabels.tr("Выключен", "Off"),
-                                R.drawable.msg_language, true);
-                    } else if (supportStartRow >= 0 && position >= supportStartRow && position < supportStartRow + supportItems.size()) {
+                    if (supportStartRow >= 0 && position >= supportStartRow && position < supportStartRow + supportItems.size()) {
                         String[] it = supportItems.get(position - supportStartRow);
                         cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
                         cell.setTextAndValue(supportTitle(it, cell), it[1] == null ? "" : it[1], position < supportStartRow + supportItems.size() - 1);
@@ -800,14 +787,11 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
 
         @Override
         public int getItemViewType(int position) {
-            if (position == wsProxyRow || supportStartRow >= 0 && position >= supportStartRow && position < supportStartRow + supportItems.size()) {
+            if (supportStartRow >= 0 && position >= supportStartRow && position < supportStartRow + supportItems.size()) {
                 return TYPE_TEXT;
             }
             if (position == supportHeaderRow) {
                 return TYPE_HEADER;
-            }
-            if (position == wsProxyDividerRow) {
-                return TYPE_SHADOW;
             }
             if (position == supportDividerRow) {
                 return TYPE_INFO_PRIVACY;

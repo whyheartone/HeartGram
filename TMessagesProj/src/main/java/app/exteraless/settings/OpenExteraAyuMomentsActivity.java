@@ -93,6 +93,8 @@ public class OpenExteraAyuMomentsActivity extends BaseNekoSettingsActivity {
     private int saveReadDateRow;
     private int saveDeletedRow;
     private int saveEditsRow;
+    private int saveFormattingRow;
+    private int saveReactionsRow;
     private int deletedExceptionsModeRow;
     private int deletedExceptionsListRow;
     private int editedExceptionsModeRow;
@@ -147,7 +149,7 @@ public class OpenExteraAyuMomentsActivity extends BaseNekoSettingsActivity {
 
         boolean saveDeleted = NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool();
         boolean saveEdits = NaConfig.INSTANCE.getEnableSaveEditsHistory().Bool();
-        saveMediaRow = botUserRow = botChatRow = translucentRow = -1;
+        saveMediaRow = botUserRow = botChatRow = translucentRow = saveFormattingRow = saveReactionsRow = -1;
         deletedExceptionsModeRow = deletedExceptionsListRow = editedExceptionsModeRow = editedExceptionsListRow = -1;
         saveDeletedPrivateRow = saveDeletedGroupsRow = saveDeletedChannelsRow = -1;
         replyToDeletedRow = deletedIconRow = deletedMarkRow = deletedMarkColorRow = -1;
@@ -165,6 +167,12 @@ public class OpenExteraAyuMomentsActivity extends BaseNekoSettingsActivity {
         if (saveEdits) {
             editedExceptionsModeRow = addRow(NaConfig.INSTANCE.getSaveEditedExceptionsMode().getKey());
             editedExceptionsListRow = addRow("editedExceptionsList");
+        }
+        if (saveDeleted || saveEdits) {
+            saveFormattingRow = addRow(NaConfig.INSTANCE.getAyuSaveFormatting().getKey());
+        }
+        if (saveDeleted) {
+            saveReactionsRow = addRow(NaConfig.INSTANCE.getAyuSaveReactions().getKey());
         }
         saveInArchivedRow = addRow("saveInArchived");
         if (saveDeleted) {
@@ -298,6 +306,10 @@ public class OpenExteraAyuMomentsActivity extends BaseNekoSettingsActivity {
             showSaveExceptionsModeDialog(NaConfig.INSTANCE.getSaveEditedExceptionsMode(), editedExceptionsModeRow);
         } else if (position == editedExceptionsListRow) {
             showSaveExclusionsSheet(true);
+        } else if (position == saveFormattingRow) {
+            toggleAyuConfig(view, NaConfig.INSTANCE.getAyuSaveFormatting(), false);
+        } else if (position == saveReactionsRow) {
+            toggleAyuConfig(view, NaConfig.INSTANCE.getAyuSaveReactions(), false);
         } else if (position == saveInArchivedRow) {
             toggleAyuConfig(view, NaConfig.INSTANCE.getSaveInArchivedChats(), false);
         } else if (position == saveMediaRow) {
@@ -995,6 +1007,10 @@ public class OpenExteraAyuMomentsActivity extends BaseNekoSettingsActivity {
                         bindAyuCheck(cell, R.string.EnableSaveDeletedMessages, NaConfig.INSTANCE.getEnableSaveDeletedMessages(), true);
                     } else if (position == saveEditsRow) {
                         bindAyuCheck(cell, R.string.EnableSaveEditsHistory, NaConfig.INSTANCE.getEnableSaveEditsHistory(), true);
+                    } else if (position == saveFormattingRow) {
+                        bindAyuCheck(cell, R.string.HGAyuSaveFormatting, NaConfig.INSTANCE.getAyuSaveFormatting(), true);
+                    } else if (position == saveReactionsRow) {
+                        bindAyuCheck(cell, R.string.HGAyuSaveReactions, NaConfig.INSTANCE.getAyuSaveReactions(), true);
                     } else if (position == saveInArchivedRow) {
                         cell.setTextAndValueAndCheck(
                                 getString(R.string.OEAyuSaveInArchived),

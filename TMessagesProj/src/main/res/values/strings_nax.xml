@@ -5,6 +5,8 @@
     <string name="EnableSaveDeletedMessages">Save Deleted Messages</string>
     <string name="DeletedMessage">deleted</string>
     <string name="EnableSaveEditsHistory">Save Edits History</string>
+    <string name="HGAyuSaveFormatting">Save text formatting</string>
+    <string name="HGAyuSaveReactions">Save reactions</string>
     <string name="EditsHistoryMenuText">Edits History</string>
     <string name="DeleteKeepLocally">Keep locally</string>
     <string name="ClearMessageDatabase">Clear Message Database</string>

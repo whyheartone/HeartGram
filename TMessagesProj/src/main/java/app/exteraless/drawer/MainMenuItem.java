@@ -30,8 +30,7 @@ public enum MainMenuItem {
     WALLET(109),
     EXTERALESS_SETTINGS(110),
     KILL_APP(111),
-    TELEGRAM_NEWS(112),
-    BYPASS_BLOCKING(113);
+    TELEGRAM_NEWS(112);
 
     private final int id;
 

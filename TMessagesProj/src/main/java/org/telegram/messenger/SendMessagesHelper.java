@@ -52,6 +52,7 @@ import androidx.collection.LongSparseArray;
 import androidx.core.view.inputmethod.InputContentInfoCompat;
 
 import com.radolyn.ayugram.utils.AyuGhostPreferences;
+import com.radolyn.ayugram.messages.AyuMessagesController;
 import com.radolyn.ayugram.utils.AyuGhostUtils;
 import com.radolyn.ayugram.utils.AyuState;
 
@@ -8119,6 +8120,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                     mode = ChatActivity.MODE_QUICK_REPLIES;
                                 }
                                 getMessagesStorage().updateMessageStateAndId(newMsgObj.random_id, MessageObject.getPeerId(newMsgObj.peer_id), oldId, newMsgObj.id, 0, false, mode, newMsgObj.quick_reply_shortcut_id);
+                                if (mode == ChatActivity.MODE_DEFAULT) {
+                                    AyuMessagesController.saveOutgoingViewOnce(newMsgObj, currentAccount);
+                                }
                                 getMessagesStorage().putMessages(sentMessages, true, false, false, 0, mode, newMsgObj.quick_reply_shortcut_id);
                                 if (MessageObject.isEphemeralAndNotWelcome(newMsgObj)) {
                                     final long dialogId = MessageObject.getPeerId(newMsgObj.peer_id);
@@ -8671,6 +8675,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                         mode = ChatActivity.MODE_QUICK_REPLIES;
                                     }
                                     getMessagesStorage().updateMessageStateAndId(newMsgObj.random_id, MessageObject.getPeerId(newMsgObj.peer_id), oldId, newMsgObj.id, 0, false, scheduled ? 1 : 0, newMsgObj.quick_reply_shortcut_id);
+                                    if (!scheduled) {
+                                        AyuMessagesController.saveOutgoingViewOnce(newMsgObj, currentAccount);
+                                    }
                                     getMessagesStorage().putMessages(sentMessages, true, false, false, 0, mode, newMsgObj.quick_reply_shortcut_id);
                                     if (MessageObject.isEphemeralAndNotWelcome(newMsgObj)) {
                                         final long dialogId = MessageObject.getPeerId(newMsgObj.peer_id);
