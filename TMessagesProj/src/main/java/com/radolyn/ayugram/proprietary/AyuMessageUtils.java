@@ -49,6 +49,10 @@ public abstract class AyuMessageUtils {
                 && AyuMessagesController.getViewOnceDirectory().equals(new File(message.attachPath).getParentFile());
     }
 
+    public static boolean isSavedRound(MessageObject message) {
+        return message != null && message.isRoundVideo() && isSavedViewOnce(message.messageOwner);
+    }
+
     private static File viewOnceFile(long userId, long dialogId, int messageId, String extension) {
         return new File(AyuMessagesController.getViewOnceDirectory(),
                 userId + "_" + dialogId + "_" + messageId + extension);

@@ -9,6 +9,7 @@
 package org.telegram.ui.Cells;
 
 import com.exteragram.messenger.icons.SvgDocumentPreview;
+import com.radolyn.ayugram.proprietary.AyuMessageUtils;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
@@ -10022,6 +10023,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                 photoImage.setImageBitmap((Drawable) null);
                             }
                         }
+                    } else if (AyuMessageUtils.isSavedRound(messageObject)) {
+                        photoImage.setCrossfadeWithOldImage(false);
+                        photoImage.setImage(ImageLocation.getForPath(messageObject.messageOwner.attachPath),
+                                currentPhotoFilter + "_pframe", null, null, null, 0, null, messageObject, 0);
                     } else if (messageObject.type == MessageObject.TYPE_GIF || messageObject.type == MessageObject.TYPE_ROUND_VIDEO) {
                         String fileName = FileLoader.getAttachFileName(messageObject.getDocument());
                         int localFile = 0;

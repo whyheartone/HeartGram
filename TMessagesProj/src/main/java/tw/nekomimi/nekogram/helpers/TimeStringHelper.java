@@ -88,7 +88,7 @@ public class TimeStringHelper {
 
         spannableStringBuilder
                 .append(messageObject.messageOwner.post_author != null ? " " : "");
-        if (!messageObject.isOut() && AyuMessageUtils.isSavedViewOnce(messageObject.messageOwner)) {
+        if (AyuMessageUtils.isSavedViewOnce(messageObject.messageOwner)) {
             if (burnedSpan == null) {
                 Drawable drawable = Objects.requireNonNull(ContextCompat.getDrawable(ApplicationLoader.applicationContext, R.drawable.burn_solar)).mutate();
                 burnedImageSpan = new ColoredImageSpan(drawable, true);

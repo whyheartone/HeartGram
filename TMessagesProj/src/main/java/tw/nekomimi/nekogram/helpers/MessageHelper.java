@@ -1305,9 +1305,16 @@ public class MessageHelper extends BaseController {
         if (!TextUtils.isEmpty(path)) {
             ArrayList<TLRPC.MessageEntity> entities = caption != null ? messageObject.messageOwner.entities : null;
             if (messageObject.isRoundVideo()) {
-                VideoEditedInfo info = messageObject.videoEditedInfo != null ? messageObject.videoEditedInfo : new VideoEditedInfo();
+                boolean savedRound = AyuMessageUtils.isSavedRound(messageObject);
+                VideoEditedInfo info = savedRound || messageObject.videoEditedInfo == null ? new VideoEditedInfo() : messageObject.videoEditedInfo;
                 info.roundVideo = true;
-                SendMessagesHelper.prepareSendingVideo(getAccountInstance(), path, info, null, null, targetDialogId, replyTo, replyToTopMsg, null, quote, entities, messageObject.messageOwner.ttl, null, notify, scheduleDate, 0, false, messageObject.hasMediaSpoilers(), caption, sendMessageChatArguments, 0, payStars, monoForumPeerId, suggestionParams, messageObject.messageOwner.invert_media);
+                if (savedRound) {
+                    info.bitrate = -2;
+                    info.startTime = -1;
+                    info.endTime = -1;
+                    info.originalPath = path;
+                }
+                SendMessagesHelper.prepareSendingVideo(getAccountInstance(), path, info, null, null, targetDialogId, replyTo, replyToTopMsg, null, quote, entities, savedRound ? 0 : messageObject.messageOwner.ttl, null, notify, scheduleDate, 0, false, !savedRound && messageObject.hasMediaSpoilers(), caption, sendMessageChatArguments, 0, payStars, monoForumPeerId, suggestionParams, messageObject.messageOwner.invert_media);
                 return true;
             } else if (messageObject.isPhoto() || messageObject.isVideo()) {
                 ArrayList<SendMessagesHelper.SendingMediaInfo> media = new ArrayList<>();

@@ -14049,11 +14049,19 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private boolean canForwardAsCopy(ArrayList<MessageObject> messages) {
+        if (messages == null || messages.isEmpty()) return false;
         if (!NaConfig.INSTANCE.getForwardProtectedAsCopy().Bool()) {
-            return false;
+            for (MessageObject message : messages) {
+                if (!canForwardSavedRound(message)) return false;
+            }
         }
-        return messages != null && !messages.isEmpty()
-                && getMessageHelper().canSendMessagesAsCopy(messages);
+        return getMessageHelper().canSendMessagesAsCopy(messages);
+    }
+
+    private boolean canForwardSavedRound(MessageObject message) {
+        return AyuMessageUtils.isSavedRound(message) && !message.isSecret()
+                && !getMessagesController().isPeerNoForwards(message.getDialogId())
+                && new File(message.messageOwner.attachPath).isFile();
     }
 
     private boolean forwardAsCopy(ArrayList<MessageObject> arrayList, long did, boolean notify,
@@ -28620,6 +28628,7 @@ public class ChatActivity extends BaseFragment implements
         current.messageOwner.noforwards = true;
         current.messageOwner.ayuDeleted = true;
         current.forceExpired = false;
+        current.forceUpdate = true;
         current.setContentIsRead();
         current.generateThumbs(false);
         current.setType();
@@ -37379,12 +37388,19 @@ public class ChatActivity extends BaseFragment implements
                         if (message.messageOwner.ttl <= 0 && message.messageOwner.media != null) {
                             message.messageOwner.ttl = message.messageOwner.media.ttl_seconds;
                         }
-                        AyuState.setAllowReadPacket(true, 1);
-                        sendSecretMessageRead(message, true, true);
                         if (retained != null) {
+                            if (currentEncryptedChat == null) {
+                                getMessagesController().markMessageAsRead2(dialog_id, message.getId(), null, 0, 0, false);
+                            } else {
+                                AyuState.setAllowReadPacket(true, 1);
+                                sendSecretMessageRead(message, true, true);
+                            }
                             restoreSavedViewOnce(messagesDict[0].get(message.getId()), retained);
                             final long taskId = getMessagesController().createDeleteShowOnceTask(dialog_id, message.getId());
                             getMessagesController().doDeleteShowOnceTask(taskId, dialog_id, message.getId());
+                        } else {
+                            AyuState.setAllowReadPacket(true, 1);
+                            sendSecretMessageRead(message, true, true);
                         }
                         BotWebViewVibrationEffect.SELECTION_CHANGE.vibrate();
                     });
@@ -52208,7 +52224,7 @@ public class ChatActivity extends BaseFragment implements
                     && (!selectedObject.needDrawBluredPreview() || selectedObject.hasExtendedMediaPreview())
                     && !selectedObject.isLiveLocation()
                     && selectedObject.type != MessageObject.TYPE_PHONE_CALL
-                    && (!noforwards || getDialogId() != UserObject.VERIFY
+                    && (!noforwards || canForwardSavedRound(selectedObject) || getDialogId() != UserObject.VERIFY
                         && NaConfig.INSTANCE.getForwardProtectedAsCopy().Bool()
                         && getMessageHelper().canSendMessageAsCopy(selectedObject, selectedObjectGroup))
                     && selectedObject.type != MessageObject.TYPE_SHARING_OFFER
