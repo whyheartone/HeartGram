@@ -235,7 +235,7 @@ public class PushListenerController {
                             String dapp = "MESSAGE_WALLET_TONCONNECT_REQUEST_DAPP".equals(loc_key) && args != null
                                     ? args.optString(1, null) : null;
                             NotificationsController.getInstance(currentAccount).showTonConnectNotification(dapp, time);
-                            ConnectionsManager.onInternalPushReceived(currentAccount);
+                            KeepAliveJob.startJob();
                             ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
                             countDownLatch.countDown();
                             return;
@@ -1532,11 +1532,11 @@ public class PushListenerController {
                         countDownLatch.countDown();
                     }
 
-                    ConnectionsManager.onInternalPushReceived(currentAccount);
+                    KeepAliveJob.startJob();
                     ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
                 } catch (Throwable e) {
                     if (currentAccount != -1) {
-                        ConnectionsManager.onInternalPushReceived(currentAccount);
+                        KeepAliveJob.startJob();
                         ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
                         countDownLatch.countDown();
                     } else {
@@ -1778,7 +1778,7 @@ public class PushListenerController {
     private static void onDecryptError(CountDownLatch countDownLatch) {
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             if (UserConfig.getInstance(a).isClientActivated()) {
-                ConnectionsManager.onInternalPushReceived(a);
+                KeepAliveJob.startJob();
                 ConnectionsManager.getInstance(a).resumeNetworkMaybe();
             }
         }

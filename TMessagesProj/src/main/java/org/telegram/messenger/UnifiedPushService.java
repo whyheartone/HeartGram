@@ -128,7 +128,7 @@ public class UnifiedPushService extends PushService {
                     FileLog.d("UP START PROCESSING (wake-up fallback)");
                     for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
                         if (UserConfig.getInstance(a).isClientActivated()) {
-                            ConnectionsManager.onInternalPushReceived(a);
+                            KeepAliveJob.startJob();
                             ConnectionsManager.getInstance(a).resumeNetworkMaybe();
                         }
                     }

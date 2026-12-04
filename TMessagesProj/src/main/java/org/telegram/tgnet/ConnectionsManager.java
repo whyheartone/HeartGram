@@ -1100,8 +1100,18 @@ public class ConnectionsManager extends BaseController {
         }
     }
 
+    @Keep
     public static void onInternalPushReceived(final int currentAccount) {
         KeepAliveJob.startJob();
+        Utilities.stageQueue.postRunnable(() -> {
+            if (!UserConfig.getInstance(currentAccount).isClientActivated()) return;
+            MessagesController.getNotificationsSettings(currentAccount).edit()
+                    .putLong("lastInternalPush", System.currentTimeMillis()).apply();
+            if (ApplicationLoader.mainInterfacePaused || !ApplicationLoader.isScreenOn) {
+                getInstance(currentAccount).resumeNetworkMaybe();
+                AccountInstance.getInstance(currentAccount).getMessagesController().getDifference();
+            }
+        });
     }
 
     public static ProxySettings buildProxySettings(String address, int port, String username, String password, String secret) {

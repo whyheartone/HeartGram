@@ -991,6 +991,9 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
             if (config.getClientUserId() != 0) {
                 text.append("account ").append(a).append(" registered: ")
                         .append(config.registeredForPush).append('\n');
+                final long internal = MessagesController.getNotificationsSettings(a).getLong("lastInternalPush", 0);
+                text.append("account ").append(a).append(" last internal push: ")
+                        .append(internal == 0 ? "never" : LocaleController.formatDateTime(internal / 1000L, true)).append('\n');
             }
         }
         text.append("last push: ").append(SharedConfig.pushLastReceivedTime <= 0 ? "never"
@@ -1001,6 +1004,10 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         text.append("keep alive: ").append(MessagesController
                 .getNotificationsSettings(UserConfig.selectedAccount)
                 .getBoolean("pushService", false)).append('\n');
+        final long serviceStart = MessagesController.getGlobalNotificationsSettings().getLong("lastPushServiceStart", 0);
+        text.append("foreground service running: ").append(org.telegram.messenger.NotificationsService.isForegroundRunning()).append('\n');
+        text.append("foreground service last start: ")
+                .append(serviceStart == 0 ? "never" : LocaleController.formatDateTime(serviceStart / 1000L, true)).append('\n');
         text.append("push connection: ").append(ConnectionsManager
                 .getInstance(UserConfig.selectedAccount).isPushConnectionEnabled()).append('\n');
         text.append("os notifications: ").append(osNotificationsEnabled()).append('\n');

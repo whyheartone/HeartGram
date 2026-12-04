@@ -33,6 +33,7 @@ public class NotificationsService extends Service {
 
     private static final String CHANNEL_ID = "push_service_channel";
     private static final String CHANNEL_ID_QUIET = "push_service_channel_min";
+    private static volatile boolean foregroundRunning;
 
     private final Runnable keepAliveRunnable = new Runnable() {
         @Override
@@ -43,6 +44,10 @@ public class NotificationsService extends Service {
     };
 
     private Boolean lastVisibleState;
+
+    public static boolean isForegroundRunning() {
+        return foregroundRunning;
+    }
 
     @Override
     public void onCreate() {
@@ -71,7 +76,6 @@ public class NotificationsService extends Service {
 
     private void goForeground() {
         final boolean visible = NaConfig.INSTANCE.getPushServiceTypeInAppDialog().Bool();
-        lastVisibleState = visible;
         final String channelId = visible ? CHANNEL_ID : CHANNEL_ID_QUIET;
         NotificationManager notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (notificationManager != null) {
@@ -107,6 +111,12 @@ public class NotificationsService extends Service {
             } else {
                 startForeground(9999, notification);
             }
+            if (!foregroundRunning) {
+                MessagesController.getGlobalNotificationsSettings().edit()
+                        .putLong("lastPushServiceStart", System.currentTimeMillis()).apply();
+            }
+            foregroundRunning = true;
+            lastVisibleState = visible;
         } catch (Throwable e) {
             Log.e("HeartGram", "Failed to start push service", e);
         }
@@ -143,6 +153,7 @@ public class NotificationsService extends Service {
 
     @Override
     public void onDestroy() {
+        foregroundRunning = false;
         Utilities.stageQueue.cancelRunnable(keepAliveRunnable);
         super.onDestroy();
         try {

@@ -33,8 +33,9 @@ public class KeepAliveJob extends JobIntentService {
                     startingJob = true;
                 }
                 enqueueWork(ApplicationLoader.applicationContext, KeepAliveJob.class, 1000, new Intent());
-            } catch (Exception ignore) {
-
+            } catch (Exception e) {
+                finishJobInternal();
+                FileLog.e(e);
             }
         });
     }
