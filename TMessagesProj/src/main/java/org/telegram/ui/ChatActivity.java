@@ -26373,7 +26373,7 @@ public class ChatActivity extends BaseFragment implements
             TLRPC.Message message = (TLRPC.Message) args[0];
             MessageObject existMessageObject = messagesDict[0].get(message.id);
             if (args.length > 1 && Boolean.TRUE.equals(args[1])) {
-                restoreOutgoingViewOnce(existMessageObject, message);
+                restoreSavedViewOnce(existMessageObject, message);
                 return;
             }
             if (existMessageObject != null) {
@@ -28595,8 +28595,9 @@ public class ChatActivity extends BaseFragment implements
 
     private ArrayList<MessageObject> notPushedSponsoredMessages;
 
-    private boolean restoreOutgoingViewOnce(MessageObject current, TLRPC.Message saved) {
-        if (current == null || !current.isOut() || current.getDialogId() != MessageObject.getDialogId(saved)
+    private boolean restoreSavedViewOnce(MessageObject current, TLRPC.Message saved) {
+        if (current == null || current.isOut() != MessageObject.isOut(saved)
+                || current.getDialogId() != MessageObject.getDialogId(saved)
                 || !AyuMessageUtils.isViewOnceMedia(current.messageOwner) || !saved.ayuDeleted
                 || saved.media == null || TextUtils.isEmpty(saved.attachPath)
                 || !new File(saved.attachPath).isFile()) return false;
@@ -28675,10 +28676,10 @@ public class ChatActivity extends BaseFragment implements
         for (int a = 0, N = arr.size(); a < N; a++) {
             FileLog.d("processNewMessages " + a + " our of " + N);
             MessageObject messageObject = arr.get(a);
-            if (messageObject.isAyuDeleted() && messageObject.isOut()) {
+            if (messageObject.isAyuDeleted()) {
                 MessageObject current = messagesDict[0].get(messageObject.getId());
                 if (current != null && (current.type == MessageObject.TYPE_DATE || current.isAyuDeleted())
-                        && restoreOutgoingViewOnce(current, messageObject.messageOwner)) continue;
+                        && restoreSavedViewOnce(current, messageObject.messageOwner)) continue;
             }
             if (!isAd) {
                 isAd = messageObject.isSponsored();
@@ -37347,7 +37348,8 @@ public class ChatActivity extends BaseFragment implements
                 prefs.setDialogId(message.getDialogId());
                 Utilities.globalQueue.postRunnable(() -> {
                     final AyuMessagesController archive = AyuMessagesController.getInstance();
-                    archive.onMessageDeleted(prefs, false);
+                    final TLRPC.Message retained = archive.recoverViewOnce(prefs);
+                    if (retained == null) archive.onMessageDeleted(prefs, false);
                     final String path = archive.getMediaPath(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId());
                     final boolean saved = !TextUtils.isEmpty(path) && new File(path).isFile();
                     AndroidUtilities.runOnUIThread(() -> {
@@ -37365,6 +37367,7 @@ public class ChatActivity extends BaseFragment implements
                         sendSecretMessageRead(message, true, true);
                         final Runnable delete = sendSecretMediaDelete(message, true);
                         if (delete != null) delete.run();
+                        if (retained != null) restoreSavedViewOnce(message, retained);
                         BotWebViewVibrationEffect.SELECTION_CHANGE.vibrate();
                     });
                 });

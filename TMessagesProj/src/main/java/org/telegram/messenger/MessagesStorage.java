@@ -5625,10 +5625,11 @@ public class MessagesStorage extends BaseController {
                         message.readAttachPath(data, getUserConfig().clientUserId);
                         data.reuse();
                         if (message.media != null) {
-                            if (MessageObject.isOut(message) && AyuMessageUtils.isViewOnceMedia(message)) {
+                            if (AyuMessageUtils.isViewOnceMedia(message)
+                                    && NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
                                 AyuSavePreferences prefs = new AyuSavePreferences(message, currentAccount);
                                 prefs.setDialogId(dialogId);
-                                TLRPC.Message recovered = AyuMessagesController.getInstance().recoverOutgoingViewOnce(prefs);
+                                TLRPC.Message recovered = AyuMessagesController.getInstance().recoverViewOnce(prefs);
                                 if (recovered != null) retainedViewOnce.put(message.id, recovered);
                             }
                             if (!addFilesToDelete(message, filesToDelete, idsToDelete, namesToDelete, true)) {
@@ -15404,14 +15405,14 @@ public class MessagesStorage extends BaseController {
             String midsStr = TextUtils.join(",", mids);
             database.executeFast(String.format(Locale.US, "UPDATE messages_v2 SET read_state = read_state | 2 WHERE mid IN (%s) AND uid = %d", midsStr, dialogId)).stepThis().dispose();
             if (date != 0) {
-                final boolean retainOutgoing = AyuMessageUtils.shouldSaveMedia(currentAccount, dialogId);
+                final boolean retainViewOnce = AyuMessageUtils.shouldSaveMedia(currentAccount, dialogId);
                 cursor = database.queryFinalized(String.format(Locale.US,
                         "SELECT %s FROM messages_v2 WHERE mid IN (%s) AND uid = %d%s",
-                        retainOutgoing ? "mid, ttl, data" : "mid", midsStr, dialogId,
-                        retainOutgoing ? "" : " AND ttl > 0"));
+                        retainViewOnce ? "mid, ttl, data" : "mid", midsStr, dialogId,
+                        retainViewOnce ? "" : " AND ttl > 0"));
                 ArrayList<Integer> arrayList = null;
                 while (cursor.next()) {
-                    if (retainOutgoing && cursor.intValue(1) <= 0) {
+                    if (retainViewOnce && cursor.intValue(1) <= 0) {
                         NativeByteBuffer data = cursor.byteBufferValue(2);
                         if (data == null) continue;
                         TLRPC.Message message;
@@ -15420,7 +15421,7 @@ public class MessagesStorage extends BaseController {
                         } finally {
                             data.reuse();
                         }
-                        if (!AyuMessageUtils.isViewOnceMedia(message) || !MessageObject.isOut(message)) continue;
+                        if (!AyuMessageUtils.isViewOnceMedia(message)) continue;
                     }
                     if (arrayList == null) {
                         arrayList = new ArrayList<>();

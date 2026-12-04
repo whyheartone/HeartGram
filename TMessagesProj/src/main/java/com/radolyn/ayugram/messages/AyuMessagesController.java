@@ -200,18 +200,20 @@ public class AyuMessagesController {
         onMessageDeleted(prefs, true);
     }
 
-    public static void saveOutgoingViewOnce(TLRPC.Message message, int accountId) {
+    public static void keepOutgoingViewOnceFile(TLRPC.Message message, int accountId) {
         if (!AyuMessageUtils.isViewOnceMedia(message) || !MessageObject.isOut(message)) return;
         final long dialogId = MessageObject.getDialogId(message);
         if (!AyuMessageUtils.shouldSaveMedia(accountId, dialogId)) return;
         AyuSavePreferences prefs = new AyuSavePreferences(message, accountId);
         prefs.setDialogId(dialogId);
-        getInstance().onMessageDeleted(prefs, false);
+        if (AyuSavePreferences.saveDeletedMessageFor(accountId, dialogId, prefs.getFromUserId())) {
+            AyuMessageUtils.copyViewOnceAttachment(prefs);
+        }
     }
 
-    public TLRPC.Message recoverOutgoingViewOnce(AyuSavePreferences prefs) {
+    public TLRPC.Message recoverViewOnce(AyuSavePreferences prefs) {
         final TLRPC.Message original = prefs.getMessage();
-        if (!AyuMessageUtils.isViewOnceMedia(original) || !MessageObject.isOut(original)
+        if (!AyuMessageUtils.isViewOnceMedia(original)
                 || !AyuMessageUtils.shouldSaveMedia(prefs.getAccountId(), prefs.getDialogId())) return null;
         onMessageDeleted(prefs, false);
         DeletedMessageFull saved = getMessage(prefs.getUserId(), prefs.getDialogId(), prefs.getMessageId());

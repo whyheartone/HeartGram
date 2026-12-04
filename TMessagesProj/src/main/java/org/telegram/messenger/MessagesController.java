@@ -18373,7 +18373,7 @@ public class MessagesController extends BaseController implements NotificationCe
                             for (var msg : messagesToSave) {
                                 var topicId = MessageObject.getTopicId(currentAccount, msg, isForum(dialogId));
                                 var prefs = new AyuSavePreferences(msg, currentAccount, dialogId, topicId, msg.id, (int)(currentTime / 1000));
-                                TLRPC.Message recovered = ayuMessagesController.recoverOutgoingViewOnce(prefs);
+                                TLRPC.Message recovered = ayuMessagesController.recoverViewOnce(prefs);
                                 if (recovered != null) {
                                     retainedViewOnce.add(recovered);
                                 } else {

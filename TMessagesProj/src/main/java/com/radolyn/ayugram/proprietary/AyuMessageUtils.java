@@ -584,7 +584,7 @@ public abstract class AyuMessageUtils {
         TLRPC.Message message = prefs.getMessage();
         if (message == null) return new File("/");
         if (isViewOnceMedia(message)) {
-            return copyViewOnceAttachment(prefs, message);
+            return copyViewOnceAttachment(prefs);
         }
         if (message.media instanceof TLRPC.TL_messageMediaStory story && story.storyItem != null && story.storyItem.media != null) {
             TLRPC.MessageMedia storyMedia = story.storyItem.media;
@@ -607,7 +607,8 @@ public abstract class AyuMessageUtils {
         return processAttachment(prefs.getAccountId(), message.media.document);
     }
 
-    private static File copyViewOnceAttachment(AyuSavePreferences prefs, TLRPC.Message message) {
+    public static File copyViewOnceAttachment(AyuSavePreferences prefs) {
+        TLRPC.Message message = prefs.getMessage();
         final File directory = AyuMessagesController.getViewOnceDirectory();
         final String extension = message.media instanceof TLRPC.TL_messageMediaPhoto ? ".jpg"
                 : MessageObject.isVoiceMessage(message) ? ".ogg" : ".mp4";

@@ -58,6 +58,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatActionCell;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.ChatActivity;
+import org.telegram.ui.PhotoViewer;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.ChatScrimPopupContainerLayout;
@@ -93,6 +94,7 @@ public class AyuViewDeleted extends NekoDelegateFragment {
     private static final int OPTION_SAVE_TO_GALLERY = 7;
     private static final int OPTION_SAVE_TO_DOWNLOADS = 8;
     private static final int OPTION_TRANSLATE = 9;
+    private static final int OPTION_OPEN_SAVED_MEDIA = 10;
     private final long dialogId;
     private final boolean isEncrypted;
     private final ArrayList<DeletedMessageFull> deletedMessages = new ArrayList<>();
@@ -698,6 +700,53 @@ public class AyuViewDeleted extends NekoDelegateFragment {
         }
     }
 
+    private File getSavedMediaFile(MessageObject message) {
+        String path = message.messageOwner.attachPath;
+        if (!TextUtils.isEmpty(path)) {
+            File attachment = new File(path);
+            if (attachment.isFile()) return attachment;
+        }
+        File cached = FileLoader.getInstance(message.currentAccount).getPathToMessage(message.messageOwner);
+        return cached != null && cached.isFile() ? cached : null;
+    }
+
+    private void openSavedMedia(MessageObject message, File file) {
+        message.messageOwner.attachPath = file.getAbsolutePath();
+        if (message.isVoice() || message.isRoundVideo() || message.isMusic()) {
+            message.setContentIsRead();
+            MediaController.getInstance().playMessage(message, false);
+        } else {
+            PhotoViewer viewer = PhotoViewer.getInstance();
+            viewer.setParentActivity(this);
+            viewer.openPhoto(message, 0, 0, 0, new PhotoViewer.EmptyPhotoViewerProvider(), message.isVideo());
+        }
+    }
+
+    @Override
+    public void onImagePressed(ChatMessageCell cell) {
+        MessageObject message = cell.getMessageObject();
+        if (message != null && (message.isPhoto() || message.isVideo() || message.isRoundVideo())) {
+            File file = getSavedMediaFile(message);
+            if (file != null) {
+                openSavedMedia(message, file);
+                return;
+            }
+        }
+        super.onImagePressed(cell);
+    }
+
+    @Override
+    public boolean needPlayMessage(ChatMessageCell cell, MessageObject message, boolean muted) {
+        if (message != null && (message.isVoice() || message.isRoundVideo() || message.isMusic())) {
+            File file = getSavedMediaFile(message);
+            if (file != null) {
+                message.messageOwner.attachPath = file.getAbsolutePath();
+                message.setContentIsRead();
+            }
+        }
+        return super.needPlayMessage(cell, message, muted);
+    }
+
     private void createMenu(View v, float x, float y, int position) {
         final MessageObject msg = (v instanceof ChatMessageCell) ? ((ChatMessageCell) v).getMessageObject() : null;
         if (msg == null || getParentActivity() == null) {
@@ -736,7 +785,16 @@ public class AyuViewDeleted extends NekoDelegateFragment {
             }
         }
 
-        if ((msg.isPhoto() || msg.isVideo() || msg.isGif()) && !msg.needDrawBluredPreview()) {
+        final boolean video = msg.isVideo() || msg.isRoundVideo();
+        final boolean canOpenMedia = msg.isPhoto() || video || msg.isVoice() || msg.isMusic();
+        final File savedMedia = canOpenMedia ? getSavedMediaFile(msg) : null;
+        if (savedMedia != null) {
+            items.add(getString(msg.isPhoto() ? R.string.Open : R.string.AccActionPlay));
+            icons.add(R.drawable.msg_openin);
+            options.add(OPTION_OPEN_SAVED_MEDIA);
+        }
+
+        if ((msg.isPhoto() || video || msg.isGif()) && !msg.needDrawBluredPreview()) {
             items.add(getString(R.string.SaveToGallery));
             icons.add(R.drawable.msg_gallery);
             options.add(OPTION_SAVE_TO_GALLERY);
@@ -842,29 +900,22 @@ public class AyuViewDeleted extends NekoDelegateFragment {
                     MessageHelper.addMessageToClipboard(msg, () -> BulletinFactory.of(this).createCopyBulletin(getString(R.string.PhotoCopied)).show());
                 } else if (option == OPTION_COPY_PHOTO_AS_STICKER) {
                     MessageHelper.addMessageToClipboardAsSticker(msg, () -> BulletinFactory.of(this).createCopyBulletin(getString(R.string.PhotoCopied)).show());
+                } else if (option == OPTION_OPEN_SAVED_MEDIA) {
+                    if (savedMedia != null && savedMedia.isFile()) openSavedMedia(msg, savedMedia);
                 } else if (option == OPTION_SAVE_TO_GALLERY) {
-                    String path = null;
-                    if (!TextUtils.isEmpty(msg.messageOwner.attachPath)) {
-                        File temp = new File(msg.messageOwner.attachPath);
-                        if (temp.exists()) {
-                            path = msg.messageOwner.attachPath;
-                        }
-                    }
-                    if (TextUtils.isEmpty(path)) {
-                        File f = FileLoader.getInstance(getCurrentAccount()).getPathToMessage(msg.messageOwner);
-                        if (f != null && f.exists()) {
-                            path = f.getPath();
-                        }
-                    }
-                    if (!TextUtils.isEmpty(path)) {
-                        MediaController.saveFile(msg, path, getParentActivity(), msg.isVideo() ? 1 : 0, null, null, uri -> {
+                    File file = getSavedMediaFile(msg);
+                    if (file != null) {
+                        MediaController.saveFile(msg, file.getAbsolutePath(), getParentActivity(), video ? 1 : 0, null, null, uri -> {
                             if (getParentActivity() != null) {
                                 BulletinFactory.of(this).createDownloadBulletin(
-                                        msg.isVideo() ? BulletinFactory.FileType.VIDEO : BulletinFactory.FileType.PHOTO,
+                                        video ? BulletinFactory.FileType.VIDEO : BulletinFactory.FileType.PHOTO,
                                         getResourceProvider()
                                 ).show();
                             }
                         });
+                    } else {
+                        BulletinFactory.of(this).createErrorBulletin(app.heartgram.HeartGramLabels.tr(
+                                "Сохранённый файл недоступен", "The saved file is unavailable")).show();
                     }
                 } else if (option == OPTION_SAVE_TO_DOWNLOADS) {
                     ArrayList<MessageObject> messageObjects = new ArrayList<>();
