@@ -245,21 +245,12 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
             BroadcastReceiver networkStateReceiver = new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context context, Intent intent) {
-                    try {
-                        currentNetworkInfo = connectivityManager.getActiveNetworkInfo();
-                    } catch (Throwable ignore) {
-
-                    }
-
-                    boolean isSlow = isConnectionSlow();
-                    for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-                        ConnectionsManager.getInstance(a).checkConnection();
-                        FileLoader.getInstance(a).onNetworkChanged(isSlow);
-                    }
+                    scheduleNetworkRefresh();
                 }
             };
             IntentFilter filter = new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION);
             ApplicationLoader.applicationContext.registerReceiver(networkStateReceiver, filter);
+            ensureCurrentNetworkGet(true);
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -369,6 +360,9 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
         }
 
         super.onCreate();
+        if (org.telegram.utils.twidget.WidgetEngineService.isEngineProcess()) {
+            return;
+        }
         installCrashReportFilter();
 
         // AndroidUtilities must be initialized before FileLog
@@ -632,6 +626,26 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
         return true;
     }*/
 
+    private static final Runnable refreshNetwork = () -> {
+        ensureCurrentNetworkGet(true);
+        final boolean slow = isConnectionSlow();
+        final boolean wakeLocalPush = isNetworkOnline() && shouldRunPushService();
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            ConnectionsManager manager = ConnectionsManager.getInstance(a);
+            manager.checkConnection();
+            if (wakeLocalPush && UserConfig.getInstance(a).isClientActivated()) {
+                manager.resumeNetworkMaybe();
+            }
+            FileLoader.getInstance(a).onNetworkChanged(slow);
+        }
+    };
+
+    private static void scheduleNetworkRefresh() {
+        // A VPN handoff can deliver the broadcast and several callbacks for the same change.
+        AndroidUtilities.cancelRunOnUIThread(refreshNetwork);
+        AndroidUtilities.runOnUIThread(refreshNetwork, 250);
+    }
+
     private static long lastNetworkCheck = -1;
     private static void ensureCurrentNetworkGet() {
         final long now = System.currentTimeMillis();
@@ -648,18 +662,37 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
                 currentNetworkInfo = connectivityManager.getActiveNetworkInfo();
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                     if (networkCallback == null) {
-                        networkCallback = new ConnectivityManager.NetworkCallback() {
+                        ConnectivityManager.NetworkCallback callback = new ConnectivityManager.NetworkCallback() {
+                            private Network validatedNetwork;
+
                             @Override
                             public void onAvailable(@NonNull Network network) {
                                 lastKnownNetworkType = -1;
+                                scheduleNetworkRefresh();
+                            }
+
+                            @Override
+                            public void onLost(@NonNull Network network) {
+                                if (network.equals(validatedNetwork)) validatedNetwork = null;
+                                lastKnownNetworkType = -1;
+                                scheduleNetworkRefresh();
                             }
 
                             @Override
                             public void onCapabilitiesChanged(@NonNull Network network, @NonNull NetworkCapabilities networkCapabilities) {
                                 lastKnownNetworkType = -1;
+                                if (networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                                    if (!network.equals(validatedNetwork)) {
+                                        validatedNetwork = network;
+                                        scheduleNetworkRefresh();
+                                    }
+                                } else if (network.equals(validatedNetwork)) {
+                                    validatedNetwork = null;
+                                }
                             }
                         };
-                        connectivityManager.registerDefaultNetworkCallback(networkCallback);
+                        connectivityManager.registerDefaultNetworkCallback(callback);
+                        networkCallback = callback;
                     }
                 }
             } catch (Throwable ignore) {

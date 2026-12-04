@@ -381,7 +381,8 @@ public class CameraXSession {
      * тяжелее, поэтому 60 → 30 → как получится, и только потом откат на одну линзу.
      */
     private void bindDualUseCases() {
-        final boolean extendedFps = ChatsConfig.extendedFramesPerSecond.Bool();
+        final boolean extendedFps = recorderPrefer60Fps != null
+                ? recorderPrefer60Fps : ChatsConfig.extendedFramesPerSecond.Bool();
         Range<Integer> range = extendedFps ? FPS_60_RANGE : FPS_30_RANGE;
         ConcurrentCamera concurrent = tryBindConcurrentCameras(range);
         if (concurrent == null && extendedFps) {
@@ -404,11 +405,11 @@ public class CameraXSession {
             if (bound.getCameraInfo().getLensFacing() == CameraSelector.LENS_FACING_FRONT) {
                 cameraFront = bound;
                 cameraControlFront = bound.getCameraControl();
-                applyInitialZoom(cameraFront, cameraControlFront);
+                if (!recorderControlsZoom) applyInitialZoom(cameraFront, cameraControlFront);
             } else {
                 cameraBack = bound;
                 cameraControlBack = bound.getCameraControl();
-                applyInitialZoom(cameraBack, cameraControlBack);
+                if (!recorderControlsZoom) applyInitialZoom(cameraBack, cameraControlBack);
             }
             observeCameraState(bound);
         }
@@ -884,6 +885,11 @@ public class CameraXSession {
         return camera == null ? null : camera.getCameraInfo().getZoomState().getValue();
     }
 
+    public ZoomState getZoomState(boolean front) {
+        Camera selected = isDualMode ? (front ? cameraFront : cameraBack) : camera;
+        return selected == null ? null : selected.getCameraInfo().getZoomState().getValue();
+    }
+
     // ---- Переключение камер ----
 
     public void switchCamera() {
@@ -929,11 +935,17 @@ public class CameraXSession {
 
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
     public String getActiveCameraId() {
-        if (camera == null) {
+        return getCameraId(isFrontface);
+    }
+
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    public String getCameraId(boolean front) {
+        Camera selected = isDualMode ? (front ? cameraFront : cameraBack) : camera;
+        if (selected == null) {
             return null;
         }
         try {
-            return Camera2CameraInfo.from(camera.getCameraInfo()).getCameraId();
+            return Camera2CameraInfo.from(selected.getCameraInfo()).getCameraId();
         } catch (Exception e) {
             FileLog.e(e);
             return null;

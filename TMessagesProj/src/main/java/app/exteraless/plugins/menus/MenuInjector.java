@@ -410,7 +410,7 @@ public final class MenuInjector {
                 item = headerItem.lazilyReuseItem(previous.item);
             } else {
                 item = headerItem.lazilyAddSwipeBackItem(
-                        R.drawable.msg_settings_old, null,
+                        R.drawable.msg_plugins, null,
                         LocaleController.getString(R.string.OpenExteraPlugins), wrapper.getSwipeBack());
                 item.setOnClickListener(v -> item.openSwipeBack());
             }

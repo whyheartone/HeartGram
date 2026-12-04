@@ -1535,6 +1535,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             globalObserversGroup = NotificationCenter.getGlobalInstance()
                 .createObserversGroup(this)
                 .add(NotificationCenter.messagePlayingSpeedChanged)
+                .add(NotificationCenter.reloadInterface)
                 .add(NotificationCenter.didStartedCall)
                 .add(NotificationCenter.didEndCall)
                 .add(NotificationCenter.webRtcSpeakerAmplitudeEvent)
@@ -1594,7 +1595,16 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.liveLocationsChanged) {
+        if (id == NotificationCenter.reloadInterface && currentStyle == STYLE_AUDIO_PLAYER) {
+            boolean useMiniPlayer = ExteraConfig.getNewPlayerStyle() && app.exteraless.player.Md3Player.miniEnabled();
+            if (useMiniPlayer != MiniPlayerUiHelper.isActive(miniPlayer)) {
+                updateStyle(STYLE_AUDIO_PLAYER, true);
+            }
+            checkPlayer(false);
+            updateColors();
+            requestLayout();
+            if (getParent() instanceof View parent) parent.invalidate();
+        } else if (id == NotificationCenter.liveLocationsChanged) {
             checkLiveLocation(false);
         } else if (id == NotificationCenter.liveStoryUpdated) {
             checkLiveStory(false);

@@ -808,7 +808,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             @Override
             protected void onDraw(@NonNull Canvas canvas) {
                 hgBadge.setBounds(0, 0, getWidth(), getHeight());
+                // Keep the badge effects out of the adjacent emoji status.
+                canvas.save();
+                canvas.clipRect(-dp(1), -getHeight(), getWidth() * 2, getHeight() * 2);
                 hgBadge.draw(canvas);
+                canvas.restore();
             }
         };
         hgBadgeView.setVisibility(View.INVISIBLE);

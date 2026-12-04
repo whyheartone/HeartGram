@@ -109,8 +109,8 @@ final class RoundVideoGlProcessor {
     private long swapTimingTotalNs;
     private long swapTimingMaxNs;
     private long inputFrames;
-    private long primaryInputFrames;
-    private long secondaryInputFrames;
+    private volatile long primaryInputFrames;
+    private volatile long secondaryInputFrames;
     private long preOriginFrames;
     private long submittedFrames;
     private int syntheticFrames;
@@ -291,6 +291,10 @@ final class RoundVideoGlProcessor {
 
     public void setSecondaryInputActive(boolean secondary) {
         setSecondaryInputActive(secondary, null);
+    }
+
+    public boolean hasReceivedInputFrame(boolean secondary) {
+        return (secondary ? secondaryInputFrames : primaryInputFrames) > 0;
     }
 
     public void setSecondaryInputActive(

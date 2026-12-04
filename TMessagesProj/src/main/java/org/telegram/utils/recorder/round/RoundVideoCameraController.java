@@ -31,6 +31,7 @@ import android.view.View;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.camera.core.SurfaceRequest;
+import androidx.camera.core.ZoomState;
 import androidx.core.content.ContextCompat;
 
 import java.io.IOException;
@@ -180,6 +181,12 @@ final class RoundVideoCameraController {
     private int cameraXBoundGeneration;
     private boolean cameraXOpening;
     private boolean cameraXConfigured;
+    private CameraXInput cameraXActiveInput;
+    private CameraXInput cameraXStandbyInput;
+    private SurfaceRequest cameraXPendingStandby;
+
+    private record CameraXInput(RoundVideoSession.CameraFacing facing, String id, Size size,
+                                float minZoom, float maxZoom, int fps) {}
 
     private HandlerThread cameraThread;
     private volatile Handler cameraHandler;
@@ -780,7 +787,13 @@ final class RoundVideoCameraController {
         final RoundVideoSession.CameraFacing facing = requestedFacing;
         final boolean prefer60 = encoderFrameRate == 60
                 || (encoderFrameRate == 0 && requestedFrameRate == RoundVideoSession.FrameRate.FPS_60);
+        final boolean warmSwitch = recorder == null && CameraXSession.isRoundDualAvailable(context);
         cameraXOpening = true;
+        cameraXActiveInput = cameraXStandbyInput = null;
+        if (cameraXPendingStandby != null) {
+            cameraXPendingStandby.willNotProvideSurface();
+            cameraXPendingStandby = null;
+        }
         configurePreviewBuffer(previewTexture);
         if (previewSurface == null) previewSurface = new Surface(previewTexture);
         handler.removeCallbacks(cameraXStartTimeout);
@@ -789,17 +802,24 @@ final class RoundVideoCameraController {
             if (generation != cameraXGeneration || !active || stopping) return;
             closeCameraXOnMainThread();
             CameraXSession session = new CameraXSession(new CameraXSession.CameraLifecycle(),
-                    request -> onCameraXSurfaceRequested(generation, facing, request));
+                    request -> onCameraXSurfaceRequested(generation, facing,
+                            cameraXSession != null && cameraXSession.isDualMode()
+                                    ? RoundVideoSession.CameraFacing.FRONT : facing, request));
+            if (warmSwitch) {
+                session.setSecondSurfaceProvider(request -> onCameraXSurfaceRequested(generation, facing,
+                        RoundVideoSession.CameraFacing.BACK, request));
+            }
             cameraXSession = session;
             cameraXBoundGeneration = generation;
             session.configureForRecorder(prefer60, error -> postToCameraThread(() -> {
                 if (generation == cameraXGeneration && active && !stopping) reportCameraLoss(error);
             }));
-            session.initCamera(context, facing == RoundVideoSession.CameraFacing.FRONT, false, null);
+            session.initCamera(context, facing == RoundVideoSession.CameraFacing.FRONT, warmSwitch, null);
         });
     }
 
-    private void onCameraXSurfaceRequested(int generation, RoundVideoSession.CameraFacing facing,
+    private void onCameraXSurfaceRequested(int generation, RoundVideoSession.CameraFacing initialFacing,
+                                           RoundVideoSession.CameraFacing facing,
                                            @NonNull SurfaceRequest request) {
         CameraXSession session = cameraXSession;
         Handler handler = cameraHandler;
@@ -807,34 +827,29 @@ final class RoundVideoCameraController {
             request.willNotProvideSurface();
             return;
         }
-        String id = session.getActiveCameraId();
-        float min = session.getMinZoomRatio();
-        float max = session.getMaxZoomRatio();
-        int fps = session.getRecordingFrameRate();
-        if (!handler.post(() -> configureCameraXSurface(generation, facing, id, min, max, fps, request))) {
+        boolean front = facing == RoundVideoSession.CameraFacing.FRONT;
+        ZoomState zoom = session.getZoomState(front);
+        CameraXInput input = new CameraXInput(facing, session.getCameraId(front), request.getResolution(),
+                zoom == null ? 1f : zoom.getMinZoomRatio(), zoom == null ? 1f : zoom.getMaxZoomRatio(),
+                session.getRecordingFrameRate());
+        if (!handler.post(() -> {
+            if (facing == initialFacing) {
+                configureCameraXSurface(generation, input, request);
+            } else {
+                configureCameraXStandby(generation, input, request);
+            }
+        })) {
             request.willNotProvideSurface();
         }
     }
 
-    private void configureCameraXSurface(int generation, RoundVideoSession.CameraFacing facing,
-                                         @Nullable String id, float min, float max, int fps,
-                                         @NonNull SurfaceRequest request) {
+    private void configureCameraXSurface(int generation, CameraXInput input, @NonNull SurfaceRequest request) {
         if (generation != cameraXGeneration || !active || stopping) {
             request.willNotProvideSurface();
             return;
         }
         try {
-            cameraId = id;
-            characteristics = id == null ? null : cameraManager.getCameraCharacteristics(id);
-            selectedFacing = activeFacing = facing;
-            activeCameraResolution = requestedCameraResolution;
-            activeFrameRate = fps >= 60 ? RoundVideoSession.FrameRate.FPS_60 : RoundVideoSession.FrameRate.FPS_30;
-            recordingSize = request.getResolution();
-            sourceCropSize = Math.min(shortSide(recordingSize), getSourceCropSize(outputResolution, activeCameraResolution));
-            minimumZoomRatio = min;
-            maximumZoomRatio = Math.min(max, MAXIMUM_UI_ZOOM_RATIO);
-            diagnostics.log("CameraX zoom range: id=" + id + ", min=" + minimumZoomRatio + ", max=" + maximumZoomRatio);
-            initializeZoomForSelectedCamera();
+            CameraInfo info = applyCameraXInput(input);
             boolean wasSwitch = notifySwitchCompletion;
             if (recorder == null) {
                 createRecordingPipeline();
@@ -854,6 +869,7 @@ final class RoundVideoCameraController {
                             Handler handler = cameraHandler;
                             if (handler != null) handler.removeCallbacks(cameraXStartTimeout);
                             callback.onCameraSwitchFirstFrame();
+                            callback.onConfigured(info, true);
                         }
                     }));
                 }
@@ -871,11 +887,94 @@ final class RoundVideoCameraController {
                     request.willNotProvideSurface();
                 }
             });
-            callback.onConfigured(new CameraInfo(id, facing, activeCameraResolution, activeFrameRate,
-                    recordingSize, minimumZoomRatio, maximumZoomRatio, isTorchAvailable()), wasSwitch);
+            if (!wasSwitch) callback.onConfigured(info, false);
+            if (cameraXPendingStandby != null) {
+                SurfaceRequest standby = cameraXPendingStandby;
+                cameraXPendingStandby = null;
+                configureCameraXStandby(generation, cameraXStandbyInput, standby);
+            }
         } catch (Exception e) {
             request.willNotProvideSurface();
             reportCameraLoss(e);
+        }
+    }
+
+    private CameraInfo applyCameraXInput(CameraXInput input) throws CameraAccessException {
+        cameraXActiveInput = input;
+        cameraId = input.id();
+        characteristics = cameraId == null ? null : cameraManager.getCameraCharacteristics(cameraId);
+        selectedFacing = activeFacing = input.facing();
+        activeCameraResolution = requestedCameraResolution;
+        activeFrameRate = input.fps() >= 60 ? RoundVideoSession.FrameRate.FPS_60 : RoundVideoSession.FrameRate.FPS_30;
+        recordingSize = input.size();
+        sourceCropSize = Math.min(shortSide(recordingSize), getSourceCropSize(outputResolution, activeCameraResolution));
+        minimumZoomRatio = input.minZoom();
+        maximumZoomRatio = Math.min(input.maxZoom(), MAXIMUM_UI_ZOOM_RATIO);
+        initializeZoomForSelectedCamera();
+        diagnostics.log("CameraX zoom range: id=" + cameraId + ", min=" + minimumZoomRatio + ", max=" + maximumZoomRatio);
+        return new CameraInfo(cameraId, activeFacing, activeCameraResolution, activeFrameRate,
+                recordingSize, minimumZoomRatio, maximumZoomRatio, isTorchAvailable());
+    }
+
+    private void configureCameraXStandby(int generation, CameraXInput input, SurfaceRequest request) {
+        if (generation != cameraXGeneration || !active || stopping) {
+            request.willNotProvideSurface();
+            return;
+        }
+        cameraXStandbyInput = input;
+        if (glProcessor == null) {
+            if (cameraXPendingStandby != null) cameraXPendingStandby.willNotProvideSurface();
+            cameraXPendingStandby = request;
+            return;
+        }
+        try {
+            CameraCharacteristics standbyCharacteristics = input.id() == null
+                    ? null : cameraManager.getCameraCharacteristics(input.id());
+            glProcessor.configureSecondaryInput(input.size(),
+                    Math.min(shortSide(input.size()), getSourceCropSize(outputResolution, requestedCameraResolution)),
+                    isCameraTimestampRealtime(standbyCharacteristics));
+            Surface surface = secondaryRecordingSurface;
+            mainHandler.post(() -> {
+                if (generation == cameraXGeneration && active && !stopping) {
+                    request.provideSurface(surface, ContextCompat.getMainExecutor(context), result -> {});
+                } else {
+                    request.willNotProvideSurface();
+                }
+            });
+        } catch (CameraAccessException | IllegalArgumentException e) {
+            cameraXStandbyInput = null;
+            request.willNotProvideSurface();
+            diagnostics.log("CameraX concurrent standby unavailable: " + e);
+        }
+    }
+
+    private boolean switchWarmCameraX(RoundVideoSession.CameraFacing facing) {
+        CameraXInput standby = cameraXStandbyInput;
+        if (standby == null || standby.facing() != facing
+                || !glProcessor.hasReceivedInputFrame(!activeInputSecondary)) return false;
+        CameraXInput previous = cameraXActiveInput;
+        try {
+            CameraInfo info = applyCameraXInput(standby);
+            cameraXStandbyInput = previous;
+            activeInputSecondary = !activeInputSecondary;
+            int generation = cameraXGeneration;
+            glProcessor.setSecondaryInputActive(activeInputSecondary, () -> postToCameraThread(() -> {
+                if (generation != cameraXGeneration || !active || stopping) return;
+                switchingCamera = notifySwitchCompletion = false;
+                callback.onCameraSwitchFirstFrame();
+                callback.onConfigured(info, true);
+                diagnostics.log("camera switch path: CAMERAX_CONCURRENT, elapsedMs=" + elapsedMs(cameraSwitchStartedNs));
+            }));
+            mainHandler.post(() -> {
+                if (generation != cameraXGeneration || cameraXSession == null || !active || stopping) return;
+                cameraXSession.setTorchEnabled(false);
+                cameraXSession.switchCamera();
+                applyCameraXZoomOnMainThread();
+            });
+            return true;
+        } catch (CameraAccessException | IllegalArgumentException e) {
+            diagnostics.log("CameraX concurrent switch unavailable: " + e);
+            return false;
         }
     }
 
@@ -1002,6 +1101,7 @@ final class RoundVideoCameraController {
         cameraSwitchStartedNs = SystemClock.elapsedRealtimeNanos();
         diagnostics.log("camera device switch started: from=" + activeFacing + ", to=" + facing);
         if (useCameraX) {
+            if (switchWarmCameraX(facing)) return;
             glProcessor.beginCameraSwitch(activeFacing, facing, true);
             cameraXConfigured = false;
             openCameraXIfReady();
@@ -2772,6 +2872,11 @@ final class RoundVideoCameraController {
         if (useCameraX) {
             ++cameraXGeneration;
             cameraXConfigured = cameraXOpening = false;
+            cameraXActiveInput = cameraXStandbyInput = null;
+            if (cameraXPendingStandby != null) {
+                cameraXPendingStandby.willNotProvideSurface();
+                cameraXPendingStandby = null;
+            }
             Handler handler = cameraHandler;
             if (handler != null) handler.removeCallbacks(cameraXStartTimeout);
             mainHandler.post(this::closeCameraXOnMainThread);
