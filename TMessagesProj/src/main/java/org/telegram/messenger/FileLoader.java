@@ -8,6 +8,8 @@
 
 package org.telegram.messenger;
 
+import com.radolyn.ayugram.messages.AyuMessagesController;
+
 import android.text.TextUtils;
 import android.util.SparseArray;
 
@@ -1047,6 +1049,9 @@ public class FileLoader extends BaseController {
                 }
                 if (parentObject instanceof MessageObject) {
                     MessageObject messageObject = (MessageObject) parentObject;
+                    if (!operation.isPreloadVideoOperation()) {
+                        AyuMessagesController.stageDownloadedRound(messageObject, finalFile);
+                    }
                     if (document != null && messageObject.putInDownloadsStore && !messageObject.isAnyKindOfSticker() && isOwnMediaDocument(messageObject, document)) {
                         getDownloadController().onDownloadComplete(messageObject);
                     }

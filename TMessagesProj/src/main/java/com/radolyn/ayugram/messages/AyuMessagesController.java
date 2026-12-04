@@ -27,7 +27,9 @@ import com.radolyn.ayugram.proprietary.AyuHistoryHook;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.ImageLoader;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.UserConfig;
@@ -214,6 +216,39 @@ public class AyuMessagesController {
             }
             AyuMessageUtils.stageViewOnceMessage(prefs);
         }
+    }
+
+    public static void downloadIncomingRound(MessageObject message) {
+        if (message.isOut() || !message.isRoundVideo() || message.isAyuDeleted() || message.getDocument() == null
+                || !AyuMessageUtils.shouldSaveMedia(message.currentAccount, message.getDialogId())) return;
+        Utilities.globalQueue.postRunnable(() -> {
+            AyuSavePreferences prefs = new AyuSavePreferences(message.messageOwner, message.currentAccount);
+            prefs.setDialogId(message.getDialogId());
+            if (!AyuSavePreferences.saveDeletedMessageFor(prefs.getAccountId(), prefs.getDialogId(), prefs.getFromUserId())) return;
+            boolean viewOnce = AyuMessageUtils.isViewOnceMedia(prefs.getMessage());
+            if (viewOnce && AyuMessageUtils.copyViewOnceAttachment(prefs).isFile()) {
+                AyuMessageUtils.stageViewOnceMessage(prefs);
+                return;
+            }
+            FileLoader loader = FileLoader.getInstance(message.currentAccount);
+            if (!viewOnce && loader.getPathToMessage(prefs.getMessage()).isFile()) return;
+            loader.loadFile(message.getDocument(), message, FileLoader.PRIORITY_NORMAL,
+                    viewOnce ? (message.shouldEncryptPhotoOrVideo() ? ImageLoader.CACHE_TYPE_ENCRYPTED : 1) : 0);
+        });
+    }
+
+    public static void stageDownloadedRound(MessageObject message, File file) {
+        if (message.isOut() || !message.isRoundOnce()
+                || !AyuMessageUtils.shouldSaveMedia(message.currentAccount, message.getDialogId())) return;
+        Utilities.globalQueue.postRunnable(() -> {
+            if (!AyuMessageUtils.isViewOnceMedia(message.messageOwner)) return;
+            AyuSavePreferences prefs = new AyuSavePreferences(message.messageOwner, message.currentAccount);
+            prefs.setDialogId(message.getDialogId());
+            if (AyuSavePreferences.saveDeletedMessageFor(prefs.getAccountId(), prefs.getDialogId(), prefs.getFromUserId())
+                    && AyuMessageUtils.copyViewOnceAttachment(prefs, file).isFile()) {
+                AyuMessageUtils.stageViewOnceMessage(prefs);
+            }
+        });
     }
 
     public TLRPC.Message recoverViewOnce(AyuSavePreferences prefs) {

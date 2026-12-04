@@ -20635,6 +20635,8 @@ public class MessagesController extends BaseController implements NotificationCe
                 if (MessageHelper.getInstance(currentAccount).isBlockedOrFiltered(message)) {
                     message.messageOwner.unread = false;
                     message.messageOwner.media_unread = false;
+                } else {
+                    AyuMessagesController.downloadIncomingRound(message);
                 }
                 if (lastMessage == null || (!isEncryptedChat && message.getId() > lastMessage.getId() || (isEncryptedChat || message.getId() < 0 && lastMessage.getId() < 0) && message.getId() < lastMessage.getId()) || message.messageOwner.date > lastMessage.messageOwner.date) {
                     lastMessage = message;
