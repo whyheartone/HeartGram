@@ -119,6 +119,8 @@ public class NotificationsService extends Service {
             lastVisibleState = visible;
         } catch (Throwable e) {
             Log.e("HeartGram", "Failed to start push service", e);
+            MessagesController.getGlobalNotificationsSettings().edit()
+                    .putLong("lastPushServiceStartFailure", System.currentTimeMillis()).apply();
         }
     }
 

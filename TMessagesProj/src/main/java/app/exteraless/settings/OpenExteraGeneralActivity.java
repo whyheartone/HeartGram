@@ -1008,6 +1008,14 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         text.append("foreground service running: ").append(org.telegram.messenger.NotificationsService.isForegroundRunning()).append('\n');
         text.append("foreground service last start: ")
                 .append(serviceStart == 0 ? "never" : LocaleController.formatDateTime(serviceStart / 1000L, true)).append('\n');
+        final android.content.SharedPreferences diagnostics = MessagesController.getGlobalNotificationsSettings();
+        final long catchUp = diagnostics.getLong("lastBackgroundPushSync", 0);
+        text.append("last background sync attempt: ").append(catchUp == 0 ? "never"
+                : LocaleController.formatDateTime(catchUp / 1000L, true) + " ("
+                + diagnostics.getString("lastBackgroundPushSyncSource", "") + ")").append('\n');
+        final long serviceFailure = diagnostics.getLong("lastPushServiceStartFailure", 0);
+        text.append("last service start failure: ").append(serviceFailure == 0 ? "never"
+                : LocaleController.formatDateTime(serviceFailure / 1000L, true)).append('\n');
         text.append("push connection: ").append(ConnectionsManager
                 .getInstance(UserConfig.selectedAccount).isPushConnectionEnabled()).append('\n');
         text.append("os notifications: ").append(osNotificationsEnabled()).append('\n');

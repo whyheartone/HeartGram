@@ -26,7 +26,17 @@ public class AppStartReceiver extends BroadcastReceiver {
                 ApplicationLoader.startPushService();
             });
         } else if ("org.telegram.start".equals(action)) {
-            AndroidUtilities.runOnUIThread(ApplicationLoader::startPushService);
+            if (!NotificationsService.isForegroundRunning()) {
+                ApplicationLoader.postInitApplication();
+                if (ApplicationLoader.shouldRunPushService()) {
+                    if (ApplicationLoader.hasDefaultNetwork()) {
+                        ApplicationLoader.catchUpBackgroundPush("alarm");
+                    } else {
+                        PushNetworkRecoveryJob.schedule(context);
+                    }
+                    ApplicationLoader.startPushService();
+                }
+            }
         }
     }
 }

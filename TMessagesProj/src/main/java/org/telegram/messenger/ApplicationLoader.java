@@ -520,25 +520,16 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
                     } else {
                         applicationContext.startService(new Intent(applicationContext, NotificationsService.class));
                     }
-
-                    Log.d("TFOSS", "Trying to start push service every 10 minutes");
-                    // Telegram-FOSS: unconditionally enable push service
-                    AlarmManager am = (AlarmManager) applicationContext.getSystemService(Context.ALARM_SERVICE);
-                    if (am != null) {
-                        Intent i = new Intent("org.telegram.start");
-                        i.setPackage(applicationContext.getPackageName());
-                        int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
-                        pendingIntent = PendingIntent.getBroadcast(applicationContext, 0, i, flags);
-
-                        am.cancel(pendingIntent);
-                        am.setInexactRepeating(AlarmManager.RTC_WAKEUP, System.currentTimeMillis(), 10 * 60 * 1000, pendingIntent);
-                    }
-                } catch (Throwable e) {
-                    Log.e("TFOSS", "Failed to start push service", e);
+                } catch (Exception e) {
+                    Log.e("HeartGram", "Failed to start push service", e);
+                    MessagesController.getGlobalNotificationsSettings().edit()
+                            .putLong("lastPushServiceStartFailure", System.currentTimeMillis()).apply();
                 }
+                schedulePushServiceAlarm();
             });
 
         } else AndroidUtilities.runOnUIThread(() -> {
+            PushNetworkRecoveryJob.cancel(applicationContext);
             applicationContext.stopService(new Intent(applicationContext, NotificationsService.class));
 
             AlarmManager alarm = (AlarmManager) applicationContext.getSystemService(Context.ALARM_SERVICE);
@@ -560,9 +551,27 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
                 }
                 if (pendingIntent != null) {
                     alarm.cancel(pendingIntent);
+                    pendingIntent = null;
                 }
             }
         });
+    }
+
+    private static void schedulePushServiceAlarm() {
+        if (pendingIntent != null) {
+            return;
+        }
+        AlarmManager alarm = (AlarmManager) applicationContext.getSystemService(Context.ALARM_SERVICE);
+        if (alarm == null) {
+            return;
+        }
+        Intent intent = new Intent("org.telegram.start").setPackage(applicationContext.getPackageName());
+        PendingIntent restartAlarm = PendingIntent.getBroadcast(applicationContext, 0, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        final long interval = 10 * 60 * 1000L;
+        alarm.setInexactRepeating(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + interval, interval, restartAlarm);
+        pendingIntent = restartAlarm;
     }
 
     @Override
@@ -629,16 +638,60 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
     private static final Runnable refreshNetwork = () -> {
         ensureCurrentNetworkGet(true);
         final boolean slow = isConnectionSlow();
-        final boolean wakeLocalPush = isNetworkOnline() && shouldRunPushService();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             ConnectionsManager manager = ConnectionsManager.getInstance(a);
             manager.checkConnection();
-            if (wakeLocalPush && UserConfig.getInstance(a).isClientActivated()) {
-                manager.resumeNetworkMaybe();
-            }
             FileLoader.getInstance(a).onNetworkChanged(slow);
         }
+        if (!shouldRunPushService()) {
+            return;
+        }
+        if (hasDefaultNetwork()) {
+            catchUpBackgroundPush("network");
+        } else {
+            PushNetworkRecoveryJob.schedule(applicationContext);
+        }
     };
+
+    private static long lastBackgroundPushSyncElapsed = -1;
+
+    static boolean hasDefaultNetwork() {
+        return connectivityManager != null && connectivityManager.getActiveNetwork() != null;
+    }
+
+    static void catchUpBackgroundPush(String source) {
+        Utilities.stageQueue.postRunnable(() -> syncBackgroundPush(source));
+    }
+
+    static void syncBackgroundPush(String source) {
+        if ((!mainInterfacePaused && isScreenOn) || !shouldRunPushService() || !hasDefaultNetwork()) {
+            return;
+        }
+        final long now = SystemClock.elapsedRealtime();
+        if (lastBackgroundPushSyncElapsed >= 0 && now - lastBackgroundPushSyncElapsed < 2_000L) {
+            return;
+        }
+        lastBackgroundPushSyncElapsed = now;
+        boolean requested = false;
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (!UserConfig.getInstance(a).isClientActivated()) {
+                continue;
+            }
+            if (!requested) {
+                KeepAliveJob.startJob();
+                requested = true;
+            }
+            ConnectionsManager manager = ConnectionsManager.getInstance(a);
+            manager.checkConnection();
+            manager.resumeNetworkMaybe();
+            MessagesController.getInstance(a).getDifference();
+        }
+        if (requested) {
+            MessagesController.getGlobalNotificationsSettings().edit()
+                    .putLong("lastBackgroundPushSync", System.currentTimeMillis())
+                    .putString("lastBackgroundPushSyncSource", source).apply();
+        }
+    }
 
     private static void scheduleNetworkRefresh() {
         // A VPN handoff can deliver the broadcast and several callbacks for the same change.
