@@ -2155,7 +2155,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             final float filterTabsVisibility = getFilterTabsVisibilityFactor(false);
             final float topPanelsVisibility = topPanelLayout != null ? topPanelLayout.getMetadata().getTotalVisibility() : 0f;
 
-            final float filterTabsHeight = getFolderStripHeight() + dp(14);
+            final float filterTabsHeight = getFolderStripHeight();
             t += (int) (filterTabsHeight * filterTabsVisibility);
             additionalPadding += (int) (filterTabsHeight * filterTabsVisibility);
 
@@ -6980,7 +6980,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (filterTabsView != null) {
             filterTabsView.setTranslationY(totalOffset - searchOffset);
             filtersTabVisibility = filterTabsView.getAlpha();
-            filtersTabHeight = (getFolderStripHeight() + dp(7)) * filtersTabVisibility;
+            filtersTabHeight = (getFolderStripHeight() - filterTabsView.getPaddingBottom()) * filtersTabVisibility;
             totalOffset += filtersTabHeight;
         }
 
