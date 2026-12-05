@@ -668,7 +668,9 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
             return;
         }
         final long now = SystemClock.elapsedRealtime();
-        if (lastBackgroundPushSyncElapsed >= 0 && now - lastBackgroundPushSyncElapsed < 2_000L) {
+        // The service tick and alarm can fire together. Network handoffs can retry sooner.
+        final long minInterval = "service".equals(source) || "alarm".equals(source) ? 120_000L : 2_000L;
+        if (lastBackgroundPushSyncElapsed >= 0 && now - lastBackgroundPushSyncElapsed < minInterval) {
             return;
         }
         lastBackgroundPushSyncElapsed = now;
@@ -684,7 +686,7 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
             ConnectionsManager manager = ConnectionsManager.getInstance(a);
             manager.checkConnection();
             manager.resumeNetworkMaybe();
-            MessagesController.getInstance(a).getDifference();
+            MessagesController.getInstance(a).getDifferenceForBackgroundPush();
         }
         if (requested) {
             MessagesController.getGlobalNotificationsSettings().edit()

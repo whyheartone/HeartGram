@@ -15382,7 +15382,16 @@ public class MessagesController extends BaseController implements NotificationCe
         getDifference(getMessagesStorage().getLastPtsValue(), getMessagesStorage().getLastDateValue(), getMessagesStorage().getLastQtsValue(), false);
     }
 
+    void getDifferenceForBackgroundPush() {
+        getDifference(getMessagesStorage().getLastPtsValue(), getMessagesStorage().getLastDateValue(),
+                getMessagesStorage().getLastQtsValue(), false, true);
+    }
+
     public void getDifference(int pts, int date, int qts, boolean slice) {
+        getDifference(pts, date, qts, slice, false);
+    }
+
+    private void getDifference(int pts, int date, int qts, boolean slice, boolean backgroundPushSync) {
         registerForPush(SharedConfig.pushType, SharedConfig.pushString);
         if (getMessagesStorage().getLastPtsValue() == 0) {
             loadCurrentState();
@@ -15413,7 +15422,14 @@ public class MessagesController extends BaseController implements NotificationCe
             FileLog.d("getDifference: isUpdating = true");
         }
         getConnectionsManager().setIsUpdating(true);
+        if (backgroundPushSync) {
+            notificationsPreferences.edit().putLong("lastBackgroundDifferenceRequest", System.currentTimeMillis()).apply();
+        }
         getConnectionsManager().sendRequest(req, (response, error) -> {
+            if (backgroundPushSync) {
+                notificationsPreferences.edit().putLong("lastBackgroundDifferenceReply", System.currentTimeMillis())
+                        .putInt("lastBackgroundDifferenceError", error == null ? 0 : error.code).apply();
+            }
             if (error == null) {
                 TLRPC.updates_Difference res = (TLRPC.updates_Difference) response;
                 if (res instanceof TLRPC.TL_updates_differenceTooLong) {

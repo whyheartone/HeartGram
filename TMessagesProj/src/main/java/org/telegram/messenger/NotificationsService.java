@@ -39,6 +39,7 @@ public class NotificationsService extends Service {
         @Override
         public void run() {
             keepConnectionsAlive();
+            ApplicationLoader.catchUpBackgroundPush("service");
             Utilities.stageQueue.postRunnable(this, 240_000L);
         }
     };

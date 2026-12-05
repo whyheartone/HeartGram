@@ -994,6 +994,15 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                 final long internal = MessagesController.getNotificationsSettings(a).getLong("lastInternalPush", 0);
                 text.append("account ").append(a).append(" last internal push: ")
                         .append(internal == 0 ? "never" : LocaleController.formatDateTime(internal / 1000L, true)).append('\n');
+                final android.content.SharedPreferences pushDiagnostics = MessagesController.getNotificationsSettings(a);
+                final long request = pushDiagnostics.getLong("lastBackgroundDifferenceRequest", 0);
+                final long reply = pushDiagnostics.getLong("lastBackgroundDifferenceReply", 0);
+                final int error = pushDiagnostics.getInt("lastBackgroundDifferenceError", 0);
+                text.append("account ").append(a).append(" last background request: ")
+                        .append(request == 0 ? "never" : LocaleController.formatDateTime(request / 1000L, true)).append('\n');
+                text.append("account ").append(a).append(" last background reply: ")
+                        .append(reply == 0 ? "never" : LocaleController.formatDateTime(reply / 1000L, true)
+                                + (error == 0 ? " (ok)" : " (RPC " + error + ")")).append('\n');
             }
         }
         text.append("last push: ").append(SharedConfig.pushLastReceivedTime <= 0 ? "never"
