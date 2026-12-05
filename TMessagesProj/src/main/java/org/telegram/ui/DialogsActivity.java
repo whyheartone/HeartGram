@@ -1384,6 +1384,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         @Override
         public boolean onInterceptTouchEvent(MotionEvent ev) {
             int action = ev.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN && filterTabsView != null
+                    && filterTabsView.getVisibility() == View.VISIBLE
+                    && ev.getX() >= filterTabsView.getX() && ev.getX() < filterTabsView.getX() + filterTabsView.getWidth()
+                    && ev.getY() >= filterTabsView.getY() && ev.getY() < filterTabsView.getY() + filterTabsView.getHeight()) {
+                return false;
+            }
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 if (actionBar.isActionModeShowed()) {
                     allowMoving = true;
@@ -2149,7 +2155,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             final float filterTabsVisibility = getFilterTabsVisibilityFactor(false);
             final float topPanelsVisibility = topPanelLayout != null ? topPanelLayout.getMetadata().getTotalVisibility() : 0f;
 
-            final float filterTabsHeight = dp(36 + 14) + (filterTabsView != null ? filterTabsView.getUnreadOnlyBannerHeight() : 0);
+            final float filterTabsHeight = getFolderStripHeight() + dp(14);
             t += (int) (filterTabsHeight * filterTabsVisibility);
             additionalPadding += (int) (filterTabsHeight * filterTabsVisibility);
 
@@ -3768,10 +3774,18 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         ) {
             filterTabsView = new FilterTabsView(context, resourceProvider) {
                 @Override
-                public boolean onInterceptTouchEvent(MotionEvent ev) {
-                    getParent().requestDisallowInterceptTouchEvent(true);
-                    maybeStartTracking = false;
-                    return super.onInterceptTouchEvent(ev);
+                public boolean dispatchTouchEvent(MotionEvent ev) {
+                    if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                        maybeStartTracking = false;
+                    }
+                    return super.dispatchTouchEvent(ev);
+                }
+
+                @Override
+                public boolean onTouchEvent(MotionEvent ev) {
+                    // Keep drags from gaps between folders in the folder strip.
+                    return true;
                 }
 
                 @Override
@@ -6923,6 +6937,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    private float getFolderStripHeight() {
+        return filterTabsView == null ? 0
+                : dp(FilterTabsView.TABS_HEIGHT_DP) + filterTabsView.getPaddingTop()
+                + filterTabsView.getPaddingBottom() + filterTabsView.getUnreadOnlyBannerHeight();
+    }
+
     private void updateContextViewPosition() {
         float searchTabsHeight = 0;
         if (searchTabsAndFiltersLayout != null && searchTabsAndFiltersLayout.getVisibility() != View.GONE) {
@@ -6960,7 +6980,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (filterTabsView != null) {
             filterTabsView.setTranslationY(totalOffset - searchOffset);
             filtersTabVisibility = filterTabsView.getAlpha();
-            filtersTabHeight = (dp(36 + 7) + filterTabsView.getUnreadOnlyBannerHeight()) * filtersTabVisibility;
+            filtersTabHeight = (getFolderStripHeight() + dp(7)) * filtersTabVisibility;
             totalOffset += filtersTabHeight;
         }
 

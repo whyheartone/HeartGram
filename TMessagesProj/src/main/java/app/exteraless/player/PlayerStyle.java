@@ -34,6 +34,7 @@ public final class PlayerStyle {
     public static final int MINI_COVER_ROUNDED = 0;
     public static final int MINI_COVER_ROUND = 1;
     public static final int MINI_COVER_HIDDEN = 2;
+    public static final int MINI_COVER_SQUARE = 3;
 
     public static final int MINI_SHAPE_ROUNDED = 0;
     public static final int MINI_SHAPE_PILL = 1;
@@ -188,11 +189,15 @@ public final class PlayerStyle {
     }
 
     public static int miniCover() {
-        return choice(AppearanceConfig.playerMiniCover, MINI_COVER_HIDDEN);
+        return choice(AppearanceConfig.playerMiniCover, MINI_COVER_SQUARE);
     }
 
     public static int miniCoverRadiusPx(int coverSizePx) {
-        return miniCover() == MINI_COVER_ROUND ? coverSizePx / 2 : Math.min(dp(9), coverSizePx / 2);
+        return switch (miniCover()) {
+            case MINI_COVER_ROUND -> coverSizePx / 2;
+            case MINI_COVER_SQUARE -> 0;
+            default -> Math.min(dp(9), coverSizePx / 2);
+        };
     }
 
     public static int miniCornerRadiusDp() {

@@ -79,6 +79,7 @@
     <string name="OEPlayerPreviewTitle">Track title</string>
     <string name="OEPlayerPreviewArtist">Artist</string>
     <string name="OEPlayerStyleMini">Mini player</string>
+    <string name="OEPlayerMiniCoverSquare">Square</string>
     <string name="OEPlayerMiniCoverRounded">Rounded</string>
     <string name="OEPlayerMiniCoverRound">Round</string>
     <string name="OEPlayerMiniCoverHidden">Hidden</string>

@@ -254,7 +254,8 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
             card.setLayoutParams(cardParams);
         }
         card.setPadding(dp((height - coverSize) / 2f), 0, dp(6), 0);
-        cardRadius = shape == PlayerStyle.MINI_SHAPE_PILL ? dp(height) / 2f : dp(shape == PlayerStyle.MINI_SHAPE_SQUARE ? 10 : 20);
+        cardRadius = shape == PlayerStyle.MINI_SHAPE_PILL
+                ? dp(height) / 2f : Math.min(dp(PlayerStyle.miniCornerRadiusDp()), dp(height) / 2f);
         cardBg.setCornerRadius(cardRadius);
         card.invalidateOutline();
 

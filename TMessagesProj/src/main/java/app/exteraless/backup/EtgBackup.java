@@ -500,6 +500,7 @@ public final class EtgBackup {
         bool(list, "navigationDrawer", AppearanceConfig.navigationDrawer);
         bool(list, "immersiveDrawerAnimation", AppearanceConfig.immersiveDrawerAnimation);
         bool(list, "showFeedTab", AppearanceConfig.showFeedTab);
+        bool(list, "showTelegramNewsTab", AppearanceConfig.showTelegramNewsTab);
         bool(list, "hideStickerTime", NekoConfig.hideTimeForSticker);
         list.add(new Entry(SECTION_EXTERA, "stickerTimeMode", KIND_INT, 0, 2, null,
                 () -> new JsonPrimitive(ChatsConfig.stickerTimeMode()),

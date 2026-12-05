@@ -69,6 +69,7 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
     private static final int ID_HIDE_CALLS_TAB = -109;
     private static final int ID_HIDE_PROFILE_TAB = -110;
     private static final int ID_ALWAYS_DOWNLOADS = -111;
+    private static final int ID_TELEGRAM_NEWS_TAB = -112;
 
     /** Кнопка «добавить разделитель». */
     private static final int ID_ADD_DIVIDER = -200;
@@ -174,6 +175,11 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
                     .setChecked(NaConfig.INSTANCE.getMainTabsHideCallsSettings().Bool()));
             items.add(UItem.asCheck(ID_HIDE_PROFILE_TAB, getString(R.string.MainTabsHideProfile))
                     .setChecked(NaConfig.INSTANCE.getMainTabsHideProfile().Bool()));
+            items.add(UItem.asCheck(ID_TELEGRAM_NEWS_TAB, getString(R.string.HGDrawerTelegramNews))
+                    .setChecked(AppearanceConfig.showTelegramNewsTab.Bool()));
+            if (!getMessagesController().newsFeedAllowed()) {
+                items.add(UItem.asShadow(getString(R.string.HGDrawerTelegramNewsUnavailable)));
+            }
         }
         items.add(UItem.asShadow(null));
 
@@ -381,6 +387,13 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
         if (id == ID_HIDE_TAB_TITLES || id == ID_HIDE_CONTACTS_TAB
                 || id == ID_HIDE_CALLS_TAB || id == ID_HIDE_PROFILE_TAB) {
             toggleMainTab(mainTabConfig(id));
+            return;
+        }
+        if (id == ID_TELEGRAM_NEWS_TAB) {
+            ConfigItem news = AppearanceConfig.showTelegramNewsTab;
+            news.setConfigBool(!news.Bool());
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.telegramNewsTabVisibleToggled);
+            update();
             return;
         }
         if (id == ID_ALWAYS_DOWNLOADS) {

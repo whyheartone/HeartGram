@@ -296,7 +296,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         this(true, account);
     }
 
-    private NewsActivity(boolean fromDrawer, int account) {
+    NewsActivity(boolean fromDrawer, int account) {
         this.fromDrawer = fromDrawer;
         setCurrentAccount(account);
         timed = FeedReports.timed(account);

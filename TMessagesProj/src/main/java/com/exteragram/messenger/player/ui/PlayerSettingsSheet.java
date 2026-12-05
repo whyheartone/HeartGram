@@ -428,12 +428,11 @@ public class PlayerSettingsSheet extends BottomSheet {
         addSegmented(appearanceCard, "playerMiniCover", new String[]{
                 getString(R.string.OEPlayerMiniCoverRounded),
                 getString(R.string.OEPlayerMiniCoverRound),
-                getString(R.string.OEPlayerMiniCoverHidden)
+                getString(R.string.OEPlayerMiniCoverHidden),
+                getString(R.string.OEPlayerMiniCoverSquare)
         }, app.exteraless.player.PlayerStyle::miniCover, index -> {
             AppearanceConfig.playerMiniCover.setConfigInt(index);
-            previewView.refresh();
-            refreshParts();
-            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+            reloadPlayerAppearance();
         });
 
         final ViewGroup chips = createToggleGroup(context, appearanceCard);
@@ -470,6 +469,7 @@ public class PlayerSettingsSheet extends BottomSheet {
     }
 
     private void reloadPlayerAppearance() {
+        app.exteraless.player.PlayerMiniView.styleChanged();
         previewView.refresh();
         refreshParts();
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);

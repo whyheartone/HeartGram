@@ -415,6 +415,7 @@ public class NotificationCenter {
 
     public static final int feedNeedReload = totalEvents++;
     public static final int feedTabVisibleToggled = totalEvents++;
+    public static final int telegramNewsTabVisibleToggled = totalEvents++;
     public static final int pillStackLayoutChanged = totalEvents++;
     public static final int pillStackSettingsChanged = totalEvents++;
     public static final int audioInfoLoaded = totalEvents++;

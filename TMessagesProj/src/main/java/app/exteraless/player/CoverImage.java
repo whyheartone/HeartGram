@@ -4,8 +4,11 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Outline;
 import android.graphics.RectF;
 import android.graphics.drawable.BitmapDrawable;
+import android.view.View;
+import android.view.ViewOutlineProvider;
 
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.MessageObject;
@@ -32,6 +35,13 @@ public class CoverImage extends BackupImageView {
     public CoverImage(Context context, int noteSizeDp) {
         super(context);
         note = PlayerIcon.stroke(PlayerIcon.NOTE, noteSizeDp);
+        setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+            }
+        });
+        setClipToOutline(true);
         getImageReceiver().setDelegate((imageReceiver, set, thumb, memCache) -> {
             if (set) {
                 onBitmap(imageReceiver.getBitmap());
@@ -47,6 +57,7 @@ public class CoverImage extends BackupImageView {
     public void setRadius(int r) {
         radius = r;
         setRoundRadius(r);
+        invalidateOutline();
         invalidate();
     }
 

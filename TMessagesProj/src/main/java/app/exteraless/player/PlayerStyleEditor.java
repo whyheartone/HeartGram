@@ -166,7 +166,8 @@ public class PlayerStyleEditor extends LinearLayout {
         addInfo(R.string.OEPlayerMiniMoveHint);
         addInfo(R.string.OEPlayerStyleCover);
         addSegmented(new String[]{
-                getString(R.string.OEPlayerMiniCoverRounded), getString(R.string.OEPlayerMiniCoverRound), getString(R.string.OEPlayerMiniCoverHidden)
+                getString(R.string.OEPlayerMiniCoverRounded), getString(R.string.OEPlayerMiniCoverRound),
+                getString(R.string.OEPlayerMiniCoverHidden), getString(R.string.OEPlayerMiniCoverSquare)
         }, PlayerStyle::miniCover, value -> {
             AppearanceConfig.playerMiniCover.setConfigInt(value);
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);

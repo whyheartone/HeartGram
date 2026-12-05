@@ -79,6 +79,7 @@
     <string name="OEPlayerPreviewTitle">Название трека</string>
     <string name="OEPlayerPreviewArtist">Исполнитель</string>
     <string name="OEPlayerStyleMini">Мини-плеер</string>
+    <string name="OEPlayerMiniCoverSquare">Квадрат</string>
     <string name="OEPlayerMiniCoverRounded">Скруглённая</string>
     <string name="OEPlayerMiniCoverRound">Круглая</string>
     <string name="OEPlayerMiniCoverHidden">Скрыта</string>

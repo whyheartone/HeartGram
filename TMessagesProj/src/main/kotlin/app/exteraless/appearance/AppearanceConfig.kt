@@ -573,6 +573,9 @@ object AppearanceConfig {
         return showFeedTab.Bool()
     }
 
+    @JvmField
+    val showTelegramNewsTab = addConfig("OEAppearanceShowTelegramNewsTab", ConfigItem.configTypeBool, true)
+
     /** Счётчик непрочитанных постов на вкладке ленты. */
     @JvmField
     val showFeedUnreadCounter =

@@ -25,6 +25,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
+import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
@@ -38,6 +39,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.view.ViewGroup;
 import android.view.ViewConfiguration;
 import android.view.ViewParent;
@@ -1042,6 +1044,13 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
 
         CoverView(Context context, Utilities.Callback<ImageReceiver> onImageSet) {
             super(context);
+            setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), coverRadius);
+                }
+            });
+            setClipToOutline(true);
             this.onImageSet = onImageSet;
             for (int i = 0; i < 2; i++) {
                 final int index = i;
@@ -1073,6 +1082,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
                 return;
             }
             coverRadius = radius;
+            invalidateOutline();
             for (int i = 0; i < 2; i++) {
                 receivers[i].setRoundRadius(radius);
             }

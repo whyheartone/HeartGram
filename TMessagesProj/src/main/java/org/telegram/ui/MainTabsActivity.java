@@ -116,20 +116,9 @@ import xyz.nextalone.nagram.NaConfig;
 public class MainTabsActivity extends ViewPagerActivity implements NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target {
 
     public static final int TABS_COUNT = 4;
-    /**
-     * The first two pages follow the news_feed app config: News, Chats when it lets this user have News; Chats, Contacts
-     * when it doesn't. The app starts at Chats either way ({@link #getStartPosition}).
-     */
     private int positionChats() {
         return getPositionChats();
     }
-    private int positionNewsOrContacts() {
-        return getPositionContacts();
-    }
-    /** Settings, or Calls when the user asked for that tab; with News there is no Calls tab. */
-    private static final int POSITION_CALLS_OR_SETTINGS = 2;
-    private static final int POSITION_PROFILE = 3;
-
     private static final int INDEX_CHATS = 0;
     private static final int INDEX_NEWS = 1;
     private static final int INDEX_CONTACTS = 2;
@@ -142,9 +131,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (index == INDEX_CHATS) {
             return getPositionChats();
         } else if (index == INDEX_NEWS) {
-            return newsTabShown && !isFeedTabEnabled() ? getPositionContacts() : -1;
+            return getPositionTelegramNews();
         } else if (index == INDEX_CONTACTS) {
-            return newsTabShown || isFeedTabEnabled() || MainTabsHelper.isContactsTabHidden() ? -1 : getPositionContacts();
+            return isFeedTabEnabled() || MainTabsHelper.isContactsTabHidden() ? -1 : getPositionContacts();
         } else if (index == INDEX_FEED) {
             return isFeedTabEnabled() ? getPositionContacts() : -1;
         } else if (index == INDEX_PROFILE) {
@@ -158,8 +147,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return AppearanceConfig.showFeedTab();
     }
 
-    private boolean hasContactsOrFeedTab() {
-        return !MainTabsHelper.isContactsTabHidden() || isFeedTabEnabled() || newsTabShown;
+    private boolean isTelegramNewsTabEnabled() {
+        return AppearanceConfig.showTelegramNewsTab.Bool() && getMessagesController().newsFeedAllowed();
+    }
+
+    private int getPositionTelegramNews() {
+        return newsTabShown ? MainTabsHelper.getFragmentsCount() : -1;
     }
 
     private int getPositionChats() {
@@ -179,15 +172,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private int getTabsCount() {
-        return MainTabsHelper.getFragmentsCount();
+        return MainTabsHelper.getFragmentsCount() + (newsTabShown ? 1 : 0);
     }
 
-    /** What the pages at {@link #POSITION_NEWS_OR_CONTACTS} and {@link #POSITION_CALLS_OR_SETTINGS} are now. */
     private boolean newsTabShown, callsTabShown;
     /** A News change came while the pager moved: it is applied at the scroll's end. */
     private boolean optionalTabsPending;
     /** Pages of a kind that is no longer theirs: each is dropped once the pager rests on another page, see {@link #checkReplacedFragments}. */
-    private final boolean[] replaceFragmentAtPosition = new boolean[TABS_COUNT];
+    private final boolean[] replaceFragmentAtPosition = new boolean[TABS_COUNT + 1];
 
     private static final int ANIMATOR_ID_TABS_VISIBLE = 0;
     private final BoolAnimator animatorTabsVisible = new BoolAnimator(ANIMATOR_ID_TABS_VISIBLE,
@@ -219,7 +211,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         iBlur3SourceColor = new GlassSourceColor();
 
         // the pages are made by these two, and checkOptionalTabs() keeps them, the tabs and the pages together
-        newsTabShown = getMessagesController().newsFeedAllowed();
+        newsTabShown = isTelegramNewsTabEnabled();
         callsTabShown = getMessagesController().callsTabShown();
 
         Bulletin.Delegate delegate = new Bulletin.Delegate() {
@@ -396,7 +388,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (tabsView == null || tabs[INDEX_CONTACTS] == null) {
             return;
         }
-        if (newsTabShown) {
+        if (isFeedTabEnabled() || MainTabsHelper.isContactsTabHidden()) {
             tabs[INDEX_CONTACTS].setCounter(null, true, false);
             return;
         }
@@ -431,11 +423,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView.setClipChildren(false);
         // В M3 панель без внутренних
         // отступов и без ограничения ширины
-        MainTabsUiHelper.applyTabsLayoutStyle(tabsView, dp(328 + DialogsActivity.MAIN_TABS_MARGIN * 2));
+        MainTabsUiHelper.applyTabsLayoutStyle(tabsView, Math.max(0, dp(getNavigationWidth())));
 
         tabs = new GlassTabView[INDEX_FEED + 1];
         tabs[INDEX_CHATS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CHATS, R.string.MainTabsChats);
-        tabs[INDEX_NEWS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.NEWS, R.string.NewsTitle);
+        tabs[INDEX_NEWS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.NEWS, R.string.HGDrawerTelegramNews);
         tabs[INDEX_CONTACTS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CONTACTS, R.string.MainTabsContacts);
         tabs[INDEX_SETTINGS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.SETTINGS, R.string.Settings);
         tabs[INDEX_CALLS] = GlassTabView.createMainTab(context, resourceProvider, GlassTabView.TabAnimation.CALLS, R.string.MainTabsCalls);
@@ -457,7 +449,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView.addTabToIgnoreClick(tabs[INDEX_PROFILE]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_FEED]);
 
-        final int[] displayOrder = {INDEX_CHATS, INDEX_FEED, INDEX_NEWS, INDEX_CONTACTS, INDEX_SETTINGS, INDEX_CALLS, INDEX_PROFILE};
+        final int[] displayOrder = {INDEX_CHATS, INDEX_FEED, INDEX_CONTACTS, INDEX_SETTINGS, INDEX_CALLS, INDEX_PROFILE, INDEX_NEWS};
         for (int index : displayOrder) {
             final GlassTabView view = tabs[index];
             final int tabIndex = index;
@@ -539,7 +531,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsViewWrapper.setOnClickListener(v -> {});
         // В M3 панель во всю ширину,
         // высота досчитывается вместе с нижним системным отступом в applyTabsBottomInset
-        tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(MainTabsUiHelper.getTabsViewWidth(), MainTabsUiHelper.getTabsViewHeightDp(), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(
+                getNavigationWidth() > 0 ? LayoutHelper.WRAP_CONTENT : LayoutHelper.MATCH_PARENT, MainTabsUiHelper.getTabsViewHeightDp(), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         tabsViewWrapper.setClipToPadding(false);
         contentView.addView(tabsViewWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
 
@@ -1005,14 +998,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     protected BaseFragment createBaseFragmentAt(int position) {
-        if (isFeedTabEnabled() && position == getPositionContacts()) {
+        if (position == getPositionTelegramNews()) {
+            return prepareTabFragment(new NewsActivity(false, currentAccount));
+        } else if (isFeedTabEnabled() && position == getPositionContacts()) {
             Bundle args = new Bundle();
             args.putBoolean("hasMainTabs", true);
             return prepareTabFragment(new FeedActivity(args));
-        } else if ((newsTabShown || !MainTabsHelper.isContactsTabHidden()) && position == getPositionContacts()) {
-            if (newsTabShown) {
-                return prepareTabFragment(new NewsActivity());
-            }
+        } else if (!MainTabsHelper.isContactsTabHidden() && position == getPositionContacts()) {
             Bundle args = new Bundle();
             args.putBoolean("needPhonebook", true);
             args.putBoolean("needFinishFragment", false);
@@ -1069,7 +1061,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
 
             // Fragment positions are cached. Drop non-chats fragments to avoid mismatches after layout changes.
-            for (int pos = 1; pos <= 3; pos++) {
+            for (int pos = 1; pos <= TABS_COUNT; pos++) {
                 dropFragmentAtPosition(pos);
             }
 
@@ -1296,18 +1288,24 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (tabs != null && tabs[INDEX_PROFILE] != null) {
                 tabs[INDEX_PROFILE].updateUserAvatar(currentAccount);
             }
+        } else if (id == NotificationCenter.telegramNewsTabVisibleToggled) {
+            checkOptionalTabs();
         } else if (id == NotificationCenter.feedTabVisibleToggled) {
             rebuildContactsSlot();
         } else if (id == NotificationCenter.contactsPermissionBadgeCheck) {
             checkContactsTabBadge();
         } else if (id == NotificationCenter.appConfigUpdated || id == NotificationCenter.currentUserPremiumStatusChanged || id == NotificationCenter.callTabsVisibleToggled) {
-            checkOptionalTabs(); // news_feed changed (or Premium, for "premium"), or the user's Calls tab
+            checkOptionalTabs();
         }
     }
 
-    /** News or Contacts, Calls or Settings: the tabs and their pages follow the news_feed app config and the user's Calls tab setting. */
+    private int getNavigationWidth() {
+        final int width = MainTabsUiHelper.getTabsViewWidth();
+        return newsTabShown && width > 0 ? width + MainTabsHelper.TAB_WIDTH : width;
+    }
+
     private void checkOptionalTabs() {
-        final boolean news = getMessagesController().newsFeedAllowed();
+        final boolean news = isTelegramNewsTabEnabled();
         final boolean calls = getMessagesController().callsTabShown();
         final boolean newsChanged = news != newsTabShown, callsChanged = calls != callsTabShown;
         if (!newsChanged && !callsChanged) {
@@ -1317,19 +1315,27 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             return; // a deferred check after the tabs were closed
         }
         if (newsChanged && fragmentView != null && viewPager != null && (viewPager.isTouch() || viewPager.isManualScrolling())) {
-            // News moves Chats between the first and the second page: the pages swap only while the pager rests. A second
-            // page left from a drag the pager refused doesn't hold it up: setPosition() removes it.
+            // Wait until the pager finishes moving before changing its page count.
             optionalTabsPending = true;
             return;
         }
+        final int previousNewsPosition = getPositionTelegramNews();
+        if (newsChanged && previousNewsPosition >= 0) {
+            if (viewPager != null && viewPager.getCurrentPosition() == previousNewsPosition) {
+                viewPager.setPosition(getPositionChats());
+            }
+            dropFragmentAtPosition(previousNewsPosition);
+        }
         newsTabShown = news;
         callsTabShown = calls;
-        if (newsChanged && getPositionContacts() >= 0) replaceFragmentAtPosition[getPositionContacts()] = true;
         if (callsChanged && getPositionCallsOrSettings() >= 0) replaceFragmentAtPosition[getPositionCallsOrSettings()] = true;
         if (fragmentView != null && tabsView != null) {
             checkUi_optionalTabsVisible(fragmentView.isAttachedToWindow());
             checkContactsTabBadge();
-            if (newsChanged) selectTab(viewPager.getCurrentPosition(), false);
+            if (newsChanged) {
+                viewPager.rebuild(false);
+                selectTab(viewPager.getCurrentPosition(), false);
+            }
         }
         checkReplacedFragments(false);
     }
@@ -1389,6 +1395,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             .add(NotificationCenter.updateInterfaces)
             .add(NotificationCenter.callTabsVisibleToggled)
             .add(NotificationCenter.feedTabVisibleToggled)
+            .addGlobal(NotificationCenter.telegramNewsTabVisibleToggled)
             .add(NotificationCenter.mainUserInfoChanged)
             .add(NotificationCenter.contactsPermissionBadgeCheck)
             .add(NotificationCenter.appConfigUpdated)
@@ -1543,8 +1550,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (tabsView != null) {
             final boolean feedTabVisible = isFeedTabEnabled();
             tabsView.setViewVisible(tabs[INDEX_FEED], feedTabVisible, animated);
-            tabsView.setViewVisible(tabs[INDEX_NEWS], !feedTabVisible && newsTabShown, animated);
-            tabsView.setViewVisible(tabs[INDEX_CONTACTS], !feedTabVisible && !newsTabShown && !MainTabsHelper.isContactsTabHidden(), animated);
+            tabsView.setViewVisible(tabs[INDEX_NEWS], newsTabShown, animated);
+            tabsView.setViewVisible(tabs[INDEX_CONTACTS], !feedTabVisible && !MainTabsHelper.isContactsTabHidden(), animated);
+            tabsView.setMaxWidth(Math.max(0, dp(getNavigationWidth())));
         }
     }
 
@@ -1568,9 +1576,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
         }
         clearAllHiddenFragments();
-        for (int position = 0; position < getTabsCount() + 1; position++) {
+        for (int position = 1; position <= TABS_COUNT; position++) {
             dropFragmentAtPosition(position);
         }
+        currentPosition = Math.min(currentPosition, getTabsCount() - 1);
         viewPager.currentPosition = currentPosition;
         viewPager.rebuild(false);
         selectTab(currentPosition, false);
