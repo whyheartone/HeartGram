@@ -1022,6 +1022,15 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         text.append("last background sync attempt: ").append(catchUp == 0 ? "never"
                 : LocaleController.formatDateTime(catchUp / 1000L, true) + " ("
                 + diagnostics.getString("lastBackgroundPushSyncSource", "") + ")").append('\n');
+        final long recoveryAlarm = diagnostics.getLong("lastPushRecoveryAlarm", 0);
+        text.append("last recovery alarm: ").append(recoveryAlarm == 0 ? "never"
+                : LocaleController.formatDateTime(recoveryAlarm / 1000L, true)).append('\n');
+        final long jobScheduled = diagnostics.getLong("lastPushRecoveryJobScheduled", 0);
+        text.append("last network job queued: ").append(jobScheduled == 0 ? "never"
+                : LocaleController.formatDateTime(jobScheduled / 1000L, true)).append('\n');
+        final long jobStart = diagnostics.getLong("lastPushRecoveryJobStart", 0);
+        text.append("last network job start: ").append(jobStart == 0 ? "never"
+                : LocaleController.formatDateTime(jobStart / 1000L, true)).append('\n');
         final long serviceFailure = diagnostics.getLong("lastPushServiceStartFailure", 0);
         text.append("last service start failure: ").append(serviceFailure == 0 ? "never"
                 : LocaleController.formatDateTime(serviceFailure / 1000L, true)).append('\n');

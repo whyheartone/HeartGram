@@ -24,7 +24,10 @@ public class PushNetworkRecoveryJob extends JobService {
         JobInfo job = new JobInfo.Builder(JOB_ID, new ComponentName(context, PushNetworkRecoveryJob.class))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .build();
-        scheduler.schedule(job);
+        if (scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS) {
+            MessagesController.getGlobalNotificationsSettings().edit()
+                    .putLong("lastPushRecoveryJobScheduled", System.currentTimeMillis()).apply();
+        }
     }
 
     static void cancel(Context context) {
@@ -38,6 +41,8 @@ public class PushNetworkRecoveryJob extends JobService {
     public boolean onStartJob(JobParameters params) {
         ApplicationLoader.postInitApplication();
         activeJob = params;
+        MessagesController.getGlobalNotificationsSettings().edit()
+                .putLong("lastPushRecoveryJobStart", System.currentTimeMillis()).apply();
         Utilities.stageQueue.postRunnable(() -> {
             try {
                 ApplicationLoader.syncBackgroundPush("job");

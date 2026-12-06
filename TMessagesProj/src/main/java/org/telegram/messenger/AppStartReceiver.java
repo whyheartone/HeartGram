@@ -25,7 +25,8 @@ public class AppStartReceiver extends BroadcastReceiver {
                 }
                 ApplicationLoader.startPushService();
             });
-        } else if ("org.telegram.start".equals(action)) {
+        } else if ("org.telegram.start".equals(action) || ApplicationLoader.PUSH_RECOVERY_ALARM.equals(action)) {
+            final boolean recoveryAlarm = ApplicationLoader.PUSH_RECOVERY_ALARM.equals(action);
             final boolean serviceRunning = NotificationsService.isForegroundRunning();
             if (!serviceRunning) {
                 ApplicationLoader.postInitApplication();
@@ -33,8 +34,18 @@ public class AppStartReceiver extends BroadcastReceiver {
             if (!ApplicationLoader.shouldRunPushService()) {
                 return;
             }
-            if (serviceRunning && ApplicationLoader.hasDefaultNetwork()) {
-                ApplicationLoader.catchUpBackgroundPush("alarm");
+            if (recoveryAlarm) {
+                ApplicationLoader.onPushRecoveryAlarm();
+            }
+            if (ApplicationLoader.hasDefaultNetwork()) {
+                final PendingResult result = goAsync();
+                Utilities.stageQueue.postRunnable(() -> {
+                    try {
+                        ApplicationLoader.syncBackgroundPush(recoveryAlarm ? "alarm" : "restart");
+                    } finally {
+                        result.finish();
+                    }
+                });
             } else {
                 PushNetworkRecoveryJob.schedule(context);
             }

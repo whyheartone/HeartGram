@@ -76,7 +76,8 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
 
     public static ApplicationLoader applicationLoaderInstance;
 
-    private static PendingIntent pendingIntent;
+    static final String PUSH_RECOVERY_ALARM = "org.telegram.push.RECOVERY_ALARM";
+    private static PendingIntent pushRecoveryAlarm;
 
     @SuppressLint("StaticFieldLeak")
     public static volatile Context applicationContext;
@@ -526,6 +527,9 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
                             .putLong("lastPushServiceStartFailure", System.currentTimeMillis()).apply();
                 }
                 schedulePushServiceAlarm();
+                if (!hasDefaultNetwork()) {
+                    PushNetworkRecoveryJob.schedule(applicationContext);
+                }
             });
 
         } else AndroidUtilities.runOnUIThread(() -> {
@@ -549,29 +553,59 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
                 if (startBroadcastIntent != null) {
                     alarm.cancel(startBroadcastIntent);
                 }
-                if (pendingIntent != null) {
-                    alarm.cancel(pendingIntent);
-                    pendingIntent = null;
+                PendingIntent recoveryAlarm = PendingIntent.getBroadcast(applicationContext, 0,
+                        pushRecoveryAlarmIntent(), flags);
+                if (recoveryAlarm != null) {
+                    alarm.cancel(recoveryAlarm);
                 }
+                pushRecoveryAlarm = null;
             }
         });
     }
 
+    private static Intent pushRecoveryAlarmIntent() {
+        return new Intent(applicationContext, AppStartReceiver.class).setAction(PUSH_RECOVERY_ALARM);
+    }
+
     private static void schedulePushServiceAlarm() {
-        if (pendingIntent != null) {
+        if (pushRecoveryAlarm != null) {
             return;
         }
-        AlarmManager alarm = (AlarmManager) applicationContext.getSystemService(Context.ALARM_SERVICE);
+        AlarmManager alarm = applicationContext.getSystemService(AlarmManager.class);
         if (alarm == null) {
             return;
         }
-        Intent intent = new Intent("org.telegram.start").setPackage(applicationContext.getPackageName());
-        PendingIntent restartAlarm = PendingIntent.getBroadcast(applicationContext, 0, intent,
+        Intent legacy = new Intent("org.telegram.start").setPackage(applicationContext.getPackageName());
+        PendingIntent legacyAlarm = PendingIntent.getBroadcast(applicationContext, 0, legacy,
+                PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+        if (legacyAlarm != null) {
+            alarm.cancel(legacyAlarm);
+        }
+        PendingIntent next = PendingIntent.getBroadcast(applicationContext, 0, pushRecoveryAlarmIntent(),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        final long interval = 10 * 60 * 1000L;
-        alarm.setInexactRepeating(AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                SystemClock.elapsedRealtime() + interval, interval, restartAlarm);
-        pendingIntent = restartAlarm;
+        alarm.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + 10 * 60 * 1000L, next);
+        pushRecoveryAlarm = next;
+    }
+
+    static void onPushRecoveryAlarm() {
+        pushRecoveryAlarm = null;
+        if (shouldRunPushService()) {
+            schedulePushServiceAlarm();
+            MessagesController.getGlobalNotificationsSettings().edit()
+                    .putLong("lastPushRecoveryAlarm", System.currentTimeMillis()).apply();
+        }
+    }
+
+    static void onScreenWakeForPush() {
+        if (!shouldRunPushService()) {
+            return;
+        }
+        if (hasDefaultNetwork()) {
+            catchUpBackgroundPush("screen");
+        } else {
+            PushNetworkRecoveryJob.schedule(applicationContext);
+        }
     }
 
     @Override
