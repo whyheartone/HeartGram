@@ -2079,6 +2079,9 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
 
     /** An own change: answers that race it do not bring the user back as it was, see MessagesController.beginSelfEdit. */
     private void sendColorRequest(TL_account.updateColor req) {
+        if (!getUserConfig().isPremium()) {
+            return;
+        }
         final MessagesController controller = getMessagesController();
         controller.beginSelfEdit();
         getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(controller::endSelfEdit));
