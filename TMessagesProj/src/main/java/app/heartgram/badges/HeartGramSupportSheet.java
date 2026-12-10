@@ -18,6 +18,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -51,6 +52,10 @@ public final class HeartGramSupportSheet {
 
     /** canEdit: true, когда пользователь открыл свой собственный значок из профиля и может его изменить. */
     public static void show(final BaseFragment fragment, boolean startCool, long previewDocument, boolean canEdit) {
+        show(fragment, startCool, previewDocument, canEdit, 0);
+    }
+
+    public static void show(final BaseFragment fragment, boolean startCool, long previewDocument, boolean canEdit, int badgeNumber) {
         Activity activity = fragment == null ? null : fragment.getParentActivity();
         if (activity == null) {
             return;
@@ -85,6 +90,14 @@ public final class HeartGramSupportSheet {
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, -2);
         titleLp.topMargin = dp(2);
         root.addView(title, titleLp);
+
+        if (badgeNumber > 0) {
+            TextView number = text(context, LocaleController.formatString(R.string.HGBadgeNumber, badgeNumber),
+                    14, true, Theme.getColor(Theme.key_dialogTextGray2), Gravity.CENTER);
+            LinearLayout.LayoutParams numberLp = new LinearLayout.LayoutParams(-1, -2);
+            numberLp.topMargin = dp(4);
+            root.addView(number, numberLp);
+        }
 
         TextView about = text(context, tr("Донат идёт на развитие клиента. Тем, кто поддержал, выдаётся уникальный значок рядом с именем.",
                 "Donations go to the client's development. Supporters get a unique badge next to your name."),

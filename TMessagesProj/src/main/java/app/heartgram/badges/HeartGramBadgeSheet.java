@@ -57,7 +57,7 @@ public final class HeartGramBadgeSheet {
         boolean isSelf = peer instanceof TLRPC.User && ((TLRPC.User) peer).id == UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
         // поддержавший без своего текста: то же окно, что «Поддержать HeartGram» (как на ПК)
         if ("supporter".equals(info.kind) && TextUtils.isEmpty(info.text)) {
-            HeartGramSupportSheet.show(fragment, false, document, isSelf);
+            HeartGramSupportSheet.show(fragment, false, document, isSelf, info.number);
             return true;
         }
         final Context context = activity;
