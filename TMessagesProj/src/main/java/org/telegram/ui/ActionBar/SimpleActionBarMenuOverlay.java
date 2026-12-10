@@ -423,7 +423,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         layout.setBackground(null);
         layout.setBackgroundDrawable(null);
         final int padding = app.heartgram.tiles.ChatTiles.menus()
-                && !app.heartgram.tiles.ChatTiles.menuNoBacking() ? dp(6) : 0;
+                && !app.heartgram.tiles.ChatTiles.menuNoBacking() ? dp(3) : 0;
         layout.setPadding(padding, padding, padding, padding);
         layout.setEdgeRowsInset(edgeInset);
     }
@@ -440,7 +440,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
 
     private void prepareContent(ActionBarPopupWindow.ActionBarPopupWindowLayout content) {
         // the glass is drawn by the overlay: no popup background, rows to the edges of the shape
-        takeOffPopupLook(content, dp(5));
+        takeOffPopupLook(content, dp(3));
         content.setTranslationX(0);
         content.setTranslationY(0);
         content.setAlpha(1f);
@@ -970,6 +970,11 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
         final int action = ev.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
+            // Leave the edge available to Android's back gesture and the parent swipe handler.
+            if (ev.getX() < dp(24) || ev.getX() > getWidth() - dp(24)) {
+                close(true);
+                return false;
+            }
             final ViewParent parent = getParent();
             if (parent != null) {
                 parent.requestDisallowInterceptTouchEvent(true); // no swipe back under an open menu

@@ -55,6 +55,14 @@ public class IconsResources extends Resources {
      */
     @Nullable
     public Drawable getOriginalDrawableForDensity(int id, int density, @Nullable Theme theme) {
+        // Android 7 divides by the requested density when scaling bitmap resources.
+        // A zero density (the usual getDrawable path) therefore crashes on that release.
+        if (density == 0 && android.os.Build.VERSION.SDK_INT <= 25) {
+            density = getDisplayMetrics().densityDpi;
+            if (density <= 0) {
+                density = android.util.DisplayMetrics.DENSITY_DEFAULT;
+            }
+        }
         int converted = getConversion(id);
         long key = ((long) converted << 32) | (density & 0xffffffffL);
         Drawable.ConstantState state = constantStates.get(key);
@@ -64,7 +72,7 @@ public class IconsResources extends Resources {
         // Только super.getDrawableForDensity: это терминальная реализация в Resources.
         // super.getDrawable(...) звать нельзя — он внутри вызывает виртуальный
         // getDrawableForDensity, попадает обратно в наш override и уходит в рекурсию.
-        // density == 0 базовый Resources трактует как «без переопределения плотности».
+        // На старом Android нулевую плотность заменяем выше на плотность экрана.
         Drawable drawable = super.getDrawableForDensity(converted, density, theme);
         Drawable.ConstantState loaded = drawable != null ? drawable.getConstantState() : null;
         if (loaded == null || loaded.canApplyTheme()) {
