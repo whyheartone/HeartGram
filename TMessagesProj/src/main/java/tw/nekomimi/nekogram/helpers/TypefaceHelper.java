@@ -104,6 +104,11 @@ public class TypefaceHelper {
     }
 
     public static Typeface createTypefaceFromAsset(String assetPath) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            // Typeface.Builder was introduced in Android 8; the bundled asset already
+            // contains its own weight and italic style on older releases.
+            return Typeface.createFromAsset(ApplicationLoader.applicationContext.getAssets(), assetPath);
+        }
         Typeface.Builder builder = new Typeface.Builder(ApplicationLoader.applicationContext.getAssets(), assetPath);
         if (assetPath.contains("rextrabold")) {
             builder.setWeight(800);

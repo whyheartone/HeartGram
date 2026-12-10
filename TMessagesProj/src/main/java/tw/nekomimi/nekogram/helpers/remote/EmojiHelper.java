@@ -248,7 +248,8 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
         }
         try {
             Typeface typeface;
-            typeface = new Typeface.Builder(path).build();
+            typeface = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O
+                    ? new Typeface.Builder(path).build() : Typeface.createFromFile(path);
             return typeface != null && !typeface.equals(Typeface.DEFAULT);
         } catch (Exception ignored) {
             return false;

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@drawable/exteraless_icon_art"/>
-    <item android:drawable="@drawable/exteraless_icon_foreground"/>
+    <!-- Adaptive icons show the central 72dp of a 108dp layer. -->
+    <item android:drawable="@drawable/exteraless_icon_art" android:left="-12dp" android:top="-12dp" android:right="-12dp" android:bottom="-12dp"/>
+    <item android:drawable="@drawable/exteraless_icon_foreground" android:left="-12dp" android:top="-12dp" android:right="-12dp" android:bottom="-12dp"/>
 </layer-list>
