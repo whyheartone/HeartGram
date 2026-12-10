@@ -970,11 +970,6 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
         final int action = ev.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
-            // Leave the edge available to Android's back gesture and the parent swipe handler.
-            if (ev.getX() < dp(24) || ev.getX() > getWidth() - dp(24)) {
-                close(true);
-                return false;
-            }
             final ViewParent parent = getParent();
             if (parent != null) {
                 parent.requestDisallowInterceptTouchEvent(true); // no swipe back under an open menu

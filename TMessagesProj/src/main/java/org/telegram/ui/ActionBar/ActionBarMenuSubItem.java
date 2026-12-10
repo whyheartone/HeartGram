@@ -141,9 +141,10 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         final int insets = edgeInsetTop + edgeInsetBottom;
-        super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(dp(itemHeight + extraHeightOverride) + insets, View.MeasureSpec.EXACTLY));
+        int height = itemHeight == 48 && app.heartgram.tiles.ChatTiles.menus() ? 44 : itemHeight;
+        super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(dp(height + extraHeightOverride) + insets, View.MeasureSpec.EXACTLY));
         if (expandIfMultiline && textView.getLayout().getLineCount() > 1) {
-            super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(dp(itemHeight + extraHeightOverride + 8) + insets, View.MeasureSpec.EXACTLY));
+            super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(dp(height + extraHeightOverride + 8) + insets, View.MeasureSpec.EXACTLY));
         }
     }
 
