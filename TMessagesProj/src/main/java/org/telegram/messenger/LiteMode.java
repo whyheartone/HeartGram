@@ -113,7 +113,8 @@ public class LiteMode {
             loadPreference();
         }
         if (!ignorePowerSaving) {
-            if (followSystemSaver ? isSystemPowerSaveMode() : powerSaverLevel > 0 && isBatteryLow(getBatteryLevel())) {
+            if (app.heartgram.HeartGramPrefs.weakDeviceMode()
+                    || (followSystemSaver ? isSystemPowerSaveMode() : powerSaverLevel > 0 && isBatteryLow(getBatteryLevel()))) {
                 if (!lastPowerSaverApplied) {
                     onPowerSaverApplied(lastPowerSaverApplied = true);
                 }

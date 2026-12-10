@@ -118,11 +118,8 @@ android {
 
     // Целевые ABI. Ограничение живёт в ndk.abiFilters — этого требует Chaquopy;
     // см. комментарий у splits ниже.
-    // 32-битных ABI в списке нет намеренно: Chaquopy собирает Python 3.12 только
-    // под arm64-v8a и x86_64, и на armeabi-v7a конфигурация падает ещё до сборки
-    // («Python 3.12 is not available for the ABI»). Вернуть их можно только вместе
-    // с откатом Python до 3.11 — тогда та же минорная версия понадобится и на
-    // машине сборки, включая CI.
+    // Python 3.11 supports armeabi-v7a. Build it separately with
+    // NATIVE_TARGET=armeabi-v7a so its native dependencies can be verified.
     def targetAbis
     if (nativeTarget == 'universal') {
         targetAbis = ['arm64-v8a', 'x86_64']

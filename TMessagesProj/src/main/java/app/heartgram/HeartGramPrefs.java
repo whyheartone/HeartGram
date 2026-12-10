@@ -50,6 +50,15 @@ public final class HeartGramPrefs {
         cleanup.apply();
     }
 
+    public static boolean weakDeviceMode() {
+        return prefs().getBoolean("weak_device_mode", false);
+    }
+
+    public static void setWeakDeviceMode(boolean enabled) {
+        prefs().edit().putBoolean("weak_device_mode", enabled).apply();
+        org.telegram.messenger.LiteMode.getValue();
+    }
+
     public static boolean animMessages() {
         return prefs().getBoolean("anim_messages", false);
     }

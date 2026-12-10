@@ -79,7 +79,7 @@ public class NotificationsService extends Service {
         final boolean visible = NaConfig.INSTANCE.getPushServiceTypeInAppDialog().Bool();
         final String channelId = visible ? CHANNEL_ID : CHANNEL_ID_QUIET;
         NotificationManager notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (notificationManager != null) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && notificationManager != null) {
             NotificationChannel channel = new NotificationChannel(
                     channelId,
                     LocaleController.getString(R.string.NagramXPushService),

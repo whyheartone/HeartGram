@@ -30,7 +30,7 @@ public final class TextAnimation {
     }
 
     public static boolean enabled() {
-        return HeartGramPrefs.prefs().getBoolean("ta_enabled", false);
+        return !HeartGramPrefs.weakDeviceMode() && HeartGramPrefs.prefs().getBoolean("ta_enabled", false);
     }
 
     static int preset() {

@@ -196,4 +196,6 @@
     <string name="OEUpdaterAllReleases">All releases on GitHub</string>
     <string name="OELiteFollowSystemSaver">Follow system battery saver</string>
     <string name="OELiteFollowSystemSaverInfo">Power saving turns on together with the system battery saver.</string>
+    <string name="HGWeakDeviceMode">Low-end device mode</string>
+    <string name="HGWeakDeviceModeInfo">Reduce animations, blur, autoplay, and HeartGram effects.</string>
 </resources>

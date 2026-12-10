@@ -63,7 +63,7 @@ public final class MessageAnimations {
     }
 
     public static boolean enabled() {
-        return b("am_enabled", false); // по умолчанию как в Telegram: без анимации
+        return !HeartGramPrefs.weakDeviceMode() && b("am_enabled", false);
     }
 
     static int preset() {

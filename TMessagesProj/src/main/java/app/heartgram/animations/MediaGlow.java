@@ -78,6 +78,9 @@ public final class MediaGlow {
     private static volatile int enabledCache = -1;
 
     public static boolean enabled() {
+        if (HeartGramPrefs.weakDeviceMode()) {
+            return false;
+        }
         int c = enabledCache;
         if (c < 0) {
             c = HeartGramPrefs.prefs().getBoolean("media_glow", false) ? 1 : 0;

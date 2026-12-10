@@ -97,6 +97,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
     private int inAppVibrationRow;
     private int filterZalgoRow;
     private int blockAdsRow;
+    private int weakDeviceModeRow;
     private int generalDividerRow;
 
     private int speedHeaderRow;
@@ -180,6 +181,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         inAppVibrationRow = addRow("inAppVibration");
         filterZalgoRow = addRow("filterZalgo");
         blockAdsRow = addRow("blockAds", "BlockAds");
+        weakDeviceModeRow = addRow("weakDeviceMode");
         generalDividerRow = addRow();
 
         speedHeaderRow = addRow("speedHeader");
@@ -412,6 +414,16 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
 
         if (position == defaultProfileTabRow) {
             showDefaultProfileTabSelector();
+            return;
+        }
+
+        if (position == weakDeviceModeRow) {
+            boolean enabled = !app.heartgram.HeartGramPrefs.weakDeviceMode();
+            app.heartgram.HeartGramPrefs.setWeakDeviceMode(enabled);
+            if (view instanceof TextCheckCell) {
+                ((TextCheckCell) view).setChecked(enabled);
+            }
+            rebuildAll();
             return;
         }
 
@@ -1190,7 +1202,11 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                                 NekoConfig.disableNotificationBubbles.Bool(), true);
                     } else if (position == blockAdsRow) {
                         cell.setTextAndCheck(getString(R.string.BlockAds),
-                                com.exteragram.messenger.ExteraConfig.getEnableAdBlock(), false);
+                                com.exteragram.messenger.ExteraConfig.getEnableAdBlock(), true);
+                    } else if (position == weakDeviceModeRow) {
+                        cell.setTextAndValueAndCheck(getString(R.string.HGWeakDeviceMode),
+                                getString(R.string.HGWeakDeviceModeInfo),
+                                app.heartgram.HeartGramPrefs.weakDeviceMode(), true, false);
                     }
                     break;
                 }
