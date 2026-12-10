@@ -4059,6 +4059,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     @SuppressLint("ClickableViewAccessibility")
     public ChatActivityEnterView(Activity context, SizeNotifierFrameLayout parent, ChatActivity fragment, final boolean isChat, Theme.ResourcesProvider resourcesProvider) {
         super(context);
+        DEFAULT_HEIGHT = app.heartgram.HeartGramPrefs.chatInputHeight();
         this.resourcesProvider = resourcesProvider;
         this.isChat = isChat;
 
@@ -5041,7 +5042,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         ThemeBind.drawableColorFilter(this, cameraOutline, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
 
         if (ChatActivityEnterViewStaticIconView.isStaticIconsEnabled()) {
-            audioVideoSendButton = new ChatActivityEnterViewStaticIconView(context, this, 24) {
+            audioVideoSendButton = new ChatActivityEnterViewStaticIconView(context, this, 24 + (DEFAULT_HEIGHT - 44) / 2) {
                 private final Rect tmpRectF = new Rect();
                 @Override
                 public void draw(@NonNull Canvas canvas) {
@@ -5065,7 +5066,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
             };
         } else {
-            audioVideoSendButton = new ChatActivityEnterViewAnimatedIconView(context, 24) {
+            audioVideoSendButton = new ChatActivityEnterViewAnimatedIconView(context, 24 + (DEFAULT_HEIGHT - 44) / 2) {
                 private final Rect tmpRectF = new Rect();
                 @Override
                 public void draw(@NonNull Canvas canvas) {
@@ -9323,7 +9324,8 @@ public class ChatActivityEnterView extends FrameLayout implements
         messageEditText.setMaxLines(6);
         messageEditText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
         messageEditText.setGravity(Gravity.BOTTOM);
-        messageEditText.setPadding(0, dp(11), 0, dp(12));
+        int extraInputPadding = (DEFAULT_HEIGHT - 44) / 2;
+        messageEditText.setPadding(0, dp(9 + extraInputPadding), 0, dp(10 + extraInputPadding));
         messageEditText.setBackgroundDrawable(null);
         ThemeBind.textColor(messageEditText, Theme.key_chat_messagePanelText, resourcesProvider);
         ThemeBind.linkTextColor(messageEditText, Theme.key_chat_messageLinkOut, resourcesProvider);
@@ -11937,7 +11939,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
     }
 
-    public static final int DEFAULT_HEIGHT = 44;
+    public static int DEFAULT_HEIGHT = 44;
 
     private boolean resizeForTopViewLastShow;
     private void resizeForTopView(boolean show) {

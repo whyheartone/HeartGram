@@ -440,7 +440,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
 
     private void prepareContent(ActionBarPopupWindow.ActionBarPopupWindowLayout content) {
         // the glass is drawn by the overlay: no popup background, rows to the edges of the shape
-        takeOffPopupLook(content, dp(3));
+        takeOffPopupLook(content, app.heartgram.tiles.ChatTiles.menus() ? 0 : dp(3));
         content.setTranslationX(0);
         content.setTranslationY(0);
         content.setAlpha(1f);
@@ -462,7 +462,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                 if (swipeBack.getChildAt(i) instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout) {
                     final ActionBarPopupWindow.ActionBarPopupWindowLayout page = (ActionBarPopupWindow.ActionBarPopupWindowLayout) swipeBack.getChildAt(i);
                     // the padding of the popup's background: the rows go to the edges of the glass as on the main page
-                    takeOffPopupLook(page, app.heartgram.tiles.ChatTiles.menus() ? dp(6) : 0);
+                    takeOffPopupLook(page, 0);
                     ThemeBind.updateTree(page, false);
                     ItemOptions.setGapBackgroundColor(page, Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, bar.getMenuResourcesProvider()), 0.06f));
                 }

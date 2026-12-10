@@ -54,6 +54,11 @@ public final class HeartGramPrefs {
         return prefs().getBoolean("weak_device_mode", false);
     }
 
+    public static int chatInputHeight() {
+        int value = prefs().getInt("chat_input_height", 48);
+        return value == 44 || value == 48 || value == 52 ? value : 48;
+    }
+
     public static void setWeakDeviceMode(boolean enabled) {
         prefs().edit().putBoolean("weak_device_mode", enabled).apply();
         org.telegram.messenger.LiteMode.getValue();

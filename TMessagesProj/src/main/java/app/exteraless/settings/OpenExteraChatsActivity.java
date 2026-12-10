@@ -195,6 +195,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     private int chatsDividerRow = -1;
 
     private int inputHeaderRow = -1;
+    private int inputHeightRow = -1;
     private int inputDividerRow = -1;
     private int searchHeaderRow = -1;
     private int searchDividerRow = -1;
@@ -499,6 +500,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         chatsDividerRow = addRow();
 
         inputHeaderRow = addRow("inputHeader");
+        inputHeightRow = addRow("inputHeight");
         addCommaRow = addRow("addCommaAfterMention");
         inlineMathRow = addRow("inlineMathResult");
         inlineMathSettingsRow = addRow("inlineMathSettings");
@@ -1866,6 +1868,13 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 rebuildChats();
             });
             return;
+        } else if (position == inputHeightRow) {
+            showOptions(view, new CharSequence[]{getString(R.string.HGInputSmall), getString(R.string.HGInputNormal), getString(R.string.HGInputLarge)}, index -> {
+                app.heartgram.HeartGramPrefs.prefs().edit().putInt("chat_input_height", new int[]{44, 48, 52}[index]).apply();
+                listAdapter.notifyItemChanged(position);
+                rebuildChats();
+            });
+            return;
         } else if (position == cameraTypeRow) {
             showOptions(view, cameraTypeOptions(), index -> {
                 setCameraTypeIndex(index);
@@ -3032,7 +3041,10 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         }
 
         private void bindSettings(TextSettingsCell cell, int position) {
-            if (position == textStyleRow) {
+            if (position == inputHeightRow) {
+                int height = app.heartgram.HeartGramPrefs.chatInputHeight();
+                cell.setTextAndValue(getString(R.string.HGInputHeight), getString(height == 44 ? R.string.HGInputSmall : height == 52 ? R.string.HGInputLarge : R.string.HGInputNormal), true);
+            } else if (position == textStyleRow) {
                 cell.setText(getString(R.string.TextStyle), true);
             } else if (position == trackingFilterRow) {
                 String updated = LinkCleaner.lastUpdated();
@@ -3193,7 +3205,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         }
 
         private boolean isSettings(int position) {
-            return position == doubleTapIncomingRow || position == doubleTapOutgoingRow
+            return position == inputHeightRow || position == doubleTapIncomingRow || position == doubleTapOutgoingRow
                     || position == bottomButtonRow || position == cameraTypeRow || position == stickerTimeRow
                     || position == cameraDiagnosticsRow || position == videoMessagesCameraRow || position == doubleTapSeekDurationRow
                     || position == videoPlayerDecoderRow
