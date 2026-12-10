@@ -1028,6 +1028,9 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         final long jobScheduled = diagnostics.getLong("lastPushRecoveryJobScheduled", 0);
         text.append("last network job queued: ").append(jobScheduled == 0 ? "never"
                 : LocaleController.formatDateTime(jobScheduled / 1000L, true)).append('\n');
+        final long periodicJob = diagnostics.getLong("lastPushPeriodicJobScheduled", 0);
+        text.append("periodic network job scheduled: ").append(periodicJob == 0 ? "never"
+                : LocaleController.formatDateTime(periodicJob / 1000L, true)).append('\n');
         final long jobStart = diagnostics.getLong("lastPushRecoveryJobStart", 0);
         text.append("last network job start: ").append(jobStart == 0 ? "never"
                 : LocaleController.formatDateTime(jobStart / 1000L, true)).append('\n');

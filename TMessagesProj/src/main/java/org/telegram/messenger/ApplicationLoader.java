@@ -9,6 +9,8 @@
 package org.telegram.messenger;
 
 import app.exteraless.OpenExteraConfig;
+import org.telegram.messenger.simbinding.SimBindController;
+
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
@@ -413,6 +415,16 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
                 super.onActivityStarted(activity);
                 if (wasInBackground) {
                     ensureCurrentNetworkGet(true);
+                    SimBindController.onAppForeground();
+                }
+            }
+
+            @Override
+            public void onActivityStopped(Activity activity) {
+                final boolean wasInBackground = isBackground();
+                super.onActivityStopped(activity);
+                if (!wasInBackground && isBackground()) {
+                    SimBindController.onAppBackground();
                 }
             }
         };
@@ -527,6 +539,7 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
                             .putLong("lastPushServiceStartFailure", System.currentTimeMillis()).apply();
                 }
                 schedulePushServiceAlarm();
+                PushNetworkRecoveryJob.schedulePeriodic(applicationContext);
                 if (!hasDefaultNetwork()) {
                     PushNetworkRecoveryJob.schedule(applicationContext);
                 }
@@ -611,6 +624,10 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        // The widget engine's isolated process skips the client's start in onCreate, and so does every callback after it.
+        if (org.telegram.utils.twidget.WidgetEngineService.isEngineProcess()) {
+            return;
+        }
         try {
             LocaleController.getInstance().onDeviceConfigurationChange(newConfig);
             AndroidUtilities.checkDisplaySize(applicationContext, newConfig);

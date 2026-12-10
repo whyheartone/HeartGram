@@ -7,9 +7,13 @@ import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
 
+import java.util.HashSet;
+import java.util.Set;
+
 public class PushNetworkRecoveryJob extends JobService {
     private static final int JOB_ID = 1019;
-    private JobParameters activeJob;
+    private static final int PERIODIC_JOB_ID = 1020;
+    private final Set<JobParameters> activeJobs = new HashSet<>();
 
     static void schedule(Context context) {
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
@@ -30,26 +34,47 @@ public class PushNetworkRecoveryJob extends JobService {
         }
     }
 
+    static void schedulePeriodic(Context context) {
+        JobScheduler scheduler = context.getSystemService(JobScheduler.class);
+        if (scheduler == null) {
+            return;
+        }
+        for (JobInfo pending : scheduler.getAllPendingJobs()) {
+            if (pending.getId() == PERIODIC_JOB_ID) {
+                return;
+            }
+        }
+        JobInfo job = new JobInfo.Builder(PERIODIC_JOB_ID, new ComponentName(context, PushNetworkRecoveryJob.class))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setPeriodic(15 * 60 * 1000L)
+                .setPersisted(true)
+                .build();
+        if (scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS) {
+            MessagesController.getGlobalNotificationsSettings().edit()
+                    .putLong("lastPushPeriodicJobScheduled", System.currentTimeMillis()).apply();
+        }
+    }
+
     static void cancel(Context context) {
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
         if (scheduler != null) {
             scheduler.cancel(JOB_ID);
+            scheduler.cancel(PERIODIC_JOB_ID);
         }
     }
 
     @Override
     public boolean onStartJob(JobParameters params) {
         ApplicationLoader.postInitApplication();
-        activeJob = params;
+        activeJobs.add(params);
         MessagesController.getGlobalNotificationsSettings().edit()
                 .putLong("lastPushRecoveryJobStart", System.currentTimeMillis()).apply();
         Utilities.stageQueue.postRunnable(() -> {
             try {
-                ApplicationLoader.syncBackgroundPush("job");
+                ApplicationLoader.syncBackgroundPush(params.getJobId() == PERIODIC_JOB_ID ? "periodic-job" : "job");
             } finally {
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (activeJob == params) {
-                        activeJob = null;
+                    if (activeJobs.remove(params)) {
                         jobFinished(params, false);
                     }
                 });
@@ -60,7 +85,7 @@ public class PushNetworkRecoveryJob extends JobService {
 
     @Override
     public boolean onStopJob(JobParameters params) {
-        activeJob = null;
+        activeJobs.remove(params);
         return ApplicationLoader.shouldRunPushService();
     }
 }

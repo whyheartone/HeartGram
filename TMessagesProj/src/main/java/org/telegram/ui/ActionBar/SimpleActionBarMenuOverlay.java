@@ -404,11 +404,12 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                 layout.setBackgroundColor(backgroundColor);
             }
             layout.setPadding(paddingLeft, paddingTop, paddingRight, paddingBottom);
+            layout.setEdgeRowsInset(0);
         }
     }
 
     /** Takes the popup look off a layout for the glass of the overlay, it comes back once the menu has closed. */
-    private void takeOffPopupLook(ActionBarPopupWindow.ActionBarPopupWindowLayout layout, int paddingVertical) {
+    private void takeOffPopupLook(ActionBarPopupWindow.ActionBarPopupWindowLayout layout, int edgeInset) {
         boolean saved = false;
         for (int i = 0; i < popupStates.size(); i++) {
             if (popupStates.get(i).layout == layout) {
@@ -421,12 +422,10 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
         layout.setBackground(null);
         layout.setBackgroundDrawable(null);
-        if (app.heartgram.tiles.ChatTiles.menus() && !app.heartgram.tiles.ChatTiles.menuNoBacking()) {
-            final int pv = Math.max(paddingVertical, dp(6));
-            layout.setPadding(dp(6), pv, dp(6), pv);
-        } else {
-            layout.setPadding(0, paddingVertical, 0, paddingVertical);
-        }
+        final int padding = app.heartgram.tiles.ChatTiles.menus()
+                && !app.heartgram.tiles.ChatTiles.menuNoBacking() ? dp(6) : 0;
+        layout.setPadding(padding, padding, padding, padding);
+        layout.setEdgeRowsInset(edgeInset);
     }
 
     private void restorePopupLook() {
