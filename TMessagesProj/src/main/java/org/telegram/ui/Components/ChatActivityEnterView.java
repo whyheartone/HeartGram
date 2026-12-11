@@ -4817,7 +4817,6 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
 
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final RectF backgroundRect = new RectF();
 
             @Override
             protected void dispatchDraw(@NonNull Canvas canvas) {
@@ -4831,22 +4830,11 @@ public class ChatActivityEnterView extends FrameLayout implements
                         }
                     }
 
-                    final float r = dpf2(19);
+                    final float cx = getWidth() / 2f;
+                    final float cy = getHeight() / 2f;
+                    final float radius = Math.max(0f, Math.min(cx, cy) - dpf2(3));
                     paint.setColor(getThemedColor(Theme.key_chat_messagePanelSend));
-                    final float margin = dpf2(3);
-                    final float height = dpf2(38);
-                    final float width = dpf2(38);
-                    backgroundRect.set(
-                            getMeasuredWidth() - width - margin,
-                            getMeasuredHeight() - height - margin,
-                            getMeasuredWidth() - margin,
-                            getMeasuredHeight() - margin
-                    );
-
-                    canvas.save();
-                    canvas.scale(s, s, backgroundRect.centerX(), backgroundRect.centerY());
-                    canvas.drawRoundRect(backgroundRect, r, r, paint);
-                    canvas.restore();
+                    canvas.drawCircle(cx, cy, radius * s, paint);
                 }
                 super.dispatchDraw(canvas);
             }
