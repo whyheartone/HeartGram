@@ -611,7 +611,7 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
     }
 
     static void onScreenWakeForPush() {
-        if (!shouldRunPushService()) {
+        if (!shouldRunPushService() && !hasBackgroundPushAccount()) {
             return;
         }
         if (hasDefaultNetwork()) {
