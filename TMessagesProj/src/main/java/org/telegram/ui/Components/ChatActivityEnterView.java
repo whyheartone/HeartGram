@@ -3172,12 +3172,10 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
 
         public void setAmplitude(double value) {
-            // Ignore the noise floor and limit the visual excursion even when the input clips.
-            float input = (float) Math.min(1.0, value / WaveDrawable.MAX_AMPLITUDE);
-            float level = Math.max(0f, input - 0.05f) * (0.4f / 0.95f);
-            bigWaveDrawable.setValue(level, true);
-            tinyWaveDrawable.setValue(level, false);
-            animateToAmplitude = level;
+            bigWaveDrawable.setValue((float) (Math.min(WaveDrawable.MAX_AMPLITUDE, value) / WaveDrawable.MAX_AMPLITUDE), true);
+            tinyWaveDrawable.setValue((float) (Math.min(WaveDrawable.MAX_AMPLITUDE, value) / WaveDrawable.MAX_AMPLITUDE), false);
+
+            animateToAmplitude = (float) (Math.min(WaveDrawable.MAX_AMPLITUDE, value) / WaveDrawable.MAX_AMPLITUDE);
             animateAmplitudeDiff = (animateToAmplitude - amplitude) / (100 + 500.0f * WaveDrawable.animationSpeedCircle);
 
             invalidate();
@@ -5155,6 +5153,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         sendButton.setScaleX(0.1f);
         sendButton.setScaleY(0.1f);
         sendButton.setAlpha(0.0f);
+        sendButton.matchComposerHeight = true;
         sendButtonContainer.addView(sendButton, LayoutHelper.createFrame(100, DEFAULT_HEIGHT, Gravity.RIGHT | Gravity.BOTTOM));
         sendButton.setOnClickListener(view -> {
             if ((messageSendPreview != null && messageSendPreview.isShowing()) || (runningAnimationAudio != null && runningAnimationAudio.isRunning()) || moveToSendStateRunnable != null) {
@@ -5592,6 +5591,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (bounceable) {
             ScaleStateListAnimator.apply(doneButton);
         }
+        doneButton.matchComposerHeight = true;
         textFieldContainer.addView(doneButton, LayoutHelper.createFrame(DEFAULT_HEIGHT, DEFAULT_HEIGHT, Gravity.BOTTOM | Gravity.RIGHT));
     }
 
@@ -21744,13 +21744,13 @@ public class ChatActivityEnterView extends FrameLayout implements
         public int getCircleWidth() {
             if (circleWidth >= 0)
                 return circleWidth;
-            return getMeasuredHeight() - dp(8);
+            return getMeasuredHeight() - dp(matchComposerHeight && isNewDesignSendButton ? 6 : 8);
         }
 
         public int getCircleHeight() {
             if (circleHeight >= 0)
                 return circleHeight;
-            return getMeasuredHeight() - dp(8);
+            return getMeasuredHeight() - dp(matchComposerHeight && isNewDesignSendButton ? 6 : 8);
         }
 
         @Override
@@ -21940,7 +21940,8 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
             // user 11-25: no halo around the send button while Always-AI rewrites (aiFx.drawGlow)
             if (isNewDesignSendButton) {
-                canvas.drawRoundRect(backgroundRect, dp(RADIUS), dp(RADIUS), backgroundPaint);
+                final float cornerRadius = backgroundRect.height() / 2f;
+                canvas.drawRoundRect(backgroundRect, cornerRadius, cornerRadius, backgroundPaint);
             }
             if (aiFxOn) aiFx.drawUnder(canvas, backgroundRect, backgroundPaint.getColor());
 
@@ -22300,11 +22301,12 @@ public class ChatActivityEnterView extends FrameLayout implements
         /* * */
 
         private final RectF backgroundRect = new RectF();
-        private static final int RADIUS = 19;
+        private boolean matchComposerHeight;
 
         private void checkBackgroundRect() {
             final float margin = dpf2(3);
-            final float height = dpf2(38);
+            final float height = matchComposerHeight
+                    ? Math.max(0, getMeasuredHeight() - 2 * margin) : dpf2(38);
             final float width = lerp(
                 Math.max(height, dpf2(10 + 10) + priceText.getCurrentWidth()),
                 height, sameWidthFactor);
