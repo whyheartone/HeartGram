@@ -113,12 +113,10 @@ public class AdBlockManager {
         }
 
         var subscriptions = SubscriptionsManager.getInstance();
-        if (subscriptions.hasFilters()) {
-            build();
-            subscriptions.update(FILTERS, null);
-        } else {
-            subscriptions.update(FILTERS, () -> getQueue().postRunnable(AdBlockManager::build));
-        }
+        build();
+        subscriptions.update(FILTERS, () -> getQueue().postRunnable(() -> {
+            if (ExteraConfig.getEnableAdBlock()) AdBlock.build();
+        }));
     }
 
     private static void build() {

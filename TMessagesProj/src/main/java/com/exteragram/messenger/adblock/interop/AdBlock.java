@@ -26,17 +26,19 @@ public class AdBlock {
     private static final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
     private static volatile long enginePtr = 0;
 
+    private static final String[] STARTER_FILTERS = {
+            "||doubleclick.net^",
+            "||googlesyndication.com^",
+            "||adservice.google.com^"
+    };
+
     public static boolean isReady() {
         return enginePtr != 0;
     }
 
     public static void build() {
         var subscriptionFiles = SubscriptionsManager.getInstance().getSubscriptionFilePaths();
-        if (subscriptionFiles.isEmpty()) {
-            return;
-        }
-
-        var filterSetPtr = NativeAdBlock.createFilterSet(new String[]{});
+        var filterSetPtr = NativeAdBlock.createFilterSet(subscriptionFiles.isEmpty() ? STARTER_FILTERS : new String[0]);
         for (var filePath : subscriptionFiles) {
             NativeAdBlock.addFilters(filterSetPtr, filePath);
         }

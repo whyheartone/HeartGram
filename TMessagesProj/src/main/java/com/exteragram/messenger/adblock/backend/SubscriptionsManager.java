@@ -79,9 +79,9 @@ public class SubscriptionsManager {
         return new File(dir, name + ".txt");
     }
 
-    public void update(@NonNull String[] defaultUrls, @Nullable Runnable onComplete) {
+    public void update(@NonNull String[] defaultUrls, @Nullable Runnable onChanged) {
         queue.postRunnable(() -> {
-            migrateLegacyContent();
+            boolean changed = migrateLegacyContent();
             var urls = new LinkedHashSet<String>();
             long now = System.currentTimeMillis();
             for (var metadata : getSubscriptions()) {
@@ -97,15 +97,16 @@ public class SubscriptionsManager {
                 }
             }
             for (var url : urls) {
-                fetchSubscription(url, 0);
+                if (fetchSubscription(url, 0)) changed = true;
             }
-            if (onComplete != null) {
-                onComplete.run();
+            if (changed && onChanged != null) {
+                onChanged.run();
             }
         });
     }
 
-    private void migrateLegacyContent() {
+    private boolean migrateLegacyContent() {
+        boolean migrated = false;
         var values = prefs.getAll();
         SharedPreferences.Editor editor = null;
         for (var entry : values.entrySet()) {
@@ -117,8 +118,9 @@ public class SubscriptionsManager {
             if (values.containsKey(KEY_METADATA + url) && !values.containsKey(KEY_REDIRECT + url)
                     && entry.getValue() instanceof String content) {
                 var file = getFileForUrl(url);
-                if (!file.isFile() && !writeFilterFile(file, content)) {
-                    continue;
+                if (!file.isFile()) {
+                    if (!writeFilterFile(file, content)) continue;
+                    migrated = true;
                 }
             }
             if (editor == null) {
@@ -129,6 +131,7 @@ public class SubscriptionsManager {
         if (editor != null) {
             editor.apply();
         }
+        return migrated;
     }
 
     private boolean writeFilterFile(File file, String content) {
