@@ -3847,7 +3847,8 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         /** [VOICE-RIM-WAVES] Night + the glass input island (Anim: the record gem's frame, i.e. glass controls + Night) */
         private boolean rimEligible() {
-            return org.telegram.ui.Components.voice.VoiceRimWaves.supported()
+            return !isInVideoMode()
+                && org.telegram.ui.Components.voice.VoiceRimWaves.supported()
                 && org.telegram.ui.Components.voice.NewVoice.isEnabled()
                 && controlsView != null && controlsView.useGlassDesign
                 && Theme.isCurrentThemeDark()
