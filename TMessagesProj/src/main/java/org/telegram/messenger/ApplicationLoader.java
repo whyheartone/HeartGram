@@ -715,7 +715,12 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
     }
 
     static void syncBackgroundPush(String source) {
-        if ((!mainInterfacePaused && isScreenOn) || !shouldRunPushService() || !hasDefaultNetwork()) {
+        String skipped = !mainInterfacePaused && isScreenOn ? "foreground"
+                : !shouldRunPushService() ? "disabled" : !hasDefaultNetwork() ? "no network" : null;
+        if (skipped != null) {
+            MessagesController.getGlobalNotificationsSettings().edit()
+                    .putLong("lastPushSyncSkippedTime", System.currentTimeMillis())
+                    .putString("lastPushSyncSkippedReason", source + ": " + skipped).apply();
             return;
         }
         final long now = SystemClock.elapsedRealtime();

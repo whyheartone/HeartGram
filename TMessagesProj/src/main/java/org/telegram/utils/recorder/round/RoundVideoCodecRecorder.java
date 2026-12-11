@@ -44,6 +44,8 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
     private final RoundVideoDiagnostics diagnostics;
     private final ErrorListener errorListener;
     private final ErrorListener segmentRejectedListener;
+    private final java.util.function.DoubleConsumer amplitudeListener;
+    private long lastAmplitudeMs;
     private final AtomicBoolean errorReported = new AtomicBoolean();
     private final ArrayList<PendingAudioSample> pendingAudioSamples = new ArrayList<>();
     private final AudioTimestamp audioTimestamp = new AudioTimestamp();
@@ -101,7 +103,8 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
             int videoFrameRate,
             @NonNull RoundVideoDiagnostics diagnostics,
             @NonNull ErrorListener errorListener,
-            @NonNull ErrorListener segmentRejectedListener
+            @NonNull ErrorListener segmentRejectedListener,
+            @NonNull java.util.function.DoubleConsumer amplitudeListener
     ) {
         this.writer = writer;
         this.timelineOffsetUs = timelineOffsetUs;
@@ -111,6 +114,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         this.diagnostics = diagnostics;
         this.errorListener = errorListener;
         this.segmentRejectedListener = segmentRejectedListener;
+        this.amplitudeListener = amplitudeListener;
     }
 
     @NonNull
@@ -419,6 +423,18 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                     continue;
                 }
                 int framesRead = bytesRead / AUDIO_BYTES_PER_FRAME;
+                long amplitudeNow = SystemClock.elapsedRealtime();
+                if (amplitudeNow - lastAmplitudeMs >= 70 && framesRead > 0) {
+                    long sum = 0;
+                    int count = 0;
+                    for (int i = 0; i + 1 < bytesRead; i += 8) {
+                        int sample = (short) ((buffer.get(i) & 0xff) | (buffer.get(i + 1) << 8));
+                        sum += (long) sample * sample;
+                        count++;
+                    }
+                    if (count > 0) amplitudeListener.accept(Math.sqrt((double) sum / count) / 2.0);
+                    lastAmplitudeMs = amplitudeNow;
+                }
                 if (audioBasePtsUs == Long.MIN_VALUE) {
                     audioBasePtsUs = resolveAudioBasePtsUs(framesRead);
                     diagnostics.log("first audio input: basePtsUs=" + audioBasePtsUs

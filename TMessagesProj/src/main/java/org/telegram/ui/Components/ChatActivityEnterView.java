@@ -4170,7 +4170,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         textFieldContainer.addView(frameLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 0, 0, DEFAULT_HEIGHT, 0));
 
         if (ChatActivityEnterViewStaticIconView.isStaticIconsEnabled()) {
-            emojiButton = new ChatActivityEnterViewStaticIconView(context, this) {
+            emojiButton = new ChatActivityEnterViewStaticIconView(context, this, 32 + (DEFAULT_HEIGHT - 44) / 2) {
                 @Override
                 protected void onDraw(Canvas canvas) {
                     super.onDraw(canvas);
@@ -4178,7 +4178,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
             };
         } else {
-            emojiButton = new ChatActivityEnterViewAnimatedIconView(context) {
+            emojiButton = new ChatActivityEnterViewAnimatedIconView(context, 32 + (DEFAULT_HEIGHT - 44) / 2) {
                 @Override
                 protected void onDraw(Canvas canvas) {
                     if (dictTrashShown()) { // [DICT-VOICE] the recording's own bin stays in the smiley's place (same glyph, same size)
@@ -4341,6 +4341,15 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
 
             attachButton = new ImageView(context) {
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    int save = canvas.save();
+                    float iconScale = 1f + (DEFAULT_HEIGHT - 44) / 88f;
+                    canvas.scale(iconScale, iconScale, getWidth() / 2f, getHeight() / 2f);
+                    super.onDraw(canvas);
+                    canvas.restoreToCount(save);
+                }
+
                 @Override
                 public boolean dispatchTouchEvent(MotionEvent event) {
                     if (getAlpha() < 0.5f || dictationButtonsHidden > 0f) return false;

@@ -51,6 +51,7 @@ final class RoundVideoCameraController {
         void onConfigured(@NonNull CameraInfo info, boolean cameraSwitch);
 
         void onRecordingStarted();
+        void onAudioAmplitude(double amplitude);
 
         void onCameraSwitchStarted(@NonNull RoundVideoSession.CameraFacing facing);
 
@@ -1101,7 +1102,8 @@ final class RoundVideoCameraController {
                 encoderFrameRate > 0 ? encoderFrameRate : activeFrameRate.getValue(),
                 diagnostics,
                 callback::onError,
-                callback::onSegmentInterrupted
+                callback::onSegmentInterrupted,
+                callback::onAudioAmplitude
         );
         Surface encoderSurface = recorder.prepare();
         glProcessor = new RoundVideoGlProcessor(

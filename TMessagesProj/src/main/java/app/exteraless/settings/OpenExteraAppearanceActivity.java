@@ -186,7 +186,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     @Override
     protected List<CollapsibleGroup> collapsibleGroups() {
         return Arrays.asList(
-                new CollapsibleGroup(() -> md3Expanded, expanded -> md3Expanded = expanded),
                 new CollapsibleGroup(() -> iosExpanded, expanded -> iosExpanded = expanded));
     }
 
@@ -235,26 +234,9 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         appearanceHeaderRow = addRow("appearanceHeader");
         fabShapeRow = addRow("fabShape");
         useSystemFontsRow = addRow("useSystemFonts");
-        // Material Design 3 — сворачиваемая группа, как у exteraGram
-        // (AppearancePreferencesActivity: asExteraExpandableSwitch + пять asRoundCheckbox).
-        // Прежние отдельные селекторы «стиль переключателей» и «стиль слайдеров»
-        // стали двумя галочками внутри неё.
-        md3GroupRow = addRow("md3Styles");
-        if (md3Expanded) {
-            md3LoadingRow = addRow("md3Loading");
-            md3SliderRow = addRow("md3Slider");
-            md3SwitchRow = addRow("md3Switch");
-            md3ChatHeaderRow = addRow("md3ChatHeader");
-            md3NavBarRow = addRow("md3NavBar");
-            md3ListItemsRow = addRow("md3ListItems");
-            md3PlayerRow = addRow("md3Player");
-            md3MiniPlayerRow = addRow("md3MiniPlayer");
-            md3ProfileActionsRow = addRow("md3ProfileActions");
-            md3TilesRow = addRow("hgTiles");
-        } else {
-            md3LoadingRow = md3SliderRow = md3SwitchRow = md3ChatHeaderRow = md3NavBarRow = md3ListItemsRow = -1;
-            md3PlayerRow = md3MiniPlayerRow = md3ProfileActionsRow = md3TilesRow = -1;
-        }
+        // All of these controls live in the dedicated MD3 screen with its preview.
+        md3GroupRow = md3LoadingRow = md3SliderRow = md3SwitchRow = md3ChatHeaderRow = md3NavBarRow = md3ListItemsRow = -1;
+        md3PlayerRow = md3MiniPlayerRow = md3ProfileActionsRow = md3TilesRow = -1;
         iosGroupRow = addRow("iosStyles");
         if (iosExpanded) {
             iosNavBarRow = addRow("iosNavBar");

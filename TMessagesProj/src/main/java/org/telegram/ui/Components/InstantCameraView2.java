@@ -747,6 +747,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     private final RoundVideoSession.Listener sessionListener = new RoundVideoSession.Listener() {
         @Override
+        public void onAudioAmplitude(double amplitude) {
+            NotificationCenter.getInstance(currentAccount).postNotificationName(
+                    NotificationCenter.recordProgressChanged, recordingGuid, amplitude);
+        }
+        @Override
         public void onStateChanged(@NonNull RoundVideoSession.StateInfo info) {
             RoundVideoSession.State previous = stateInfo == null ? null : stateInfo.getState();
             stateInfo = info;

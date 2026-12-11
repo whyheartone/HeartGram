@@ -54,6 +54,7 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
     private int tilesShadowRow;
 
     private int otherHeaderRow;
+    private int md3AllRow;
     private int md3MenusRow;
     private int md3MenuNoBackingRow;
     private int md3LoadingRow;
@@ -101,6 +102,7 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
         tilesShadowRow = addRow();
 
         otherHeaderRow = addRow();
+        md3AllRow = addRow("md3All");
         md3MenusRow = addRow("md3_menus");
         md3MenuNoBackingRow = addRow("md3_menu_no_backing");
         md3LoadingRow = addRow("md3Loading");
@@ -123,7 +125,28 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
 
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
-        if (position == tilesEnabledRow) {
+        if (position == md3AllRow) {
+            boolean on = !anyMd3Style();
+            AppearanceConfig.newLoadingStyle.setConfigBool(on);
+            AppearanceConfig.newChatHeaderStyle.setConfigBool(on);
+            AppearanceConfig.newNavigationBarStyle.setConfigBool(on);
+            AppearanceConfig.m3ListItems.setConfigBool(on);
+            AppearanceConfig.md3Player.setConfigBool(on);
+            AppearanceConfig.md3MiniPlayer.setConfigBool(on);
+            AppearanceConfig.newProfileActionsStyle.setConfigBool(on);
+            HeartGramPrefs.prefs().edit().putBoolean("tiles", on).apply();
+            NaConfig.INSTANCE.getSliderStyle().setConfigInt(on ? STYLE_MD3 : 0);
+            NaConfig.INSTANCE.getSwitchStyle().setConfigInt(on ? SWITCH_STYLE_M3 : 0);
+            if (on) {
+                AppearanceConfig.iosNavigationBarStyle.setConfigBool(false);
+                if (MainTabsLayout.isBottomNavigationFloating()) MainTabsLayout.setBottomNavigationMode(MainTabsLayout.BOTTOM_NAVIGATION_MODE_SHOW);
+            }
+            AppearanceConfig.invalidateDividerStyle();
+            Theme.applyCommonTheme();
+            afterTilesChanged();
+            rebuildOthers(true);
+            listAdapter.notifyDataSetChanged();
+        } else if (position == tilesEnabledRow) {
             boolean on = !ChatTiles.enabled();
             HeartGramPrefs.prefs().edit().putBoolean("tiles", on).apply();
             if (view instanceof TextCheckCell) {
@@ -214,6 +237,14 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
         if (view instanceof TextCheckCell) {
             ((TextCheckCell) view).setChecked(on);
         }
+    }
+
+    private static boolean anyMd3Style() {
+        return ChatTiles.enabled() || AppearanceConfig.newLoadingStyle.Bool()
+                || AppearanceConfig.newChatHeaderStyle.Bool() || AppearanceConfig.newNavigationBarStyle.Bool()
+                || AppearanceConfig.m3ListItems.Bool() || AppearanceConfig.md3Player.Bool()
+                || AppearanceConfig.md3MiniPlayer.Bool() || AppearanceConfig.newProfileActionsStyle.Bool()
+                || isMd3Value(NaConfig.INSTANCE.getSliderStyle().Int()) || isMd3Switch(NaConfig.INSTANCE.getSwitchStyle().Int());
     }
 
     private static boolean isMd3Value(int value) {
@@ -362,6 +393,8 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
                     } else if (position == tilesTintRow) {
                         cell.setAlpha(tilesAlpha);
                         cell.setTextAndCheck(tr("Оттенок акцентного цвета", "Accent color tint"), ChatTiles.tint() == 1, false);
+                    } else if (position == md3AllRow) {
+                        cell.setTextAndCheck(tr("Стили MD3", "MD3 styles"), anyMd3Style(), true);
                     } else if (position == md3MenusRow) {
                         cell.setTextAndCheck(tr("Меню блоками (ответить, ⋮)", "Menus as blocks (reply, ⋮)"), ChatTiles.menus(), true);
                     } else if (position == md3MenuNoBackingRow) {

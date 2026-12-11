@@ -82,7 +82,7 @@ public class SimpleActionBarMenu extends LinearLayout {
                 item.iconView.setImageResource(icon);
             }
             lp = new LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.MATCH_PARENT);
-            lp.leftMargin = lp.rightMargin = -dp(5);
+            lp.leftMargin = lp.rightMargin = -dp(isActionMode ? 2 : 5);
         }
         addView(item, index, lp);
         item.setOnClickListener(v -> {

@@ -136,6 +136,8 @@ public final class RoundVideoSession {
 
     /** Receives state and playback events used by the UI. */
     public interface Listener {
+        /** Microphone level while recording, delivered on the main thread. */
+        default void onAudioAmplitude(double amplitude) {}
         /** Called whenever the public state snapshot changes. */
         default void onStateChanged(@NonNull StateInfo stateInfo) {}
 
@@ -936,6 +938,11 @@ public final class RoundVideoSession {
                 @Override
                 public void onRecordingStarted() {
                     mainHandler.post(RoundVideoSession.this::handleRecordingStarted);
+                }
+
+                @Override
+                public void onAudioAmplitude(double amplitude) {
+                    mainHandler.post(() -> listener.onAudioAmplitude(amplitude));
                 }
 
                 @Override

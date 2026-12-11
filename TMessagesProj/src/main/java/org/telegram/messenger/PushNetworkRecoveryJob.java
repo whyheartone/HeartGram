@@ -70,16 +70,16 @@ public class PushNetworkRecoveryJob extends JobService {
         MessagesController.getGlobalNotificationsSettings().edit()
                 .putLong("lastPushRecoveryJobStart", System.currentTimeMillis()).apply();
         Utilities.stageQueue.postRunnable(() -> {
-            try {
-                ApplicationLoader.syncBackgroundPush(params.getJobId() == PERIODIC_JOB_ID ? "periodic-job" : "job");
-            } finally {
-                AndroidUtilities.runOnUIThread(() -> {
-                    if (activeJobs.remove(params)) {
-                        jobFinished(params, false);
-                    }
-                });
-            }
+            ApplicationLoader.syncBackgroundPush(params.getJobId() == PERIODIC_JOB_ID ? "periodic-job" : "job");
         });
+        // A network request is asynchronous. Keep the job alive through the Wi-Fi/VPN handoff,
+        // and retry once after it has had a chance to establish the default route.
+        AndroidUtilities.runOnUIThread(() -> {
+            if (activeJobs.contains(params)) ApplicationLoader.catchUpBackgroundPush("job-retry");
+        }, 10_000L);
+        AndroidUtilities.runOnUIThread(() -> {
+            if (activeJobs.remove(params)) jobFinished(params, false);
+        }, 30_000L);
         return true;
     }
 
