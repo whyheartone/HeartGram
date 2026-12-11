@@ -15474,6 +15474,12 @@ public class MessagesController extends BaseController implements NotificationCe
 
     private void getDifference(int pts, int date, int qts, boolean slice, boolean backgroundPushSync) {
         registerForPush(SharedConfig.pushType, SharedConfig.pushString);
+        if (backgroundPushSync) {
+            String state = getMessagesStorage().getLastPtsValue() == 0 ? "loading state"
+                    : !slice && gettingDifference ? "sync already running" : "request";
+            notificationsPreferences.edit().putString("lastBackgroundCheckState", state)
+                    .putLong("lastBackgroundCheckTime", System.currentTimeMillis()).apply();
+        }
         if (getMessagesStorage().getLastPtsValue() == 0) {
             loadCurrentState();
             return;

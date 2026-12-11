@@ -37,6 +37,8 @@ public class AppStartReceiver extends BroadcastReceiver {
             if (recoveryAlarm) {
                 ApplicationLoader.onPushRecoveryAlarm();
             }
+            // The receiver can finish before the asynchronous difference request completes.
+            PushNetworkRecoveryJob.schedule(context);
             if (ApplicationLoader.hasDefaultNetwork()) {
                 final PendingResult result = goAsync();
                 Utilities.stageQueue.postRunnable(() -> {
@@ -46,8 +48,6 @@ public class AppStartReceiver extends BroadcastReceiver {
                         result.finish();
                     }
                 });
-            } else {
-                PushNetworkRecoveryJob.schedule(context);
             }
             if (!serviceRunning) {
                 ApplicationLoader.startPushService();
