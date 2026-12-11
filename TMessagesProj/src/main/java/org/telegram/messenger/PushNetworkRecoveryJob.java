@@ -86,6 +86,6 @@ public class PushNetworkRecoveryJob extends JobService {
     @Override
     public boolean onStopJob(JobParameters params) {
         activeJobs.remove(params);
-        return ApplicationLoader.shouldRunPushService();
+        return ApplicationLoader.shouldRunPushService() || ApplicationLoader.hasBackgroundPushAccount();
     }
 }

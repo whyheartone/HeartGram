@@ -501,11 +501,6 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
         boolean enabled;
         if (hybrid) {
             enabled = preferences.getBoolean("pushService", true);
-            for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-                if (UserConfig.getInstance(a).isClientActivated()) {
-                    ConnectionsManager.getInstance(a).setPushConnectionEnabled(enabled && preferences.getBoolean("pushConnection", true));
-                }
-            }
         } else if (remotePush) {
             enabled = false;
         } else if (preferences.contains("pushService")) {
@@ -516,12 +511,12 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
                     || MessagesController.getMainSettings(UserConfig.selectedAccount).getBoolean("keepAliveService", false);
             SharedPreferences.Editor editor = preferences.edit();
             editor.putBoolean("pushService", enabled);
-            editor.putBoolean("pushConnection", enabled);
             editor.apply();
-            for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-                if (UserConfig.getInstance(a).isClientActivated()) {
-                    ConnectionsManager.getInstance(a).setPushConnectionEnabled(enabled);
-                }
+        }
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (UserConfig.getInstance(a).isClientActivated()) {
+                ConnectionsManager manager = ConnectionsManager.getInstance(a);
+                manager.setPushConnectionEnabled(manager.isPushConnectionEnabled());
             }
         }
         if (enabled) {
@@ -546,7 +541,12 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
             });
 
         } else AndroidUtilities.runOnUIThread(() -> {
-            PushNetworkRecoveryJob.cancel(applicationContext);
+            if (hasBackgroundPushAccount()) {
+                PushNetworkRecoveryJob.schedulePeriodic(applicationContext);
+                if (!hasDefaultNetwork()) PushNetworkRecoveryJob.schedule(applicationContext);
+            } else {
+                PushNetworkRecoveryJob.cancel(applicationContext);
+            }
             applicationContext.stopService(new Intent(applicationContext, NotificationsService.class));
 
             AlarmManager alarm = (AlarmManager) applicationContext.getSystemService(Context.ALARM_SERVICE);
@@ -694,7 +694,7 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
             manager.checkConnection();
             FileLoader.getInstance(a).onNetworkChanged(slow);
         }
-        if (!shouldRunPushService()) {
+        if (!shouldRunPushService() && !hasBackgroundPushAccount()) {
             return;
         }
         if (hasDefaultNetwork()) {
@@ -706,6 +706,14 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
 
     private static long lastBackgroundPushSyncElapsed = -1;
 
+    static boolean hasBackgroundPushAccount() {
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (UserConfig.getInstance(a).isClientActivated()
+                    && ConnectionsManager.getInstance(a).isPushConnectionEnabled()) return true;
+        }
+        return false;
+    }
+
     static boolean hasDefaultNetwork() {
         return connectivityManager != null && connectivityManager.getActiveNetwork() != null;
     }
@@ -715,8 +723,9 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
     }
 
     static void syncBackgroundPush(String source) {
+        final boolean serviceEnabled = shouldRunPushService();
         String skipped = !mainInterfacePaused && isScreenOn ? "foreground"
-                : !shouldRunPushService() ? "disabled" : !hasDefaultNetwork() ? "no network" : null;
+                : !serviceEnabled && !hasBackgroundPushAccount() ? "disabled" : !hasDefaultNetwork() ? "no network" : null;
         if (skipped != null) {
             MessagesController.getGlobalNotificationsSettings().edit()
                     .putLong("lastPushSyncSkippedTime", System.currentTimeMillis())
@@ -735,11 +744,12 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
             if (!UserConfig.getInstance(a).isClientActivated()) {
                 continue;
             }
+            ConnectionsManager manager = ConnectionsManager.getInstance(a);
+            if (!serviceEnabled && !manager.isPushConnectionEnabled()) continue;
             if (!requested) {
                 KeepAliveJob.startJob();
                 requested = true;
             }
-            ConnectionsManager manager = ConnectionsManager.getInstance(a);
             manager.checkConnection();
             manager.resumeNetworkMaybe();
             MessagesController.getInstance(a).getDifferenceForBackgroundPush();

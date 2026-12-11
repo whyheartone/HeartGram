@@ -329,7 +329,7 @@ public class ConnectionsManager extends BaseController {
         if (xyz.nextalone.nagram.NaConfig.INSTANCE.getHybridPush().Bool() || xyz.nextalone.nagram.NaConfig.INSTANCE.getPushServiceType().Int() == 0) {
             return true;
         }
-        return MessagesController.getMainSettings(UserConfig.selectedAccount).getBoolean("backgroundConnection", false);
+        return MessagesController.getMainSettings(currentAccount).getBoolean("backgroundConnection", false);
     }
 
     public long getCurrentTimeMillis() {
