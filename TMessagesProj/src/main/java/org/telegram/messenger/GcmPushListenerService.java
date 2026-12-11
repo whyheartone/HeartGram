@@ -33,6 +33,22 @@ public class GcmPushListenerService extends FirebaseMessagingService {
     }
 
     @Override
+    public void onDeletedMessages() {
+        if (isGooglePushDisabled()) return;
+        AndroidUtilities.runOnUIThread(() -> {
+            ApplicationLoader.postInitApplication();
+            Utilities.stageQueue.postRunnable(() -> {
+                KeepAliveJob.startJob();
+                for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+                    if (!UserConfig.getInstance(account).isClientActivated()) continue;
+                    org.telegram.tgnet.ConnectionsManager.getInstance(account).resumeNetworkMaybe();
+                    MessagesController.getInstance(account).getDifferenceForBackgroundPush();
+                }
+            });
+        });
+    }
+
+    @Override
     public void onNewToken(@NonNull String token) {
         if (isGooglePushDisabled()) return;
         AndroidUtilities.runOnUIThread(() -> {

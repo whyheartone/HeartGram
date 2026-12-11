@@ -15522,7 +15522,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     });
                 } else {
                     if (res instanceof TLRPC.TL_updates_differenceSlice) {
-                        getDifference(res.intermediate_state.pts, res.intermediate_state.date, res.intermediate_state.qts, true);
+                        getDifference(res.intermediate_state.pts, res.intermediate_state.date, res.intermediate_state.qts, true, backgroundPushSync);
                     }
 
                     LongSparseArray<TLRPC.User> usersDict = new LongSparseArray<>();
