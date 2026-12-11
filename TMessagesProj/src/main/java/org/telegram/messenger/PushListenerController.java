@@ -211,6 +211,7 @@ public class PushListenerController {
                         }
                     }
                     if (!foundAccount) {
+                        PushDiagnostics.record("Push recipient account not found");
                         if (BuildVars.LOGS_ENABLED) {
                             FileLog.d(tag + " ACCOUNT NOT FOUND");
                         }
@@ -218,6 +219,7 @@ public class PushListenerController {
                         return;
                     }
                     final int accountFinal = currentAccount = account;
+                    PushDiagnostics.record("Push decoded for account " + account);
                     if (!UserConfig.getInstance(currentAccount).isClientActivated()) {
                         if (BuildVars.LOGS_ENABLED) {
                             FileLog.d(tag + " ACCOUNT NOT ACTIVATED");
@@ -1535,6 +1537,7 @@ public class PushListenerController {
                     KeepAliveJob.startJob();
                     ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
                 } catch (Throwable e) {
+                    PushDiagnostics.record("Push processing failed: " + e.getClass().getSimpleName());
                     if (currentAccount != -1) {
                         KeepAliveJob.startJob();
                         ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
@@ -1776,6 +1779,7 @@ public class PushListenerController {
     }
 
     private static void onDecryptError(CountDownLatch countDownLatch) {
+        PushDiagnostics.record("Push decryption failed");
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             if (UserConfig.getInstance(a).isClientActivated()) {
                 KeepAliveJob.startJob();

@@ -67,6 +67,7 @@ public class PushNetworkRecoveryJob extends JobService {
     public boolean onStartJob(JobParameters params) {
         ApplicationLoader.postInitApplication();
         activeJobs.add(params);
+        PushDiagnostics.record("Network job started: " + params.getJobId());
         MessagesController.getGlobalNotificationsSettings().edit()
                 .putLong("lastPushRecoveryJobStart", System.currentTimeMillis()).apply();
         Utilities.stageQueue.postRunnable(() -> {
@@ -86,6 +87,7 @@ public class PushNetworkRecoveryJob extends JobService {
     @Override
     public boolean onStopJob(JobParameters params) {
         activeJobs.remove(params);
+        PushDiagnostics.record("Network job stopped: " + params.getJobId());
         return ApplicationLoader.shouldRunPushService() || ApplicationLoader.hasBackgroundPushAccount();
     }
 }

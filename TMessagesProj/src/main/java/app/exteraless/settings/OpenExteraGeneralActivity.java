@@ -1064,6 +1064,8 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         text.append("os notifications: ").append(osNotificationsEnabled()).append('\n');
         text.append("battery unrestricted: ").append(batteryUnrestricted()).append('\n');
         text.append("standby bucket: ").append(standbyBucket());
+        String events = org.telegram.messenger.PushDiagnostics.getEvents();
+        if (!events.isEmpty()) text.append("\n\nRecent push events:\n").append(events);
         AndroidUtilities.addToClipboard(text.toString());
         BulletinFactory.of(this).createCopyBulletin(getString(R.string.TextCopied)).show();
     }

@@ -727,6 +727,7 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
         String skipped = !mainInterfacePaused && isScreenOn ? "foreground"
                 : !serviceEnabled && !hasBackgroundPushAccount() ? "disabled" : !hasDefaultNetwork() ? "no network" : null;
         if (skipped != null) {
+            PushDiagnostics.record("Sync " + source + " skipped: " + skipped);
             MessagesController.getGlobalNotificationsSettings().edit()
                     .putLong("lastPushSyncSkippedTime", System.currentTimeMillis())
                     .putString("lastPushSyncSkippedReason", source + ": " + skipped).apply();
@@ -788,12 +789,14 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
 
                             @Override
                             public void onAvailable(@NonNull Network network) {
+                                PushDiagnostics.record("Default network available");
                                 lastKnownNetworkType = -1;
                                 scheduleNetworkRefresh();
                             }
 
                             @Override
                             public void onLost(@NonNull Network network) {
+                                PushDiagnostics.record("Default network lost");
                                 if (network.equals(validatedNetwork)) validatedNetwork = null;
                                 lastKnownNetworkType = -1;
                                 scheduleNetworkRefresh();
@@ -805,6 +808,7 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
                                 if (networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
                                     if (!network.equals(validatedNetwork)) {
                                         validatedNetwork = network;
+                                        PushDiagnostics.record("Default network validated, VPN=" + networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN));
                                         scheduleNetworkRefresh();
                                     }
                                 } else if (network.equals(validatedNetwork)) {

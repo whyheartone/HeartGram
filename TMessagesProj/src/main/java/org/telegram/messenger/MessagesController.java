@@ -15477,6 +15477,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (backgroundPushSync) {
             String state = getMessagesStorage().getLastPtsValue() == 0 ? "loading state"
                     : !slice && gettingDifference ? "sync already running" : "request";
+            PushDiagnostics.record("Account " + currentAccount + " background: " + state);
             notificationsPreferences.edit().putString("lastBackgroundCheckState", state)
                     .putLong("lastBackgroundCheckTime", System.currentTimeMillis()).apply();
         }
@@ -15514,6 +15515,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         getConnectionsManager().sendRequest(req, (response, error) -> {
             if (backgroundPushSync) {
+                PushDiagnostics.record("Account " + currentAccount + " difference reply: " + (error == null ? "ok" : "RPC " + error.code));
                 notificationsPreferences.edit().putLong("lastBackgroundDifferenceReply", System.currentTimeMillis())
                         .putInt("lastBackgroundDifferenceError", error == null ? 0 : error.code).apply();
             }

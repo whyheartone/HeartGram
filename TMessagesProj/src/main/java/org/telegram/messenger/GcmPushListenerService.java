@@ -21,19 +21,22 @@ public class GcmPushListenerService extends FirebaseMessagingService {
 
     @Override
     public void onMessageReceived(RemoteMessage message) {
+        PushDiagnostics.record("FCM callback, enabled=" + !isGooglePushDisabled());
         if (isGooglePushDisabled()) return;
 
         String from = message.getFrom();
         Map<String, String> data = message.getData();
         long time = message.getSentTime();
 
-        FileLog.d("FCM received data: " + data + " from: " + from);
+        PushDiagnostics.record("FCM payload=" + data.containsKey("p") + " priority=" + message.getPriority()
+                + " delaySeconds=" + (time > 0 ? Math.max(0, (System.currentTimeMillis() - time) / 1000) : -1));
 
         PushListenerController.processRemoteMessage(PushListenerController.PUSH_TYPE_FIREBASE, data.get("p"), time);
     }
 
     @Override
     public void onDeletedMessages() {
+        PushDiagnostics.record("FCM deleted pending messages");
         if (isGooglePushDisabled()) return;
         AndroidUtilities.runOnUIThread(() -> {
             ApplicationLoader.postInitApplication();
@@ -50,6 +53,7 @@ public class GcmPushListenerService extends FirebaseMessagingService {
 
     @Override
     public void onNewToken(@NonNull String token) {
+        PushDiagnostics.record("FCM token refreshed");
         if (isGooglePushDisabled()) return;
         AndroidUtilities.runOnUIThread(() -> {
             if (BuildVars.LOGS_ENABLED) {
