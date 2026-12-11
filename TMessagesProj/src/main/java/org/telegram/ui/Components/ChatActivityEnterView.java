@@ -3172,10 +3172,12 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
 
         public void setAmplitude(double value) {
-            bigWaveDrawable.setValue((float) (Math.min(WaveDrawable.MAX_AMPLITUDE, value) / WaveDrawable.MAX_AMPLITUDE), true);
-            tinyWaveDrawable.setValue((float) (Math.min(WaveDrawable.MAX_AMPLITUDE, value) / WaveDrawable.MAX_AMPLITUDE), false);
-
-            animateToAmplitude = (float) (Math.min(WaveDrawable.MAX_AMPLITUDE, value) / WaveDrawable.MAX_AMPLITUDE);
+            // Ignore the noise floor and limit the visual excursion even when the input clips.
+            float input = (float) Math.min(1.0, value / WaveDrawable.MAX_AMPLITUDE);
+            float level = Math.max(0f, input - 0.05f) * (0.4f / 0.95f);
+            bigWaveDrawable.setValue(level, true);
+            tinyWaveDrawable.setValue(level, false);
+            animateToAmplitude = level;
             animateAmplitudeDiff = (animateToAmplitude - amplitude) / (100 + 500.0f * WaveDrawable.animationSpeedCircle);
 
             invalidate();
