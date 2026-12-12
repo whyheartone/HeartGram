@@ -2055,8 +2055,21 @@ final class RoundVideoCameraController {
         setContinuousVideoAf(builder, selection.characteristics);
         final int[] stabilizationModes = selection.characteristics.get(
                 CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES);
-        if (ChatsConfig.cameraStabilization.Bool()
-                && contains(stabilizationModes, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)) {
+        boolean stabilize = ChatsConfig.cameraStabilization.Bool();
+        if (stabilize && app.heartgram.HeartGramPrefs.prefs().getBoolean("camera_ois_only", false)) {
+            if (contains(stabilizationModes, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)) {
+                builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF);
+            }
+            boolean optical = contains(selection.characteristics.get(
+                    CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION),
+                    CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
+            if (optical) {
+                builder.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
+            }
+            if (logConfiguration) diagnostics.log("Optical-only stabilization supported=" + optical);
+        } else if (stabilize && contains(stabilizationModes, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)) {
             builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
                     CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
         }

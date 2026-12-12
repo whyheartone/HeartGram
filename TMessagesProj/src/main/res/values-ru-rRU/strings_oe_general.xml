@@ -95,7 +95,7 @@
     <string name="OEGeneralNotificationsInfo">Нажмите на состояние пушей, чтобы скопировать диагностику в буфер — прикладывайте её к сообщению о проблеме с уведомлениями. Если оптимизация батареи включена, Android может задерживать или терять пуши, пока приложение в фоне.</string>
     <string name="OEGeneralGoogleHeader">Google</string>
     <string name="OEGeneralCrashReports">Отчёты о сбоях</string>
-    <string name="OEGeneralCrashReportsInfo">Отправляет стек падений в Firebase Crashlytics, чтобы их чинили без ручных баг-репортов. По умолчанию выключено, и пока выключено, с устройства ничего не уходит.</string>
+    <string name="OEGeneralCrashReportsInfo">Отправляет в Firebase Crashlytics отчёты о падениях и отдельных ошибках камеры, плеера и уведомлений. Включает стек вызовов и состояние приложения. По умолчанию выключено.</string>
     <string name="OEGeneralContentCapture">Доступ системы к тексту на экране</string>
     <string name="OEGeneralContentCaptureInfo">Нужен для Live Translate на Pixel и системных подсказок. Пока выключено, система не видит текст чатов, а списки листаются плавнее.</string>
     <string name="OEGeneralMapsHeader">Карты</string>

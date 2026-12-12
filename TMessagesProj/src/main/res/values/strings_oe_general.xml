@@ -97,7 +97,7 @@
     <string name="OEGeneralNotificationsInfo">Tap the push status to copy diagnostics to the clipboard — attach it when reporting a notification problem. If battery optimization is enabled, Android may delay or drop pushes while the app is in the background.</string>
     <string name="OEGeneralGoogleHeader">Google</string>
     <string name="OEGeneralCrashReports">Crash reports</string>
-    <string name="OEGeneralCrashReportsInfo">Sends crash stack traces to Firebase Crashlytics so failures can be fixed without a manual report. Off by default; nothing leaves the device while it is off.</string>
+    <string name="OEGeneralCrashReportsInfo">Sends crash reports and selected camera, audio and notification errors to Firebase Crashlytics. Includes stack traces and app state. Off by default.</string>
     <string name="OEGeneralContentCapture">Share screen content with Android</string>
     <string name="OEGeneralContentCaptureInfo">Needed for Pixel Live Translate and system on-screen suggestions. While off, the system does not see chat text and lists scroll smoother.</string>
     <string name="OEGeneralMapsHeader">Maps</string>

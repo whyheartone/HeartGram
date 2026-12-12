@@ -631,6 +631,11 @@ public class TelegramMediaSession {
         }
 
         @Override
+        public boolean onMediaButtonEvent(android.content.Intent event) {
+            return MusicPlayerReceiver.handleTrackButton(event) || super.onMediaButtonEvent(event);
+        }
+
+        @Override
         public void onSkipToNext() {
             MessageObject playing = MediaController.getInstance().getPlayingMessageObject();
             if (playing != null && playing.isMusic()) {

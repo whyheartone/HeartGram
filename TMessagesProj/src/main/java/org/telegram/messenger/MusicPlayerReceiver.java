@@ -15,8 +15,24 @@ import android.view.KeyEvent;
 
 public class MusicPlayerReceiver extends BroadcastReceiver {
 
+    static boolean handleTrackButton(Intent intent) {
+        if (intent == null || !Intent.ACTION_MEDIA_BUTTON.equals(intent.getAction())) return false;
+        KeyEvent key = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+        if (key == null || (key.getKeyCode() != KeyEvent.KEYCODE_MEDIA_NEXT
+                && key.getKeyCode() != KeyEvent.KEYCODE_MEDIA_PREVIOUS)) return false;
+        MediaController player = MediaController.getInstance();
+        MessageObject track = player.getPlayingMessageObject();
+        if (track == null || !track.isMusic()) return false;
+        if (key.getAction() == KeyEvent.ACTION_DOWN && key.getRepeatCount() == 0) {
+            if (key.getKeyCode() == KeyEvent.KEYCODE_MEDIA_NEXT) player.playNextMessage();
+            else player.playPreviousMessage();
+        }
+        return true;
+    }
+
     @Override
     public void onReceive(Context context, Intent intent) {
+        if (handleTrackButton(intent)) return;
         if (intent.getAction().equals(Intent.ACTION_MEDIA_BUTTON)) {
             if (intent.getExtras() == null) {
                 return;

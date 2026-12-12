@@ -532,6 +532,7 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
                     }
                 } catch (Exception e) {
                     Log.e("HeartGram", "Failed to start push service", e);
+                    app.exteraless.crash.CrashLog.reportFailure("push_start", e);
                     MessagesController.getGlobalNotificationsSettings().edit()
                             .putLong("lastPushServiceStartFailure", System.currentTimeMillis()).apply();
                 }

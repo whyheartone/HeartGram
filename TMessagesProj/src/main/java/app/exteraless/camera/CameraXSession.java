@@ -409,8 +409,9 @@ public class CameraXSession {
             }
             final boolean extendedFps = recorderPrefer60Fps != null
                     ? recorderPrefer60Fps : ChatsConfig.extendedFramesPerSecond.Bool();
+            final boolean opticalOnly = app.heartgram.HeartGramPrefs.prefs().getBoolean("camera_ois_only", false);
             final boolean stabilization = ChatsConfig.cameraStabilization.Bool()
-                    && isPreviewStabilizationSupported(cameraSelector);
+                    && (opticalOnly ? supportsOptical(cameraSelector) : isPreviewStabilizationSupported(cameraSelector));
 
             previewUseCase = buildPreview(cameraSelector, stabilization, null, extendedFps);
             previewUseCase.setSurfaceProvider(surfaceProviderPrimary);
@@ -453,6 +454,7 @@ public class CameraXSession {
             updateTorchState();
         } catch (Exception e) {
             FileLog.e(e);
+            app.exteraless.crash.CrashLog.reportFailure("camera_bind", e);
             isInitiated = false;
         }
     }
@@ -578,6 +580,21 @@ public class CameraXSession {
      * Превью под круглое видео: 4:3, свой порядок разрешений и, если попросили,
      * стабилизация и незеркальная фронталка.
      */
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    private boolean supportsOptical(CameraSelector selector) {
+        try {
+            int[] modes = Camera2CameraInfo.from(provider.getCameraInfo(selector))
+                    .getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION);
+            if (modes != null) for (int mode : modes) {
+                if (mode == android.hardware.camera2.CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON) return true;
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return false;
+    }
+
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
     private Preview buildPreview(CameraSelector selector, boolean stabilization,
                                  Range<Integer> range, boolean prefer60) {
         final Size sensorAspect = getSensorAspect(selector);
@@ -594,7 +611,15 @@ public class CameraXSession {
             builder.setTargetFrameRate(range);
         }
         // При двух привязанных линзах стабилизация превью не даётся вовсе.
-        builder.setPreviewStabilizationEnabled(!isDualMode && stabilization);
+        boolean optical = !isDualMode && stabilization && app.heartgram.HeartGramPrefs.prefs().getBoolean("camera_ois_only", false);
+        builder.setPreviewStabilizationEnabled(!isDualMode && stabilization && !optical);
+        if (optical) {
+            new androidx.camera.camera2.interop.Camera2Interop.Extender<>(builder)
+                    .setCaptureRequestOption(android.hardware.camera2.CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                            android.hardware.camera2.CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
+                    .setCaptureRequestOption(android.hardware.camera2.CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                            android.hardware.camera2.CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
+        }
         if (!ChatsConfig.cameraMirrorMode.Bool()) {
             builder.setMirrorMode(MirrorMode.MIRROR_MODE_OFF);
         }
@@ -1078,8 +1103,10 @@ public class CameraXSession {
                 if (error.getCause() != null) {
                     FileLog.e(error.getCause());
                 }
-                if (recorderErrorListener != null && error.getType() == CameraState.ErrorType.CRITICAL) {
-                    recorderErrorListener.accept(new IllegalStateException("CameraX error " + error.getCode(), error.getCause()));
+                if (error.getType() == CameraState.ErrorType.CRITICAL) {
+                    IllegalStateException failure = new IllegalStateException("CameraX error " + error.getCode(), error.getCause());
+                    app.exteraless.crash.CrashLog.reportFailure("camera_state_" + error.getCode(), failure);
+                    if (recorderErrorListener != null) recorderErrorListener.accept(failure);
                 }
             });
         } catch (Exception e) {

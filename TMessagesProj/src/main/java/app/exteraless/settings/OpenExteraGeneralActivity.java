@@ -370,7 +370,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         }
 
         if (position == pushStatusRow) {
-            copyPushStatus();
+            showPushDiagnostics();
             return;
         }
 
@@ -971,6 +971,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         if (!osNotificationsEnabled()) {
             return name + " \u00b7 " + getString(R.string.OEGeneralPushStatusBlocked);
         }
+        if (type == 0) return name;
         if (TextUtils.isEmpty(SharedConfig.pushString)) {
             return name + " \u00b7 " + getString(R.string.OEGeneralPushStatusNoToken);
         }
@@ -982,6 +983,57 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         }
         return name + " \u00b7 " + LocaleController.formatDateTime(
                 SharedConfig.pushLastReceivedTime / 1000L, true);
+    }
+
+    private void showPushDiagnostics() {
+        if (getParentActivity() == null) return;
+        boolean ru = app.heartgram.HeartGramLabels.ru();
+        boolean remote = NaConfig.INSTANCE.getPushServiceType().Int() != 0;
+        boolean allowed = osNotificationsEnabled();
+        boolean unrestricted = batteryUnrestricted();
+        StringBuilder text = new StringBuilder();
+        text.append(allowed ? (ru ? "Уведомления разрешены" : "Notifications allowed")
+                : (ru ? "Уведомления заблокированы в Android" : "Notifications blocked by Android"));
+        text.append("\n").append(unrestricted ? (ru ? "Без ограничений батареи" : "Battery unrestricted")
+                : (ru ? "Включена оптимизация батареи" : "Battery optimization enabled"));
+        text.append("\n").append(org.telegram.messenger.NotificationsService.isForegroundRunning()
+                ? (ru ? "Фоновая служба работает" : "Foreground service running")
+                : (ru ? "Фоновая служба не запущена" : "Foreground service inactive"));
+        if (remote) text.append("\n").append(formatPushStatus());
+        for (int i = 0; i < UserConfig.MAX_ACCOUNT_COUNT; i++) {
+            UserConfig config = UserConfig.getInstance(i);
+            if (!config.isClientActivated()) continue;
+            text.append("\n\n").append(ru ? "Аккаунт " : "Account ").append(i);
+            if (i == UserConfig.selectedAccount) text.append(ru ? " (текущий)" : " (current)");
+            if (remote) text.append(config.registeredForPush ? (ru ? " · зарегистрирован" : " · registered")
+                    : (ru ? " · нет регистрации push" : " · push not registered"));
+            text.append(ConnectionsManager.getInstance(i).isPushConnectionEnabled()
+                    ? (ru ? "\nФоновое соединение включено" : "\nBackground connection enabled")
+                    : (ru ? "\nФоновое соединение выключено" : "\nBackground connection disabled"));
+            android.content.SharedPreferences prefs = MessagesController.getNotificationsSettings(i);
+            long reply = prefs.getLong("lastBackgroundDifferenceReply", 0);
+            text.append(ru ? "\nОтвет сервера в фоне — " : "\nBackground reply — ");
+            if (reply == 0) text.append(ru ? "нет данных" : "no data");
+            else {
+                text.append(LocaleController.formatDateTime(reply / 1000L, true));
+                int error = prefs.getInt("lastBackgroundDifferenceError", 0);
+                if (error != 0) text.append(" (RPC ").append(error).append(")");
+            }
+        }
+        text.append(ru ? "\n\nЕсли сообщения приходят только при открытии, проверьте автозапуск и исключения в Brevent и других ограничителях фона."
+                : "\n\nIf messages only arrive when you open the app, check autostart and exclusions in background managers such as Brevent.");
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+        builder.setTitle(ru ? "Диагностика уведомлений" : "Notification diagnostics");
+        builder.setMessage(text);
+        builder.setPositiveButton(ru ? "Скопировать отчёт" : "Copy report", (d, w) -> copyPushStatus());
+        builder.setNeutralButton(getString(R.string.Settings), (d, w) -> {
+            if (!allowed) openAppSettings(ApplicationLoader.getApplicationId());
+            else if (!unrestricted) openBatteryOptimizationSettings();
+            else if (isXiaomi()) showXiaomiPushHelper();
+            else openAppSettings(ApplicationLoader.getApplicationId());
+        });
+        builder.setNegativeButton(getString(R.string.Close), null);
+        showDialog(builder.create());
     }
 
     private void copyPushStatus() {

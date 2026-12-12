@@ -323,6 +323,15 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     private int extendedSettingsGroupRow = -1;
     private int seamlessSwitchingRow = -1;
     private int extendedFpsRow = -1;
+    private int stabilizationModeRow = -1;
+    private static String stabilizationTitle() {
+        return app.heartgram.HeartGramLabels.tr("Режим стабилизации", "Stabilization mode");
+    }
+    private static CharSequence[] stabilizationOptions() {
+        return new CharSequence[]{
+            app.heartgram.HeartGramLabels.tr("Стандартный", "Standard"),
+            app.heartgram.HeartGramLabels.tr("Меньше обрезки (только OIS)", "Less crop (OIS only)")};
+    }
     private int cameraStabilizationRow = -1;
     private int cameraMirrorModeRow = -1;
     private int startWithWideAngleRow = -1;
@@ -679,7 +688,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     private void updateMediaRows() {
         cameraHeaderRow = addRow("cameraHeader");
         cameraTypeRow = addRow("cameraType");
-        seamlessSwitchingRow = extendedFpsRow = cameraStabilizationRow = -1;
+        seamlessSwitchingRow = extendedFpsRow = cameraStabilizationRow = stabilizationModeRow = -1;
         cameraMirrorModeRow = startWithWideAngleRow = -1;
         // При системной камере вся группа скрыта: расширенные настройки
         // относятся только к Camera2 и CameraX.
@@ -692,6 +701,9 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 }
                 extendedFpsRow = addRow("extendedFramesPerSecond", "OEChatsExtendedFps");
                 cameraStabilizationRow = addRow("cameraStabilization", "OEChatsCameraStabilization");
+                if (cameraTypeIndex() == CAMERA_TYPE_CAMERA_X || cameraTypeIndex() == CAMERA_TYPE_CAMERA2) {
+                    stabilizationModeRow = addRow("stabilizationMode");
+                }
                 // Зеркало и широкий угол умеет только CameraX.
                 if (cameraTypeIndex() == CAMERA_TYPE_CAMERA_X) {
                     cameraMirrorModeRow = addRow("cameraMirrorMode", "OEChatsCameraMirrorMode");
@@ -1874,6 +1886,12 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 rebuildChats();
             });
             return;
+        } else if (position == stabilizationModeRow) {
+            showOptions(view, stabilizationOptions(), index -> {
+                app.heartgram.HeartGramPrefs.prefs().edit().putBoolean("camera_ois_only", index == 1).apply();
+                listAdapter.notifyItemChanged(position);
+            });
+            return;
         } else if (position == waveRow) {
             showOptions(view, waveOptions(), index -> {
                 app.heartgram.HeartGramPrefs.prefs().edit().putInt("recording_wave_mode", index).apply();
@@ -2110,7 +2128,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 || position == actionBarForwardRow) {
             return actionBarButtonsGroupRow;
         } else if (position == seamlessSwitchingRow || position == extendedFpsRow
-                || position == cameraStabilizationRow || position == cameraMirrorModeRow
+                || position == cameraStabilizationRow || position == stabilizationModeRow || position == cameraMirrorModeRow
                 || position == startWithWideAngleRow) {
             return extendedSettingsGroupRow;
         } else if (position == pauseVideoRow || position == pauseVoiceRow || position == pauseRoundRow) {
@@ -2822,7 +2840,10 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             } else if (position == extendedFpsRow) {
                 cell.setText(getString(R.string.OEChatsExtendedFps), "", ChatsConfig.extendedFramesPerSecond.Bool(), true, true);
             } else if (position == cameraStabilizationRow) {
-                cell.setText(getString(R.string.OEChatsCameraStabilization), "", ChatsConfig.cameraStabilization.Bool(), true, true);
+                cell.setText(getString(R.string.OEChatsCameraStabilization), stabilizationModeRow >= 0
+                        ? app.heartgram.HeartGramLabels.tr("В режиме OIS на камерах без оптического стабилизатора стабилизация отключена.",
+                                "OIS mode turns stabilization off on cameras without optical stabilization.") : "",
+                        ChatsConfig.cameraStabilization.Bool(), true, true);
             } else if (position == cameraMirrorModeRow) {
                 cell.setText(getString(R.string.OEChatsCameraMirrorMode), "", ChatsConfig.cameraMirrorMode.Bool(), true, true);
             } else if (position == startWithWideAngleRow) {
@@ -3054,7 +3075,9 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         }
 
         private void bindSettings(TextSettingsCell cell, int position) {
-            if (position == waveRow) {
+            if (position == stabilizationModeRow) {
+                cell.setTextAndValue(stabilizationTitle(), stabilizationOptions()[app.heartgram.HeartGramPrefs.prefs().getBoolean("camera_ois_only", false) ? 1 : 0], true);
+            } else if (position == waveRow) {
                 cell.setTextAndValue(getString(R.string.HGRecordingWave), waveOptions()[app.heartgram.HeartGramPrefs.recordingWaveMode()], true);
             } else if (position == inputHeightRow) {
                 int height = app.heartgram.HeartGramPrefs.chatInputHeight();
@@ -3220,7 +3243,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         }
 
         private boolean isSettings(int position) {
-            return position == waveRow || position == inputHeightRow || position == doubleTapIncomingRow || position == doubleTapOutgoingRow
+            return position == stabilizationModeRow || position == waveRow || position == inputHeightRow || position == doubleTapIncomingRow || position == doubleTapOutgoingRow
                     || position == bottomButtonRow || position == cameraTypeRow || position == stickerTimeRow
                     || position == cameraDiagnosticsRow || position == videoMessagesCameraRow || position == doubleTapSeekDurationRow
                     || position == videoPlayerDecoderRow

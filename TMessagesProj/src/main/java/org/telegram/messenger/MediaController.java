@@ -4102,7 +4102,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
                     @Override
                     public void onError(VideoPlayer player, Exception e) {
-
+                        app.exteraless.crash.CrashLog.reportFailure("audio_playback", e);
                     }
 
                     @Override

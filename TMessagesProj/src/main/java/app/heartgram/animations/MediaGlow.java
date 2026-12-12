@@ -58,6 +58,12 @@ public final class MediaGlow {
     private static final long[] fadeStartMs = new long[FADE_SLOTS];
     private static final long[] fadeMissMs = new long[FADE_SLOTS];
     private static int fadeNext;
+    private static final class GlowTransition {
+        Bitmap current, previous;
+        long start;
+        int pad;
+    }
+    private static final java.util.WeakHashMap<Object, GlowTransition> transitions = new java.util.WeakHashMap<>();
     private static long lastAnyDrawMs;
     private static long lastClipStartMs, lastClipAtMs, lastClipGlowDrawnMs;
     private static boolean fadeFramePosted;
@@ -315,6 +321,7 @@ public final class MediaGlow {
                 fadeStartMs[i] = 0L;
                 fadeMissMs[i] = 0L;
             }
+            transitions.clear();
             lastClipStartMs = 0L;
             lastClipAtMs = 0L;
             lastClipGlowDrawnMs = 0L;
@@ -344,6 +351,9 @@ public final class MediaGlow {
             return 0f;
         }
         if (found >= 0) {
+            if (fadeMissMs[found] != 0L && now - fadeMissMs[found] > 180L) {
+                fadeStartMs[found] = now;
+            }
             fadeMissMs[found] = 0L;
         }
         long start;
@@ -371,8 +381,7 @@ public final class MediaGlow {
         float p = Math.max(0f, Math.min(1f, (now - start) / (float) FADE_IN_MS));
         if (p < 1f) {
             requestFadeFrame(host);
-            float inv = 1f - p;
-            return 1f - inv * inv * inv;
+            return p * p * (3f - 2f * p);
         }
         return 1f;
     }
@@ -405,8 +414,35 @@ public final class MediaGlow {
                 glow = cachedGlow(thumb, pad, receiver, host);
             }
         }
-        Object fadeKey = host != null ? host : receiver;
+        Object fadeKey = host != null ? host : receiver != null ? receiver : b;
         float fade = fadeAlpha(fadeKey, glow != null, host);
+        if (glow == null) {
+            transitions.remove(fadeKey);
+            return;
+        }
+        // The thumbnail can already be fully visible when the full-size blur arrives.
+        GlowTransition transition = transitions.get(fadeKey);
+        if (transition == null) {
+            transition = new GlowTransition();
+            transitions.put(fadeKey, transition);
+        }
+        if (transition.current != glow) {
+            transition.previous = transition.pad == pad ? transition.current : null;
+            transition.current = glow;
+            transition.pad = pad;
+            transition.start = SystemClock.uptimeMillis();
+        }
+        if (transition.previous != null) {
+            float t = Math.min(1f, (SystemClock.uptimeMillis() - transition.start) / 220f);
+            if (t < 1f && !transition.previous.isRecycled()) {
+                t = t * t * (3f - 2f * t);
+                blit(canvas, transition.previous, pad, r, alpha * fade * (1f - t));
+                fade *= t;
+                requestFadeFrame(host);
+            } else {
+                transition.previous = null;
+            }
+        }
         if (glow != null && host instanceof ClippingImageView && fade > 0.01f && alpha > 0.01f) {
             lastClipGlowDrawnMs = SystemClock.uptimeMillis();
         }

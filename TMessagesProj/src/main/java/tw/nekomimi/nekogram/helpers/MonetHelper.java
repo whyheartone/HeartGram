@@ -435,7 +435,7 @@ public class MonetHelper {
 
     private static boolean isAccentPaletteNeutral() {
         try {
-            return Hct.fromInt(ApplicationLoader.applicationContext.getColor(android.R.color.system_accent1_500)).getChroma()
+            return Hct.fromInt(paletteColor("a1", android.R.color.system_accent1_500)).getChroma()
                     < NEUTRAL_ACCENT_CHROMA_THRESHOLD;
         } catch (Exception e) {
             return false;
@@ -446,6 +446,40 @@ public class MonetHelper {
         double tone = Hct.fromInt(original).getTone();
         int argb = Hct.from(FALLBACK_LINK_HUE, FALLBACK_LINK_CHROMA, tone).toInt();
         return ColorUtils.setAlphaComponent(argb, Color.alpha(original));
+    }
+
+    public static int customSeed() {
+        return app.heartgram.HeartGramPrefs.prefs().getInt("monet_seed", 0);
+    }
+
+    public static void applyCustomSeed(int seed) {
+        app.heartgram.HeartGramPrefs.prefs().edit().putInt("monet_seed", seed).apply();
+        invalidateCache();
+        lastMonetColor = 0;
+        Theme.ThemeInfo active = Theme.getActiveTheme();
+        if (active == null || !active.isMonet()) return;
+        boolean night = Theme.isCurrentThemeNight();
+        Theme.applyTheme(active, night);
+        NotificationCenter.getGlobalInstance().postNotificationName(
+                NotificationCenter.needSetDayNightTheme, active, night, null, -1);
+    }
+
+    private static int paletteColor(String palette, int id) {
+        int system = ApplicationLoader.applicationContext.getColor(id);
+        int seed = customSeed();
+        if (seed == 0) return system;
+        Hct source = Hct.fromInt(seed);
+        double chroma = switch (palette) {
+            case "a1" -> source.getChroma();
+            case "a2" -> Math.min(20, source.getChroma());
+            case "a3" -> Math.min(32, source.getChroma());
+            case "n1" -> Math.min(5, source.getChroma());
+            case "n2" -> Math.min(9, source.getChroma());
+            default -> -1;
+        };
+        if (chroma < 0) return system;
+        double hue = source.getHue() + ("a3".equals(palette) ? 60 : 0);
+        return Hct.from(hue, chroma, Hct.fromInt(system).getTone()).toInt();
     }
 
     private static Integer computeToken(String token) {
@@ -463,7 +497,7 @@ public class MonetHelper {
 
         Integer id = ids.get(token);
         if (id != null) {
-            return ApplicationLoader.applicationContext.getColor(id);
+            return paletteColor(token.split("_", 2)[0], id);
         }
 
         Integer avatarBaseColor = avatarBaseColors.get(token);
@@ -509,7 +543,7 @@ public class MonetHelper {
             if (shadeId == null) {
                 return null;
             }
-            return ApplicationLoader.applicationContext.getColor(shadeId);
+            return paletteColor(tonalPalette, shadeId);
         }
 
         Integer seed = paletteSeeds.get(prefix);
@@ -541,7 +575,7 @@ public class MonetHelper {
             return null;
         }
 
-        Integer framework = resolveFrameworkRole(role, mode);
+        Integer framework = customSeed() == 0 ? resolveFrameworkRole(role, mode) : null;
         if (framework != null) {
             return framework;
         }
@@ -642,14 +676,14 @@ public class MonetHelper {
             if (shadeId == null) {
                 return null;
             }
-            return ApplicationLoader.applicationContext.getColor(shadeId);
+            return paletteColor(palette, shadeId);
         }
 
         Integer keyId = ids.get(palette + "_600");
         if (keyId == null) {
             return null;
         }
-        return setLuminance(ApplicationLoader.applicationContext.getColor(keyId), tone);
+        return setLuminance(paletteColor(palette, keyId), tone);
     }
 
     private static int setLuminance(int color, double luminance) {
@@ -661,8 +695,7 @@ public class MonetHelper {
     }
 
     private static int getCustomPaletteColor(int seed, int tone) {
-        int accentColor = ApplicationLoader.applicationContext.getColor(
-                android.R.color.system_accent1_500);
+        int accentColor = paletteColor("a1", android.R.color.system_accent1_500);
         Hct source = Hct.fromInt(Blend.harmonize(seed, accentColor));
         Hct target = Hct.fromInt(accentColor);
         Hct matched = Hct.fromInt(
@@ -675,8 +708,7 @@ public class MonetHelper {
     }
 
     public static int harmonizeColor(int baseColor) {
-        int accentColor = ApplicationLoader.applicationContext.getColor(
-                android.R.color.system_accent1_600);
+        int accentColor = paletteColor("a1", android.R.color.system_accent1_600);
         return Blend.harmonize(baseColor, accentColor);
     }
 

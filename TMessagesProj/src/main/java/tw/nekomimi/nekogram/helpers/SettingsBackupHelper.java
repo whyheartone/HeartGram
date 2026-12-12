@@ -380,6 +380,7 @@ public final class SettingsBackupHelper {
         }
         try {
             app.heartgram.animations.MediaGlow.refreshEnabled();
+            if (android.os.Build.VERSION.SDK_INT >= 31) MonetHelper.invalidateCache();
             com.exteragram.messenger.ExteraConfig.reloadConfig();
             org.telegram.messenger.ApplicationLoader.startPushService();
         } catch (Throwable ignore) {

@@ -289,8 +289,34 @@ public final class CrashLog {
         }
     }
 
+    private static final java.util.Set<String> reportedFailures = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    // Only send known subsystem names, exception types and stack frames. Exception
+    // messages and causes may contain file names, URLs or user input.
+    public static void reportFailure(String component, Exception failure) {
+        try {
+            if (failure == null || !AndroidUtil.shouldEnableCrashlytics()) return;
+            String type = failure.getClass().getName();
+            if (!reportedFailures.add(component + "/" + type)) return;
+            Exception redacted = new Exception(component + " / " + type);
+            redacted.setStackTrace(failure.getStackTrace());
+            CustomKeysAndValues keys = new CustomKeysAndValues.Builder()
+                    .putString("component", component)
+                    .putString("failure_type", type)
+                    .putBoolean("background", ApplicationLoader.mainInterfacePaused)
+                    .putBoolean("push_service", org.telegram.messenger.NotificationsService.isForegroundRunning())
+                    .build();
+            FirebaseCrashlytics.getInstance().recordException(redacted, keys);
+        } catch (RuntimeException ignored) {
+            // Diagnostics must not interrupt recovery.
+        }
+    }
+
     public static void putCrashlyticsKeys(Throwable error) {
         try {
+            FirebaseCrashlytics.getInstance().setCustomKey("background", ApplicationLoader.mainInterfacePaused);
+            FirebaseCrashlytics.getInstance().setCustomKey("push_service", org.telegram.messenger.NotificationsService.isForegroundRunning());
+            FirebaseCrashlytics.getInstance().setCustomKey("weak_device", app.heartgram.HeartGramPrefs.weakDeviceMode());
             FirebaseCrashlytics.getInstance().setCustomKey("hooked", AndroidUtil.hasHookFrames(error));
         } catch (Throwable ignore) {
         }
