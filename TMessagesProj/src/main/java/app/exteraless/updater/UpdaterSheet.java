@@ -236,6 +236,10 @@ public class UpdaterSheet extends BottomSheet {
         content.addView(channelInfo, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 4, 10, 4, 0));
 
         LinearLayout bannerRow = new LinearLayout(context);
+        // The Extera track extends 2dp left and 3dp right of the switch view.
+        // Let it use the row's padding instead of clipping the rounded ends.
+        bannerRow.setClipChildren(false);
+        bannerRow.setClipToPadding(false);
         bannerRow.setOrientation(LinearLayout.HORIZONTAL);
         bannerRow.setGravity(Gravity.CENTER_VERTICAL);
         bannerRow.setMinimumHeight(dp(50));
@@ -252,7 +256,8 @@ public class UpdaterSheet extends BottomSheet {
         Switch bannerSwitch = new Switch(context, resourcesProvider);
         bannerSwitch.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
         bannerSwitch.setChecked(!GitHubUpdater.isBannerHidden(), false);
-        bannerRow.addView(bannerSwitch, LayoutHelper.createLinear(48, 34, Gravity.CENTER_VERTICAL, 12, 0, 0, 0));
+        int switchWidth = NaConfig.INSTANCE.getSwitchStyle().Int() == Switch.SWITCH_STYLE_MD3 ? 38 : 48;
+        bannerRow.addView(bannerSwitch, LayoutHelper.createLinear(switchWidth, 36, Gravity.CENTER_VERTICAL, 12, 0, 3, 0));
         bannerRow.setOnClickListener(v -> {
             boolean showBanner = !bannerSwitch.isChecked();
             bannerSwitch.setChecked(showBanner, true);
