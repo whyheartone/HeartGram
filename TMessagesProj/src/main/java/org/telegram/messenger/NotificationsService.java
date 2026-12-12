@@ -116,6 +116,7 @@ public class NotificationsService extends Service {
                 MessagesController.getGlobalNotificationsSettings().edit()
                         .putLong("lastPushServiceStart", System.currentTimeMillis()).apply();
             }
+            if (!foregroundRunning) PushDiagnostics.record("Push service entered foreground");
             foregroundRunning = true;
             lastVisibleState = visible;
         } catch (Throwable e) {
@@ -146,6 +147,7 @@ public class NotificationsService extends Service {
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         super.onTaskRemoved(rootIntent);
+        PushDiagnostics.record("Task removed");
         requestRestart();
     }
 
@@ -156,6 +158,7 @@ public class NotificationsService extends Service {
 
     @Override
     public void onDestroy() {
+        PushDiagnostics.record("Push service destroyed");
         foregroundRunning = false;
         Utilities.stageQueue.cancelRunnable(keepAliveRunnable);
         super.onDestroy();
@@ -168,30 +171,30 @@ public class NotificationsService extends Service {
 
     private void requestRestart() {
         if (ApplicationLoader.shouldRunPushService()) {
-            Intent intent = new Intent("org.telegram.start");
-            intent.setPackage(getPackageName());
+            Intent intent = new Intent(this, AppStartReceiver.class).setAction("org.telegram.start");
             try {
                 sendBroadcast(intent);
             } catch (Exception ignored) {
             }
 
             try {
-                Intent restartIntent = new Intent(getApplicationContext(), NotificationsService.class);
-                PendingIntent pendingIntent = PendingIntent.getService(
+                // Let the receiver enqueue a network job even when Android blocks a service start.
+                PendingIntent pendingIntent = PendingIntent.getBroadcast(
                         getApplicationContext(),
                         1001,
-                        restartIntent,
+                        intent,
                         PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_IMMUTABLE
                 );
                 AlarmManager alarmManager = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
                 if (alarmManager != null) {
-                    alarmManager.set(
+                    alarmManager.setAndAllowWhileIdle(
                             AlarmManager.ELAPSED_REALTIME_WAKEUP,
                             SystemClock.elapsedRealtime() + 3000L,
                             pendingIntent
                     );
                 }
-            } catch (Throwable ignored) {
+            } catch (RuntimeException e) {
+                PushDiagnostics.record("Restart alarm failed: " + e.getClass().getSimpleName());
             }
         }
     }

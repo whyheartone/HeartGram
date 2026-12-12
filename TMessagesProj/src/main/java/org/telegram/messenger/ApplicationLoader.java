@@ -371,6 +371,7 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
 
         // AndroidUtilities must be initialized before FileLog
         final String helloWorld = AndroidUtilities.getHelloWorld();
+        PushDiagnostics.recordPreviousExit();
 
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d(helloWorld);
@@ -561,6 +562,10 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
                 if (restartIntent != null) {
                     alarm.cancel(restartIntent);
                 }
+                PendingIntent restartBroadcast = PendingIntent.getBroadcast(applicationContext, 1001,
+                        new Intent(applicationContext, AppStartReceiver.class).setAction("org.telegram.start"),
+                        flags | PendingIntent.FLAG_ONE_SHOT);
+                if (restartBroadcast != null) alarm.cancel(restartBroadcast);
                 Intent startBroadcast = new Intent("org.telegram.start");
                 startBroadcast.setPackage(applicationContext.getPackageName());
                 PendingIntent startBroadcastIntent = PendingIntent.getBroadcast(applicationContext, 0, startBroadcast, flags);

@@ -34,6 +34,7 @@ public class AppStartReceiver extends BroadcastReceiver {
             if (!ApplicationLoader.shouldRunPushService()) {
                 return;
             }
+            PushDiagnostics.record("Recovery receiver: " + (recoveryAlarm ? "alarm" : "restart") + ", service=" + serviceRunning);
             if (recoveryAlarm) {
                 ApplicationLoader.onPushRecoveryAlarm();
             }
