@@ -549,7 +549,10 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
             } else {
                 PushNetworkRecoveryJob.cancel(applicationContext);
             }
-            applicationContext.stopService(new Intent(applicationContext, NotificationsService.class));
+            if (applicationContext.stopService(new Intent(applicationContext, NotificationsService.class))) {
+                PushDiagnostics.record("Service stop requested by app, selected account=" + UserConfig.selectedAccount
+                        + ", remotePush=" + remotePush + ", hybrid=" + hybrid);
+            }
 
             AlarmManager alarm = (AlarmManager) applicationContext.getSystemService(Context.ALARM_SERVICE);
             if (alarm != null) {

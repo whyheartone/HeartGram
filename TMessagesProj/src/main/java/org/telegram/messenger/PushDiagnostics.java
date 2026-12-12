@@ -10,6 +10,8 @@ import java.util.Locale;
 public final class PushDiagnostics {
     private static final String PREFERENCES = "push_diagnostics";
     private static final int MAX_ENTRIES = 80;
+    // Keep exits separate so routine sync traffic cannot evict them overnight.
+    private static volatile String exitHistory = "";
 
     private PushDiagnostics() {}
 
@@ -34,6 +36,8 @@ public final class PushDiagnostics {
             try {
                 Context context = ApplicationLoader.applicationContext;
                 android.app.ActivityManager am = context.getSystemService(android.app.ActivityManager.class);
+                StringBuilder history = new StringBuilder();
+                int count = 0;
                 for (android.app.ApplicationExitInfo exit : am.getHistoricalProcessExitReasons(context.getPackageName(), 0, 16)) {
                     if (!android.app.Application.getProcessName().equals(exit.getProcessName())) continue;
                     String reason = switch (exit.getReason()) {
@@ -48,12 +52,13 @@ public final class PushDiagnostics {
                         default -> "other";
                     };
                     String time = new SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(new Date(exit.getTimestamp()));
-                    record("Last recorded process exit " + time + ": " + reason + " (" + exit.getReason()
-                            + "), status=" + exit.getStatus() + ", importance=" + exit.getImportance()
-                            + ", rssKB=" + exit.getRss());
-                    return;
+                    history.append(count == 0 ? "Last recorded process exit " : "Earlier process exit ")
+                            .append(time).append(": ").append(reason).append(" (").append(exit.getReason())
+                            .append("), status=").append(exit.getStatus()).append(", importance=").append(exit.getImportance())
+                            .append(", rssKB=").append(exit.getRss()).append('\n');
+                    if (++count == 5) break;
                 }
-                record("No process exit in system history");
+                exitHistory = count == 0 ? "No process exit in system history\n" : history.toString();
             } catch (RuntimeException e) {
                 record("Process history unavailable: " + e.getClass().getSimpleName());
             }
@@ -61,7 +66,7 @@ public final class PushDiagnostics {
     }
 
     public static synchronized String getEvents() {
-        return ApplicationLoader.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        return exitHistory + ApplicationLoader.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
                 .getString("events", "");
     }
 }
