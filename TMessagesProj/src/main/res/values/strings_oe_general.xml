@@ -197,6 +197,9 @@
     <string name="OELiteFollowSystemSaver">Follow system battery saver</string>
     <string name="OELiteFollowSystemSaverInfo">Power saving turns on together with the system battery saver.</string>
     <string name="HGWeakDeviceMode">Low-end device mode</string>
+    <string name="HGRecordingWave">Recording button sound response</string>
+    <string name="HGWaveSoft">Subtle</string>
+    <string name="HGWaveFull">Full</string>
     <string name="HGInputHeight">Message input size</string>
     <string name="HGInputSmall">Small</string>
     <string name="HGInputNormal">Normal</string>

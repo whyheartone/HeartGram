@@ -3114,6 +3114,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         private float wavesEnterAnimation = 0f;
         private boolean showWaves = true;
+        private final int waveMode = app.heartgram.HeartGramPrefs.recordingWaveMode();
 
         public float drawingCx, drawingCy, drawingCircleRadius;
 
@@ -3172,6 +3173,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
 
         public void setAmplitude(double value) {
+            value *= waveMode == 0 ? 0.0 : waveMode == 1 ? 0.65 : 1.0;
             bigWaveDrawable.setValue((float) (Math.min(WaveDrawable.MAX_AMPLITUDE, value) / WaveDrawable.MAX_AMPLITUDE), true);
             tinyWaveDrawable.setValue((float) (Math.min(WaveDrawable.MAX_AMPLITUDE, value) / WaveDrawable.MAX_AMPLITUDE), false);
 
@@ -3445,7 +3447,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
             }
 
-            if (LiteMode.isEnabled(LiteMode.FLAGS_CHAT)) {
+            if (waveMode != 0 && LiteMode.isEnabled(LiteMode.FLAGS_CHAT)) {
                 tinyWaveDrawable.minRadius = dp(47);
                 tinyWaveDrawable.maxRadius = dp(47) + dp(15) * BlobDrawable.FORM_SMALL_MAX;
 
@@ -3477,7 +3479,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 rimCancelFrom = -1f;
             }
             rimFrame(rimOut);
-            if (LiteMode.isEnabled(LiteMode.FLAGS_CHAT) && progressToSeekbarStep2 != 1 && (exitProgress2 < 0.4f || dictExit && dictWaveK > 0.01f) && slideToCancelProgress1 > 0 && !canceledByGesture) {
+            if (waveMode != 0 && LiteMode.isEnabled(LiteMode.FLAGS_CHAT) && progressToSeekbarStep2 != 1 && (exitProgress2 < 0.4f || dictExit && dictWaveK > 0.01f) && slideToCancelProgress1 > 0 && !canceledByGesture) {
                 if (showWaves && wavesEnterAnimation != 1f) {
                     wavesEnterAnimation += 0.04f;
                     if (wavesEnterAnimation > 1f) {
@@ -4404,7 +4406,10 @@ public class ChatActivityEnterView extends FrameLayout implements
         textFieldContainer.addView(aiButton, LayoutHelper.createFrame(DEFAULT_HEIGHT, DEFAULT_HEIGHT, Gravity.TOP | Gravity.LEFT, 0, 1, 0, 0));
         aiButton.setContentDescription(getString(R.string.AIEditor));
         ScaleStateListAnimator.apply(aiButton);
-        aiButton.setOnClickListener(v -> openAiEditor());
+        aiButton.setOnClickListener(v -> {
+            if (shownAiButton && canOpenAiEditor()) openAiEditor();
+            else if (!shownAiButton) emojiButton.performClick();
+        });
         aiButton.setVisibility(View.GONE);
         aiButton.setAlpha(0.0f);
         aiButton.setScaleX(0.6f);
@@ -9711,6 +9716,8 @@ public class ChatActivityEnterView extends FrameLayout implements
             MessagesController.getInstance(currentAccount).getTonesController().load();
         }
         shownAiButton = show;
+        // The fading view overlaps the emoji button after sending a multiline draft.
+        aiButton.setClickable(show);
         aiButton.setVisibility(View.VISIBLE);
         aiButton.animate()
             .alpha(show ? 1.0f : 0.0f)

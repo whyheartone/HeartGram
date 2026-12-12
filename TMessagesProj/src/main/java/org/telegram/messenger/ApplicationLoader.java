@@ -367,6 +367,7 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
             return;
         }
         installCrashReportFilter();
+        PushDiagnostics.record("Process started");
 
         // AndroidUtilities must be initialized before FileLog
         final String helloWorld = AndroidUtilities.getHelloWorld();
@@ -608,6 +609,16 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
             MessagesController.getGlobalNotificationsSettings().edit()
                     .putLong("lastPushRecoveryAlarm", System.currentTimeMillis()).apply();
         }
+    }
+
+    public static void onBackgroundForPush() {
+        Utilities.stageQueue.postRunnable(() -> {
+            try {
+                PushNetworkRecoveryJob.armOnPause(applicationContext);
+            } catch (RuntimeException e) {
+                PushDiagnostics.record("Network check scheduling failed: " + e.getClass().getSimpleName());
+            }
+        });
     }
 
     static void onScreenWakeForPush() {

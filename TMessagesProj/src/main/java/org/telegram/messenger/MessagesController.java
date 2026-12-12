@@ -379,6 +379,7 @@ public class MessagesController extends BaseController implements NotificationCe
     private boolean migratingDialogs;
     public boolean gettingDifference;
     private boolean getDifferenceFirstSync = true;
+    private long differenceStartedElapsed;
     public boolean updatingState;
     public boolean firstGettingTask;
     public boolean registeringForPush;
@@ -15476,7 +15477,8 @@ public class MessagesController extends BaseController implements NotificationCe
         registerForPush(SharedConfig.pushType, SharedConfig.pushString);
         if (backgroundPushSync) {
             String state = getMessagesStorage().getLastPtsValue() == 0 ? "loading state"
-                    : !slice && gettingDifference ? "sync already running" : "request";
+                    : !slice && gettingDifference ? "sync already running for "
+                    + (android.os.SystemClock.elapsedRealtime() - differenceStartedElapsed) + " ms" : "request";
             PushDiagnostics.record("Account " + currentAccount + " background: " + state);
             notificationsPreferences.edit().putString("lastBackgroundCheckState", state)
                     .putLong("lastBackgroundCheckTime", System.currentTimeMillis()).apply();
@@ -15489,6 +15491,10 @@ public class MessagesController extends BaseController implements NotificationCe
             return;
         }
         gettingDifference = true;
+        differenceStartedElapsed = android.os.SystemClock.elapsedRealtime();
+        if (!backgroundPushSync && ApplicationLoader.mainInterfacePaused) {
+            PushDiagnostics.record("Account " + currentAccount + " regular sync started while paused");
+        }
         TLRPC.TL_updates_getDifference req = new TLRPC.TL_updates_getDifference();
         req.pts = pts;
         req.date = date;
@@ -15513,7 +15519,12 @@ public class MessagesController extends BaseController implements NotificationCe
         if (backgroundPushSync) {
             notificationsPreferences.edit().putLong("lastBackgroundDifferenceRequest", System.currentTimeMillis()).apply();
         }
+        final boolean traceRegular = !backgroundPushSync && ApplicationLoader.mainInterfacePaused;
         getConnectionsManager().sendRequest(req, (response, error) -> {
+            if (traceRegular) {
+                PushDiagnostics.record("Account " + currentAccount + " regular sync reply: "
+                        + (error == null ? "ok" : "RPC " + error.code));
+            }
             if (backgroundPushSync) {
                 PushDiagnostics.record("Account " + currentAccount + " difference reply: " + (error == null ? "ok" : "RPC " + error.code));
                 notificationsPreferences.edit().putLong("lastBackgroundDifferenceReply", System.currentTimeMillis())

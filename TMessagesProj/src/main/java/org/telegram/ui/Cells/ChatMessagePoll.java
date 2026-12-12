@@ -1053,6 +1053,7 @@ class ChatMessagePoll {
                                 cell.currentMessageObject.checkedVotes.add(answer);
                                 cell.pollCheckBox[cell.pressedVoteButton].setChecked(true, true);
                             }
+                            if (cell.pollResultsPreview) cell.invalidate();
                             checkInstantButtonForPoll(true);
                         } else {
                             cell.pollVoteInProgressNum = cell.pressedVoteButton;
@@ -1819,7 +1820,9 @@ class ChatMessagePoll {
                     Theme.chat_docBackPaint.setAlpha((int) (buttonAlpha * oldAlpha));
                 }
 
-                final boolean drawChosenCheckbox = button.chosen || button.prevChosen || cell.lastPoll != null && cell.lastPoll.quiz && button.correct && (cell.pollVoted || cell.pollClosed || cell.pollResultsPreview || (hasVoteRestrictions && (!hideResults || hasResults)));
+                final boolean pendingChoice = cell.pollResultsPreview && multipleChoice && !cell.pollVoted
+                        && !cell.pollClosed && cell.currentMessageObject.checkedVotes.contains(button.answer);
+                final boolean drawChosenCheckbox = pendingChoice || button.chosen || button.prevChosen || cell.lastPoll != null && cell.lastPoll.quiz && button.correct && (cell.pollVoted || cell.pollClosed || cell.pollResultsPreview || (hasVoteRestrictions && (!hideResults || hasResults)));
 
                 int currentPercent = MathUtils.clamp((int) Math.ceil(button.prevPercent + (button.percent - button.prevPercent) * animationProgress), 0, 100);
                 String text = String.format("%d%%", currentPercent);
@@ -1850,7 +1853,7 @@ class ChatMessagePoll {
 
                     canvas.saveLayerAlpha(cx - s, cy - s, cx + s, cy + s, buttonAlpha);
                     Drawable drawable;
-                    if (cell.lastPoll != null && cell.lastPoll.quiz && !button.correct) {
+                    if (!pendingChoice && cell.lastPoll != null && cell.lastPoll.quiz && !button.correct) {
                         drawable = Theme.chat_pollCrossDrawable[cell.currentMessageObject.isOutOwner() ? 1 : 0];
                     } else {
                         drawable = Theme.chat_pollCheckDrawable[cell.currentMessageObject.isOutOwner() ? 1 : 0];

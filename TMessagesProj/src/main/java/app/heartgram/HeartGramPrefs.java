@@ -54,6 +54,11 @@ public final class HeartGramPrefs {
         return prefs().getBoolean("weak_device_mode", false);
     }
 
+    public static int recordingWaveMode() {
+        int value = prefs().getInt("recording_wave_mode", 1);
+        return value >= 0 && value <= 2 ? value : 1;
+    }
+
     public static int chatInputHeight() {
         int value = prefs().getInt("chat_input_height", 48);
         return value == 44 || value == 48 || value == 52 ? value : 48;

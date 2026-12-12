@@ -194,6 +194,9 @@
     <string name="OELiteFollowSystemSaver">Как в системе</string>
     <string name="OELiteFollowSystemSaverInfo">Энергосбережение включается вместе с системным режимом экономии заряда.</string>
     <string name="HGWeakDeviceMode">Режим для слабого устройства</string>
+    <string name="HGRecordingWave">Реакция кнопки записи на звук</string>
+    <string name="HGWaveSoft">Умеренная</string>
+    <string name="HGWaveFull">Полная</string>
     <string name="HGInputHeight">Размер строки ввода</string>
     <string name="HGInputSmall">Маленький</string>
     <string name="HGInputNormal">Обычный</string>

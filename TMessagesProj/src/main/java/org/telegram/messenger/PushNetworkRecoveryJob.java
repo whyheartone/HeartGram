@@ -12,6 +12,7 @@ import java.util.Set;
 
 public class PushNetworkRecoveryJob extends JobService {
     private static final int JOB_ID = 1019;
+    private static final int RESUME_JOB_ID = 1021;
     private static final int PERIODIC_JOB_ID = 1020;
     private final Set<JobParameters> activeJobs = new HashSet<>();
 
@@ -32,6 +33,26 @@ public class PushNetworkRecoveryJob extends JobService {
             MessagesController.getGlobalNotificationsSettings().edit()
                     .putLong("lastPushRecoveryJobScheduled", System.currentTimeMillis()).apply();
         }
+    }
+
+    // Arm before losing the process. A network-loss callback might never arrive.
+    static void armOnPause(Context context) {
+        if (!ApplicationLoader.shouldRunPushService() && !ApplicationLoader.hasBackgroundPushAccount()) return;
+        if (!ApplicationLoader.hasDefaultNetwork()) {
+            schedule(context);
+            return;
+        }
+        JobScheduler scheduler = context.getSystemService(JobScheduler.class);
+        if (scheduler == null) return;
+        for (JobInfo pending : scheduler.getAllPendingJobs()) {
+            if (pending.getId() == RESUME_JOB_ID || pending.getId() == JOB_ID) return;
+        }
+        JobInfo job = new JobInfo.Builder(RESUME_JOB_ID, new ComponentName(context, PushNetworkRecoveryJob.class))
+                .setMinimumLatency(10 * 60_000L)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setPersisted(true)
+                .build();
+        PushDiagnostics.record("Background network check armed=" + (scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS));
     }
 
     static void schedulePeriodic(Context context) {
@@ -59,6 +80,7 @@ public class PushNetworkRecoveryJob extends JobService {
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
         if (scheduler != null) {
             scheduler.cancel(JOB_ID);
+            scheduler.cancel(RESUME_JOB_ID);
             scheduler.cancel(PERIODIC_JOB_ID);
         }
     }
@@ -71,7 +93,8 @@ public class PushNetworkRecoveryJob extends JobService {
         MessagesController.getGlobalNotificationsSettings().edit()
                 .putLong("lastPushRecoveryJobStart", System.currentTimeMillis()).apply();
         Utilities.stageQueue.postRunnable(() -> {
-            ApplicationLoader.syncBackgroundPush(params.getJobId() == PERIODIC_JOB_ID ? "periodic-job" : "job");
+            ApplicationLoader.syncBackgroundPush(params.getJobId() == PERIODIC_JOB_ID ? "periodic-job"
+                    : params.getJobId() == RESUME_JOB_ID ? "resume-job" : "job");
         });
         // A network request is asynchronous. Keep the job alive through the Wi-Fi/VPN handoff,
         // and retry once after it has had a chance to establish the default route.
