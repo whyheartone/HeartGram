@@ -245,7 +245,7 @@ public class TextSettingsCell extends FrameLayout {
     }
 
     public void setTextAndValue(CharSequence text, CharSequence value, boolean animated, boolean divider, boolean isNekoCell) {
-        final boolean wrapTitle = isNekoCell && value == null;
+        final boolean wrapTitle = isNekoCell;
         textView.setText(text);
         if (wrapTitle) {
             textView.setLines(0);

@@ -2107,6 +2107,8 @@ final class RoundVideoCameraController {
         session.setRepeatingRequest(request, captureCallback, cameraHandler);
     }
 
+    private final CameraCaptureSession.CaptureCallback stabilizationProbe =
+            app.exteraless.camera.CameraDiagnostics.stabilizationProbe("Camera2");
     private final CameraCaptureSession.CaptureCallback captureCallback =
             new CameraCaptureSession.CaptureCallback() {
                 @Override
@@ -2116,6 +2118,7 @@ final class RoundVideoCameraController {
                         @NonNull TotalCaptureResult result
                 ) {
                     if (session != captureSession) return;
+                    stabilizationProbe.onCaptureCompleted(session, request, result);
                     verifyTorchResult(request, result);
                     Long timestampNs = result.get(CaptureResult.SENSOR_TIMESTAMP);
                     if (timestampNs == null || timestampNs <= captureFpsLastTimestampNs) return;

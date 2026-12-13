@@ -168,6 +168,28 @@ public class TextCheckCell2 extends FrameLayout {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (collapseViewContainer != null) {
+            boolean visible = collapseViewContainer.getVisibility() == VISIBLE;
+            int width = MeasureSpec.getSize(widthMeasureSpec);
+            if (visible) collapseViewContainer.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            int end = visible ? dp(88) + collapseViewContainer.getMeasuredWidth() : dp(64);
+            LayoutParams lp = (LayoutParams) textView.getLayoutParams();
+            lp.leftMargin = LocaleController.isRTL ? end : dp(21);
+            lp.rightMargin = LocaleController.isRTL ? dp(21) : end;
+            if (visible && !isMultiline && valueTextView.getVisibility() != VISIBLE) {
+                if (textView.getMaxLines() == 1) {
+                    textView.setSingleLine(false);
+                    textView.setMaxLines(Integer.MAX_VALUE);
+                }
+                textView.measure(MeasureSpec.makeMeasureSpec(Math.max(1, width - end - dp(21)
+                        - getPaddingLeft() - getPaddingRight()), MeasureSpec.AT_MOST),
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                int height = Math.max(dp(50), textView.getMeasuredHeight() + dp(16));
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
+                return;
+            }
+        }
         if (isMultiline) {
             super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
         } else {
@@ -180,9 +202,9 @@ public class TextCheckCell2 extends FrameLayout {
         super.onLayout(changed, left, top, right, bottom);
         if (collapseViewContainer != null) {
             if (LocaleController.isRTL) {
-                collapseViewContainer.setTranslationX(textView.getLeft() - collapseViewContainer.getMeasuredWidth() - dp(8));
+                collapseViewContainer.setTranslationX(textView.getLeft() - collapseViewContainer.getLeft() - collapseViewContainer.getMeasuredWidth() - dp(8));
             } else {
-                collapseViewContainer.setTranslationX(textView.getRight() + dp(8));
+                collapseViewContainer.setTranslationX(textView.getRight() - collapseViewContainer.getLeft() + dp(8));
             }
         }
     }

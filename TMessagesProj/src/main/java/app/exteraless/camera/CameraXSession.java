@@ -628,9 +628,11 @@ public class CameraXSession {
         }
         boolean optical = stabilization && app.heartgram.HeartGramPrefs.prefs().getBoolean("camera_ois_only", false);
         builder.setPreviewStabilizationEnabled(stabilization && !optical);
+        androidx.camera.camera2.interop.Camera2Interop.Extender<Preview> interop =
+                new androidx.camera.camera2.interop.Camera2Interop.Extender<>(builder);
+        interop.setSessionCaptureCallback(CameraDiagnostics.stabilizationProbe("CameraX"));
         if (optical) {
-            new androidx.camera.camera2.interop.Camera2Interop.Extender<>(builder)
-                    .setCaptureRequestOption(android.hardware.camera2.CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+            interop.setCaptureRequestOption(android.hardware.camera2.CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
                             android.hardware.camera2.CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
                     .setCaptureRequestOption(android.hardware.camera2.CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
                             android.hardware.camera2.CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);

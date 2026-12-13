@@ -2484,6 +2484,11 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 case TYPE_ROUND_CHECK: {
                     // Тип 4 — круглая галочка с отступом под вложенный пункт.
                     CheckBoxCell checkBoxCell = new CheckBoxCell(mContext, 4, 21, resourcesProvider);
+                    checkBoxCell.setMultiline(true);
+                    checkBoxCell.setMinimumHeight(dp(50));
+                    // setPad(1) translates the label by 40dp without changing its measured width.
+                    checkBoxCell.getTextView().setPadding(LocaleController.isRTL ? dp(40) : 0, dp(9),
+                            LocaleController.isRTL ? 0 : dp(40), dp(9));
                     checkBoxCell.getCheckBoxRound().setColor(Theme.key_switch2TrackChecked,
                             Theme.key_radioBackground, Theme.key_checkboxCheck);
                     checkBoxCell.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
@@ -3110,7 +3115,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             } else if (position == videoMessagesCameraRow) {
                 CharSequence[] options = videoMessagesCameraOptions();
                 cell.setTextAndValue(getString(R.string.CameraInVideoMessages),
-                        options[clampIndex(NaConfig.INSTANCE.getCameraInVideoMessages().Int(), options.length)], true);
+                        options[clampIndex(NaConfig.INSTANCE.getCameraInVideoMessages().Int(), options.length)], false, true, true);
             } else if (position == doubleTapSeekDurationRow) {
                 CharSequence[] options = seekDurationOptions();
                 cell.setTextAndValue(getString(R.string.OEChatsDoubleTapSeekDuration),

@@ -31,6 +31,28 @@ public final class CameraDiagnostics {
 
     private CameraDiagnostics() {}
 
+    private static final java.util.concurrent.ConcurrentHashMap<String, String> stabilization =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static android.hardware.camera2.CameraCaptureSession.CaptureCallback stabilizationProbe(String api) {
+        return new android.hardware.camera2.CameraCaptureSession.CaptureCallback() {
+            private int frames;
+            @Override
+            public void onCaptureCompleted(android.hardware.camera2.CameraCaptureSession session,
+                    android.hardware.camera2.CaptureRequest request, android.hardware.camera2.TotalCaptureResult result) {
+                if (++frames != 8 && frames % 60 != 0) return;
+                String id = session.getDevice().getId();
+                Integer ois = result.get(android.hardware.camera2.CaptureResult.LENS_OPTICAL_STABILIZATION_MODE);
+                Integer eis = result.get(android.hardware.camera2.CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE);
+                String status = api + " · OIS " + mode(ois) + " · EIS " + mode(eis);
+                if (!status.equals(stabilization.put(id, status))) FileLog.d("Camera result " + id + " " + status);
+            }
+            private String mode(Integer value) {
+                return value == null ? "?" : value == 0 ? "OFF" : "ON";
+            }
+        };
+    }
+
     public static String describe(Context context) {
         StringBuilder report = new StringBuilder(Build.MANUFACTURER).append(' ').append(Build.MODEL)
                 .append(" · Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(')');
@@ -103,6 +125,9 @@ public final class CameraDiagnostics {
             String access = getString(standalone.contains(id) ? R.string.OECameraDiagnosticStandalone : R.string.OECameraDiagnosticPhysical);
             CameraCharacteristics info = cameras.get(id);
             report.append("\n\n").append(formatString(R.string.OECameraDiagnosticId, id)).append(" · ").append(access);
+            String last = stabilization.get(id);
+            if (last != null) report.append(app.heartgram.HeartGramLabels.tr(
+                    "\nПоследний ответ камеры · ", "\nLast camera result · ")).append(last);
             if (info == null) {
                 report.append('\n').append(formatString(R.string.OECameraDiagnosticReadError, errors.get(id)));
                 continue;
