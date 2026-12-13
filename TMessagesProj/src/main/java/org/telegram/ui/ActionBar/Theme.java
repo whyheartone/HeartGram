@@ -1442,6 +1442,27 @@ public class Theme {
                 if (object.has("loaded")) {
                     themeInfo.loaded = object.getBoolean("loaded");
                 }
+                // Restored preferences may point into a different app's private directory.
+                File saved = new File(themeInfo.pathToFile);
+                File local = new File(ApplicationLoader.getFilesDirFixed(), saved.getName());
+                if (themeInfo.info != null && themeInfo.info.document != null) {
+                    if (!saved.isFile() || saved.length() == 0) {
+                        local = new File(ApplicationLoader.getFilesDirFixed(), themeInfo.getKey() + ".attheme");
+                        themeInfo.pathToFile = local.getAbsolutePath();
+                        themeInfo.loaded = local.isFile() && local.length() > 0;
+                        if (!themeInfo.loaded) {
+                            AndroidUtilities.runOnUIThread(() -> {
+                                if (themeInfo.account >= 0 && themeInfo.account < UserConfig.MAX_ACCOUNT_COUNT
+                                        && UserConfig.getInstance(themeInfo.account).isClientActivated()
+                                        && themesDict.get(themeInfo.getKey()) == themeInfo && !themeInfo.loaded) {
+                                    themeInfo.loadThemeDocument();
+                                }
+                            }, 1500);
+                        }
+                    }
+                } else if (!saved.isFile() && saved.getName().endsWith(".attheme") && local.isFile()) {
+                    themeInfo.pathToFile = local.getAbsolutePath();
+                }
                 return themeInfo;
             } catch (Exception e) {
                 FileLog.e(e);
@@ -1820,6 +1841,17 @@ public class Theme {
                             removeObservers();
                             if (id == NotificationCenter.fileLoaded) {
                                 File locFile = new File(pathToFile);
+                                if (!locFile.isFile() || locFile.length() == 0) {
+                                    if (args.length < 2 || !(args[1] instanceof File)) return;
+                                    File downloaded = (File) args[1];
+                                    if (downloaded.length() == 0 || downloaded.equals(locFile)) return;
+                                    try {
+                                        if (!AndroidUtilities.copyFile(downloaded, locFile)) return;
+                                    } catch (java.io.IOException e) {
+                                        FileLog.e(e);
+                                        return;
+                                    }
+                                }
                                 ThemeInfo themeInfo = fillThemeValues(locFile, info.title, info);
                                 if (themeInfo != null && themeInfo.pathToWallpaper != null) {
                                     File file = new File(themeInfo.pathToWallpaper);

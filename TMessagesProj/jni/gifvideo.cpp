@@ -201,30 +201,37 @@ int open_codec_context(int *stream_idx, AVCodecContext **dec_ctx, AVFormatContex
 
 void requestFd(VideoInfo *info) {
     JNIEnv *jniEnv = nullptr;
-
-    JavaVMAttachArgs jvmArgs;
-    jvmArgs.version = JNI_VERSION_1_6;
-
-    bool attached;
-    if (JNI_EDETACHED == javaVm->GetEnv((void **) &jniEnv, JNI_VERSION_1_6)) {
-        javaVm->AttachCurrentThread(&jniEnv, &jvmArgs);
-        attached = true;
-    } else {
-        attached = false;
+    jint status = javaVm->GetEnv((void **) &jniEnv, JNI_VERSION_1_6);
+    bool attached = status == JNI_EDETACHED;
+    if (attached) {
+        if (javaVm->AttachCurrentThread(&jniEnv, nullptr) != JNI_OK) return;
+    } else if (status != JNI_OK) {
+        return;
     }
     jniEnv->CallIntMethod(info->stream, jclass_AnimatedFileDrawableStream_read, (jint) 0, (jint) 1);
-    jboolean loaded = jniEnv->CallBooleanMethod(info->stream, jclass_AnimatedFileDrawableStream_isFinishedLoadingFile);
-    if (loaded) {
-        delete[] info->src;
-        jstring src = (jstring) jniEnv->CallObjectMethod(info->stream, jclass_AnimatedFileDrawableStream_getFinishedFilePath);
-        char const *srcString = jniEnv->GetStringUTFChars(src, 0);
-        size_t len = strlen(srcString);
-        info->src = new char[len + 1];
-        memcpy(info->src, srcString, len);
-        info->src[len] = '\0';
-        if (srcString != 0) {
-            jniEnv->ReleaseStringUTFChars(src, srcString);
+    // Keep the original stream path until a final file is actually available.
+    if (!jniEnv->ExceptionCheck() && jniEnv->CallBooleanMethod(info->stream, jclass_AnimatedFileDrawableStream_isFinishedLoadingFile)
+            && !jniEnv->ExceptionCheck()) {
+        auto src = (jstring) jniEnv->CallObjectMethod(info->stream, jclass_AnimatedFileDrawableStream_getFinishedFilePath);
+        if (src && !jniEnv->ExceptionCheck()) {
+            const char *path = jniEnv->GetStringUTFChars(src, nullptr);
+            if (path) {
+                if (*path) {
+                    size_t size = strlen(path) + 1;
+                    auto replacement = new char[size];
+                    memcpy(replacement, path, size);
+                    delete[] info->src;
+                    info->src = replacement;
+                }
+                jniEnv->ReleaseStringUTFChars(src, path);
+            }
+            jniEnv->DeleteLocalRef(src);
         }
+    }
+    if (jniEnv->ExceptionCheck()) {
+        jniEnv->ExceptionClear();
+        if (attached) javaVm->DetachCurrentThread();
+        return;
     }
 
     if (attached) {
@@ -524,9 +531,10 @@ static bool isStreamCanceled(VideoInfo *info) {
 }
 
 extern "C" JNIEXPORT jlong JNICALL Java_org_telegram_ui_Components_AnimatedFileNative_nCreateDecoder(JNIEnv *env, jclass clazz, jstring src, jintArray data, jint account, jlong streamFileSize, jobject stream, jboolean preview) {
-    VideoInfo *info = new VideoInfo();
-
+    if (!src) return 0;
     char const *srcString = env->GetStringUTFChars(src, 0);
+    if (!srcString) return 0;
+    VideoInfo *info = new VideoInfo();
     size_t len = strlen(srcString);
     info->src = new char[len + 1];
     memcpy(info->src, srcString, len);

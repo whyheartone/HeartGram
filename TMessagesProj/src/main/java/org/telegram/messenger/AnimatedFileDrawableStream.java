@@ -19,8 +19,7 @@ public class AnimatedFileDrawableStream implements FileLoadOperationStream {
     private long lastOffset;
     private boolean waitingForLoad;
     private boolean preview;
-    private boolean finishedLoadingFile;
-    private String finishedFilePath;
+    private volatile String finishedFilePath;
     private int loadingPriority;
 
     private int debugCanceledCount;
@@ -37,7 +36,7 @@ public class AnimatedFileDrawableStream implements FileLoadOperationStream {
     }
 
     public boolean isFinishedLoadingFile() {
-        return finishedLoadingFile;
+        return finishedFilePath != null;
     }
 
     public String getFinishedFilePath() {
@@ -63,9 +62,9 @@ public class AnimatedFileDrawableStream implements FileLoadOperationStream {
                 while (availableLength == 0) {
                     long[] result = loadOperation.getDownloadedLengthFromOffset(offset, readLength);
                     availableLength = result[0];
-                    if (!finishedLoadingFile && result[1] != 0) {
-                        finishedLoadingFile = true;
-                        finishedFilePath = loadOperation.getCacheFileFinal().getAbsolutePath();
+                    if (finishedFilePath == null && result[1] != 0) {
+                        java.io.File file = loadOperation.getCacheFileFinal();
+                        if (file != null) finishedFilePath = file.getAbsolutePath();
                     }
                     if (availableLength == 0) {
                         synchronized (sync) {

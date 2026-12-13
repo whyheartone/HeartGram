@@ -501,13 +501,27 @@ public class CameraXSession {
     }
 
     private ConcurrentCamera tryBindConcurrentCameras(Range<Integer> range) {
+        boolean enabled = ChatsConfig.cameraStabilization.Bool();
+        boolean optical = app.heartgram.HeartGramPrefs.prefs().getBoolean("camera_ois_only", false);
+        CameraSelector front = CameraSelector.DEFAULT_FRONT_CAMERA;
+        CameraSelector back = CameraSelector.DEFAULT_BACK_CAMERA;
+        boolean frontEnabled = enabled && (optical ? supportsOptical(front) : isPreviewStabilizationSupported(front));
+        boolean backEnabled = enabled && (optical ? supportsOptical(back) : isPreviewStabilizationSupported(back));
+        ConcurrentCamera result = bindPair(range, frontEnabled, backEnabled);
+        if (result == null && (frontEnabled || backEnabled)) {
+            result = bindPair(range, false, false);
+        }
+        return result;
+    }
+
+    private ConcurrentCamera bindPair(Range<Integer> range, boolean frontEnabled, boolean backEnabled) {
         try {
             final boolean sixty = FPS_60_RANGE.equals(range);
 
-            previewUseCase = buildPreview(CameraSelector.DEFAULT_FRONT_CAMERA, false, range, sixty);
+            previewUseCase = buildPreview(CameraSelector.DEFAULT_FRONT_CAMERA, frontEnabled, range, sixty);
             previewUseCase.setSurfaceProvider(surfaceProviderPrimary);
 
-            previewUseCaseBack = buildPreview(CameraSelector.DEFAULT_BACK_CAMERA, false, range, sixty);
+            previewUseCaseBack = buildPreview(CameraSelector.DEFAULT_BACK_CAMERA, backEnabled, range, sixty);
             if (surfaceProviderSecondary != null) {
                 previewUseCaseBack.setSurfaceProvider(surfaceProviderSecondary);
             }
@@ -517,7 +531,9 @@ public class CameraXSession {
                     new UseCaseGroup.Builder().addUseCase(previewUseCase).build(), lifecycle));
             configs.add(new ConcurrentCamera.SingleCameraConfig(CameraSelector.DEFAULT_BACK_CAMERA,
                     new UseCaseGroup.Builder().addUseCase(previewUseCaseBack).build(), lifecycle));
-            return provider.bindToLifecycle(configs);
+            ConcurrentCamera pair = provider.bindToLifecycle(configs);
+            FileLog.d("CameraX dual stabilization requested: front=" + frontEnabled + " back=" + backEnabled);
+            return pair;
         } catch (Exception e) {
             FileLog.e(e);
             try {
@@ -610,9 +626,8 @@ public class CameraXSession {
         if (range != null) {
             builder.setTargetFrameRate(range);
         }
-        // При двух привязанных линзах стабилизация превью не даётся вовсе.
-        boolean optical = !isDualMode && stabilization && app.heartgram.HeartGramPrefs.prefs().getBoolean("camera_ois_only", false);
-        builder.setPreviewStabilizationEnabled(!isDualMode && stabilization && !optical);
+        boolean optical = stabilization && app.heartgram.HeartGramPrefs.prefs().getBoolean("camera_ois_only", false);
+        builder.setPreviewStabilizationEnabled(stabilization && !optical);
         if (optical) {
             new androidx.camera.camera2.interop.Camera2Interop.Extender<>(builder)
                     .setCaptureRequestOption(android.hardware.camera2.CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,

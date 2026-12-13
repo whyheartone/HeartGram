@@ -2128,7 +2128,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 || position == actionBarForwardRow) {
             return actionBarButtonsGroupRow;
         } else if (position == seamlessSwitchingRow || position == extendedFpsRow
-                || position == cameraStabilizationRow || position == stabilizationModeRow || position == cameraMirrorModeRow
+                || position == cameraStabilizationRow || position == cameraMirrorModeRow
                 || position == startWithWideAngleRow) {
             return extendedSettingsGroupRow;
         } else if (position == pauseVideoRow || position == pauseVoiceRow || position == pauseRoundRow) {
@@ -2840,9 +2840,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             } else if (position == extendedFpsRow) {
                 cell.setText(getString(R.string.OEChatsExtendedFps), "", ChatsConfig.extendedFramesPerSecond.Bool(), true, true);
             } else if (position == cameraStabilizationRow) {
-                cell.setText(getString(R.string.OEChatsCameraStabilization), stabilizationModeRow >= 0
-                        ? app.heartgram.HeartGramLabels.tr("В режиме OIS на камерах без оптического стабилизатора стабилизация отключена.",
-                                "OIS mode turns stabilization off on cameras without optical stabilization.") : "",
+                cell.setText(getString(R.string.OEChatsCameraStabilization), "",
                         ChatsConfig.cameraStabilization.Bool(), true, true);
             } else if (position == cameraMirrorModeRow) {
                 cell.setText(getString(R.string.OEChatsCameraMirrorMode), "", ChatsConfig.cameraMirrorMode.Bool(), true, true);
@@ -3076,7 +3074,8 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
 
         private void bindSettings(TextSettingsCell cell, int position) {
             if (position == stabilizationModeRow) {
-                cell.setTextAndValue(stabilizationTitle(), stabilizationOptions()[app.heartgram.HeartGramPrefs.prefs().getBoolean("camera_ois_only", false) ? 1 : 0], true);
+                cell.setTextAndValue(app.heartgram.HeartGramLabels.tr("Режим", "Mode"), app.heartgram.HeartGramPrefs.prefs().getBoolean("camera_ois_only", false)
+                        ? app.heartgram.HeartGramLabels.tr("Только OIS", "OIS only") : stabilizationOptions()[0], true);
             } else if (position == waveRow) {
                 cell.setTextAndValue(getString(R.string.HGRecordingWave), waveOptions()[app.heartgram.HeartGramPrefs.recordingWaveMode()], true);
             } else if (position == inputHeightRow) {

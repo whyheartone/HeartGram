@@ -417,7 +417,15 @@ public class SettingsHelper {
     }
 
     private static String rowTitle(BaseNekoSettingsActivity fragment, String key) {
-        String title = getString(key);
+        if (fragment instanceof OpenExteraSettingsActivity) {
+            if ("ayu".equals(key)) return "AyuMoments";
+            if ("about".equals(key)) return getString(R.string.OpenExtera);
+        }
+        if (fragment instanceof OpenExteraChatsActivity && "stabilizationMode".equals(key))
+            return app.heartgram.HeartGramLabels.tr("Режим стабилизации", "Stabilization mode");
+        if (fragment instanceof OpenExteraAppearanceActivity && "monetSeed".equals(key))
+            return app.heartgram.HeartGramLabels.tr("Цвет тем Monet", "Monet theme color");
+        String title = resolved(key);
         if (title != null && !title.isEmpty() && !title.equals(key)) {
             return title;
         }
@@ -447,7 +455,7 @@ public class SettingsHelper {
             return null;
         }
         String value = getString(name);
-        return value == null || value.isEmpty() ? null : value;
+        return value == null || value.isEmpty() || value.startsWith("LOC_ERR") ? null : value;
     }
 
     public interface Callback {
