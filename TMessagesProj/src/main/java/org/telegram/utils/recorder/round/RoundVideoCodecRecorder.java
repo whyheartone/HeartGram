@@ -2,6 +2,7 @@ package org.telegram.utils.recorder.round;
 
 import android.media.AudioFormat;
 import android.media.AudioRecord;
+import android.media.audiofx.NoiseSuppressor;
 import android.media.AudioTimestamp;
 import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
@@ -54,6 +55,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
     private MediaCodec videoCodec;
     private MediaCodec audioCodec;
     private AudioRecord audioRecord;
+    private NoiseSuppressor noiseSuppressor;
     private Surface videoInputSurface;
     private Thread videoDrainThread;
     private Thread audioThread;
@@ -344,6 +346,35 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         audioRecord = new AudioRecord(MediaRecorder.AudioSource.CAMCORDER, AUDIO_SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, audioBufferSize);
         if (audioRecord.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("Unable to initialize AudioRecord");
+        if (app.exteraless.chats.ChatsConfig.roundNoiseSuppression.Bool()) {
+            try {
+                if (NoiseSuppressor.isAvailable() && audioRecord.getAudioSessionId() > 0) {
+                    noiseSuppressor = NoiseSuppressor.create(audioRecord.getAudioSessionId());
+                }
+                if (noiseSuppressor != null) {
+                    noiseSuppressor.setEnabled(true);
+                    if (noiseSuppressor.getEnabled()) {
+                        diagnostics.log("round noise suppression enabled");
+                        return;
+                    }
+                }
+                diagnostics.log("round noise suppression unavailable");
+            } catch (RuntimeException e) {
+                diagnostics.error("round noise suppression failed", e);
+            }
+            releaseNoiseSuppressor();
+        }
+    }
+
+    private void releaseNoiseSuppressor() {
+        if (noiseSuppressor == null) return;
+        try {
+            noiseSuppressor.release();
+        } catch (RuntimeException e) {
+            diagnostics.error("round noise suppression release failed", e);
+        } finally {
+            noiseSuppressor = null;
+        }
     }
 
     private void drainVideo() {
@@ -791,6 +822,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         started = false;
         audioReadyListener = null;
         videoReadyListener = null;
+        releaseNoiseSuppressor();
         if (audioRecord != null) { audioRecord.release(); audioRecord = null; }
         if (videoInputSurface != null) { videoInputSurface.release(); videoInputSurface = null; }
         releaseCodec(videoCodec);

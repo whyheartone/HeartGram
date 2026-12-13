@@ -56,6 +56,8 @@
     <string name="OEChatsExtendedFps">Extended FPS Range</string>
     <string name="OEChatsZoomSlider">Zoom Slider</string>
     <string name="OEChatsZoomSliderInfo">Show the zoom control under the video message camera.</string>
+    <string name="OEChatsRoundNoiseSuppression">Video message noise suppression</string>
+    <string name="OEChatsRoundNoiseSuppressionInfo">Reduce background noise in new video messages if supported by your device. May change the sound of your voice.</string>
     <string name="OEChatsStaticZoom">Static Zoom</string>
     <string name="OEChatsStaticZoomInfo">When recording video messages, the zoom level will not reset if you release your fingers.</string>
 

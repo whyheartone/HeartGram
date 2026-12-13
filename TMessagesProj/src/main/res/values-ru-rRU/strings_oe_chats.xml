@@ -55,6 +55,8 @@
     <string name="OEChatsExtendedFps">Расширенный диапазон FPS</string>
     <string name="OEChatsZoomSlider">Плашка зума</string>
     <string name="OEChatsZoomSliderInfo">Показывать управление зумом под камерой видеосообщений.</string>
+    <string name="OEChatsRoundNoiseSuppression">Шумоподавление в кружках</string>
+    <string name="OEChatsRoundNoiseSuppressionInfo">Уменьшает фоновый шум в новых кружках, если телефон поддерживает эту функцию. Может изменить звучание голоса.</string>
     <string name="OEChatsStaticZoom">Статичный зум</string>
     <string name="OEChatsStaticZoomInfo">При записи видеосообщений уровень зума не сбрасывается, когда вы убираете пальцы.</string>
 

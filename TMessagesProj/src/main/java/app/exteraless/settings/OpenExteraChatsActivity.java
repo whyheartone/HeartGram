@@ -338,6 +338,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     private int videoMessagesCameraRow = -1;
     private int rememberLastUsedCameraRow = -1;
     private int zoomSliderRow = -1;
+    private int roundNoiseSuppressionRow = -1;
     private int staticZoomRow = -1;
     private int cameraDiagnosticsRow = -1;
     private int cameraDividerRow = -1;
@@ -724,6 +725,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         } else {
             rememberLastUsedCameraRow = -1;
         }
+        roundNoiseSuppressionRow = addRow("roundNoiseSuppression", "OEChatsRoundNoiseSuppression");
         zoomSliderRow = addRow("zoomSlider");
         staticZoomRow = addRow("staticZoom");
         cameraDiagnosticsRow = addRow("cameraDiagnostics", "OEChatsCameraDiagnostics");
@@ -2267,6 +2269,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         if (position == cameraMirrorModeRow) return ChatsConfig.cameraMirrorMode;
         if (position == startWithWideAngleRow) return ChatsConfig.startWithWideAngleCamera;
         if (position == rememberLastUsedCameraRow) return ChatsConfig.rememberLastUsedCamera;
+        if (position == roundNoiseSuppressionRow) return ChatsConfig.roundNoiseSuppression;
         if (position == zoomSliderRow) return ChatsConfig.zoomSlider;
         if (position == staticZoomRow) return ChatsConfig.staticZoom;
         if (position == hideCameraTileRow) return ChatsConfig.hideCameraTile;
@@ -2973,6 +2976,10 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 cell.setTextAndValueAndCheck(getString(R.string.OEChatsRememberLastUsedCamera),
                         getString(R.string.OEChatsRememberLastUsedCameraInfo),
                         ChatsConfig.rememberLastUsedCamera.Bool(), true, true);
+            } else if (position == roundNoiseSuppressionRow) {
+                cell.setTextAndValueAndCheck(getString(R.string.OEChatsRoundNoiseSuppression),
+                        getString(R.string.OEChatsRoundNoiseSuppressionInfo),
+                        ChatsConfig.roundNoiseSuppression.Bool(), true, true);
             } else if (position == zoomSliderRow) {
                 cell.setTextAndValueAndCheck(getString(R.string.OEChatsZoomSlider),
                         getString(R.string.OEChatsZoomSliderInfo),
