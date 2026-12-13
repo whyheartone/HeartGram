@@ -134,9 +134,9 @@ public class TextSettingsCell extends FrameLayout {
         // Ширина названия уже посчитана выше, поэтому второй проход нужен
         // только чтобы разложить ячейку на итоговой высоте.
         final int wanted = Math.max(fixed, wrappedTitleHeight() + AndroidUtilities.dp(18));
-        if (wanted != fixed) {
-            measureContent(widthMeasureSpec, wanted);
-        }
+        // wrappedTitleHeight measures the label at its natural height. Restore
+        // the full row height even for a single line so CENTER_VERTICAL applies.
+        measureContent(widthMeasureSpec, wanted);
     }
 
     private int wrappedTitleHeight() {
