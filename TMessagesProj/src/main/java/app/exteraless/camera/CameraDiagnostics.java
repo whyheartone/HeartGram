@@ -42,15 +42,40 @@ public final class CameraDiagnostics {
                     android.hardware.camera2.CaptureRequest request, android.hardware.camera2.TotalCaptureResult result) {
                 if (++frames != 8 && frames % 60 != 0) return;
                 String id = session.getDevice().getId();
+                String active = Build.VERSION.SDK_INT >= 29
+                        ? result.get(android.hardware.camera2.CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID) : null;
+                recordModes(id, result, active);
+                if (Build.VERSION.SDK_INT >= 28) {
+                    for (java.util.Map.Entry<String, android.hardware.camera2.CaptureResult> entry
+                            : result.getPhysicalCameraResults().entrySet()) {
+                        recordModes(entry.getKey(), entry.getValue(), null);
+                    }
+                }
+            }
+            private void recordModes(String id, android.hardware.camera2.CaptureResult result, String active) {
                 Integer ois = result.get(android.hardware.camera2.CaptureResult.LENS_OPTICAL_STABILIZATION_MODE);
                 Integer eis = result.get(android.hardware.camera2.CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE);
                 String status = api + " · OIS " + mode(ois) + " · EIS " + mode(eis);
+                if (active != null) status += app.heartgram.HeartGramLabels.tr(" · Активный модуль ID ", " · Active module ID ") + active;
                 if (!status.equals(stabilization.put(id, status))) FileLog.d("Camera result " + id + " " + status);
             }
             private String mode(Integer value) {
                 return value == null ? "?" : value == 0 ? "OFF" : "ON";
             }
         };
+    }
+
+    private static String opticalSupport(CameraCharacteristics info) {
+        int[] modes = info.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION);
+        if (modes == null || modes.length == 0) {
+            return app.heartgram.HeartGramLabels.tr("OIS · нет данных", "OIS · unknown");
+        }
+        for (int mode : modes) {
+            if (mode == android.hardware.camera2.CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON) {
+                return app.heartgram.HeartGramLabels.tr("OIS · поддерживается", "OIS · supported");
+            }
+        }
+        return app.heartgram.HeartGramLabels.tr("OIS · Android не сообщает о поддержке", "OIS · not advertised by Android");
     }
 
     public static String describe(Context context) {
@@ -146,6 +171,7 @@ public final class CameraDiagnostics {
             if (range != null) {
                 report.append('\n').append(formatString(R.string.OECameraDiagnosticZoom, numbers.format(range.getLower()), numbers.format(range.getUpper())));
             }
+            report.append('\n').append(opticalSupport(info));
             Float digitalZoom = info.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
             if (digitalZoom != null) {
                 report.append('\n').append(formatString(R.string.OECameraDiagnosticDigitalZoom, numbers.format(digitalZoom)));

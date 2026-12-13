@@ -3079,8 +3079,9 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
 
         private void bindSettings(TextSettingsCell cell, int position) {
             if (position == stabilizationModeRow) {
-                cell.setTextAndValue(app.heartgram.HeartGramLabels.tr("Режим", "Mode"), app.heartgram.HeartGramPrefs.prefs().getBoolean("camera_ois_only", false)
-                        ? app.heartgram.HeartGramLabels.tr("Только OIS", "OIS only") : stabilizationOptions()[0], true);
+                CharSequence mode = app.heartgram.HeartGramPrefs.prefs().getBoolean("camera_ois_only", false)
+                        ? app.heartgram.HeartGramLabels.tr("Только OIS", "OIS only") : stabilizationOptions()[0];
+                cell.setTextAndValue(stabilizationTitle() + " · " + mode, null, false, true, true);
             } else if (position == waveRow) {
                 cell.setTextAndValue(getString(R.string.HGRecordingWave), waveOptions()[app.heartgram.HeartGramPrefs.recordingWaveMode()], true);
             } else if (position == inputHeightRow) {
