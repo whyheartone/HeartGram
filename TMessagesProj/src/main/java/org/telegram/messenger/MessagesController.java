@@ -387,7 +387,8 @@ public class MessagesController extends BaseController implements NotificationCe
     private boolean registeringSimplePush;
     private String registeredSimplePushToken;
     private int simplePushRegistrationId;
-    private long lastPushRegisterSendTime;
+    private volatile long lastPushRegisterSendTime;
+    private long lastScheduledPushRefresh; // stageQueue only
     private boolean resetingDialogs;
     private TLRPC.TL_messages_peerDialogs resetDialogsPinned;
     private TLRPC.messages_Dialogs resetDialogsAll;
@@ -9246,8 +9247,18 @@ public class MessagesController extends BaseController implements NotificationCe
             AndroidUtilities.runOnUIThread(passwordCheckRunnable);
             lastPasswordCheckTime = currentTime;
         }
-        if (lastPushRegisterSendTime != 0 && !TextUtils.isEmpty(SharedConfig.pushString) && Math.abs(SystemClock.elapsedRealtime() - lastPushRegisterSendTime) >= 3 * 60 * 60 * 1000) {
-            PushListenerController.refreshRegistration();
+        // After sleep many timer ticks can run before the UI processes the first one.
+        // Reserve the interval here, without invalidating registrations for all accounts.
+        long lastSent = lastPushRegisterSendTime;
+        long nowElapsed = SystemClock.elapsedRealtime();
+        if (lastSent != 0 && nowElapsed - Math.max(lastSent, lastScheduledPushRefresh) >= 3 * 60 * 60 * 1000L
+                && !TextUtils.isEmpty(SharedConfig.pushString) && getUserConfig().isClientActivated()) {
+            lastScheduledPushRefresh = nowElapsed;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (lastPushRegisterSendTime == lastSent && !PushListenerController.isPushTypeDisabled(SharedConfig.pushType)) {
+                    registerForPush(SharedConfig.pushType, SharedConfig.pushString, true);
+                }
+            });
         }
         getLocationController().update();
         checkPromoInfoInternal(false);
@@ -14756,6 +14767,10 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void registerForPush(@PushListenerController.PushType int pushType, String regid) {
+        registerForPush(pushType, regid, false);
+    }
+
+    private void registerForPush(@PushListenerController.PushType int pushType, String regid, boolean periodicRefresh) {
         if (TextUtils.isEmpty(regid) || getUserConfig().getClientUserId() == 0) {
             return;
         }
@@ -14769,7 +14784,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 registerSimplePush(simplePushToken);
             }
         }
-        if (registeredForCurrentPush) {
+        if (registeredForCurrentPush && !periodicRefresh) {
             return;
         }
         registeringForPush = true;

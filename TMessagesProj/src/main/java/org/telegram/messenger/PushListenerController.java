@@ -1858,14 +1858,6 @@ public class PushListenerController {
         });
     }
 
-    public static void refreshRegistration() {
-        Utilities.stageQueue.postRunnable(() -> {
-            if (!TextUtils.isEmpty(SharedConfig.pushString)) {
-                sendRegistrationToServerInternal(SharedConfig.pushType, SharedConfig.pushString);
-            }
-        });
-    }
-
     public static void reconcilePushRegistration() {
         Utilities.stageQueue.postRunnable(() -> {
             int serviceType = NaConfig.INSTANCE.getPushServiceType().Int();
@@ -1935,7 +1927,7 @@ public class PushListenerController {
         });
     }
 
-    private static boolean isPushTypeDisabled(@PushType int pushType) {
+    static boolean isPushTypeDisabled(@PushType int pushType) {
         int serviceType = NaConfig.INSTANCE.getPushServiceType().Int();
         if (pushType == PUSH_TYPE_WEB || pushType == PUSH_TYPE_SIMPLE) {
             return serviceType != 2;
