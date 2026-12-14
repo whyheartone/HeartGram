@@ -15841,7 +15841,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (userInfo != null && userInfo.saved_music != null) {
                         TLRPC.User musicUser = getMessagesController().getUser(userId);
                         long emojiId = musicUser != null && musicUser.profile_color != null ? musicUser.profile_color.background_emoji_id : 0;
-                        ((ProfileMusicCard) holder.itemView).set(userInfo.saved_music, emojiId);
+                        ((ProfileMusicCard) holder.itemView).set(userInfo.saved_music, emojiId, currentAccount);
                     }
                     break;
                 case VIEW_TYPE_VERSION:

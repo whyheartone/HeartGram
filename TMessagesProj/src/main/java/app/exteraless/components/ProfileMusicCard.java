@@ -44,7 +44,16 @@ import app.exteraless.appearance.AppearanceConfig;
 
 public class ProfileMusicCard extends FrameLayout {
 
-    private static final long MUSIC_EMOJI_ID = 5271627010681108586L;
+    private final Drawable plane;
+    private final TextView albumView;
+    private int account = -1;
+    private TLRPC.Document track;
+    private final NotificationCenter.NotificationCenterDelegate loaded = (event, owner, args) -> {
+        if (track != null && args.length > 1 && args[1] instanceof java.io.File
+                && FileLoader.getAttachFileName(track).equals(args[0])) {
+            readMetadata(track, (java.io.File) args[1]);
+        }
+    };
 
     private static final float[] PATTERN = {
         -5.5f, 20f, 20f, 0.35f,
@@ -70,6 +79,7 @@ public class ProfileMusicCard extends FrameLayout {
     private final GradientDrawable background;
 
     private boolean hasCover;
+    private boolean previewOnly;
     private int backgroundColor;
     private int accentColor;
     private long currentEmojiId = -1;
@@ -96,11 +106,16 @@ public class ProfileMusicCard extends FrameLayout {
         background.setGradientCenter(1f, 0.5f);
         background.setCornerRadius(dpf2(AppearanceConfig.sectionRadius()));
 
+        plane = context.getDrawable(R.drawable.send_plane_24).mutate();
         cardLayout = new FrameLayout(context) {
             @Override
             protected void dispatchDraw(@NonNull Canvas canvas) {
-                emoji.setColor(accentColor);
-                drawPattern(canvas, emoji, getWidth(), getHeight(), hasCover ? 1f : 0.4f);
+                if (currentEmojiId > 0) {
+                    emoji.setColor(accentColor);
+                    drawPattern(canvas, emoji, getWidth(), getHeight(), hasCover ? 1f : 0.4f);
+                } else {
+                    drawPattern(canvas, plane, getWidth(), getHeight(), 0.3f);
+                }
                 super.dispatchDraw(canvas);
             }
         };
@@ -162,6 +177,13 @@ public class ProfileMusicCard extends FrameLayout {
         NotificationCenter.listenEmojiLoading(artistView);
         texts.addView(artistView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
 
+        albumView = new TextView(context);
+        albumView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        albumView.setSingleLine(true);
+        albumView.setEllipsize(TextUtils.TruncateAt.END);
+        albumView.setAlpha(0.6f);
+        albumView.setVisibility(GONE);
+        texts.addView(albumView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         applyThemeColors();
     }
 
@@ -174,6 +196,10 @@ public class ProfileMusicCard extends FrameLayout {
     }
 
     public void set(TLRPC.Document document, long emojiDocumentId) {
+        set(document, emojiDocumentId, org.telegram.messenger.UserConfig.selectedAccount);
+    }
+
+    public void set(TLRPC.Document document, long emojiDocumentId, int currentAccount) {
         if (document == null) {
             return;
         }
@@ -188,13 +214,21 @@ public class ProfileMusicCard extends FrameLayout {
         nameView.setText(Emoji.replaceEmoji(title, nameView.getPaint().getFontMetricsInt(), false));
         artistView.setText(Emoji.replaceEmoji(author, artistView.getPaint().getFontMetricsInt(), false));
 
-        long emojiId = emojiDocumentId != 0 ? emojiDocumentId : MUSIC_EMOJI_ID;
+        long emojiId = emojiDocumentId;
         if (emojiId != currentEmojiId) {
             currentEmojiId = emojiId;
             emoji.set(emojiId, true);
+            cardLayout.invalidate();
         }
 
-        if (document.id != currentDocumentId) {
+        if (document.id != currentDocumentId || account != currentAccount || ((!hasCover || previewOnly) && paletteToken != imageToken)) {
+            if (isAttachedToWindow() && account != currentAccount) {
+                if (account >= 0) NotificationCenter.getInstance(account).removeObserver(loaded, NotificationCenter.fileLoaded);
+                NotificationCenter.getInstance(currentAccount).addObserver(loaded, NotificationCenter.fileLoaded);
+            }
+            track = document;
+            account = currentAccount;
+            imageView.getImageReceiver().setCurrentAccount(account);
             currentDocumentId = document.id;
             applyCover(document);
         }
@@ -203,19 +237,61 @@ public class ProfileMusicCard extends FrameLayout {
     private void applyCover(TLRPC.Document document) {
         imageToken++;
         hasCover = false;
+        previewOnly = false;
         backgroundColor = 0;
         accentColor = 0;
-        TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 1000);
+        albumView.setVisibility(GONE);
+        TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 1000, false, null, true);
+        TLRPC.PhotoSize stripped = FileLoader.getStrippedPhotoSize(document.thumbs);
+        Drawable placeholder = getContext().getDrawable(R.drawable.nocover_big).mutate();
+        placeholder.setTint(getThemedColor(Theme.key_player_button));
+        if (stripped != null && stripped.bytes != null) {
+            Bitmap preview = org.telegram.messenger.ImageLoader.getStrippedPhotoBitmap(stripped.bytes, "b");
+            if (preview != null && preview.getWidth() > 1 && preview.getHeight() > 1) {
+                placeholder = new android.graphics.drawable.BitmapDrawable(getResources(), preview);
+                int color = AndroidUtilities.getDominantColor(preview);
+                backgroundColor = ColorUtils.blendARGB(color, Color.BLACK, 0.6f);
+                accentColor = ColorUtils.blendARGB(color, Color.WHITE, 0.3f);
+                hasCover = previewOnly = true;
+            }
+        }
         ImageLocation location = thumb != null ? ImageLocation.getForDocument(thumb, document) : null;
         String artworkUrl = location == null ? MessageObject.getArtworkUrl(document, false) : null;
         if (location != null) {
-            imageView.setImage(location, null, (Drawable) null, 0, document);
+            imageView.setImage(location, "150_150", placeholder, 0, document);
         } else if (!TextUtils.isEmpty(artworkUrl)) {
-            imageView.setImage(ImageLocation.getForPath(artworkUrl), "300_300", (Drawable) null, 0, null);
+            imageView.setImage(ImageLocation.getForPath(artworkUrl), "300_300", placeholder, 0, null);
         } else {
-            imageView.setImageResource(R.drawable.nocover_big, getThemedColor(Theme.key_player_button));
+            imageView.setImageDrawable(placeholder);
         }
         applyThemeColors();
+        readMetadata(document, null);
+    }
+
+    private void readMetadata(TLRPC.Document document, java.io.File downloaded) {
+        final long token = imageToken;
+        final int owner = account;
+        Utilities.globalQueue.postRunnable(() -> {
+            FileLoader loader = FileLoader.getInstance(owner);
+            java.io.File file = downloaded != null ? downloaded : loader.getPathToAttach(document);
+            if (!file.isFile()) file = loader.getPathToAttach(document, true);
+            if (!file.isFile()) return;
+            org.telegram.messenger.audioinfo.AudioInfo info = org.telegram.messenger.audioinfo.AudioInfo.getAudioInfo(file);
+            if (info == null) return;
+            Bitmap cover = info.getSmallCover() != null ? info.getSmallCover() : info.getCover();
+            String album = info.getAlbum();
+            AndroidUtilities.runOnUIThread(() -> {
+                if (imageToken != token) return;
+                if (!TextUtils.isEmpty(album)) {
+                    albumView.setText(album);
+                    albumView.setVisibility(VISIBLE);
+                }
+                if (cover != null && !cover.isRecycled() && (!hasCover || previewOnly) && paletteToken != token) {
+                    imageView.setImageBitmap(cover);
+                    extractColors(cover);
+                }
+            });
+        });
     }
 
     private void extractColors(Bitmap bitmap) {
@@ -223,7 +299,7 @@ public class ProfileMusicCard extends FrameLayout {
             return;
         }
         final long token = imageToken;
-        paletteToken = token;
+
         final Bitmap copy;
         try {
             copy = bitmap.copy(Bitmap.Config.ARGB_8888, false);
@@ -233,6 +309,7 @@ public class ProfileMusicCard extends FrameLayout {
         if (copy == null) {
             return;
         }
+        paletteToken = token;
         Utilities.globalQueue.postRunnable(() -> {
             int base;
             try {
@@ -243,7 +320,10 @@ public class ProfileMusicCard extends FrameLayout {
                 if (swatch == null) swatch = palette.getDominantSwatch();
                 base = swatch != null ? swatch.getRgb() : AndroidUtilities.getDominantColor(copy);
             } catch (Throwable ignore) {
+                AndroidUtilities.runOnUIThread(() -> { if (imageToken == token) paletteToken = -1; });
                 return;
+            } finally {
+                copy.recycle();
             }
             double contrast = ColorUtils.calculateContrast(Color.WHITE, base);
             if (contrast > 15) {
@@ -273,6 +353,7 @@ public class ProfileMusicCard extends FrameLayout {
                     return;
                 }
                 hasCover = true;
+                previewOnly = false;
                 backgroundColor = resolved;
                 accentColor = accent;
                 applyColors();
@@ -292,6 +373,8 @@ public class ProfileMusicCard extends FrameLayout {
         int textColor = hasCover ? Color.WHITE : getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
         nameView.setTextColor(textColor);
         artistView.setTextColor(textColor);
+        albumView.setTextColor(textColor);
+        plane.setTint(textColor);
         cardLayout.invalidate();
     }
 
@@ -328,11 +411,13 @@ public class ProfileMusicCard extends FrameLayout {
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         emoji.attach();
+        if (account >= 0) NotificationCenter.getInstance(account).addObserver(loaded, NotificationCenter.fileLoaded);
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         emoji.detach();
+        if (account >= 0) NotificationCenter.getInstance(account).removeObserver(loaded, NotificationCenter.fileLoaded);
     }
 }

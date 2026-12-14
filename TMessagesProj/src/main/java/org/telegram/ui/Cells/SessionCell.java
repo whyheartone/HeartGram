@@ -215,7 +215,7 @@ public class SessionCell extends FrameLayout {
 
             StringBuilder stringBuilder = new StringBuilder();
             if (session.device_model.length() != 0) {
-                stringBuilder.append(session.device_model);
+                stringBuilder.append(displayModel(session.device_model));
             }
             if (stringBuilder.length() == 0) {
                 if (session.platform.length() != 0) {
@@ -434,6 +434,17 @@ public class SessionCell extends FrameLayout {
     }
 
     /** Иконка приложения, обрезанная кругом. */
+    public static String displayModel(String model) {
+        if (model == null) return "";
+        String name = model.trim();
+        int space = name.indexOf(' ');
+        if (space > 0) {
+            String rest = name.substring(space + 1).trim();
+            if (rest.regionMatches(true, 0, name, 0, space) && rest.length() > space && rest.charAt(space) == ' ') return rest;
+        }
+        return name;
+    }
+
     public static class HgAppIconDrawable extends Drawable {
         private final Drawable icon;
         private final int size;

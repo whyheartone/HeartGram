@@ -149,7 +149,7 @@ public class LastSeenHelper {
     public static String getFormattedLastSeenOrDefault(TLRPC.User user, boolean[] madeShorter, String defaultValue, boolean relative) {
         int savedLastSeen = getLastSeen(user.id);
         if (savedLastSeen > 0) {
-            return LocaleController.formatDateOnline(savedLastSeen, madeShorter, true, relative);
+            return LocaleController.formatDateOnline(savedLastSeen, null, true, relative);
         }
         return defaultValue;
     }

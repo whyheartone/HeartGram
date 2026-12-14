@@ -54,7 +54,7 @@ public class SessionBottomSheet extends BottomSheet {
 
         LinearLayout linearLayout = new LinearLayout(context);
         linearLayout.setOrientation(LinearLayout.VERTICAL);
-        linearLayout.setPadding(dp(4), 0, dp(4), 0);
+        linearLayout.setPadding(dp(4), 0, dp(4), dp(12));
 
         imageView = new RLottieImageView(context);
         imageView.setOnClickListener(new View.OnClickListener() {
@@ -93,7 +93,7 @@ public class SessionBottomSheet extends BottomSheet {
 
         StringBuilder stringBuilder = new StringBuilder();
         if (session.device_model.length() != 0) {
-            stringBuilder.append(session.device_model);
+            stringBuilder.append(org.telegram.ui.Cells.SessionCell.displayModel(session.device_model));
         }
         if (stringBuilder.length() == 0) {
             if (session.platform.length() != 0) {
@@ -107,14 +107,17 @@ public class SessionBottomSheet extends BottomSheet {
             }
         }
         nameView.setText(stringBuilder);
-        setAnimation(session, imageView);
         if (session.app_name != null && session.app_name.contains("HeartGram")) {
             // у нашего клиента вместо анимации «Android» настоящая иконка приложения (как в списке сеансов)
             Drawable appIcon = ContextCompat.getDrawable(context, R.drawable.exteraless_icon);
             if (appIcon != null) {
                 imageView.setScaleType(ImageView.ScaleType.CENTER);
                 imageView.setImageDrawable(new org.telegram.ui.Cells.SessionCell.HgAppIconDrawable(appIcon.mutate(), dp(64)));
+            } else {
+                setAnimation(session, imageView);
             }
+        } else {
+            setAnimation(session, imageView);
         }
 
         ItemView applicationItemView = new ItemView(context, false);
@@ -436,7 +439,7 @@ public class SessionBottomSheet extends BottomSheet {
             if (needSwitch) {
                 switchView = new Switch(context);
                 switchView.setDrawIconType(1);
-                addView(switchView, LayoutHelper.createFrame(37, 40, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 21, 0, 21, 0));
+                addView(switchView, LayoutHelper.createFrame(48, 40, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 16, 0));
             }
         }
 
