@@ -349,9 +349,18 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         return openMenuOverlay;
     }
 
+    @Nullable
+    private SimpleActionBarMenuItem unbackedLeadingMenuItem;
+
+    /** Keep a leading menu button's native icon/selector and hit target, but outside the shared glass. */
+    public void setUnbackedLeadingMenuItem(@Nullable SimpleActionBarMenuItem item) {
+        unbackedLeadingMenuItem = item;
+        invalidate();
+    }
+
     private boolean isMenuPillInOverlay() {
         return openMenuOverlay != null && openMenuOverlay.drawsAnchor()
-                && openMenuItem != null && openMenuItem.getParent() == menu;
+                && openMenuItem != null && openMenuItem != unbackedLeadingMenuItem && openMenuItem.getParent() == menu;
     }
 
     /** The menu of the title (see {@link #openTitleMenu}) is shown: the overlay draws the title meanwhile. */
@@ -380,7 +389,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     /** Without {@link #setTitleGlass} the title has no glass: the glass of its menu fades in around it. */
     @Override
     public boolean hasGlassUnderMenu(@Nullable ActionBarMenuItem item) {
-        return item != null || glassTitle != null;
+        return item == null ? glassTitle != null : item != unbackedLeadingMenuItem;
     }
 
     /**
@@ -493,8 +502,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             out.set(getTitlePillLeft(), cy - half, getTitlePillRight(), cy + half);
             return true;
         }
-        if (item.getParent() == menu && getSearchFactor() == 0 && getActionModeFactor() == 0) {
-            computeMenuPill(out);
+        if (item != unbackedLeadingMenuItem && item.getParent() == menu && getSearchFactor() == 0 && getActionModeFactor() == 0) {
+            computeDrawnMenuPill(out);
             return true;
         }
         final float half = dp(23);
@@ -558,7 +567,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         }
 
         if (glassMenu != null) {
-            final float alpha = computeMenuPill(menuPillRect);
+            final float alpha = computeDrawnMenuPill(menuPillRect);
             // a menu growing out of the pill takes over its glass
             final boolean pillInOverlay = isMenuPillInOverlay();
             if (alpha > 0 && menuPillRect.width() > 0) {
@@ -615,7 +624,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         if (glassDone != null && doneButton != null && doneButton.drawsGlass() && doneButton.getVisibility() == VISIBLE && doneButton.getAlpha() > 0) {
             addButtonOcclusion(doneButton, shapes);
         }
-        if (glassMenu != null && computeMenuPill(occlusionRect) > 0 && occlusionRect.width() > 0) {
+        if (glassMenu != null && computeDrawnMenuPill(occlusionRect) > 0 && occlusionRect.width() > 0) {
             occlusionPath.rewind();
             occlusionPath.addRoundRect(occlusionRect, occlusionRect.height() / 2f, occlusionRect.height() / 2f, Path.Direction.CW);
             shapes.run(occlusionPath);
@@ -659,13 +668,24 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
      * Visible bounds of the right pill: the menu or the action mode buttons, morphing into the search field.
      * Returns the pill alpha; a pill narrower than a single button shrinks as a circle.
      */
+    private float computeDrawnMenuPill(RectF rect) {
+        return computeMenuPill(rect, true);
+    }
+
     private float computeMenuPill(RectF rect) {
+        return computeMenuPill(rect, false);
+    }
+
+    private float computeMenuPill(RectF rect, boolean excludeUnbackedItem) {
         final int p = dp(6);
         final float half = dp(23);
         final float cy = getRowTop() + getRowHeight() / 2f;
         final float s = getSearchFactor();
         final float a = getActionModeFactor();
-        final float menuWidth = menu != null && menu.getVisibility() != GONE ? menu.getPillWidth() : 0;
+        final float menuWidth = menu == null || menu.getVisibility() == GONE ? 0
+                : excludeUnbackedItem && unbackedLeadingMenuItem != null
+                    ? menu.getPillWidthWithout(unbackedLeadingMenuItem)
+                    : menu.getPillWidth();
         final float modeWidth = actionMode != null ? actionMode.getPillWidth() : 0;
         if (menuWidth <= 0 && modeWidth <= 0) {
             // no button to morph into (the search opens from the screen): the search pill fades in place, shrinking a little

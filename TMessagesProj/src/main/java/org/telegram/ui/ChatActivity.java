@@ -15890,11 +15890,6 @@ public class ChatActivity extends BaseFragment implements
         chatAttachAlert.init();
         chatAttachAlert.getCommentView().setText(chatActivityEnterView.getFieldText());
         chatAttachAlert.parentThemeDelegate = themeDelegate;
-        if (!camera && !isEphemeralMessage && !isQuickRepliesOrWelcomeMessagesMode()
-                && messageSuggestionParams == null
-                && chatAttachAlert.showQuickAttachmentGrid(() -> showDialog(chatAttachAlert), this::openQuickCamera)) {
-            return;
-        }
         if (camera) {
             chatAttachAlert.getPhotoLayout().openCameraOnShow();
         }
@@ -17191,8 +17186,9 @@ public class ChatActivity extends BaseFragment implements
             if (start >= 0) {
                 ReplyQuote quote = ReplyQuote.from(original, start, original.messageOwner.message.length());
                 if (quote != null && quote.isValid() && !quote.limited()) {
-                    // Same visible, tappable reply panel as an explicitly selected quote.
-                    showFieldPanelForReplyQuote(original, quote);
+                    // A user reply expects the normal IME. Draft/preview restoration
+                    // also supplies a quote, but it must not request the keyboard.
+                    showFieldPanel(true, original, null, null, null, true, 0, quote, false, 0, null, true, true);
                     return;
                 }
             }
@@ -17239,6 +17235,11 @@ public class ChatActivity extends BaseFragment implements
     private int fieldPanelShown;
 
     public void showFieldPanel(boolean show, MessageObject messageObjectToReply, MessageObject messageObjectToEdit, ArrayList<MessageObject> messageObjectsToForward, TLRPC.WebPage webPage, boolean notify, int scheduleDate, ReplyQuote quote, boolean cancel, long payStars, MessageSuggestionParams suggestionParams, boolean animated) {
+        showFieldPanel(show, messageObjectToReply, messageObjectToEdit, messageObjectsToForward,
+                webPage, notify, scheduleDate, quote, cancel, payStars, suggestionParams, animated, false);
+    }
+
+    private void showFieldPanel(boolean show, MessageObject messageObjectToReply, MessageObject messageObjectToEdit, ArrayList<MessageObject> messageObjectsToForward, TLRPC.WebPage webPage, boolean notify, int scheduleDate, ReplyQuote quote, boolean cancel, long payStars, MessageSuggestionParams suggestionParams, boolean animated, boolean requestReplyKeyboard) {
         if (chatActivityEnterView == null) {
             return;
         }
@@ -17258,6 +17259,7 @@ public class ChatActivity extends BaseFragment implements
             }
             hideHints(false);
             if (searchItem != null && actionBar.isSearchFieldVisible()) {
+                requestReplyKeyboard = false; // search dismissal already requests focus and IME below
                 actionBar.closeSearchField(false);
                 chatActivityEnterView.setFieldFocused();
                 AndroidUtilities.runOnUIThread(() -> {
@@ -17266,14 +17268,6 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }, 100);
             }
-            boolean openKeyboard = false;
-//            if (messageObjectToReply != null && messageObjectToReply.getDialogId() != dialog_id && quote == null) {
-//                messageObjectsToForward = new ArrayList<>();
-//                messageObjectsToForward.add(messageObjectToReply);
-//                messageObjectToReply = null;
-//                openKeyboard = true;
-//            }
-
             chatActivityEnterTopView.getReplyView().setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.NO_GRAVITY, 0, 0, 52, 0));
             chatActivityEnterTopView.getEditView().setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.NO_GRAVITY, 0, 0, 48, 0));
             chatActivityEnterTopView.setEditSuggestionMode(false);
@@ -18004,7 +17998,12 @@ public class ChatActivity extends BaseFragment implements
             replyNameTextView.setLayoutParams(layoutParams1);
             replyObjectTextView.setLayoutParams(layoutParams2);
             replyObjectTextView.setLayoutParams(layoutParams3);
-            chatActivityEnterView.showTopView(true, openKeyboard);
+            if (requestReplyKeyboard && messageObjectToReply != null && quote != null && replyingQuote == quote
+                    && !paused && !isRemovingFromStack()) {
+                chatActivityEnterView.showTopViewForExplicitReply();
+            } else {
+                chatActivityEnterView.showTopView(true, false);
+            }
         } else {
             fieldPanelShown = 0;
             if (replyingMessageObject == null && messagePreviewParams == null && foundWebPage == null && editingMessageObject == null && !chatActivityEnterView.isTopViewVisible() && topicsTabs == null) {
@@ -21782,7 +21781,6 @@ public class ChatActivity extends BaseFragment implements
         if (requestCode == BasePermissionsActivity.REQUEST_CODE_EXTERNAL_STORAGE) {
             if (chatAttachAlert != null) {
                 chatAttachAlert.getPhotoLayout().checkStorage();
-                chatAttachAlert.resumeQuickAttachmentAfterStoragePermission();
             }
             if (chatThemeBottomSheet != null && chatThemeBottomSheet.chatAttachAlert != null) {
                 chatThemeBottomSheet.chatAttachAlert.getPhotoLayout().checkStorage();

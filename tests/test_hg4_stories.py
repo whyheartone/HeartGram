@@ -42,7 +42,7 @@ def test_launcher_static_shortcut_variants_and_aliases():
         for shortcut in shortcuts.findall("shortcut"):
             intent = shortcut.find("intent")
             assert intent.get(a + "targetPackage") == package
-            assert intent.get(a + "targetClass") == "org.telegram.ui.LaunchActivity"
+            assert intent.get(a + "targetClass") == "app.exteraless.shortcuts.QuickToggleActivity"
             assert intent.get(a + "action") == "app.exteraless.action." + ids[shortcut.get(a + "shortcutId")]
     gradle = (APP / "build.gradle").read_text()
     assert "targetPackage.set(variant.applicationId)" in gradle
@@ -56,6 +56,11 @@ def test_launcher_static_shortcut_variants_and_aliases():
 
 
 def test_shortcuts_route_cold_warm_unlock_and_never_replay(tmp_path):
+    proxy = (SRC / "app/exteraless/shortcuts/QuickToggleActivity.java").read_text()
+    assert "QuickToggleRequest.issue(" in proxy
+    assert "new Intent(this, LaunchActivity.class)" in proxy
+    assert "FLAG_ACTIVITY_CLEAR_TASK" not in proxy and "FLAG_ACTIVITY_CLEAR_TOP" not in proxy
+    assert "savedInstanceState != null || mode == null" in proxy
     launch = (SRC / "org/telegram/ui/LaunchActivity.java").read_text()
     create = body(launch, "protected void onCreate(Bundle savedInstanceState)")
     assert "setSafeMode" not in create
@@ -71,8 +76,12 @@ def test_shortcuts_route_cold_warm_unlock_and_never_replay(tmp_path):
     route = route.replace("Browser.Progress", "Object") + "\nreturn false;\n}"
     methods = body(launch, "private boolean quickToggleUnlocked()") + body(launch, "private void showPendingQuickToggle()")
     methods = methods.replace("app.exteraless.plugins.", "").replace("tw.nekomimi.nekogram.", "")
+    methods = methods.replace("android.app.AlertDialog", "AlertDialog").replace("android.R.style", "R.style")
+    assert "post(this::showPendingQuickToggle)" in body(launch, "public void onWindowFocusChanged")
     pause = body(launch, "protected void onPause()")
-    reset = pause[pause.index("isResumed = false;"):pause.index("app.exteraless.plugins.PluginsController")]
+    assert "quickToggleRequest.clear()" not in pause
+    stop = body(launch[launch.index("    protected void onPause()"):], "protected void onStop()")
+    reset = stop[stop.index("quickToggleRequest.clear();"):stop.index("GramWalletStorageAuth")]
     src = r'''
 import app.exteraless.shortcuts.QuickToggleRequest;
 import java.util.ArrayDeque;
@@ -84,6 +93,8 @@ class Harness {
         static final int FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY = 0x100000;
         String action;
         int flags;
+        String ticket;
+        String getStringExtra(String key) { assert key.equals(QuickToggleRequest.EXTRA_TICKET); return ticket; }
         Intent(String action) { this.action = action; }
         String getAction() { return action; }
         int getFlags() { return flags; }
@@ -97,7 +108,7 @@ class Harness {
         void confirm() { positive.accept(this, 0); dismiss(); }
         static class Builder {
             final AlertDialog result = new AlertDialog();
-            Builder(Harness h) {}
+            Builder(Harness h, int style) {}
             Builder setTitle(String s) { return this; }
             Builder setMessage(String s) { return this; }
             Builder setPositiveButton(String s, BiConsumer<AlertDialog,Integer> fn) { result.positive = fn; return this; }
@@ -112,11 +123,15 @@ class Harness {
         static Toast makeText(Harness h, String s, int t) { return new Toast(); }
         void show() {}
     }
+    static class WindowManager { static class BadTokenException extends RuntimeException {} }
+    static class SystemClock { static long now = 100; static long elapsedRealtime() { return now; } }
+    static class Theme { static boolean isCurrentThemeDark() { return false; } }
     static class R {
+        static class style { static int Theme_Material_Dialog_Alert, Theme_Material_Light_Dialog_Alert; }
         static class string {
             static final int GhostModeEnabled = 1, PluginsSafeModeEnabledNow = 2,
-                GhostMode = 3, PluginsSafeMode = 4, HgShortcutGhostConfirm = 5,
-                HgShortcutSafeConfirm = 6, Enable = 7, Cancel = 8;
+                EnableGhostMode = 3, HgShortcutEnableSafeMode = 4, HgShortcutGhostConfirm = 5,
+                HgShortcutSafeConfirm = 6, Enable = 7, Cancel = 8, HgShortcutEnableFailed = 9;
         }
     }
     static class NotificationCenter {
@@ -149,7 +164,8 @@ class Harness {
     final KeyguardManager keyguard = new KeyguardManager();
     final QuickToggleRequest quickToggleRequest = new QuickToggleRequest();
     AlertDialog quickToggleDialog;
-    boolean isResumed;
+    boolean isResumed, focused = true;
+    boolean hasWindowFocus() { return focused; }
     final String KEYGUARD_SERVICE = "keyguard";
     final int currentAccount = 0;
     int normalRoutes;
@@ -173,7 +189,8 @@ class Harness {
         assert Intent.ACTION_MAIN.equals(value.getAction());
         flush();
     }
-    void pause() { PAUSE }
+    void pause() { isResumed = false; }
+    void stop() { STOP }
     void resume() { isResumed = true; showPendingQuickToggle(); }
     ROUTE
     METHODS
@@ -183,9 +200,13 @@ class Harness {
         assert cold.normalRoutes == 1 && cold.quickToggleDialog == null;
         assert !PluginsController.instance.safe;
         SharedConfig.appLocked = SharedConfig.isWaitingForPasscodeEnter = true;
+        cold.focused = false;
         cold.resume();
         assert cold.quickToggleDialog == null && !PluginsController.instance.safe;
         SharedConfig.appLocked = SharedConfig.isWaitingForPasscodeEnter = false;
+        cold.showPendingQuickToggle();
+        assert cold.quickToggleDialog == null; // unlocked but no focused window yet
+        cold.focused = true;
         cold.showPendingQuickToggle();
         assert cold.quickToggleDialog != null && !PluginsController.instance.safe;
         cold.quickToggleDialog.confirm();
@@ -217,17 +238,38 @@ class Harness {
         warm.start(new Intent(QuickToggleRequest.ACTION_GHOST_MODE), true, false);
         warm.pause();
         warm.resume();
-        assert warm.quickToggleDialog == null;
+        assert warm.quickToggleDialog != null; // transient pause does not consume the request
+        warm.stop();
+        assert warm.quickToggleDialog == null && !NekoConfig.ghost;
         Intent history = new Intent(QuickToggleRequest.ACTION_GHOST_MODE);
         history.flags = Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY;
         warm.start(history, true, false);
         warm.start(new Intent(QuickToggleRequest.ACTION_GHOST_MODE), false, true);
         assert warm.quickToggleDialog == null && !NekoConfig.ghost;
+        Intent restored = new Intent(QuickToggleRequest.ACTION_GHOST_MODE);
+        restored.ticket = QuickToggleRequest.issue(QuickToggleRequest.Mode.GHOST, SystemClock.now);
+        warm.start(restored, false, true);
+        assert warm.quickToggleDialog != null; // freshly issued proxy handoff, even on restore
+        warm.quickToggleDialog.dismiss();
+        Intent replay = new Intent(QuickToggleRequest.ACTION_GHOST_MODE);
+        replay.ticket = restored.ticket;
+        warm.start(replay, true, false);
+        assert warm.quickToggleDialog == null; // one shot
+        warm.focused = false;
+        warm.start(new Intent(QuickToggleRequest.ACTION_GHOST_MODE), true, false);
+        SystemClock.now += 120_001;
+        warm.focused = true;
+        warm.showPendingQuickToggle();
+        assert warm.quickToggleDialog == null && !NekoConfig.ghost;
+        warm.start(new Intent(QuickToggleRequest.ACTION_GHOST_MODE), true, false);
+        SystemClock.now += 120_001;
+        warm.quickToggleDialog.confirm();
+        assert !NekoConfig.ghost;
     }
 }
 '''
     run_java(tmp_path, {
-        "Harness.java": src.replace("ROUTE", route).replace("METHODS", methods).replace("PAUSE", reset),
+        "Harness.java": src.replace("ROUTE", route).replace("METHODS", methods).replace("STOP", reset),
         "QuickToggleRequest.java": (SRC / "app/exteraless/shortcuts/QuickToggleRequest.java").read_text(),
     })
 
@@ -369,4 +411,65 @@ public class AyuGhostPreferences {
     public static boolean getGhostModeReadExclusion(long id) { return id == excluded; }
 }
 """,
+    })
+
+
+def test_trampoline_rebuilds_explicit_intent_without_launcher_flags_or_extras(tmp_path):
+    proxy = (SRC / "app/exteraless/shortcuts/QuickToggleActivity.java").read_text()
+    method = body(proxy, "protected void onCreate(Bundle savedInstanceState)")
+    # Compile the actual Android callback body against stubs of its Android edges.
+    src = r'''
+import app.exteraless.shortcuts.QuickToggleRequest;
+class Activity {
+    protected void onCreate(Harness.Bundle state) {}
+}
+class Harness extends Activity {
+    static class Bundle {}
+    static class LaunchActivity {}
+    static class FileLog { static void e(Throwable t) { throw new AssertionError(t); } }
+    static class SystemClock { static long elapsedRealtime() { return 100; } }
+    static class Intent {
+        static final int FLAG_ACTIVITY_NEW_TASK = 0x10000000;
+        static final int FLAG_ACTIVITY_SINGLE_TOP = 0x20000000;
+        static final int FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY = 0x100000;
+        String action, ticket;
+        Object target, unwanted;
+        int flags;
+        Intent(Harness owner, Class<?> target) { this.target = target; }
+        Intent(String action, int flags) { this.action = action; this.flags = flags; unwanted = new Object(); }
+        String getAction() { return action; }
+        void setAction(String value) { action = value; }
+        int getFlags() { return flags; }
+        void addFlags(int value) { flags |= value; }
+        void putExtra(String key, String value) { assert key.equals(QuickToggleRequest.EXTRA_TICKET); ticket = value; }
+    }
+    Intent in, out;
+    boolean finished;
+    Intent getIntent() { return in; }
+    void startActivity(Intent value) { assert out == null; out = value; }
+    void finish() { finished = true; }
+    HANDLER
+    public static void main(String[] args) {
+        Harness fresh = new Harness();
+        fresh.in = new Intent(QuickToggleRequest.ACTION_SAFE_MODE, 0x8000 | 0x4000000); // CLEAR_TASK + CLEAR_TOP
+        fresh.onCreate(null);
+        assert fresh.finished && fresh.out.target == LaunchActivity.class;
+        assert fresh.out.action.equals(QuickToggleRequest.ACTION_SAFE_MODE) && fresh.out.unwanted == null;
+        assert fresh.out.flags == (Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        assert !QuickToggleRequest.claim(fresh.out.ticket, QuickToggleRequest.Mode.GHOST, 101);
+        assert QuickToggleRequest.claim(fresh.out.ticket, QuickToggleRequest.Mode.SAFE, 101);
+        for (String action : new String[]{ "not-a-shortcut", QuickToggleRequest.ACTION_GHOST_MODE }) {
+            Harness bad = new Harness(), restored = new Harness();
+            bad.in = new Intent(action, Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY);
+            restored.in = new Intent(action, 0);
+            bad.onCreate(null);
+            restored.onCreate(new Bundle());
+            assert bad.finished && bad.out == null && restored.finished && restored.out == null;
+        }
+    }
+}
+'''
+    run_java(tmp_path, {
+        "Harness.java": src.replace("HANDLER", method),
+        "QuickToggleRequest.java": (SRC / "app/exteraless/shortcuts/QuickToggleRequest.java").read_text(),
     })

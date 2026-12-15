@@ -24,6 +24,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 
 import app.heartgram.HeartGramLabels;
@@ -66,7 +67,7 @@ public final class HeartGramSupportSheet {
         final LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(20), dp(6), dp(20), dp(16));
-        root.setBackgroundColor(Theme.getColor(Theme.key_dialogBackground));
+        ThemeBind.backgroundColor(root, Theme.key_dialogBackground, fragment.getResourceProvider());
 
         // 3D-сердце HeartGram без блёсток; если открыли значок поддержавшего с кастомным эмодзи — показываем его.
         final FrameLayout art = new FrameLayout(context);

@@ -7,9 +7,12 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -36,7 +39,38 @@ final class VoiceBookmarkStore {
         return new AtomicFile(new File(ApplicationLoader.applicationContext.getNoBackupFilesDir(), "hg_voice_marks_" + account + ".json"));
     }
 
-    private static List<Mark> read(int account, long user) throws IOException, JSONException {
+    // Build the per-message index on load/change, not every time RecyclerView binds a voice.
+    private static final class AccountMarks {
+        final long user;
+        final List<Mark> marks;
+        final Map<Scope, List<Mark>> byVoice = new HashMap<>();
+
+        AccountMarks(int account, long user, List<Mark> marks) {
+            this.user = user;
+            this.marks = marks;
+            for (Mark m : marks) {
+                Scope key = new Scope(account, user, m.dialog, m.channel, m.message, m.document);
+                byVoice.computeIfAbsent(key, ignored -> new ArrayList<>()).add(m);
+            }
+            for (var entry : byVoice.entrySet()) {
+                entry.getValue().sort(Comparator.comparingInt(Mark::second));
+                entry.setValue(Collections.unmodifiableList(entry.getValue()));
+            }
+        }
+    }
+    private static final Map<Integer, AccountMarks> CACHE = new HashMap<>();
+
+    // All callers are synchronized; cache only one login identity per account slot.
+    private static AccountMarks snapshot(int account, long user) throws IOException, JSONException {
+        AccountMarks cached = CACHE.get(account);
+        if (cached == null || cached.user != user) {
+            cached = new AccountMarks(account, user, readDisk(account, user));
+            CACHE.put(account, cached);
+        }
+        return cached;
+    }
+
+    private static List<Mark> readDisk(int account, long user) throws IOException, JSONException {
         List<Mark> result = new ArrayList<>();
         byte[] raw;
         try {
@@ -59,6 +93,7 @@ final class VoiceBookmarkStore {
         AtomicFile file = file(account);
         if (marks.isEmpty()) {
             file.delete();
+            CACHE.put(account, new AccountMarks(account, user, Collections.emptyList()));
             return;
         }
         JSONArray array = new JSONArray();
@@ -71,6 +106,7 @@ final class VoiceBookmarkStore {
         try {
             stream.write(bytes);
             file.finishWrite(stream);
+            CACHE.put(account, new AccountMarks(account, user, marks));
         } catch (IOException error) {
             file.failWrite(stream);
             throw error;
@@ -78,15 +114,12 @@ final class VoiceBookmarkStore {
     }
 
     static synchronized List<Mark> list(Scope scope) throws IOException, JSONException {
-        List<Mark> marks = read(scope.account, scope.user);
-        marks.removeIf(mark -> !mark.matches(scope));
-        marks.sort(Comparator.comparingInt(Mark::second));
-        return marks;
+        return snapshot(scope.account, scope.user).byVoice.getOrDefault(scope, Collections.emptyList());
     }
 
     /** Returns false for a full store or a stale rename/delete. */
     static synchronized boolean change(Scope scope, String id, int second, String name) throws IOException, JSONException {
-        List<Mark> marks = read(scope.account, scope.user);
+        List<Mark> marks = new ArrayList<>(snapshot(scope.account, scope.user).marks);
         boolean found = false;
         int count = 0;
         for (Iterator<Mark> it = marks.iterator(); it.hasNext();) {
@@ -114,17 +147,22 @@ final class VoiceBookmarkStore {
         return true;
     }
 
-    static synchronized void removeDeleted(int account, long user, long channel, List<Integer> ids, Long dialog) {
+    static synchronized boolean removeDeleted(int account, long user, long channel, List<Integer> ids, Long dialog) {
         try {
-            List<Mark> marks = read(account, user);
+            List<Mark> marks = new ArrayList<>(snapshot(account, user).marks);
             if (marks.removeIf(mark -> dialog != null ? mark.dialog == dialog
-                    : mark.channel == channel && ids.contains(mark.message))) write(account, user, marks);
+                    : mark.channel == channel && ids.contains(mark.message))) {
+                write(account, user, marks);
+                return true;
+            }
         } catch (Exception e) {
             FileLog.e(e);
         }
+        return false;
     }
 
     static synchronized void eraseAccount(int account) {
+        CACHE.remove(account);
         file(account).delete();
     }
 }

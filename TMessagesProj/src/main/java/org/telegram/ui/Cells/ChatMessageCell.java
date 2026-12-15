@@ -358,6 +358,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         } else if (id == NotificationCenter.stopSpoilers) {
             setSpoilersSuppressed(true);
         } else if (id == NotificationCenter.userInfoDidLoad) {
+            if (voiceChapterListener != null) refreshVoiceChapters();
             if (currentUser != null) {
                 Long uid = (Long) args[0];
                 if (currentUser.id == uid) {
@@ -1436,6 +1437,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private boolean useSeekBarWaveform;
     SeekBar seekBar;
     SeekBarWaveform seekBarWaveform;
+    private app.heartgram.player.VoiceBookmarks.WaveformMarks voiceChapterMarks;
+    private Runnable voiceChapterListener;
     SeekBarAccessibilityDelegate seekBarAccessibilityDelegate;
     int seekBarX;
     int seekBarY;
@@ -6280,6 +6283,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     @Override
     protected void onDetachedFromWindow() {
+        forgetVoiceChapters();
         detachHeartGramReplyThread();
         super.onDetachedFromWindow();
         app.heartgram.animations.MessageAnimations.onDetach(this);
@@ -6402,6 +6406,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     @Override
     public void onAttachedToWindow() {
         super.onAttachedToWindow();
+        refreshVoiceChapters();
         app.heartgram.animations.MessageAnimations.onAttachMessage(this);
 
         if (observersGroup != null) {
@@ -11833,8 +11838,36 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return poll != null && poll.animateAnswerAlpha;
     }
 
+    private void forgetVoiceChapters() {
+        if (voiceChapterListener != null) {
+            app.heartgram.player.VoiceBookmarks.forgetWaveform(voiceChapterListener);
+            voiceChapterListener = null;
+        }
+        voiceChapterMarks = null;
+    }
+
+    private void refreshVoiceChapters() {
+        if (!isAttachedToWindow() || currentMessageObject == null
+                || documentAttachType != DOCUMENT_ATTACH_TYPE_AUDIO || !useSeekBarWaveform
+                || currentMessageObject.isRepostPreview || currentMessageObject.isQuickReply()) {
+            boolean hadMarks = voiceChapterMarks != null;
+            forgetVoiceChapters();
+            if (hadMarks) invalidate();
+            return;
+        }
+        // Subscribe even with no marks, so adding the first one refreshes this bound bubble.
+        if (voiceChapterListener == null) {
+            voiceChapterListener = this::refreshVoiceChapters;
+            app.heartgram.player.VoiceBookmarks.observeWaveform(voiceChapterListener);
+        }
+        boolean hadMarks = voiceChapterMarks != null;
+        voiceChapterMarks = app.heartgram.player.VoiceBookmarks.waveformMarks(currentMessageObject);
+        if (hadMarks || voiceChapterMarks != null) invalidate();
+    }
+
     private void updateWaveform() {
         if (currentMessageObject == null || documentAttachType != DOCUMENT_ATTACH_TYPE_AUDIO && documentAttachType != DOCUMENT_ATTACH_TYPE_ROUND) {
+            forgetVoiceChapters();
             return;
         }
         byte[] waveform = currentMessageObject.getWaveform();
@@ -11842,6 +11875,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (seekBarWaveform != null) {
             seekBarWaveform.setWaveform(waveform);
         }
+        refreshVoiceChapters();
         useTranscribeButton = (
             currentMessageObject != null &&
             !currentMessageObject.isQuickReply() &&
@@ -13901,6 +13935,14 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     canvas.translate(seekBarX + dp(13) - seekBarWaveformTranslateX, seekBarY + yoffset);
                     seekBarWaveform.setAlpha(isRoundVideo ? CubicBezierInterpolator.EASE_IN.getInterpolation(getVideoTranscriptionProgress()) : 1f);
                     seekBarWaveform.draw(canvas, this);
+                    if (!isRoundVideo && voiceChapterMarks != null && voiceChapterMarks.matches(currentMessageObject)) {
+                        boolean out = currentMessageObject.isOutOwner();
+                        boolean selected = isDrawSelectionBackground();
+                        int bubbleColor = getThemedColor(out
+                                ? selected ? Theme.key_chat_outBubbleSelected : Theme.key_chat_outBubble
+                                : selected ? Theme.key_chat_inBubbleSelected : Theme.key_chat_inBubble);
+                        seekBarWaveform.drawChapterMarks(canvas, voiceChapterMarks.positions, bubbleColor);
+                    }
                 } else {
                     canvas.translate(seekBarX, seekBarY + yoffset);
                     seekBar.setAlpha(isRoundVideo ? CubicBezierInterpolator.EASE_IN.getInterpolation(getVideoTranscriptionProgress()) : 1f);

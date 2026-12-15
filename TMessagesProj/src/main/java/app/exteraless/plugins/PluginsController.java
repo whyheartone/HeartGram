@@ -115,6 +115,10 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
     private final ExecutorService fileExecutor = Executors.newSingleThreadExecutor(r ->
             new Thread(r, "plugins-io"));
 
+    // Serialize the Safe Mode preference transition with publishing a completed plugin load.
+    // Never call Python or plugin callbacks while holding this lock.
+    private final Object safeModeTransition = new Object();
+
     private volatile boolean initialized;
 
     private PluginsController() {
@@ -228,7 +232,9 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
         if (PluginSinkGate.refuseFromPlugin("setSafeMode", false)) {
             return;
         }
-        preferences.edit().putBoolean(PluginsConstants.KEY_SAFE_MODE, safeMode).apply();
+        synchronized (safeModeTransition) {
+            preferences.edit().putBoolean(PluginsConstants.KEY_SAFE_MODE, safeMode).apply();
+        }
     }
 
     public boolean isUnsafeMode() {
@@ -854,6 +860,7 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
     }
 
     private boolean loadPluginInternal(Plugin p) {
+        if (isSafeMode()) return false;
         String knownPath = p.id == null ? null : knownPaths.get(p.id);
         if (knownPath == null) {
             p.loaded = false;
@@ -870,11 +877,11 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
             p.loadError = missingDependency;
             return false;
         }
+        if (isSafeMode()) return false;
         String result = PythonPluginsEngine.getInstance().loadPlugin(p);
         try {
             JSONObject root = new JSONObject(result);
             if (root.optBoolean("ok")) {
-                p.loaded = true;
                 p.loadError = null;
                 p.loadDebug = null;
                 p.hasSettings = root.optBoolean("has_settings", false);
@@ -885,6 +892,13 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                 p.handlesUpdate = handles == null || handles.optBoolean("update", true);
                 p.handlesUpdates = handles == null || handles.optBoolean("updates", true);
                 p.handlesSendMessage = handles == null || handles.optBoolean("send_message", true);
+                if (!publishPluginLoad(p)) {
+                    // Safe Mode was enabled while Python was inside on_plugin_load. This plugin
+                    // was never visible as loaded, so restart(true)'s unloadAll could not see it.
+                    unregisterPluginHooks(p.id);
+                    PythonPluginsEngine.getInstance().unload(p);
+                    return false;
+                }
                 notifyPluginSettings(p.id, p.hasSettings);
                 return true;
             }
@@ -896,6 +910,14 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
             p.loaded = false;
             p.loadError = "load failed";
             return false;
+        }
+    }
+
+    private boolean publishPluginLoad(Plugin p) {
+        synchronized (safeModeTransition) {
+            if (isSafeMode()) return false;
+            p.loaded = true;
+            return true;
         }
     }
 

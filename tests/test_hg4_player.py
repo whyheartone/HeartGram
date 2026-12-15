@@ -195,8 +195,10 @@ import java.io.*;
 import java.nio.file.*;
 public class AtomicFile {
     final File file;
+    public static int reads;
     public AtomicFile(File file) { this.file = file; }
     public byte[] readFully() throws IOException {
+        reads++;
         try (FileInputStream in = new FileInputStream(file)) { return in.readAllBytes(); }
     }
     public FileOutputStream startWrite() throws IOException { return new FileOutputStream(file + ".tmp"); }
@@ -234,12 +236,24 @@ class StoreTest {
         assert change(s, null, 0, "Start");
         assert change(other, null, 4, "Other");
         assert change(nextDialog, null, 9, "Other chat");
+        int readsAtBind = android.util.AtomicFile.reads;
         assert list(s).size() == 2 && list(s).get(0).second() == 0;
+        var firstBind = list(s);
+        for (int i = 0; i < 1000; i++) {
+            assert list(s) == firstBind && list(nextDialog).size() == 1;
+            assert list(replacement).isEmpty();
+        }
+        try {
+            firstBind.clear();
+            throw new AssertionError("caller mutated the snapshot");
+        } catch (UnsupportedOperationException expected) {}
+        assert android.util.AtomicFile.reads == readsAtBind; // scrolling same account stays in RAM
         assert list(reused).isEmpty();
         assert !change(s, "stale", 1, "stale");
         var mark = list(s).get(1);
         assert change(s, mark.id(), mark.second(), "Renamed");
         assert list(s).get(1).second() == 13 && list(s).get(1).name().equals("Renamed");
+        assert list(s) != firstBind && firstBind.get(1).name().equals("Здесь");
         assert change(s, mark.id(), mark.second(), null);
         assert list(s).size() == 1;
         for (int i = 0; i < MAX_PER_MESSAGE - 1; i++) assert change(s, null, 1, "B");

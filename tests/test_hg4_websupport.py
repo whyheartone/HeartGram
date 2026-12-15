@@ -12,7 +12,7 @@ WEB = JAVA / "com/exteragram/messenger/adblock"
 SUPPORT = JAVA / "app/heartgram/badges"
 
 
-def run_java(tmp, sources, stubs, main, class_name):
+def run_java(tmp, sources, stubs, main, class_name, args=()):
     jbr = ROOT.parent / "verify-tools/jbr/bin"
     compiler = os.environ.get("JAVAC") or (jbr / "javac" if (jbr / "javac").exists() else shutil.which("javac"))
     runtime = os.environ.get("JAVA") or (jbr / "java" if (jbr / "java").exists() else shutil.which("java"))
@@ -26,7 +26,7 @@ def run_java(tmp, sources, stubs, main, class_name):
         dest.write_text((f"package {package}; " if package else "") + body, encoding="utf-8")
         files.append(dest)
     subprocess.run([compiler, "-encoding", "UTF-8", "-d", tmp, *files], check=True, timeout=30)
-    subprocess.run([runtime, "-cp", tmp, class_name], check=True, timeout=10)
+    subprocess.run([runtime, "-cp", tmp, class_name, *args], check=True, timeout=10)
 
 
 def test_webview_intercept_and_cosmetics(tmp_path):
@@ -183,7 +183,9 @@ def test_webview_intercept_and_cosmetics(tmp_path):
         """, "BrowserEntry")
 
 
-def test_support_view_fallback_lifecycle(tmp_path):
+@pytest.fixture(scope="module")
+def support_palettes(tmp_path_factory):
+    tmp_path = tmp_path_factory.mktemp("heart-theme")
     gl = "org.telegram.ui.Components.Premium.GLIcon."
     android = {
         "app.heartgram.HeartGramPrefs": """public class HeartGramPrefs {
@@ -191,16 +193,21 @@ def test_support_view_fallback_lifecycle(tmp_path):
             public static boolean reduceHeavyEffects(){return reduce;}
         }""",
         "android.content.Context": "public class Context {}",
+        "android.animation.ValueAnimator": "public class ValueAnimator {public static boolean areAnimatorsEnabled(){return true;} }",
+        "android.os.Build": "public class Build {public static class VERSION {public static final int SDK_INT=28;} }",
         "android.graphics.SurfaceTexture": "public class SurfaceTexture {}",
         "android.graphics.Color": "public class Color {public static final int WHITE=-1,BLACK=0xff000000;}",
         "android.graphics.Shader": "public class Shader {public enum TileMode { CLAMP }}",
         "android.graphics.LinearGradient": """public class LinearGradient extends Shader {
-            public LinearGradient(float a,float b,float c,float d,int x,int y,TileMode mode) { }
+            public final int light, shade;
+            public LinearGradient(float a,float b,float c,float d,int x,int y,TileMode mode) {light=x; shade=y;}
         }""",
         "android.graphics.Canvas": """public class Canvas {
-            public boolean painted; public int save(){return 1;} public void translate(float x,float y){}
+            public boolean painted; public int light, shade;
+            public int save(){return 1;} public void translate(float x,float y){}
             public void scale(float x,float y){} public void restore(){}
-            public void drawPath(Path p, Paint f){painted = p.closed && f.shaded;}
+            public void drawPath(Path p, Paint f){painted = p.closed && f.shader != null;
+                if (painted) {light=f.shader.light; shade=f.shader.shade;}}
         }""",
         "android.graphics.Path": """public class Path {
             boolean closed; public void moveTo(float x,float y){}
@@ -208,19 +215,35 @@ def test_support_view_fallback_lifecycle(tmp_path):
             public void close(){closed=true;}
         }""",
         "android.graphics.Paint": """public class Paint {
-            public static final int ANTI_ALIAS_FLAG=1; boolean shaded;
-            public Paint(int f){} public void setShader(Shader s){shaded=true;}
+            public static final int ANTI_ALIAS_FLAG=1; LinearGradient shader;
+            public Paint(int f){} public void setShader(Shader s){shader=(LinearGradient)s;}
         }""",
         "androidx.core.graphics.ColorUtils": """public class ColorUtils {
-            public static double calculateLuminance(int a){return 0;}
-            public static double calculateContrast(int a,int b){return 4;}
-            public static int blendARGB(int a,int b,float f){return a;}
+            static int channel(int x, int n) {return (x>>>n)&255;}
+            static double srgb(int v) {double x=v/255.; return x<.04045?x/12.92:Math.pow((x+.055)/1.055,2.4);}
+            public static double calculateLuminance(int c) {
+                return .2126*srgb(channel(c,16)) + .7152*srgb(channel(c,8)) + .0722*srgb(channel(c,0));
+            }
+            public static double calculateContrast(int a,int b) {
+                double x=calculateLuminance(a)+.05,y=calculateLuminance(b)+.05;
+                return Math.max(x,y)/Math.min(x,y);
+            }
+            public static int blendARGB(int a,int b,float f){
+                int c=0; for(int n=0;n<32;n+=8)c|=((int)(channel(a,n)*(1-f)+channel(b,n)*f))<<n; return c;
+            }
+            public static int compositeColors(int a,int b) {
+                int alpha=a>>>24, c=0xff000000;
+                for(int n=0;n<24;n+=8)c|=((channel(a,n)*alpha+channel(b,n)*(255-alpha))/255)<<n;
+                return c;
+            }
         }""",
         "android.view.View": """public class View {
             public static final int VISIBLE=0, INVISIBLE=4, IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS=4;
             int visibility; public float alpha=1; boolean attached;
+            public int redraws; public void invalidate(){redraws++;}
             public View(android.content.Context c){}
             public void setImportantForAccessibility(int v){}
+            public void setOnClickListener(java.util.function.Consumer<View> click){}
             public void setVisibility(int v){visibility=v;}
             public int getVisibility(){return visibility;}
             public void setAlpha(float a){alpha=a;}
@@ -246,20 +269,30 @@ def test_support_view_fallback_lifecycle(tmp_path):
         }""",
         "org.telegram.ui.ActionBar.Theme": """public class Theme {
             public static final int key_dialogBackground=0,key_featuredStickers_addButton=1;
-            public interface ResourcesProvider{}
-            public static int getColor(int i){return 0xff111111;}
-            public static int getColor(int i,ResourcesProvider r){return 0xffb03a81;}
+            public interface Colorable {
+                void updateColors();
+                default void addColorKeys(java.util.HashSet<Integer> set){}
+            }
+            public interface ResourcesProvider{int color(int key);}
+            public static int getColor(int i,ResourcesProvider r){
+                return r!=null?r.color(i):i==key_dialogBackground?0xff141922:0xff3277ad;
+            }
         }""",
         gl+"Icon3D": "public class Icon3D { public static final int TYPE_SUPPORT_HEART=6; }",
         gl+"GLIconRenderer": """public class GLIconRenderer {
-            public static final int DIALOG_STYLE=1; public int customColor1,customColor2;
-            public void updateColors(){}
+            public static final int DIALOG_STYLE=1;
+            public float angleX,angleY;
+            public int colorsSet,light,shade;
+            public void setSupportMaterial(int a,int b){light=a; shade=b; colorsSet++;}
         }""",
         gl+"GLIconTextureView": """public class GLIconTextureView extends android.view.View {
             public final GLIconRenderer mRenderer=new GLIconRenderer();
-            public final int kind; public int stops; public boolean idle=true, paused=true;
+            public final int kind; public int stops, frames; public boolean idle=true, paused=true;
             public GLIconTextureView(android.content.Context c,int s,int t){super(c);kind=t;}
             public void setIdleAnimationEnabled(boolean v){idle=v;}
+            protected final void requestSupportFrame(){frames++;}
+            public void updateColors(){throw new AssertionError("child overrides the parent palette");}
+            public void startBackAnimation(){}
             public void setPaused(boolean p){paused=p;}
             public void stopThread(){stops++;}
             protected int getMaxFrameRate(){return 60;}
@@ -275,14 +308,68 @@ def test_support_view_fallback_lifecycle(tmp_path):
         import android.graphics.*;
         import android.view.View;
         import org.telegram.ui.Components.Premium.GLIcon.*;
+        import org.telegram.ui.ActionBar.Theme;
+        import androidx.core.graphics.ColorUtils;
         class HeartEntry {
             static void yes(boolean c){if(!c)throw new AssertionError();}
-            public static void main(String[] args) {
-                var heart=new HeartGramSupportHeartView(new Context(),null);
+            static final class LiveTheme implements Theme.ResourcesProvider {
+                int accent=0xffd14f56, surface=0xff21161b;
+                int accentReads, backgroundReads;
+                public int color(int key) {
+                    if(key==Theme.key_featuredStickers_addButton){accentReads++; return accent;}
+                    if(key==Theme.key_dialogBackground){backgroundReads++; return surface;}
+                    throw new AssertionError("wrong theme token");
+                }
+            }
+            static int channel(int c,int shift){return (c>>>shift)&255;}
+            static void snapshot(StringBuilder output,String name,LiveTheme theme,View fallback,GLIconTextureView mesh,int dominant){
+                Canvas drawn=new Canvas();
+                fallback.draw(drawn);
+                yes(drawn.painted && drawn.light==mesh.mRenderer.light && drawn.shade==mesh.mRenderer.shade);
+                yes(ColorUtils.calculateLuminance(drawn.light)>ColorUtils.calculateLuminance(drawn.shade));
+                for(int n=0;n<=16;n+=8){
+                    if (n!=dominant) yes(channel(drawn.light,dominant)>channel(drawn.light,n));
+                }
+                output.append(String.format("%s %08x %08x %08x%n", name,theme.surface,drawn.light,drawn.shade));
+            }
+            public static void main(String[] args) throws Exception {
+                var theme=new LiveTheme();
+                var heart=new HeartGramSupportHeartView(new Context(),theme);
                 var fallback=heart.children.get(0);
                 var mesh=(GLIconTextureView)heart.children.get(1);
                 yes(mesh.kind==Icon3D.TYPE_SUPPORT_HEART && !mesh.idle);
                 yes(fallback.getVisibility()==View.VISIBLE);
+                var keys=new java.util.HashSet<Integer>();
+                heart.addColorKeys(keys);
+                yes(keys.equals(java.util.Set.of(Theme.key_dialogBackground,Theme.key_featuredStickers_addButton)));
+                var output=new StringBuilder();
+                snapshot(output,"dark-red",theme,fallback,mesh,16);
+                yes(mesh.frames==1 && mesh.mRenderer.colorsSet==1 && fallback.redraws==1);
+                heart.attach();
+                heart.updateColors();
+                mesh.updateColors();
+                yes(mesh.frames==1 && fallback.redraws==1);
+                theme.accent=0xffa7c7ff; // representative resolved primary_dark/Monet role
+                theme.surface=0xff151c29;
+                heart.updateColors();
+                snapshot(output,"monet-blue",theme,fallback,mesh,0);
+                yes(mesh.frames==2 && mesh.mRenderer.colorsSet==2 && fallback.redraws==2);
+                heart.updateColors();
+                yes(mesh.frames==2 && fallback.redraws==2);
+                theme.accent=0xffac5b76;
+                theme.surface=0xfffff0f4;
+                heart.updateColors();
+                snapshot(output,"light-rose",theme,fallback,mesh,16);
+                yes(mesh.frames==3 && mesh.mRenderer.colorsSet==3 && fallback.redraws==3);
+                theme.surface=0xff251a21; // same accent, new background still needs one refresh
+                heart.updateColors();
+                snapshot(output,"dark-rose",theme,fallback,mesh,16);
+                yes(mesh.frames==4 && mesh.mRenderer.colorsSet==4 && fallback.redraws==4);
+                theme.accent=0x40b48597; // low-contrast transparent accent; preserve hue and lift it
+                heart.updateColors();
+                snapshot(output,"transparent-rose",theme,fallback,mesh,16);
+                yes(mesh.frames==5 && fallback.redraws==5 && theme.accentReads==theme.backgroundReads);
+                java.nio.file.Files.writeString(java.nio.file.Path.of(args[0]), output.toString());
                 Canvas c=new Canvas();
                 fallback.draw(c);
                 yes(c.painted);
@@ -306,20 +393,46 @@ def test_support_view_fallback_lifecycle(tmp_path):
                 mesh.detach();
                 yes(mesh.paused && mesh.stops==1);
                 app.heartgram.HeartGramPrefs.reduce=true;
-                var light=new HeartGramSupportHeartView(new Context(),null);
-                yes(light.children.size()==1 && light.children.get(0).getVisibility()==View.VISIBLE);
+                var light=new HeartGramSupportHeartView(new Context(),theme);
+                var staticFallback=light.children.get(0);
+                yes(light.children.size()==1 && staticFallback.getVisibility()==View.VISIBLE);
+                staticFallback.draw(c);
+                int initial=c.light;
+                theme.accent=0xff344cef;
+                light.updateColors();
+                staticFallback.draw(c);
+                yes(staticFallback.redraws==2 && c.light!=initial && channel(c.light,0)>channel(c.light,16));
             }
         }
-        """, "app.heartgram.badges.HeartEntry")
+        """, "app.heartgram.badges.HeartEntry", (tmp_path / "palette.txt",))
+    return {name: tuple(int(c, 16) for c in colors) for name, *colors in
+            (line.split() for line in (tmp_path / "palette.txt").read_text().splitlines())}
+
+
+def test_support_view_fallback_lifecycle(support_palettes):
+    assert set(support_palettes) == {"dark-red", "monet-blue", "light-rose", "dark-rose", "transparent-rose"}
     sheet = (SUPPORT/"HeartGramSupportSheet.java").read_text()
     assert "new HeartGramSupportHeartView(context, fragment.getResourceProvider())" in sheet
     assert "HeartGramBadgeSheet.createEmojiView" in sheet
+    assert "ThemeBind.backgroundColor(root, Theme.key_dialogBackground, fragment.getResourceProvider())" in sheet
+    ui = JAVA / "org/telegram/ui"
+    assert "((Theme.Colorable) view).updateColors();" in (ui / "ActionBar/ThemeBind.java").read_text()
+    assert "id == NotificationCenter.didSetNewTheme" in (ui / "LaunchActivity.java").read_text()
+    render = (ui / "Components/Premium/GLIcon/GLIconRenderer.java").read_text()
+    assert "private volatile SupportMaterial supportMaterial;" in render
+    assert render.count("final SupportMaterial material = supportMaterial;") == 1
+    assert "material.light()" in render and "material.shade()" in render
+    for theme in ("monet_dark", "monet_light", "monet_dark_gram"):
+        text = (ROOT / f"TMessagesProj/src/main/assets/{theme}.attheme").read_text()
+        assert "featuredStickers_addButton=" in text and "dialogBackground=" in text
     assert "TYPE_SUPPORT_HEART" not in (SUPPORT/"HeartGramBadgeSheet.java").read_text()
 
 
-def test_support_shader_draws_real_mesh_on_host_gles():
+def test_support_shader_draws_real_mesh_on_host_gles(support_palettes):
     import ctypes as c
+    import math
     import struct
+    import zlib
     from ctypes.util import find_library
 
     def library(name):
@@ -351,7 +464,7 @@ def test_support_shader_draws_real_mesh_on_host_gles():
     attrs = (integer * 15)(0x3033, 1, 0x3040, 4, 0x3024, 8, 0x3023, 8, 0x3022, 8,
                            0x3021, 8, 0x3025, 16, 0x3038)
     config, count, context, surface = ptr(), integer(), None, None
-    size = 96
+    size = 220
     try:
         assert bind(egl, "eglBindAPI", uint, uint)(0x30A0)
         assert bind(egl, "eglChooseConfig", uint, ptr, intptr, c.POINTER(ptr), integer, intptr)(
@@ -385,57 +498,125 @@ def test_support_shader_draws_real_mesh_on_host_gles():
         assert status.value
         bind(gl, "glUseProgram", None, uint)(program)
 
-        with (assets/"models/heart.binobj").open("rb") as model:
-            def read_int():
-                return struct.unpack(">i", model.read(4))[0]
-
-            def read_floats():
-                n = read_int()
-                return struct.unpack(f">{n}f", model.read(n * 4))
-
-            positions, _, normals, faces = read_floats(), read_floats(), read_floats(), read_int()
-            assert faces and faces % 3 == 0
-            values = [[], []]
-            for i, _, n in struct.iter_unpack(">iii", model.read()):
-                values[0].extend(positions[i*3:i*3+3])
-                values[1].extend(normals[n*3:n*3+3])
-            assert len(values[0]) == len(values[1]) == faces * 3
-
+        # Check the combined Android path selects the same mesh being drawn here.
+        icon = (JAVA/"org/telegram/ui/Components/Premium/GLIcon/Icon3D.java").read_text()
+        assert 'modelPaths = type == TYPE_SUPPORT_HEART ? supportHeartModel : heartModel;' in icon
+        assert '"models/support_heart.binobj"' in icon
         buffers = (uint * 2)()
         bind(gl, "glGenBuffers", None, integer, c.POINTER(uint))(2, buffers)
-        for field, data, buffer in zip((b"vPosition", b"a_Normal"), values, buffers):
-            points = (floating * len(data))(*data)
-            bind(gl, "glBindBuffer", None, uint, uint)(0x8892, buffer)
-            bind(gl, "glBufferData", None, uint, c.c_ssize_t, ptr, uint)(0x8892, c.sizeof(points), points, 0x88E4)
-            loc = bind(gl, "glGetAttribLocation", integer, uint, c.c_char_p)(program, field)
-            assert loc >= 0
-            bind(gl, "glEnableVertexAttribArray", None, uint)(loc)
-            bind(gl, "glVertexAttribPointer", None, uint, integer, uint, c.c_ubyte, integer, ptr)(
-                loc, 3, 0x1406, 0, 0, None)
+
+        def upload(asset, welded):
+            with asset.open("rb") as model:
+                def read_int():
+                    return struct.unpack(">i", model.read(4))[0]
+
+                def read_floats():
+                    n = read_int()
+                    return struct.unpack(f">{n}f", model.read(n * 4))
+
+                positions, _, normals, faces = read_floats(), read_floats(), read_floats(), read_int()
+                assert faces > 0 and faces % 3 == 0
+                values = [[], []]
+                refs = list(struct.iter_unpack(">iii", model.read()))
+                for i, _, n in refs:
+                    assert 0 <= i < len(positions) // 3 and 0 <= n < len(normals) // 3
+                    assert not welded or i == n
+                    values[0].extend(positions[i*3:i*3+3])
+                    values[1].extend(normals[n*3:n*3+3])
+                assert len(values[0]) == len(values[1]) == faces * 3
+
+            for field, data, buffer in zip((b"vPosition", b"a_Normal"), values, buffers):
+                points = (floating * len(data))(*data)
+                bind(gl, "glBindBuffer", None, uint, uint)(0x8892, buffer)
+                bind(gl, "glBufferData", None, uint, c.c_ssize_t, ptr, uint)(0x8892, c.sizeof(points), points, 0x88E4)
+                loc = bind(gl, "glGetAttribLocation", integer, uint, c.c_char_p)(program, field)
+                assert loc >= 0
+                bind(gl, "glEnableVertexAttribArray", None, uint)(loc)
+                bind(gl, "glVertexAttribPointer", None, uint, integer, uint, c.c_ubyte, integer, ptr)(
+                    loc, 3, 0x1406, 0, 0, None)
+            return faces
 
         uniform = bind(gl, "glGetUniformLocation", integer, uint, c.c_char_p)
         matrix = bind(gl, "glUniformMatrix4fv", None, integer, integer, c.c_ubyte, c.POINTER(floating))
-        # Same camera distance (100) and FOV (53.13°) as GLIconRenderer.
-        view_proj = (floating * 16)(2, 0, 0, 0, 0, 2, 0, 0, 0, 0, -1.02, -1, 0, 0, 100, 100)
-        identity = (floating * 16)(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
-        matrix(uniform(program, b"uMVPMatrix"), 1, 0, view_proj)
-        matrix(uniform(program, b"world"), 1, 0, identity)
+        mvp, world = (uniform(program, name) for name in (b"uMVPMatrix", b"world"))
+        uplight, downlight = (uniform(program, name) for name in (b"gradientColor1", b"gradientColor2"))
         color = bind(gl, "glUniform3f", None, integer, floating, floating, floating)
-        color(uniform(program, b"gradientColor1"), .95, .25, .6)
-        color(uniform(program, b"gradientColor2"), .55, .08, .3)
+        draw = bind(gl, "glDrawArrays", None, uint, integer, integer)
+        clear = bind(gl, "glClear", None, uint)
+        read = bind(gl, "glReadPixels", None, integer, integer, integer, integer, uint, uint, ptr)
         bind(gl, "glViewport", None, integer, integer, integer, integer)(0, 0, size, size)
         bind(gl, "glEnable", None, uint)(0x0B71)
         bind(gl, "glClearColor", None, floating, floating, floating, floating)(0, 0, 0, 0)
-        bind(gl, "glClear", None, uint)(0x4000 | 0x0100)
-        bind(gl, "glDrawArrays", None, uint, integer, integer)(4, 0, faces)
-        pixels = (c.c_uint8 * (size * size * 4))()
-        bind(gl, "glReadPixels", None, integer, integer, integer, integer, uint, uint, ptr)(
-            0, 0, size, size, 0x1908, 0x1401, pixels)
-        assert bind(gl, "glGetError", uint)() == 0
-        assert pixels[3] == 0  # Transparent corners.
-        center = (size * (size//2) + size//2) * 4
-        assert pixels[center+3] == 255 and pixels[center] > pixels[center+1]
-        assert 800 < sum(alpha == 255 for alpha in pixels[3::4]) < 4500
+
+        def render(faces, yaw, theme):
+            # Real Android GLIconRenderer: 53.13° vertical FOV, eye at z=100, near/far=1/200.
+            angle = math.radians(yaw)
+            sn, cs = math.sin(angle), math.cos(angle)
+            d = 201 / 199
+            transform = (floating * 16)(2*cs, 0, d*sn, sn, 0, 2, 0, 0, 2*sn, 0, -d*cs, -cs, 0, 0, 100*d-400/199, 100)
+            rotation = (floating * 16)(cs,0,-sn,0,0,1,0,0,sn,0,cs,0,0,0,0,1)
+            matrix(mvp, 1, 0, transform)
+            matrix(world, 1, 0, rotation)
+            _, light, shade = theme
+
+            def rgb(argb):
+                return [((argb >> shift) & 255) / 255. for shift in (16,8,0)]
+
+            color(uplight, *rgb(light))
+            color(downlight, *rgb(shade))
+            clear(0x4000 | 0x0100)
+            draw(4, 0, faces)
+            pixels = (c.c_uint8 * (size * size * 4))()
+            read(0, 0, size, size, 0x1908, 0x1401, pixels)
+            assert bind(gl, "glGetError", uint)() == 0
+            return bytes(pixels)
+
+        def mask(pixels):
+            return {i for i, a in enumerate(pixels[3::4]) if a == 255}
+
+        def jumps(pixels):
+            # Ignore contour transitions; compare max-channel jumps *inside* the mesh.
+            diffs = []
+            for y in range(size//3, 2*size//3):
+                for x in range(size//3 + 1, 2*size//3):
+                    i = 4*(y*size+x)
+                    if pixels[i+3] == pixels[i-1] == 255:
+                        diffs.append(max(abs(pixels[i+k]-pixels[i-4+k]) for k in range(3)))
+            assert len(diffs) > 400
+            return sum(d > 10 for d in diffs)/len(diffs)
+
+        previews = os.environ.get("HG_HEART_PREVIEW_DIR")
+
+        def preview(pixels, label, yaw):
+            if not previews:
+                return
+            # Export original RGBA pixels for a labeled proof sheet, never recolor a render.
+            path = Path(previews)
+            path.mkdir(parents=True, exist_ok=True)
+            def chunk(tag, payload):
+                return struct.pack('>I',len(payload))+tag+payload+struct.pack('>I',zlib.crc32(tag+payload))
+            scan = b''.join(b'\0'+pixels[y*size*4:(y+1)*size*4] for y in range(size-1,-1,-1))
+            (path/f"{label}-{yaw:+}.png").write_bytes(
+                b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>2I5B',size,size,8,6,0,0,0))
+                +chunk(b'IDAT',zlib.compress(scan))+chunk(b'IEND',b''))
+
+        angles = (0, 25, -25)
+        original = upload(assets/"models/heart.binobj", False)
+        legacy = {yaw: render(original, yaw, support_palettes["dark-red"]) for yaw in angles}
+        replacement = upload(assets/"models/support_heart.binobj", True)
+        for yaw, before in legacy.items():
+            assert jumps(before) > .10  # Quantitatively reproduce the visible fan.
+            preview(before, "legacy", yaw)
+            for theme, pair in support_palettes.items():
+                pixels = render(replacement, yaw, pair)
+                old_mask, new_mask = mask(before), mask(pixels)
+                assert len(old_mask & new_mask) / len(old_mask | new_mask) > .97
+                assert pixels[3] == 0
+                pixel = pixels[4*(size*(size//2)+size//2):][:4]
+                assert pixel[3] == 255
+                assert pixel[2] > pixel[0] if theme == "monet-blue" else pixel[0] > pixel[1]
+                assert jumps(pixels) < .02, (theme, yaw, jumps(pixels))
+                preview(pixels, theme, yaw)
     finally:
         make_current(display, None, None, None)
         if context:
@@ -443,3 +624,70 @@ def test_support_shader_draws_real_mesh_on_host_gles():
         if surface:
             destroy_surface(display, surface)
         terminate(display)
+
+
+def test_support_gpu_waits_without_swapping_and_coalesces_wakes(tmp_path):
+    file = JAVA / "org/telegram/ui/Components/Premium/GLIcon/GLIconTextureView.java"
+    source = file.read_text()
+    start = source.index("        private boolean frameRequested = true;")
+    end = source.index("        RenderThread(SurfaceTexture surface)", start)
+    assert "if (type == Icon3D.TYPE_SUPPORT_HEART && !awaitSupportFrame()) return;" in source
+    assert "if (type == Icon3D.TYPE_SUPPORT_HEART) return super.onTouchEvent(event);" in source
+    run_java(tmp_path, [], {}, """
+        import java.util.concurrent.*;
+        class HeartSchedule {
+            static volatile boolean paused, cancelled;
+            static boolean isPaused(){return paused;}
+            static class Worker {
+                SCHEDULER
+            }
+            static void yes(boolean value) {
+                if (!value) throw new AssertionError("incorrect frame wake");
+            }
+            static void waitForBlock(Thread worker) throws Exception {
+                long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+                while (worker.getState() != Thread.State.WAITING) {
+                    if (System.nanoTime() > end) throw new AssertionError("idle renderer did not block");
+                    Thread.sleep(1);
+                }
+            }
+            public static void main(String[] args) throws Exception {
+                Worker worker = new Worker();
+                yes(worker.awaitSupportFrame()); // new surface renders immediately
+                var swaps = new LinkedBlockingQueue<Boolean>();
+                Thread gl = new Thread(() -> {
+                    while (worker.awaitSupportFrame()) swaps.add(true);
+                });
+                gl.start();
+                waitForBlock(gl);
+                yes(swaps.isEmpty());
+                paused = true;
+                synchronized(worker) {
+                    worker.requestFrame();
+                    worker.requestFrame();
+                }
+                waitForBlock(gl);
+                yes(swaps.isEmpty()); // pending requests cannot swap while hidden
+                synchronized(worker) {
+                    paused = false;
+                    worker.requestFrame();
+                }
+                yes(swaps.poll(2, TimeUnit.SECONDS) == Boolean.TRUE);
+                waitForBlock(gl);
+                yes(swaps.isEmpty()); // the resize/tap burst produced exactly one frame
+                cancelled = true;
+                gl.interrupt();
+                gl.join(2000);
+                yes(!gl.isAlive() && swaps.isEmpty());
+            }
+        }
+        """.replace("SCHEDULER", source[start:end]), "HeartSchedule")
+
+
+def test_support_model_rebuilds_from_source(tmp_path):
+    import sys
+
+    generated = tmp_path / "support_heart.binobj"
+    subprocess.run([sys.executable, ROOT / "Tools/GenerateSupportHeart.py", generated],
+                   check=True, timeout=15, cwd=tmp_path)
+    assert generated.read_bytes() == (ROOT / "TMessagesProj/src/main/assets/models/support_heart.binobj").read_bytes()

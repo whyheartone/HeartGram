@@ -1,5 +1,7 @@
 package app.exteraless.settings;
 
+import app.heartgram.settings.HeartGramOption;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
@@ -181,6 +183,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         inAppVibrationRow = addRow("inAppVibration");
         filterZalgoRow = addRow("filterZalgo");
         blockAdsRow = addRow("blockAds", "BlockAds");
+        addRow("battery_saver_effects");
         weakDeviceModeRow = addRow("weakDeviceMode");
         generalDividerRow = addRow();
 
@@ -355,6 +358,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
 
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
+        if (HeartGramOption.toggle(rowMapReverse.get(position), view)) return;
         if (position == botPrivacyAccountRow) {
             showBotPrivacyDialog();
             return;
@@ -1224,6 +1228,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                 }
                 case TYPE_CHECK: {
                     TextCheckCell cell = (TextCheckCell) holder.itemView;
+                    if (HeartGramOption.bind(rowMapReverse.get(position), cell)) break;
                     if (position == mapDriftingFixRow) {
                         cell.setTextAndCheck(getString(R.string.OEGeneralMapDriftingFix),
                                 NekoConfig.mapDriftingFixForGoogleMaps.Bool(), true);

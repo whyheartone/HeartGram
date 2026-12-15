@@ -28,6 +28,9 @@ import app.exteraless.settings.OpenExteraCloudActivity;
 import app.exteraless.settings.OpenExteraGlyphActivity;
 import app.exteraless.pillstack.PillStackSettingsActivity;
 import app.exteraless.plugins.ui.PluginsActivity;
+import app.exteraless.plugins.ui.PluginsInfoActivity;
+import app.heartgram.settings.HeartGramOption;
+import tw.nekomimi.nekogram.settings.GhostModeActivity;
 import app.exteraless.settings.OpenExteraAppNavigationActivity;
 import app.exteraless.settings.OpenExteraAppearanceActivity;
 import app.exteraless.settings.OpenExteraAyuMomentsActivity;
@@ -147,7 +150,7 @@ public class SettingsHelper {
     }
 
     private static final Set<String> EXTERALESS_SCREENS = new HashSet<>(Arrays.asList(
-            "settings", "general", "appearance", "md3", "chats", "tools", "plugins", "pillstack", "other",
+            "settings", "general", "appearance", "md3", "chats", "tools", "ghost", "plugins", "pillstack", "other",
             "ayumoments", "navigation", "menus", "media", "hiding", "bypass"));
 
     public static boolean isDeepLink(String path) {
@@ -181,8 +184,8 @@ public class SettingsHelper {
                 return HOST_EXTERALESS + "/md3";
             case "exteraless_chats":
                 return HOST_EXTERALESS + "/chats";
-            case "exteraless_tools":
-                return HOST_EXTERALESS + "/tools";
+            case "exteraless_ghost":
+                return HOST_EXTERALESS + "/ghost";
             case "exteraless_menus":
                 return HOST_EXTERALESS + "/menus";
             case "exteraless_media":
@@ -200,6 +203,21 @@ public class SettingsHelper {
             default:
                 return HOST_NAGRAM + "/" + key;
         }
+    }
+
+    // Keep links copied from builds with a Tools category useful. These routes never toggle anything.
+    private record SettingsRoute(String screen, String row) {}
+
+    private static SettingsRoute formerTool(String key) {
+        HeartGramOption option = HeartGramOption.find(key);
+        if (option != null) return new SettingsRoute(option.screen, key);
+        if ("storyPrivacyAlways".equals(key)) return new SettingsRoute("ghost", key);
+        if ("shortcut_ghost".equals(key)) return new SettingsRoute("ghost", "ghostMode");
+        if ("shortcut_safe".equals(key)) return new SettingsRoute("plugins", "safeMode");
+        if ("browser_adblock".equals(key)) return new SettingsRoute("general", "blockAds");
+        // Project support is the first section in Other when available.
+        if ("support_heart".equals(key)) return new SettingsRoute("other", null);
+        return new SettingsRoute("settings", null);
     }
 
     public static void processDeepLink(Activity activity, Uri uri, Callback callback, Runnable unknown) {
@@ -230,6 +248,20 @@ public class SettingsHelper {
         BaseNekoXSettingsActivity nekox_fragment = null;
         OpenExteraAppNavigationActivity navigation_fragment = null;
         String screen = exteraless ? segments.get(1) : nagramScreen(segments.size() == 1 ? null : segments.get(1), row);
+        if ("tools".equals(screen) || segments.size() == 2 && "exteraless_tools".equals(segments.get(1))) {
+            var route = formerTool(row);
+            screen = route.screen();
+            row = route.row();
+        } else if (("settings".equals(screen) || segments.size() == 2 && "exteraless".equals(segments.get(1)))
+                && "tools".equals(row)) {
+            screen = "settings";
+            row = null;
+        }
+        // There is no system Monet palette before Android 12. Show Appearance instead of a dead row.
+        if ("appearance".equals(screen) && row != null && row.startsWith("monet_")
+                && android.os.Build.VERSION.SDK_INT < 31) {
+            row = null;
+        }
         if (screen == null && segments.size() == 2 && segments.get(1).startsWith("exteraless_")) {
             String base = segments.get(1).substring("exteraless_".length());
             if (row != null && MOVED_ROWS.containsKey(base + ":" + row)) {
@@ -265,8 +297,8 @@ public class SettingsHelper {
                 case "chats":
                     fragment = neko_fragment = new OpenExteraChatsActivity();
                     break;
-                case "tools":
-                    fragment = neko_fragment = new app.heartgram.settings.HeartGramToolsActivity();
+                case "ghost":
+                    fragment = neko_fragment = new GhostModeActivity();
                     break;
                 case "menus":
                     fragment = neko_fragment = new OpenExteraChatsActivity(OpenExteraChatsActivity.SCREEN_MENUS);
@@ -287,7 +319,7 @@ public class SettingsHelper {
                     fragment = neko_fragment = new PillStackSettingsActivity();
                     break;
                 case "plugins":
-                    fragment = new PluginsActivity();
+                    fragment = "safeMode".equals(row) ? new PluginsInfoActivity() : new PluginsActivity();
                     break;
                 case "navigation":
                     fragment = navigation_fragment = new OpenExteraAppNavigationActivity();
@@ -338,8 +370,8 @@ public class SettingsHelper {
                 case "exteraless_chats":
                     fragment = neko_fragment = new OpenExteraChatsActivity();
                     break;
-                case "exteraless_tools":
-                    fragment = neko_fragment = new app.heartgram.settings.HeartGramToolsActivity();
+                case "exteraless_ghost":
+                    fragment = neko_fragment = new GhostModeActivity();
                     break;
                 case "exteraless_other":
                     fragment = neko_fragment = new OpenExteraOtherActivity();
@@ -425,9 +457,12 @@ public class SettingsHelper {
     }
 
     private static String rowTitle(BaseNekoSettingsActivity fragment, String key) {
-        if (fragment instanceof app.heartgram.settings.HeartGramToolsActivity tools) return tools.rowTitle(key);
-        if (fragment instanceof OpenExteraSettingsActivity && "tools".equals(key))
-            return app.heartgram.settings.HeartGramToolsActivity.title();
+        HeartGramOption option = HeartGramOption.find(key);
+        if (option != null) return option.title();
+        if (fragment instanceof GhostModeActivity) {
+            if ("storyPrivacyAlways".equals(key)) return getString(R.string.HgStoryPrivacyAlways);
+            if ("ghostMode".equals(key)) return getString(R.string.GhostMode);
+        }
         if (fragment instanceof OpenExteraSettingsActivity) {
             if ("ayu".equals(key)) return "AyuMoments";
             if ("about".equals(key)) return getString(R.string.OpenExtera);
@@ -480,7 +515,7 @@ public class SettingsHelper {
 
         ArrayList<BaseNekoSettingsActivity> exteralessFragments = new ArrayList<>();
         exteralessFragments.add(new OpenExteraSettingsActivity());
-        exteralessFragments.add(new app.heartgram.settings.HeartGramToolsActivity());
+        exteralessFragments.add(new GhostModeActivity());
         exteralessFragments.add(new OpenExteraGeneralActivity());
         exteralessFragments.add(new OpenExteraAppearanceActivity());
         exteralessFragments.add(new OpenExteraChatsActivity());

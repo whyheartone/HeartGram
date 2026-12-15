@@ -1,5 +1,7 @@
 package app.exteraless.settings;
 
+import app.heartgram.settings.HeartGramOption;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
@@ -503,6 +505,8 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         doubleTapDividerRow = addRow();
 
         chatsHeaderRow = addRow("chatsHeader");
+        addRow("jump_undo");
+        addRow("personal_chat_pin");
         quickTransitionGroupRow = addRow("quickTransition");
         if (quickTransitionExpanded) {
             quickTransitionChannelsRow = addRow();
@@ -525,12 +529,15 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         inputDividerRow = addRow();
 
         searchHeaderRow = addRow("searchHeader");
+        addRow("hg4_chat_search_smart");
         disableGlobalSearchRow = addRow("disableGlobalSearch");
         searchHashtagChatRow = addRow("searchHashtagChat", "SearchHashtagDefaultPageChat");
         searchHashtagChannelRow = addRow("searchHashtagChannel", "SearchHashtagDefaultPageChannel");
         searchDividerRow = addRow();
 
         messagesHeaderRow = addRow("messagesHeader");
+        addRow("reply_full_quote");
+        addRow("reply_thread_highlight");
         removeMessageTailRow = addRow("removeMessageTail");
         unreadCapsuleRow = addRow("unreadCapsule");
         replaceEditedRow = addRow("replaceEdited");
@@ -745,6 +752,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         videosDividerRow = addRow();
 
         playbackHeaderRow = addRow("playbackHeader");
+        addRow("player_sleep_timer_enabled");
         doubleTapSeekDurationRow = addRow("doubleTapSeekDuration");
         swipeToPipRow = addRow("swipeToPip");
         unmuteWithVolumeButtonsRow = addRow("unmuteWithVolumeButtons");
@@ -759,6 +767,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         playbackDividerRow = addRow();
 
         voiceHeaderRow = addRow("voiceHeader");
+        addRow("voice_timestamp_bookmarks_enabled");
         voiceEnhancementsRow = addRow("noiseSuppressAndVoiceEnhance", "NoiseSuppressAndVoiceEnhance");
         dontAutoPlayNextVoiceRow = addRow("dontAutoPlayNextVoice", "DontAutoPlayNextVoice");
         disableProximityEventsRow = addRow("disableProximityEvents", "DisableProximityEvents");
@@ -1782,6 +1791,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
 
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
+        if (HeartGramOption.toggle(rowMapReverse.get(position), view)) return;
         if (screen == SCREEN_CHATS && isHgRow(position)) {
             hgRows.click(this, view, position - hgStart, this::reloadList);
             return;
@@ -2914,6 +2924,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         }
 
         private void bindCheck(TextCheckCell cell, int position) {
+            if (HeartGramOption.bind(rowMapReverse.get(position), cell)) return;
             if (position == adminShortcutsRow) {
                 cell.setTextAndCheck(getString(R.string.OEChatsAdminShortcuts), isQuickAdminShortcuts(), false);
             } else if (position == disableGreetingRow) {

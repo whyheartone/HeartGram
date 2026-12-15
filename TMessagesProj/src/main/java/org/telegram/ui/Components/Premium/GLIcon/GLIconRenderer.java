@@ -61,6 +61,14 @@ public class GLIconRenderer implements GLSurfaceView.Renderer {
     public int customColor1 = 0;
     public int customColor2 = 0;
 
+    // UI publishes a complete material; GL reads one pair even during a theme animation.
+    private volatile SupportMaterial supportMaterial;
+    private record SupportMaterial(int light, int shade) {}
+
+    public void setSupportMaterial(int light, int shade) {
+        if (type == Icon3D.TYPE_SUPPORT_HEART) supportMaterial = new SupportMaterial(light, shade);
+    }
+
     public int goldenColorKey1 = Theme.key_starsGradient1;
     public int goldenColorKey2 = Theme.key_starsGradient2;
 
@@ -152,8 +160,9 @@ public class GLIconRenderer implements GLSurfaceView.Renderer {
             model.diamondResolutionScale = diamondResolutionScale;
             model.diamondAppearance = diamondAppearance;
             model.night = night;
-            model.gradientColor1 = color1;
-            model.gradientColor2 = color2;
+            final SupportMaterial material = supportMaterial;
+            model.gradientColor1 = material == null ? color1 : material.light();
+            model.gradientColor2 = material == null ? color2 : material.shade();
             model.draw(mMVPMatrix, mRotationMatrix, mWidth, mHeight, gradientStartX, gradientScaleX, gradientStartY, gradientScaleY, white, golden, dt);
         }
     }

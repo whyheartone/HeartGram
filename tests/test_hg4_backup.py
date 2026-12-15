@@ -109,7 +109,7 @@ def test_portable_preference_wire_formats(tmp_path):
             static String[] modern = {
                 "player_sleep_timer_enabled","voice_timestamp_bookmarks_enabled","hg4_chat_search_smart",
                 "folder_rich_previews","monet_panels","monet_bubbles","monet_accents","revision_diff","jump_undo",
-                "reply_thread_highlight","storyPrivacyAlways","attachment_quick_grid","battery_saver_effects",
+                "reply_thread_highlight","storyPrivacyAlways","battery_saver_effects",
                 "reply_full_quote","personal_chat_pin"
             };
             static String[] privateKeys = {
@@ -124,27 +124,27 @@ def test_portable_preference_wire_formats(tmp_path):
                 for(String key:privateKeys) from.putBoolean(key,true);
                 from.putInt("am_style",11).putInt("anim_style",6).putInt("tiles_bright",-20).putInt("monet_seed",0xffa114be);
                 from.putBoolean("md3_menus",false).putBoolean("status_loop",false);
-                from.putString("attachment_grid_actions","camera, poll,location");
+                from.putBoolean("attachment_quick_grid", true).putString("attachment_grid_actions","camera,poll,location");
                 JsonObject exportedJson=Neko.export();
                 JsonObject exportedEtg=new JsonObject(); Etg.exportHeartGram(exportedEtg);
                 yes(exportedJson.equals(exportedEtg),"wire formats diverged");
                 JsonObject roundTrip=exportedJson.getAsJsonObject(PortablePreferences.SECTION);
                 for(String key: privateKeys) yes(!roundTrip.has(key),"private setting exported: "+key);
-                yes(roundTrip.size()==22,"known legacy and new values missing");
-                yes(roundTrip.get("attachment_grid_actions").getAsString().equals("camera,poll,location"),"order");
+                yes(roundTrip.size()==20,"known legacy and new values missing");
+                yes(!roundTrip.has("attachment_grid_actions") && !roundTrip.has("attachment_quick_grid"), "retired grid exported");
                 HeartGramPrefs.current = new Prefs();
-                yes(Etg.recognize(exportedJson)==22 && Etg.importHeartGram(exportedJson)==22,"default JSON to ETG");
+                yes(Etg.recognize(exportedJson)==20 && Etg.importHeartGram(exportedJson)==20,"default JSON to ETG");
                 yes(Neko.export().equals(exportedJson),"ETG restore round trip");
                 Prefs restored=new Prefs(); HeartGramPrefs.current=restored;
-                yes(Neko.restore(exportedEtg)==22,"ETG to default JSON");
+                yes(Neko.restore(exportedEtg)==20,"ETG to default JSON");
                 yes(Boolean.FALSE.equals(restored.entries.get("player_sleep_timer_enabled")) &&
                     Boolean.FALSE.equals(restored.entries.get("md3_menus")), "explicit false lost");
-                restored.putString("attachment_grid_actions", "");
-                JsonObject noGrid = Neko.export();
-                HeartGramPrefs.current = new Prefs();
-                yes(Etg.importHeartGram(noGrid) == 22 && "".equals(((Prefs) HeartGramPrefs.current).entries.get("attachment_grid_actions")),
-                    "explicit empty order was lost");
-                HeartGramPrefs.current = restored;
+                var legacy = JsonParser.parseString("{\"heartgram_ui\":{\"attachment_quick_grid\":true,"
+                    + "\"attachment_grid_actions\":\"camera,poll\"}}");
+                yes(Etg.recognize(legacy.getAsJsonObject())==0 && Etg.importHeartGram(legacy.getAsJsonObject())==0
+                    && Neko.restore(legacy.getAsJsonObject())==0, "retired grid was imported");
+                yes(!restored.entries.containsKey("attachment_quick_grid") && !restored.entries.containsKey("attachment_grid_actions"),
+                    "retired keys changed device preferences");
                 JsonObject hostile=JsonParser.parseString(
                     "{\"heartgram_ui\":{\"monet_bubbles\":\"false\",\"reply_thread_highlight\":1,"
                     + "\"chat_input_height\":2147483648,\"folder_style\":1.5,\"am_style\":12,"
@@ -164,8 +164,7 @@ def test_portable_preference_wire_formats(tmp_path):
            .replace("NEKO_IMPORT",neko_import).replace("NEKO_GATE",neko_gate)
            .replace("ETG_CODEC",etg_codec).replace("ETG_COUNT",etg_count),
     }
-    sources = [JAVA/"app/heartgram/settings/PortablePreferences.java",
-               JAVA/"app/heartgram/attachments/QuickAttachmentOrder.java"]
+    sources = [JAVA/"app/heartgram/settings/PortablePreferences.java"]
     for name, body in src.items():
         package, _, cls = name.rpartition(".")
         file = tmp_path / (name.replace(".", "/") + ".java")

@@ -1,5 +1,7 @@
 package app.exteraless.settings;
 
+import app.heartgram.settings.HeartGramOption;
+
 import static org.telegram.messenger.LocaleController.getString;
 import static org.telegram.messenger.LocaleController.formatString;
 
@@ -240,6 +242,11 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         // плитки настраиваются на экране «Material Design 3» (с живым предпросмотром), отдельных строк здесь нет
         tilesRadiusRow = tilesGapRow = tilesBrightRow = tilesTintRow = -1;
         monetSeedRow = android.os.Build.VERSION.SDK_INT >= 31 ? addRow("monetSeed") : -1;
+        if (monetSeedRow >= 0) {
+            addRow("monet_panels");
+            addRow("monet_bubbles");
+            addRow("monet_accents");
+        }
         titleTextRow = addRow("titleText");
         chatListDividerRow = addRow();
 
@@ -247,6 +254,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         foldersPreviewRow = addRow("foldersPreview");
         folderStyleRow = addRow("folderStyle");
         folderTitleRow = addRow("folderTitle");
+        addRow("folder_rich_previews");
         folderPillHeightRow = app.heartgram.HeartGramPrefs.folderStyle() == 2 ? addRow("folderPillHeight") : -1;
         tabTitleStyleRow = addRow("tabTitleStyle");
         startupFolderRow = getMessagesController().getDialogFilters().size() > 1 ? addRow("startupFolder") : -1;
@@ -671,6 +679,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
 
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
+        if (HeartGramOption.toggle(rowMapReverse.get(position), view)) return;
         if (position == folderPillHeightRow) {
             final int[] heights = {24, 28, 32, 36, 40};
             CharSequence[] names = new CharSequence[heights.length];
@@ -1167,6 +1176,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                 }
                 case TYPE_CHECK: {
                     TextCheckCell cell = (TextCheckCell) holder.itemView;
+                    if (HeartGramOption.bind(rowMapReverse.get(position), cell)) break;
                     // Ячейки переиспользуются, поэтому «включённость» надо возвращать явно:
                     // иначе строка, побывавшая заблокированной, останется полупрозрачной.
                     cell.setEnabled(position != separateHeadersRow

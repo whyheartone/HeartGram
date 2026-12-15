@@ -432,6 +432,43 @@ public class SeekBarWaveform {
         }
     }
 
+    private Paint chapterPaint;
+    private int chapterBubbleRgb = -1;
+    private int chapterContrastRgb;
+
+    /** Visual chapter separators only: the existing press/drag and progress coordinates stay intact. */
+    public void drawChapterMarks(Canvas canvas, float[] positions, int bubbleColor) {
+        if (positions.length == 0 || waveformBytes == null || width <= dp(4) || height <= dp(4)
+                || alpha <= 0 || exploding || explosionRate > 0) return;
+        if (chapterPaint == null) chapterPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float halo = AndroidUtilities.dpf2(1.55f);
+        float tick = AndroidUtilities.dpf2(0.65f);
+        float top = Math.max(0, height / 2f - AndroidUtilities.dpf2(9.5f));
+        float bottom = Math.min(height, height / 2f + AndroidUtilities.dpf2(9.5f));
+        // Choose the contrasting center independent of played/unplayed fill. The bubble-color
+        // halo interrupts the waveform underneath, making ticks legible even over tall bars.
+        int rgb = bubbleColor & 0x00ffffff;
+        if (chapterBubbleRgb != rgb) {
+            chapterBubbleRgb = rgb;
+            chapterContrastRgb = ColorUtils.calculateLuminance(rgb | 0xff000000) >= .179
+                    ? 0x080808 : 0xffffff;
+        }
+        int opacity = (int) (255 * alpha);
+        int outline = rgb | opacity << 24;
+        int center = chapterContrastRgb | opacity << 24;
+        float last = -Float.MAX_VALUE;
+        for (float position : positions) {
+            if (!Float.isFinite(position) || position < 0 || position >= 1) continue;
+            float x = Math.max(halo, Math.min(width - halo, position * width));
+            if (x - last < AndroidUtilities.dpf2(3.35f)) continue;
+            chapterPaint.setColor(outline);
+            canvas.drawRect(x - halo, top, x + halo, bottom, chapterPaint);
+            chapterPaint.setColor(center);
+            canvas.drawRect(x - tick, top, x + tick, bottom, chapterPaint);
+            last = x;
+        }
+    }
+
     private void drawFill(Canvas canvas, float alpha) {
         final float strokeWidth = AndroidUtilities.dpf2(2);
 

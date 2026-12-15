@@ -2314,6 +2314,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
         });
         headerMoreItem = simpleActionBar.createMenu().addItem(HEADER_MORE, R.drawable.ic_ab_other);
+        simpleActionBar.setUnbackedLeadingMenuItem(headerMoreItem);
         headerMoreItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         headerMoreItem.setShown(false, false);
         headerMotionItem = simpleActionBar.getMenu().addItem(HEADER_MOTION, headerMotionIcon = new MotionPhotoDrawable());
@@ -2736,8 +2737,140 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 return;
             }
             if (view instanceof AttachButton) {
-                if (view.getTag() instanceof Integer) {
-                    performAttachmentAction((Integer) view.getTag(), lastFragment.getParentActivity());
+                final Activity activity = lastFragment.getParentActivity();
+                int num = view.getTag() instanceof Integer ? (Integer) view.getTag() : -1;
+                if (num == 1) {
+                    if (!photosEnabled && !videosEnabled && checkCanRemoveRestrictionsByBoosts()) {
+                        return;
+                    }
+                    if (!photosEnabled && !videosEnabled) {
+                        showLayout(restrictedLayout = new ChatAttachRestrictedLayout(1, this, getContext(), resourcesProvider));
+                    }
+                    showLayout(photoLayout);
+                } else if (num == LAYOUT_TYPE_MONEY) {
+                    if (gramLayout == null && baseFragment instanceof ChatActivity) {
+                        final TLRPC.User recipient = ((ChatActivity) baseFragment).getCurrentUser();
+                        if (isMoneyTabRecipient(recipient)) {
+                            layouts[11] = gramLayout = new ChatAttachAlertGramLayout(
+                                    this,
+                                    getContext(),
+                                    currentAccount,
+                                    recipient,
+                                    resourcesProvider
+                            );
+                        }
+                    }
+                    if (gramLayout != null) {
+                        showLayout(gramLayout);
+                    }
+                } else if (num == 3) {
+                    if (!musicEnabled && checkCanRemoveRestrictionsByBoosts()) {
+                        return;
+                    }
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        if (activity.checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                            activity.requestPermissions(new String[]{Manifest.permission.READ_MEDIA_AUDIO}, BasePermissionsActivity.REQUEST_CODE_EXTERNAL_STORAGE);
+                            return;
+                        }
+                    } else if (Build.VERSION.SDK_INT >= 23 && activity.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                        AndroidUtilities.findActivity(getContext()).requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE}, BasePermissionsActivity.REQUEST_CODE_EXTERNAL_STORAGE);
+                        return;
+                    }
+                    openAudioLayout(true);
+                } else if (num == 4) {
+                    if (!documentsEnabled && checkCanRemoveRestrictionsByBoosts()) {
+                        return;
+                    }
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        if (activity.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED ||
+                                activity.checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) != PackageManager.PERMISSION_GRANTED) {
+                            activity.requestPermissions(new String[]{Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO}, BasePermissionsActivity.REQUEST_CODE_EXTERNAL_STORAGE);
+                            return;
+                        }
+                    } else if (Build.VERSION.SDK_INT >= 23 && activity.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                        AndroidUtilities.findActivity(getContext()).requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE}, BasePermissionsActivity.REQUEST_CODE_EXTERNAL_STORAGE);
+                        return;
+                    }
+                    openDocumentsLayout(true);
+                } else if (num == 5) {
+                    if (!plainTextEnabled && checkCanRemoveRestrictionsByBoosts()) {
+                        return;
+                    }
+                    if (Build.VERSION.SDK_INT >= 23 && plainTextEnabled) {
+                        if (getContext().checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                            AndroidUtilities.findActivity(getContext()).requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, BasePermissionsActivity.REQUEST_CODE_ATTACH_CONTACT);
+                            return;
+                        }
+                    }
+                    openContactsLayout();
+                } else if (num == 6) {
+                    if (!plainTextEnabled && checkCanRemoveRestrictionsByBoosts()) {
+                        return;
+                    }
+                    if (!AndroidUtilities.isMapsInstalled(baseFragment)) {
+                        return;
+                    }
+                    if (!plainTextEnabled) {
+                        restrictedLayout = new ChatAttachRestrictedLayout(6, this, getContext(), resourcesProvider);
+                        showLayout(restrictedLayout);
+                    } else {
+                        if (locationLayout == null) {
+                            layouts[5] = locationLayout = new ChatAttachAlertLocationLayout(this, getContext(), resourcesProvider, !isPollAttach && !restrictEphemeralMessageTypes);
+                            if (locationActivityDelegate != null) {
+                                locationLayout.setDelegate(locationActivityDelegate);
+                            } else {
+                                locationLayout.setDelegate((location, live, notify, scheduleDate, payStars) -> ((ChatActivity) baseFragment).didSelectLocation(location, live, notify, scheduleDate, payStars));
+                            }
+                        }
+                        showLayout(locationLayout);
+                    }
+                } else if (num == LAYOUT_TYPE_POLL) {
+                    if (!pollsEnabled && checkCanRemoveRestrictionsByBoosts()) {
+                        return;
+                    }
+                    if (!pollsEnabled) {
+                        restrictedLayout = new ChatAttachRestrictedLayout(9, this, getContext(), resourcesProvider);
+                        showLayout(restrictedLayout);
+                    } else {
+                        showPollLayout(true, null);
+                    }
+                } else if (num == 11) {
+                    openQuickRepliesLayout();
+                } else if (num == 12) {
+                    if (!todoEnabled && checkCanRemoveRestrictionsByBoosts()) {
+                        return;
+                    }
+                    if (!todoEnabled) {
+                        restrictedLayout = new ChatAttachRestrictedLayout(9, this, getContext(), resourcesProvider);
+                        showLayout(restrictedLayout);
+                    } else {
+                        if (todoLayout == null) {
+                            layouts[12] = todoLayout = new ChatAttachAlertPollLayout(this, getContext(), true, resourcesProvider, null);
+                            todoLayout.setDelegate((poll, caption, media, params, notify, scheduleDate, payStars) ->
+                                ((ChatActivity) baseFragment).sendTodo((TLRPC.TL_messageMediaToDo) poll, notify, scheduleDate, payStars)
+                            );
+                        }
+                        showLayout(todoLayout);
+                    }
+                } else if (num == LAYOUT_TYPE_STICKERS) {
+                    if (stickersLayout == null) {
+                        layouts[8] = stickersLayout = new ChatAttachAlertEmojiLayout(this, getContext(), resourcesProvider, true);
+                        stickersLayout.setDelegate(emojiViewDelegate);
+                    }
+                    showLayout(stickersLayout);
+                } else if (num == LAYOUT_TYPE_EMOJI) {
+                    if (emojiLayout == null) {
+                        layouts[9] = emojiLayout = new ChatAttachAlertEmojiLayout(this, getContext(), resourcesProvider, false);
+                        emojiLayout.setDelegate(emojiViewDelegate);
+                    }
+                    showLayout(emojiLayout);
+                } else if (num == LAYOUT_TYPE_RICH) {
+                    if (richLayout == null) {
+                        layouts[10] = richLayout = new ChatAttachAlertRichLayout(this, getContext(), currentAccount, resourcesProvider);
+                    }
+                    showLayout(richLayout);
+                } else if (view.getTag() instanceof Integer) {
+                    delegate.didPressedButton((Integer) view.getTag(), true, true, 0, 0, 0, isCaptionAbove(), false, 0);
                 }
             } else if (view instanceof AttachBotButton) {
                 AttachBotButton button = (AttachBotButton) view;
@@ -4409,223 +4542,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             actionBar.invalidate();
             updateSimpleHeaderColors();
             onCurrentLayoutAnimatorChanged();
-        }
-    }
-
-    private Integer quickAttachmentTab;
-    private int quickAttachmentPermissionTab;
-
-    public boolean showQuickAttachmentGrid(Runnable showFull, Runnable openCamera) {
-        if (!app.heartgram.HeartGramPrefs.prefs().getBoolean("attachment_quick_grid", false)
-                || !(baseFragment instanceof ChatActivity) || !typeButtonsAvailable || isShowing()
-                || isPollAttach || isStickerMode || isPhotoPicker || avatarPicker != 0
-                || editingMessageObject != null) {
-            return false;
-        }
-        String configured = app.heartgram.HeartGramPrefs.prefs().getString(
-                app.heartgram.attachments.QuickAttachmentGrid.KEY,
-                app.heartgram.attachments.QuickAttachmentGrid.DEFAULT_ACTIONS);
-        List<String> actions = app.heartgram.attachments.QuickAttachmentOrder.available(configured, this::supportsQuickAttachment);
-        return app.heartgram.attachments.QuickAttachmentGrid.show(baseFragment, resourcesProvider, actions, id -> {
-            // Revalidate after the chooser closes (restrictions/capabilities may have changed).
-            if (id == null || !supportsQuickAttachment(id)) {
-                showFull.run();
-            } else if ("camera".equals(id)) {
-                openCamera.run();
-            } else {
-                quickAttachmentTab = switch (id) {
-                    case "file" -> 4;
-                    case "music" -> 3;
-                    case "location" -> 6;
-                    case "contact" -> 5;
-                    case "poll" -> LAYOUT_TYPE_POLL;
-                    default -> null; // Gallery is already selected by init().
-                };
-                showFull.run();
-                if (!isShowing()) quickAttachmentTab = null;
-            }
-        });
-    }
-
-    private boolean supportsQuickAttachment(String id) {
-        return switch (id) {
-            case "gallery" -> buttonsAdapter.galleryButton >= 0 && (photosEnabled || videosEnabled);
-            case "camera" -> photosEnabled && !restrictEphemeralMessageTypes && baseFragment.getParentActivity() != null
-                    && baseFragment.getParentActivity().getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY);
-            case "file" -> buttonsAdapter.documentButton >= 0 && documentsEnabled;
-            case "music" -> buttonsAdapter.musicButton >= 0 && musicEnabled;
-            case "location" -> buttonsAdapter.locationButton >= 0 && plainTextEnabled;
-            case "contact" -> buttonsAdapter.contactButton >= 0 && plainTextEnabled;
-            case "poll" -> buttonsAdapter.pollButton >= 0 && pollsEnabled;
-            default -> false;
-        };
-    }
-
-    private void finishQuickAttachmentSelection() {
-        Integer tab = quickAttachmentTab;
-        quickAttachmentTab = null;
-        if (tab == null) return;
-        // The native spring can also finish early on drag or dismissal.
-        AndroidUtilities.runOnUIThread(() -> {
-            Activity host = baseFragment != null ? baseFragment.getParentActivity() : null;
-            if (isShowing() && !isDismissed() && host != null && !host.isFinishing()) {
-                performAttachmentAction(tab, host, true);
-            }
-        });
-    }
-
-    private void requestAttachmentStoragePermission(Activity activity, int tab, boolean resumeAfterPermission, String... permissions) {
-        quickAttachmentPermissionTab = resumeAfterPermission ? tab : 0;
-        activity.requestPermissions(permissions, BasePermissionsActivity.REQUEST_CODE_EXTERNAL_STORAGE);
-    }
-
-    /** Consumes the pending quick action once, and never opens a second permission prompt. */
-    public void resumeQuickAttachmentAfterStoragePermission() {
-        int tab = quickAttachmentPermissionTab;
-        quickAttachmentPermissionTab = 0;
-        if (tab == 0 || !isShowing() || isDismissed() || currentAttachLayout != photoLayout) return;
-        Activity host = baseFragment != null ? baseFragment.getParentActivity() : null;
-        if (host == null || host.isFinishing() || host.isDestroyed()) return;
-        if (tab == LAYOUT_TYPE_MUSIC && supportsQuickAttachment("music") && checkMusicPermission(host)) {
-            openAudioLayout(true);
-        } else if (tab == LAYOUT_TYPE_DOCUMENTS && supportsQuickAttachment("file") && checkPhotoAndDocumentsPermission(host)) {
-            openDocumentsLayout(true);
-        }
-    }
-
-    /** Shared route for the original strip and the optional quick chooser. */
-    private void performAttachmentAction(int num, Activity activity) {
-        performAttachmentAction(num, activity, false);
-    }
-
-    private void performAttachmentAction(int num, Activity activity, boolean resumeAfterPermission) {
-        if (num == 1) {
-            if (!photosEnabled && !videosEnabled && checkCanRemoveRestrictionsByBoosts()) {
-                return;
-            }
-            if (!photosEnabled && !videosEnabled) {
-                showLayout(restrictedLayout = new ChatAttachRestrictedLayout(1, this, getContext(), resourcesProvider));
-            }
-            showLayout(photoLayout);
-        } else if (num == LAYOUT_TYPE_MONEY) {
-            if (gramLayout == null && baseFragment instanceof ChatActivity) {
-                final TLRPC.User recipient = ((ChatActivity) baseFragment).getCurrentUser();
-                if (isMoneyTabRecipient(recipient)) {
-                    layouts[11] = gramLayout = new ChatAttachAlertGramLayout(
-                            this,
-                            getContext(),
-                            currentAccount,
-                            recipient,
-                            resourcesProvider
-                    );
-                }
-            }
-            if (gramLayout != null) {
-                showLayout(gramLayout);
-            }
-        } else if (num == LAYOUT_TYPE_MUSIC) {
-            if (!musicEnabled && checkCanRemoveRestrictionsByBoosts()) {
-                return;
-            }
-            if (!checkMusicPermission(activity)) {
-                requestAttachmentStoragePermission(activity, num, resumeAfterPermission,
-                        Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_AUDIO : Manifest.permission.READ_EXTERNAL_STORAGE);
-                return;
-            }
-            openAudioLayout(true);
-        } else if (num == LAYOUT_TYPE_DOCUMENTS) {
-            if (!documentsEnabled && checkCanRemoveRestrictionsByBoosts()) {
-                return;
-            }
-            if (!checkPhotoAndDocumentsPermission(activity)) {
-                if (Build.VERSION.SDK_INT >= 33) {
-                    requestAttachmentStoragePermission(activity, num, resumeAfterPermission,
-                            Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO);
-                } else {
-                    requestAttachmentStoragePermission(activity, num, resumeAfterPermission, Manifest.permission.READ_EXTERNAL_STORAGE);
-                }
-                return;
-            }
-            openDocumentsLayout(true);
-        } else if (num == 5) {
-            if (!plainTextEnabled && checkCanRemoveRestrictionsByBoosts()) {
-                return;
-            }
-            if (Build.VERSION.SDK_INT >= 23 && plainTextEnabled) {
-                if (getContext().checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-                    AndroidUtilities.findActivity(getContext()).requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, BasePermissionsActivity.REQUEST_CODE_ATTACH_CONTACT);
-                    return;
-                }
-            }
-            openContactsLayout();
-        } else if (num == 6) {
-            if (!plainTextEnabled && checkCanRemoveRestrictionsByBoosts()) {
-                return;
-            }
-            if (!AndroidUtilities.isMapsInstalled(baseFragment)) {
-                return;
-            }
-            if (!plainTextEnabled) {
-                restrictedLayout = new ChatAttachRestrictedLayout(6, this, getContext(), resourcesProvider);
-                showLayout(restrictedLayout);
-            } else {
-                if (locationLayout == null) {
-                    layouts[5] = locationLayout = new ChatAttachAlertLocationLayout(this, getContext(), resourcesProvider, !isPollAttach && !restrictEphemeralMessageTypes);
-                    if (locationActivityDelegate != null) {
-                        locationLayout.setDelegate(locationActivityDelegate);
-                    } else {
-                        locationLayout.setDelegate((location, live, notify, scheduleDate, payStars) -> ((ChatActivity) baseFragment).didSelectLocation(location, live, notify, scheduleDate, payStars));
-                    }
-                }
-                showLayout(locationLayout);
-            }
-        } else if (num == LAYOUT_TYPE_POLL) {
-            if (!pollsEnabled && checkCanRemoveRestrictionsByBoosts()) {
-                return;
-            }
-            if (!pollsEnabled) {
-                restrictedLayout = new ChatAttachRestrictedLayout(9, this, getContext(), resourcesProvider);
-                showLayout(restrictedLayout);
-            } else {
-                showPollLayout(true, null);
-            }
-        } else if (num == 11) {
-            openQuickRepliesLayout();
-        } else if (num == 12) {
-            if (!todoEnabled && checkCanRemoveRestrictionsByBoosts()) {
-                return;
-            }
-            if (!todoEnabled) {
-                restrictedLayout = new ChatAttachRestrictedLayout(9, this, getContext(), resourcesProvider);
-                showLayout(restrictedLayout);
-            } else {
-                if (todoLayout == null) {
-                    layouts[12] = todoLayout = new ChatAttachAlertPollLayout(this, getContext(), true, resourcesProvider, null);
-                    todoLayout.setDelegate((poll, caption, media, params, notify, scheduleDate, payStars) ->
-                        ((ChatActivity) baseFragment).sendTodo((TLRPC.TL_messageMediaToDo) poll, notify, scheduleDate, payStars)
-                    );
-                }
-                showLayout(todoLayout);
-            }
-        } else if (num == LAYOUT_TYPE_STICKERS) {
-            if (stickersLayout == null) {
-                layouts[8] = stickersLayout = new ChatAttachAlertEmojiLayout(this, getContext(), resourcesProvider, true);
-                stickersLayout.setDelegate(emojiViewDelegate);
-            }
-            showLayout(stickersLayout);
-        } else if (num == LAYOUT_TYPE_EMOJI) {
-            if (emojiLayout == null) {
-                layouts[9] = emojiLayout = new ChatAttachAlertEmojiLayout(this, getContext(), resourcesProvider, false);
-                emojiLayout.setDelegate(emojiViewDelegate);
-            }
-            showLayout(emojiLayout);
-        } else if (num == LAYOUT_TYPE_RICH) {
-            if (richLayout == null) {
-                layouts[10] = richLayout = new ChatAttachAlertRichLayout(this, getContext(), currentAccount, resourcesProvider);
-            }
-            showLayout(richLayout);
-        } else if (num >= 0 && delegate != null) {
-            delegate.didPressedButton(num, true, true, 0, 0, 0, isCaptionAbove(), false, 0);
         }
     }
 
@@ -6721,7 +6637,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 delegate.onOpenAnimationEnd();
             }
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.startAllHeavyOperations, 512);
-            finishQuickAttachmentSelection();
         };
         appearSpringAnimation.addEndListener((animation, cancelled, value, velocity) -> {
             if (appearSpringAnimation == animation && currentSheetAnimation != null && !currentSheetAnimation.isRunning()) {
@@ -8111,8 +8026,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     }
 
     public void init() {
-        quickAttachmentTab = null;
-        quickAttachmentPermissionTab = 0;
         if (!isShowing()) {
             resetForOpen();
             resetKeyboardMetrics();
@@ -8305,7 +8218,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
         AndroidUtilities.makeAccessibilityAnnouncement(getString("AccDescrAttachButton", R.string.AccDescrAttachButton));
         openTransitionFinished = true;
-        finishQuickAttachmentSelection();
         if (!videosEnabled && !photosEnabled) {
             checkCanRemoveRestrictionsByBoosts();
         }

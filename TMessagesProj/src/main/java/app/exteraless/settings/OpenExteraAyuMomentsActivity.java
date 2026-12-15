@@ -1,5 +1,7 @@
 package app.exteraless.settings;
 
+import app.heartgram.settings.HeartGramOption;
+
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.app.Activity;
@@ -168,6 +170,7 @@ public class OpenExteraAyuMomentsActivity extends BaseNekoSettingsActivity {
             editedExceptionsModeRow = addRow(NaConfig.INSTANCE.getSaveEditedExceptionsMode().getKey());
             editedExceptionsListRow = addRow("editedExceptionsList");
         }
+        addRow("revision_diff");
         if (saveDeleted || saveEdits) {
             saveFormattingRow = addRow(NaConfig.INSTANCE.getAyuSaveFormatting().getKey());
         }
@@ -276,6 +279,7 @@ public class OpenExteraAyuMomentsActivity extends BaseNekoSettingsActivity {
 
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
+        if (HeartGramOption.toggle(rowMapReverse.get(position), view)) return;
         if (position == ghostRow) {
             presentFragment(new GhostModeActivity());
         } else if (position == askStoryRow) {
@@ -984,6 +988,7 @@ public class OpenExteraAyuMomentsActivity extends BaseNekoSettingsActivity {
                 }
                 case TYPE_CHECK: {
                     TextCheckCell cell = (TextCheckCell) holder.itemView;
+                    if (HeartGramOption.bind(rowMapReverse.get(position), cell)) break;
                     cell.setEnabled(true, null);
                     cell.setIcon(0);
                     if (position == askStoryRow) {

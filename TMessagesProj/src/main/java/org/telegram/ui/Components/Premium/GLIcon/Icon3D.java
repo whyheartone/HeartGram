@@ -104,6 +104,9 @@ public class Icon3D {
     private static final String[] heartModel = new String[] {
         "models/heart.binobj"
     };
+    private static final String[] supportHeartModel = new String[] {
+        "models/support_heart.binobj"
+    };
     private static final String[] coinModel = new String[] {
         "models/coin_outer.binobj",
         "models/coin_inner.binobj",
@@ -134,7 +137,7 @@ public class Icon3D {
         } else if (type == TYPE_DEAL) {
             modelPaths = dealModel;
         } else if (type == TYPE_HEART || type == TYPE_SUPPORT_HEART) {
-            modelPaths = heartModel;
+            modelPaths = type == TYPE_SUPPORT_HEART ? supportHeartModel : heartModel;
             diffuse = 0.52f;
             spec1 = 0.65f;
             spec2 = 0.08f;

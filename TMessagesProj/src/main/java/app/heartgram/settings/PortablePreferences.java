@@ -11,12 +11,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
-import app.heartgram.attachments.QuickAttachmentOrder;
-
 /** Explicit wire schema shared by the HeartGram JSON/cloud and .extera settings backups. */
 public final class PortablePreferences {
     public static final String SECTION = "heartgram_ui";
-    private static final String ATTACHMENT_ORDER = "attachment_grid_actions";
 
     // Match exact keys, never prefixes: e.g. a folder-preview toggle is portable,
     // a per-folder record holding a user or filter ID is not.
@@ -24,7 +21,7 @@ public final class PortablePreferences {
             "player_sleep_timer_enabled", "voice_timestamp_bookmarks_enabled",
             "hg4_chat_search_smart", "folder_rich_previews", "monet_panels", "monet_bubbles",
             "monet_accents", "revision_diff", "jump_undo", "reply_thread_highlight",
-            "storyPrivacyAlways", "attachment_quick_grid", "battery_saver_effects",
+            "storyPrivacyAlways", "battery_saver_effects",
             "reply_full_quote", "personal_chat_pin",
             // Current and legacy UI options (old names retained on the wire).
             "weak_device_mode", "anim_messages", "anim_typing", "side_attach", "folder_title_header",
@@ -68,15 +65,6 @@ public final class PortablePreferences {
         return Map.entry(key, new Range(min, max));
     }
 
-    private static String validatedOrder(String value) {
-        if (value.isEmpty()) return ""; // explicit legacy-sheet fallback, not an absent preference
-        if (value.length() > 128) return null;
-        String[] parts = value.split(",", -1);
-        if (parts.length > QuickAttachmentOrder.CAPACITY) return null;
-        var parsed = QuickAttachmentOrder.parse(value);
-        return parsed.size() == parts.length ? String.join(",", parsed) : null;
-    }
-
     public static Map<String, Object> exportValues(Map<String, ?> stored) {
         Map<String, Object> result = new LinkedHashMap<>();
         for (var entry : stored.entrySet()) {
@@ -87,9 +75,6 @@ public final class PortablePreferences {
             } else if (value instanceof Integer && INTEGERS.containsKey(key)
                     && INTEGERS.get(key).contains((Integer) value)) {
                 result.put(key, value);
-            } else if (ATTACHMENT_ORDER.equals(key) && value instanceof String) {
-                String order = validatedOrder((String) value);
-                if (order != null) result.put(key, order);
             }
         }
         return result;
@@ -101,7 +86,6 @@ public final class PortablePreferences {
             Object value = entry.getValue();
             if (value instanceof Boolean) result.addProperty(entry.getKey(), (Boolean) value);
             else if (value instanceof Integer) result.addProperty(entry.getKey(), (Integer) value);
-            else result.addProperty(entry.getKey(), (String) value);
         }
         return result;
     }
@@ -126,9 +110,6 @@ public final class PortablePreferences {
                 } catch (NumberFormatException | ArithmeticException invalid) {
                     // Ignore a malformed value without overwriting the user's setting.
                 }
-            } else if (ATTACHMENT_ORDER.equals(key) && value.isString()) {
-                String order = validatedOrder(value.getAsString());
-                if (order != null) result.put(key, order);
             }
         }
         return result;
@@ -142,7 +123,6 @@ public final class PortablePreferences {
             Object value = entry.getValue();
             if (value instanceof Boolean) editor.putBoolean(entry.getKey(), (Boolean) value);
             else if (value instanceof Integer) editor.putInt(entry.getKey(), (Integer) value);
-            else editor.putString(entry.getKey(), (String) value);
         }
         return editor.commit() ? values.size() : 0;
     }

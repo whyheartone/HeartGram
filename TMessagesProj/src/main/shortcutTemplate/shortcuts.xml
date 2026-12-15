@@ -4,24 +4,24 @@
         android:shortcutId="quick_ghost_mode"
         android:enabled="true"
         android:icon="@drawable/shortcut_ghost_mode"
-        android:shortcutShortLabel="@string/GhostMode"
-        android:shortcutLongLabel="@string/GhostMode">
+        android:shortcutShortLabel="@string/EnableGhostMode"
+        android:shortcutLongLabel="@string/EnableGhostMode">
         <intent
             android:action="app.exteraless.action.TOGGLE_GHOST_MODE"
             android:targetPackage="@APP_PACKAGE@"
-            android:targetClass="org.telegram.ui.LaunchActivity" />
+            android:targetClass="app.exteraless.shortcuts.QuickToggleActivity" />
     </shortcut>
 
     <shortcut
         android:shortcutId="quick_safe_mode"
         android:enabled="true"
         android:icon="@drawable/shortcut_safe_mode"
-        android:shortcutShortLabel="@string/PluginsSafeMode"
-        android:shortcutLongLabel="@string/PluginsSafeMode">
+        android:shortcutShortLabel="@string/HgShortcutEnableSafeMode"
+        android:shortcutLongLabel="@string/HgShortcutEnableSafeMode">
         <intent
             android:action="app.exteraless.action.TOGGLE_SAFE_MODE"
             android:targetPackage="@APP_PACKAGE@"
-            android:targetClass="org.telegram.ui.LaunchActivity" />
+            android:targetClass="app.exteraless.shortcuts.QuickToggleActivity" />
     </shortcut>
 
     <share-target android:targetClass="org.telegram.ui.LaunchActivity">

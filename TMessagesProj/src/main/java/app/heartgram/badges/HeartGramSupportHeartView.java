@@ -1,5 +1,6 @@
 package app.heartgram.badges;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -8,9 +9,12 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Shader;
 import android.graphics.SurfaceTexture;
+import android.os.Build;
 import android.view.View;
 import android.widget.FrameLayout;
 import androidx.core.graphics.ColorUtils;
+
+import java.util.HashSet;
 
 import app.heartgram.HeartGramPrefs;
 
@@ -20,24 +24,76 @@ import org.telegram.ui.Components.Premium.GLIcon.GLIconTextureView;
 import org.telegram.ui.Components.Premium.GLIcon.Icon3D;
 
 /** Decorative support heading, independent of supporter badges and custom emoji. */
-final class HeartGramSupportHeartView extends FrameLayout {
+final class HeartGramSupportHeartView extends FrameLayout implements Theme.Colorable {
+    private final Theme.ResourcesProvider resourcesProvider;
+    private final HeartSilhouette fallback;
+    private final MeshView mesh;
+    private int previousAccent;
+    private int previousSurface;
+    private boolean hasPalette;
+
     HeartGramSupportHeartView(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
+        this.resourcesProvider = resourcesProvider;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        int background = Theme.getColor(Theme.key_dialogBackground);
-        int accent = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider) | 0xFF000000;
-        int contrasting = ColorUtils.calculateLuminance(background) > 0.45 ? Color.BLACK : Color.WHITE;
-        for (int i = 0; i < 6 && ColorUtils.calculateContrast(accent, background | 0xFF000000) < 3.5; i++) {
-            accent = ColorUtils.blendARGB(accent, contrasting, 0.20f);
-        }
-        int light = ColorUtils.blendARGB(accent, Color.WHITE, 0.23f);
-        int dark = ColorUtils.blendARGB(accent, Color.BLACK, 0.18f);
-        View fallback = new HeartSilhouette(context, light, dark);
+        fallback = new HeartSilhouette(context);
         addView(fallback, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        if (!HeartGramPrefs.reduceHeavyEffects()) {
-            addView(new MeshView(context, fallback, light, dark),
-                    new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        if (HeartGramPrefs.reduceHeavyEffects()) {
+            mesh = null;
+        } else {
+            mesh = new MeshView(context, fallback);
+            addView(mesh, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         }
+        updateColors();
+    }
+
+    @Override
+    public void addColorKeys(HashSet<Integer> colors) {
+        colors.add(Theme.key_featuredStickers_addButton);
+        colors.add(Theme.key_dialogBackground);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        updateColors();
+    }
+
+    @Override
+    public void updateColors() {
+        // Use the real Support action color (including custom accents and Monet), not
+        // a generic Telegram palette and not a hardcoded tint. Same provider as the sheet.
+        int source = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
+        int surface = Theme.getColor(Theme.key_dialogBackground, resourcesProvider) | 0xFF000000;
+        if (hasPalette && source == previousAccent && surface == previousSurface) return;
+        hasPalette = true;
+        previousAccent = source;
+        previousSurface = surface;
+        int accent = ColorUtils.compositeColors(source, surface);
+        int base = ensureContrast(accent, surface);
+        boolean darkSurface = ColorUtils.calculateLuminance(surface) < .35;
+        int light = ColorUtils.blendARGB(base, Color.WHITE, darkSurface ? .19f : .15f);
+        int shade = ColorUtils.blendARGB(base, Color.BLACK, darkSurface ? .19f : .27f);
+        fallback.setPalette(light, shade);
+        if (mesh != null) mesh.setPalette(light, shade);
+    }
+
+    private static int ensureContrast(int accent, int surface) {
+        // For an accent almost identical to its background, adjust lightness only.
+        // Gray accents remain gray and all chromatic accents retain their hue.
+        final double minimum = 3.0;
+        if (ColorUtils.calculateContrast(accent, surface) >= minimum) return accent;
+        int pole = ColorUtils.calculateLuminance(surface) > .179 ? Color.BLACK : Color.WHITE;
+        float lo = 0f, hi = 1f;
+        for (int i = 0; i < 8; ++i) {
+            float mid = (lo + hi) * .5f;
+            if (ColorUtils.calculateContrast(ColorUtils.blendARGB(accent, pole, mid), surface) >= minimum) {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        return ColorUtils.blendARGB(accent, pole, hi);
     }
 
     private static final class MeshView extends GLIconTextureView {
@@ -45,14 +101,28 @@ final class HeartGramSupportHeartView extends FrameLayout {
         private SurfaceTexture currentSurface;
         private boolean failed;
 
-        MeshView(Context context, View fallback, int light, int dark) {
+        MeshView(Context context, View fallback) {
             super(context, GLIconRenderer.DIALOG_STYLE, Icon3D.TYPE_SUPPORT_HEART);
             this.fallback = fallback;
-            mRenderer.customColor1 = light;
-            mRenderer.customColor2 = dark;
-            mRenderer.updateColors();
             setIdleAnimationEnabled(false);
+            setOnClickListener(view -> {
+                if (failed || (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled())) return;
+                mRenderer.angleX = -28f;
+                mRenderer.angleY = 9f;
+                requestSupportFrame();
+                startBackAnimation();
+            });
         }
+
+        void setPalette(int light, int shade) {
+            mRenderer.setSupportMaterial(light, shade);
+            requestSupportFrame();
+        }
+
+        // ThemeBind walks both the wrapper and this child. The wrapper owns the colors and
+        // resolves the same palette for the mesh and Canvas fallback.
+        @Override
+        public void updateColors() {}
 
         @Override
         protected int getMaxFrameRate() {
@@ -121,7 +191,7 @@ final class HeartGramSupportHeartView extends FrameLayout {
         private final Path shape = new Path();
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-        HeartSilhouette(Context context, int light, int dark) {
+        HeartSilhouette(Context context) {
             super(context);
             shape.moveTo(50, 24);
             shape.cubicTo(32, 1, 0, 15, 4, 41);
@@ -129,7 +199,11 @@ final class HeartGramSupportHeartView extends FrameLayout {
             shape.cubicTo(69, 78, 93, 61, 96, 41);
             shape.cubicTo(100, 15, 68, 1, 50, 24);
             shape.close();
-            fill.setShader(new LinearGradient(11, 12, 72, 90, light, dark, Shader.TileMode.CLAMP));
+        }
+
+        void setPalette(int light, int shade) {
+            fill.setShader(new LinearGradient(22, 16, 75, 92, light, shade, Shader.TileMode.CLAMP));
+            invalidate();
         }
 
         @Override

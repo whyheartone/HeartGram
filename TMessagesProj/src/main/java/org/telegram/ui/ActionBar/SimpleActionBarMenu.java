@@ -167,6 +167,22 @@ public class SimpleActionBarMenu extends LinearLayout {
         return metadata.getTotalWidth() + dp(8) * metadata.getTotalVisibility();
     }
 
+    /** Width of the remaining (right-aligned) pill, without its leading unbacked slot. */
+    float getPillWidthWithout(View unbacked) {
+        float width = listAnimator.getMetadata().getTotalWidth();
+        float remainingVisibility = 0f;
+        for (ListAnimator.Entry<Slot> entry : listAnimator) {
+            float visibility = entry.getVisibility();
+            if (entry.item.view == unbacked) {
+                width -= getSlotWidth(unbacked) * visibility;
+            } else {
+                remainingVisibility = Math.max(remainingVisibility, visibility);
+            }
+        }
+        // While only the unbacked icon is animating in/out, there is nothing to draw.
+        return remainingVisibility > 0f ? Math.max(0, width) + dp(8) * remainingVisibility : 0f;
+    }
+
     /** Width of the pill after the running animation, known before the next layout. */
     public float getTargetPillWidth() {
         float width = 0;

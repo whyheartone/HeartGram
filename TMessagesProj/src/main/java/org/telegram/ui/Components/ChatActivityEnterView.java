@@ -11802,6 +11802,19 @@ public class ChatActivityEnterView extends FrameLayout implements
         emojiView.switchToGifRecent();
     }
 
+    /** The native panel normally treats a non-null quote as a restored selection.
+     * Only a deliberate reply with auto-quotation should override that default. */
+    public void showTopViewForExplicitReply() {
+        boolean request = topView != null && getVisibility() == VISIBLE && messageEditText != null
+                && replyingQuote != null && !forceShowSendButton && !isRecordingAudioVideo()
+                && (recordedAudioPanel == null || recordedAudioPanel.getVisibility() != VISIBLE)
+                && botReplyMarkup == null && !BaseFragment.hasSheets(parentFragment)
+                && !(hasBotWebView() && botCommandsMenuIsShowing());
+        if (request) setFieldFocused();
+        // Keep the native keyboard/panel transition and its single 200 ms fallback.
+        showTopView(true, request);
+    }
+
     public void showTopView(boolean animated, final boolean openKeyboard) {
         showTopView(animated, openKeyboard, false);
     }

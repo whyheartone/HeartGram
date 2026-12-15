@@ -58,7 +58,7 @@ public class GhostModeActivity extends BaseNekoSettingsActivity {
         super.updateRows();
 
         ghostEssentialsHeaderRow = addRow();
-        ghostModeToggleRow = addRow();
+        ghostModeToggleRow = addRow("ghostMode");
         if (ghostModeMenuExpanded) {
             sendReadMessagePacketsRow = addRow();
             sendReadStoriesPacketsRow = addRow();
@@ -74,7 +74,7 @@ public class GhostModeActivity extends BaseNekoSettingsActivity {
             sendOfflinePacketAfterOnlineRow = -1;
             ghostModeNoticeRow = -1;
         }
-        storyPrivacyAlwaysRow = addRow();
+        storyPrivacyAlwaysRow = addRow("storyPrivacyAlways");
         storyPrivacyNoticeRow = addRow();
         markReadAfterSendRow = addRow();
         markReadAfterSendNoticeRow = addRow();
@@ -207,6 +207,21 @@ public class GhostModeActivity extends BaseNekoSettingsActivity {
             return true;
         }
         return super.onItemLongClick(view, position, x, y);
+    }
+
+    @Override
+    protected String getKey() {
+        return "exteraless_ghost";
+    }
+
+    @Override
+    public int getSearchGuid() {
+        return 29400;
+    }
+
+    @Override
+    public int getSearchIcon() {
+        return R.drawable.ayu_ghost;
     }
 
     @Override

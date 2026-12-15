@@ -374,7 +374,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     private HashMap<String, String> englishLocaleStrings;
 
     private final QuickToggleRequest quickToggleRequest = new QuickToggleRequest();
-    private AlertDialog quickToggleDialog;
+    private android.app.AlertDialog quickToggleDialog;
     private Intent passcodeSaveIntent;
     private boolean passcodeSaveIntentIsNew;
     private boolean passcodeSaveIntentIsRestore;
@@ -1685,8 +1685,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         QuickToggleRequest.Mode shortcut = QuickToggleRequest.fromAction(intent == null ? null : intent.getAction());
         if (shortcut != null) {
             if (quickToggleDialog == null) {
-                quickToggleRequest.receive(shortcut, restore || fromPassword,
-                        (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0);
+                final long now = SystemClock.elapsedRealtime();
+                final String ticket = intent.getStringExtra(QuickToggleRequest.EXTRA_TICKET);
+                // Old cached direct targets still work, but only on fresh deliveries and with confirmation.
+                final boolean history = (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+                final boolean fresh = !fromPassword && !history && (ticket != null
+                        ? QuickToggleRequest.claim(ticket, shortcut, now) : !restore);
+                quickToggleRequest.receive(shortcut, fresh, now);
             }
             final Intent mainIntent = new Intent(Intent.ACTION_MAIN);
             // Do not retain the shortcut action or any caller-supplied extras through unlock/recreation.
@@ -1724,8 +1729,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     }
 
     private void showPendingQuickToggle() {
-        if (quickToggleDialog != null) return;
-        final QuickToggleRequest.Mode mode = quickToggleRequest.takeIfReady(quickToggleUnlocked());
+        if (quickToggleDialog != null || !isResumed || !hasWindowFocus()) return;
+        final long now = SystemClock.elapsedRealtime();
+        final QuickToggleRequest.Mode mode = quickToggleRequest.takeIfReady(quickToggleUnlocked(), now);
         if (mode == null) return;
         final boolean ghost = mode == QuickToggleRequest.Mode.GHOST;
         final app.exteraless.plugins.PluginsController plugins = app.exteraless.plugins.PluginsController.getInstance();
@@ -1735,11 +1741,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     Toast.LENGTH_SHORT).show();
             return;
         }
-        quickToggleDialog = new AlertDialog.Builder(this)
-                .setTitle(LocaleController.getString(ghost ? R.string.GhostMode : R.string.PluginsSafeMode))
+        quickToggleDialog = new android.app.AlertDialog.Builder(this, Theme.isCurrentThemeDark()
+                ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert)
+                .setTitle(LocaleController.getString(ghost ? R.string.EnableGhostMode : R.string.HgShortcutEnableSafeMode))
                 .setMessage(LocaleController.getString(ghost ? R.string.HgShortcutGhostConfirm : R.string.HgShortcutSafeConfirm))
                 .setPositiveButton(LocaleController.getString(R.string.Enable), (dialog, which) -> {
-                    if (!quickToggleUnlocked()) return;
+                    if (!quickToggleUnlocked() || !QuickToggleRequest.isWithinWindow(now, SystemClock.elapsedRealtime())) return;
                     try {
                         if (ghost) {
                             if (!tw.nekomimi.nekogram.NekoConfig.isGhostModeActive()) {
@@ -1751,18 +1758,27 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                             plugins.restart(true);
                         }
                         boolean enabled = ghost ? tw.nekomimi.nekogram.NekoConfig.isGhostModeActive() : plugins.isSafeMode();
-                        if (enabled) {
-                            Toast.makeText(this, LocaleController.getString(ghost ? R.string.GhostModeEnabled : R.string.PluginsSafeModeEnabledNow),
-                                    Toast.LENGTH_SHORT).show();
-                        }
+                        Toast.makeText(this, LocaleController.getString(enabled
+                                ? (ghost ? R.string.GhostModeEnabled : R.string.PluginsSafeModeEnabledNow)
+                                : R.string.HgShortcutEnableFailed), Toast.LENGTH_SHORT).show();
                     } catch (Exception e) {
                         FileLog.e(e);
+                        Toast.makeText(this, LocaleController.getString(R.string.HgShortcutEnableFailed), Toast.LENGTH_SHORT).show();
                     }
                 })
                 .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
-                .setOnDismissListener(dialog -> quickToggleDialog = null)
+                .setOnDismissListener(dialog -> {
+                    if (quickToggleDialog == dialog) quickToggleDialog = null;
+                })
                 .create();
-        quickToggleDialog.show();
+        try {
+            quickToggleDialog.show();
+        } catch (WindowManager.BadTokenException e) {
+            quickToggleDialog = null;
+            // A focus/window transition can briefly invalidate the token. Retry on focus/resume only.
+            quickToggleRequest.receive(mode, true, SystemClock.elapsedRealtime());
+            FileLog.e(e);
+        }
     }
 
     @SuppressLint("Range")
@@ -7292,11 +7308,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         MediaController.getInstance().pauseInBackgroundIfNeeded();
         super.onPause();
         isResumed = false;
-        quickToggleRequest.clear();
-        if (quickToggleDialog != null) {
-            quickToggleDialog.dismiss();
-            quickToggleDialog = null;
-        }
         app.exteraless.plugins.PluginsController.getInstance().executeOnAppEvent(app.exteraless.plugins.PluginsConstants.EVENT_APP_PAUSE);
         WidgetMedia.onAppPaused(true);
         PipCoordinator.getInstance().onActivityPause(this);
@@ -7372,6 +7383,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onStop() {
         super.onStop();
+        quickToggleRequest.clear();
+        if (quickToggleDialog != null) {
+            quickToggleDialog.dismiss();
+            quickToggleDialog = null;
+        }
         GramWalletStorageAuth.onActivityStopped(this);
         isStarted = false;
         PipCoordinator.getInstance().onActivityStop(this);
@@ -7620,6 +7636,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (actionBarLayout != null) {
             actionBarLayout.onUserLeaveHint();
         }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) getWindow().getDecorView().post(this::showPendingQuickToggle);
     }
 
     @Override

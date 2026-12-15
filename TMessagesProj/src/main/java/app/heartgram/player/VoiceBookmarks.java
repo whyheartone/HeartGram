@@ -1,6 +1,7 @@
 package app.heartgram.player;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -9,6 +10,10 @@ import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
 import app.heartgram.HeartGramPrefs;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
@@ -56,6 +61,80 @@ public final class VoiceBookmarks {
     private static boolean valid(BaseFragment fragment, MessageObject message, VoiceBookmarkStore.Scope expected) {
         return fragment.getParentActivity() != null && fragment.getCurrentAccount() == expected.account()
                 && canOpen(message) && expected.equals(scope(message));
+    }
+
+    /** Visible waveform subscribers, on the UI thread, not retained beyond their cell. */
+    private static final Set<Runnable> waveformListeners = Collections.newSetFromMap(new WeakHashMap<>());
+    private static final SharedPreferences.OnSharedPreferenceChangeListener preferenceListener = (p, key) -> {
+        if (ENABLED_KEY.equals(key) || key == null) refreshWaveforms();
+    };
+    private static boolean listeningForPreferences;
+
+    public static void observeWaveform(Runnable listener) {
+        waveformListeners.add(listener);
+        if (!listeningForPreferences) {
+            listeningForPreferences = true;
+            HeartGramPrefs.prefs().registerOnSharedPreferenceChangeListener(preferenceListener);
+        }
+    }
+
+    public static void forgetWaveform(Runnable listener) {
+        waveformListeners.remove(listener);
+    }
+
+    private static void refreshWaveforms() {
+        AndroidUtilities.runOnUIThread(() -> {
+            for (Runnable listener : new ArrayList<>(waveformListeners)) listener.run();
+        });
+    }
+
+    /** Snapshot of one bound voice; no file/SharedPreferences operations on the draw path. */
+    public static final class WaveformMarks {
+        private final VoiceBookmarkStore.Scope binding;
+        public final float[] positions;
+
+        private WaveformMarks(VoiceBookmarkStore.Scope binding, float[] positions) {
+            this.binding = binding;
+            this.positions = positions;
+        }
+
+        public boolean matches(MessageObject message) {
+            if (message == null || message.currentAccount != binding.account()
+                    || UserConfig.selectedAccount != binding.account()
+                    || UserConfig.getInstance(binding.account()).getClientUserId() != binding.user()
+                    || message.messageOwner == null || message.deleted || message.isAyuDeleted()
+                    || message.scheduled || message.eventId != 0 || message.getId() != binding.message()
+                    || message.getDialogId() != binding.dialog()
+                    || message.messageOwner.noforwards || message.messageOwner.ttl != 0
+                    || message.messageOwner.ttl_period > 0 || message.messageOwner.destroyTime != 0
+                    || message.messageOwner.media == null || message.messageOwner.media.ttl_seconds != 0
+                    || message.messageOwner.peer_id == null
+                    || message.messageOwner.peer_id.channel_id != binding.channel()) return false;
+            TLRPC.Document document = message.getDocument();
+            return document != null && document.id == binding.document()
+                    && !MessagesController.getInstance(binding.account()).isPeerNoForwards(binding.dialog());
+        }
+    }
+
+    public static WaveformMarks waveformMarks(MessageObject message) {
+        if (!HeartGramPrefs.prefs().getBoolean(ENABLED_KEY, true)) return null;
+        VoiceBookmarkStore.Scope binding = scope(message);
+        if (binding == null) return null;
+        try {
+            List<VoiceBookmarkStore.Mark> marks = VoiceBookmarkStore.list(binding);
+            if (marks.isEmpty()) return null;
+            double duration = message.getDuration();
+            float[] positions = new float[marks.size()];
+            int count = 0;
+            for (VoiceBookmarkStore.Mark mark : marks) {
+                if (mark.second() >= 0 && mark.second() < duration) positions[count++] = (float) (mark.second() / duration);
+            }
+            return count == 0 ? null : new WaveformMarks(binding,
+                    count == positions.length ? positions : java.util.Arrays.copyOf(positions, count));
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
+        }
     }
 
     public static void show(BaseFragment fragment, MessageObject message) {
@@ -167,7 +246,10 @@ public final class VoiceBookmarks {
 
     private static boolean change(BaseFragment fragment, VoiceBookmarkStore.Scope scope, String id, int second, String title) {
         try {
-            if (VoiceBookmarkStore.change(scope, id, second, title)) return true;
+            if (VoiceBookmarkStore.change(scope, id, second, title)) {
+                refreshWaveforms();
+                return true;
+            }
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -182,14 +264,15 @@ public final class VoiceBookmarks {
     }
 
     public static void clearDeleted(int account, long channel, List<Integer> ids) {
-        VoiceBookmarkStore.removeDeleted(account, UserConfig.getInstance(account).getClientUserId(), channel, ids, null);
+        if (VoiceBookmarkStore.removeDeleted(account, UserConfig.getInstance(account).getClientUserId(), channel, ids, null)) refreshWaveforms();
     }
 
     public static void clearDialog(int account, long dialog) {
-        VoiceBookmarkStore.removeDeleted(account, UserConfig.getInstance(account).getClientUserId(), 0, null, dialog);
+        if (VoiceBookmarkStore.removeDeleted(account, UserConfig.getInstance(account).getClientUserId(), 0, null, dialog)) refreshWaveforms();
     }
 
     public static void clearAccount(int account) {
         VoiceBookmarkStore.eraseAccount(account);
+        refreshWaveforms();
     }
 }

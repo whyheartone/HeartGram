@@ -1,4 +1,4 @@
-"""Exercise the actual tools adapter, stable search/deep-link addresses and explicit taps."""
+"""Real preference binding and Android-independent exercise of old/new deep-link dispatcher."""
 from pathlib import Path
 import re
 import shutil
@@ -6,60 +6,81 @@ import subprocess
 import pytest
 
 JAVA = Path("TMessagesProj/src/main/java")
-ACT = JAVA / "app/heartgram/settings/HeartGramToolsActivity.java"
+OPT = JAVA / "app/heartgram/settings/HeartGramOption.java"
 LINKS = JAVA / "tw/nekomimi/nekogram/helpers/SettingsHelper.java"
 PREFS = JAVA / "app/heartgram/settings/PortablePreferences.java"
+HOST = JAVA / "app/exteraless/settings"
+GHOST = JAVA / "tw/nekomimi/nekogram/settings/GhostModeActivity.java"
+
+
+def options():
+    return re.findall(r'^\s+[A-Z0-9_]+\("(\w+)", "(\w+)", (true|false),', OPT.read_text(), re.M)
 
 
 def test_tools_match_portable_schema_and_search():
-    tools = ACT.read_text()
+    rows = options()
+    keys = {key for key, _, _ in rows}
     schema = PREFS.read_text().split("// Current and legacy")[0]
-    bool_rows = re.findall(r'toggle\("([\w]+)", (true|false),', tools)
-    assert len(bool_rows) == len(dict(bool_rows)) == 15
-    assert {key for key, _ in bool_rows} == set(re.findall(r'"(\w+)"', schema.split('BOOLEANS = Set.of(')[1]))
-    assert set(key for key, default in bool_rows if default == "false") == {
-        "reply_full_quote", "personal_chat_pin", "storyPrivacyAlways", "attachment_quick_grid", "battery_saver_effects"
+    assert len(keys) == len(rows) == 13
+    assert keys | {"storyPrivacyAlways"} == set(re.findall(r'"(\w+)"', schema.split('BOOLEANS = Set.of(')[1]))
+    assert {key for key, _, default in rows if default == "false"} == {
+        "reply_full_quote", "personal_chat_pin", "battery_saver_effects"
     }
+    assert not OPT.with_name("HeartGramToolsActivity.java").exists()
+    root = (HOST / "OpenExteraSettingsActivity.java").read_text()
+    assert "toolsRow" not in root and "HeartGramToolsActivity" not in root
+    other = (HOST / "OpenExteraOtherActivity.java").read_text()
+    assert "supportCallToAction()" in other and "HeartGramSupportSheet.show" in other
+    mapping = {"general": "General", "appearance": "Appearance", "chats": "Chats",
+               "media": "Chats", "ayumoments": "AyuMoments"}
+    hosts = {screen: (HOST / f"OpenExtera{suffix}Activity.java").read_text()
+             for screen, suffix in mapping.items()}
+    for key, screen, _ in rows:
+        host = hosts[screen]
+        assert host.count(f'addRow("{key}")') == 1
+        assert 'HeartGramOption.toggle(rowMapReverse.get(position), view)' in host
+        assert 'HeartGramOption.bind(rowMapReverse.get(position), cell)' in host
+        assert f'return "exteraless_{screen}"' in host
+        if screen in {"media", "chats"}:
+            method = "updateMediaRows" if screen == "media" else "updateChatRows"
+            assert f'addRow("{key}")' in host.split(f"private void {method}()")[1].split("\n    }")[0]
+    assert 'if (monetSeedRow >= 0) {\n            addRow("monet_panels");' in hosts["appearance"]
+    assert 'blockAdsRow = addRow("blockAds"' in hosts["general"]
+    ghost = GHOST.read_text()
+    assert 'storyPrivacyAlwaysRow = addRow("storyPrivacyAlways")' in ghost
+    assert 'app.heartgram.StoryPrivacy.setAlwaysEnabled(enabled)' in ghost
+    assert 'return "exteraless_ghost";' in ghost
     links = LINKS.read_text()
-    assert 'case "tools":\n                    fragment = neko_fragment = new app.heartgram.settings.HeartGramToolsActivity();' in links
-    assert "exteralessFragments.add(new app.heartgram.settings.HeartGramToolsActivity());" in links
-    assert "return tools.rowTitle(key)" in links
+    assert 'exteralessFragments.add(new GhostModeActivity());' in links
+    assert 'if (option != null) return option.title();' in links
     assert 'finalNeko_fragment.scrollToRow(rowFinal, unknown)' in links
-    root = (JAVA / "app/exteraless/settings/OpenExteraSettingsActivity.java").read_text()
-    assert 'toolsRow = addRow("tools")' in root and "presentFragment(new app.heartgram.settings.HeartGramToolsActivity())" in root
-    assert 'blockAdsRow = addRow("blockAds"' in (JAVA / "app/exteraless/settings/OpenExteraGeneralActivity.java").read_text()
+    assert 'HeartGramToolsActivity' not in links
 
 
 def test_runtime_rows_routes_and_round_trip(tmp_path):
     if not shutil.which("javac") or not shutil.which("java"):
         pytest.skip("JDK unavailable")
     links = LINKS.read_text()
-    route = links[links.index("    private static final String HOST_NAGRAM"):links.index("    private static final Map<String, String> SEARCH_TITLE_ALIASES")]
-    route += links[links.index("    private static final Set<String> EXTERALESS_SCREENS"):links.index("    public static void processDeepLink(")]
-    base = (JAVA / "tw/nekomimi/nekogram/settings/BaseNekoSettingsActivity.java").read_text()
-    row_impl = base[base.index("    protected int addRow()"):base.index("    public void scrollToRow(")]
-    row_impl += base[base.index("    protected void updateRows()"):base.index("    protected static final class CollapsibleGroup")]
+    route = links[links.index("    private static final String HOST_NAGRAM"):links.index("    private static String rowTitle(")]
+    route = route.replace("app.heartgram.settings.HeartGramMd3Activity", "HeartGramMd3Activity")
     stubs = {
-        "org.telegram.messenger.AndroidUtilities":"public class AndroidUtilities {public static void runOnUIThread(Runnable r){r.run();}}",
-        "app.exteraless.settings.OpenExteraGeneralActivity":"""public class OpenExteraGeneralActivity {
-            public static int focused;
-            public void scrollToRow(String key,Runnable fallback){if(!"blockAds".equals(key))throw new AssertionError(); focused++;}
-        }""",
-        "android.content.Context":"public class Context {}",
-        "android.view.View":"public class View {}",
-        "androidx.annotation.NonNull":"public @interface NonNull {}",
-        "androidx.recyclerview.widget.RecyclerView":"""
-          public class RecyclerView {public static class ViewHolder {public android.view.View itemView;}}
-        """,
-        "org.telegram.messenger.R":"""
-          public final class R {
-            public static class string {public static int HgStoryPrivacyAlways=1,HgStoryPrivacyNotice=2;}
-            public static class drawable {public static int msg_settings_old=1;}
-          }
-        """,
-        "org.telegram.messenger.LocaleController":"""public class LocaleController {public static String getString(int n){return "str"+n;}}""",
-        "app.heartgram.HeartGramLabels":"""public class HeartGramLabels {public static String tr(String ru,String en){return ru;}}""",
-        "app.heartgram.HeartGramPrefs":"""
+        "android.view.View": "public class View {}",
+        "android.os.Build": "public class Build {public static class VERSION {public static int SDK_INT=35;}}",
+        "org.telegram.ui.Cells.TextCheckCell": """
+          public class TextCheckCell extends android.view.View {
+            public String title,detail; public boolean checked,enabled; public int icon=-1;
+            public void setEnabled(boolean v,Object a){enabled=v;}
+            public void setIcon(int i){icon=i;}
+            public void setTextAndValueAndCheck(String name,String hint,boolean state,boolean m,boolean d){
+              title=name; detail=hint; checked=state;
+            }
+            public void setChecked(boolean value){checked=value;}
+          }""",
+        "app.heartgram.HeartGramLabels": """
+          public class HeartGramLabels {public static boolean ru;
+            public static String tr(String a,String b){return ru?a:b;}
+          }""",
+        "app.heartgram.HeartGramPrefs": """
           public class HeartGramPrefs {
             public static final HeartGramPrefs INSTANCE=new HeartGramPrefs();
             public final java.util.Map<String,Boolean> values=new java.util.HashMap<>();
@@ -68,129 +89,110 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
             public void apply(){}
             public HeartGramPrefs putBoolean(String key,boolean flag){values.put(key,flag);return this;}
             public boolean getBoolean(String key,boolean fallback){return values.getOrDefault(key,fallback);}
-            public String getString(String key,String fallback){return fallback;}
-          }
-        """,
-        "app.heartgram.StoryPrivacy":"""
-          public class StoryPrivacy {
-            public static final String ALWAYS_KEY="storyPrivacyAlways";
-            public static void setAlwaysEnabled(boolean value){HeartGramPrefs.prefs().putBoolean(ALWAYS_KEY, value);}
-          }
-        """,
-        "app.heartgram.attachments.QuickAttachmentGrid":"""
-          public class QuickAttachmentGrid {
-            public static final String KEY="attachment_grid_actions", DEFAULT_ACTIONS="gallery,camera";
-            public static int opened;
-            public static void showSettings(Object ignored, Runnable callback){opened++;callback.run();}
-          }
-        """,
-        "app.heartgram.badges.HeartGramSupportSheet":"""public class HeartGramSupportSheet {
-          public static int opened;public static void show(Object ignored, boolean flag){opened++;}}""",
-        "tw.nekomimi.nekogram.helpers.MonetHelper":"""public class MonetHelper {
-          public static int refreshed;public static void refreshPalette(){refreshed++;}}""",
-        "tw.nekomimi.nekogram.settings.GhostModeActivity":"public class GhostModeActivity {}",
-        "app.exteraless.plugins.ui.PluginsActivity":"public class PluginsActivity {}",
-        "org.telegram.ui.Cells.TextSettingsCell":"""
-          public class TextSettingsCell extends android.view.View {
-            public void setText(String title,boolean d){}
-            public void setTextAndValue(String title,String value,boolean d){}
-          }
-        """,
-        "org.telegram.ui.Cells.TextDetailSettingsCell":"public class TextDetailSettingsCell extends TextSettingsCell {}",
-        "org.telegram.ui.Cells.TextCheckCell":"""
-          public class TextCheckCell extends android.view.View {
-            public boolean checked;
-            public void setTextAndValueAndCheck(String t,String v,boolean c,boolean m,boolean d){checked=c;}
-            public void setChecked(boolean value){checked=value;}
-          }
-        """,
-        "tw.nekomimi.nekogram.ui.cells.HeaderCell":"public class HeaderCell extends android.view.View {public void setText(String t){}}",
-        "tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity":"""
-          import java.util.*;
-          import android.content.Context;
-          import android.view.View;
-          import androidx.recyclerview.widget.RecyclerView;
-          public abstract class BaseNekoSettingsActivity {
-            public static final int TYPE_SHADOW=1,TYPE_SETTINGS=2,TYPE_CHECK=3,TYPE_HEADER=4,TYPE_DETAIL_SETTINGS=6;
-            protected HashMap<String,Integer> rowMap=new HashMap<>();
-            protected HashMap<Integer,String> rowMapReverse=new HashMap<>();
-            protected int rowCount;
-            protected BaseListAdapter listAdapter;
-            public int opened;
-            public boolean presentFragment(Object value){opened++;return true;}
-            protected abstract String getKey();
-            protected abstract String getActionBarTitle();
-            public abstract int getSearchGuid();
-            public abstract int getSearchIcon();
-            protected abstract void onItemClick(View view, int position, float x, float y);
-            protected abstract BaseListAdapter createAdapter(Context context);
-            protected abstract class BaseListAdapter {
-              public BaseListAdapter(Context context){}
-              public abstract int getItemViewType(int position);
-              public abstract void onBindViewHolder(RecyclerView.ViewHolder holder, int position, boolean partial);
-              public void notifyItemChanged(int position){}
-            }
-            public Map<String,Integer> build(){updateRows(); listAdapter=createAdapter(null); return new HashMap<>(rowMap);}
-            public String routeKey(){return getKey();}
-            public void tap(int pos){
-              var h = new RecyclerView.ViewHolder();
-              h.itemView=switch(listAdapter.getItemViewType(pos)){
-                case TYPE_CHECK -> new org.telegram.ui.Cells.TextCheckCell();
-                case TYPE_SETTINGS -> new org.telegram.ui.Cells.TextSettingsCell();
-                case TYPE_DETAIL_SETTINGS -> new org.telegram.ui.Cells.TextDetailSettingsCell();
-                default -> throw new AssertionError();
-              };
-              listAdapter.onBindViewHolder(h,pos,false);
-              onItemClick(h.itemView,pos,0,0);
-              if(h.itemView instanceof org.telegram.ui.Cells.TextCheckCell c &&
-                  c.checked!=app.heartgram.HeartGramPrefs.prefs().values.get(rowMapReverse.get(pos))) throw new AssertionError();
-            }
-            ROW_IMPL
-          }
-        """.replace("ROW_IMPL", row_impl),
+          }""",
+        "tw.nekomimi.nekogram.helpers.MonetHelper": """
+          public class MonetHelper {public static int refreshed;
+            public static void refreshPalette(){refreshed++;}
+          }"""
     }
-    files = [ACT, JAVA / "app/heartgram/attachments/QuickAttachmentOrder.java"]
+    files = [OPT]
     for key, body in stubs.items():
-        name, _, cls = key.rpartition(".")
-        dest = tmp_path / (key.replace(".", "/")+".java")
-        dest.parent.mkdir(parents=True,exist_ok=True)
-        dest.write_text(f"package {name};\n"+body)
+        dest = tmp_path / (key.replace(".", "/") + ".java")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(f"package {key.rpartition('.')[0]};\n" + body)
         files.append(dest)
-    test = tmp_path/"ToolsTest.java"
+    classes = sorted(set(re.findall(r'new (\w+Activity)\(', route)) - {"OpenExteraChatsActivity", "NekoTranslatorSettingsActivity"})
+    fragments = "\n".join(f"static class {name} extends BaseNekoSettingsActivity {{}}" for name in classes)
+    destinations = {"media": "OpenExteraChatsActivity:media", "chats": "OpenExteraChatsActivity:chats",
+                    "appearance": "OpenExteraAppearanceActivity", "general": "OpenExteraGeneralActivity",
+                    "ayumoments": "OpenExteraAyuMomentsActivity"}
+    cases = "\n".join(f'check("{key}", "{screen}", "{destinations[screen]}", {default});'
+                      for key, screen, default in options())
+    test = tmp_path / "SettingsTest.java"
     test.write_text("""
-        import app.heartgram.settings.HeartGramToolsActivity;
+        import app.heartgram.settings.HeartGramOption;
         import app.heartgram.HeartGramPrefs;
+        import app.heartgram.HeartGramLabels;
+        import org.telegram.ui.Cells.TextCheckCell;
         import java.util.*;
-        public class ToolsTest {
+        public class SettingsTest {
+          static class Activity {}
+          static class TextUtils {static boolean isEmpty(String s){return s==null || s.isEmpty();}}
+          static class AndroidUtilities {static void runOnUIThread(Runnable r){r.run();}}
+          static class PasscodeHelper {static String getSettingsKey(){return "key";}}
+          static void sendLogs(Activity a,boolean v){throw new AssertionError();}
+          static class Uri {
+            String path,row; Uri(String p,String r){path=p;row=r;}
+            List<String> getPathSegments(){return Arrays.asList(path.split("/"));}
+            String getQueryParameter(String k){return k.equals("r")?row:k.equals("v")?"true":null;}
+          }
+          static class BaseFragment {}
+          static class BaseNekoSettingsActivity extends BaseFragment {
+            void scrollToRow(String k,Runnable unknown){focused=k;}
+          }
+          static class BaseNekoXSettingsActivity extends BaseNekoSettingsActivity {
+            void importToRow(String k,String v,Runnable r){throw new AssertionError();}
+          }
+          static class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {}
+          static class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
+            static final int SCREEN_MEDIA=1, SCREEN_MENUS=2, SCREEN_HIDING=3;
+            int mode; OpenExteraChatsActivity(){} OpenExteraChatsActivity(int n){mode=n;}
+          }
+          FRAGMENTS
+          interface Callback {void presentFragment(BaseFragment f);}
+          static String focused,opened;
           ROUTE_CODE
-          static void ok(boolean v){if(!v)throw new AssertionError();}
-          public static void main(String[] args) {
-            var tools=new HeartGramToolsActivity();
-            var addresses=tools.build();
-            ok(addresses.size()==20 && addresses.equals(tools.build()));
-            ok(new HashSet<>(addresses.values()).size()==20);
-            String path=linkPathFor(tools.routeKey());
-            ok(path.equals("HeartGramSettings/tools") && isDeepLink(path) && !isDeepLink(path+"wrong"));
+          static void open(String path,String key,String expected,String focus){
+            focused=opened=null;
+            processDeepLink(null,new Uri(path,key), f->{
+              opened=f.getClass().getSimpleName();
+              if(f instanceof OpenExteraChatsActivity c)opened+=":"+(c.mode==1?"media":"chats");
+            },()->{throw new AssertionError(path+"?r="+key);});
+            assert expected.equals(opened)&&Objects.equals(focus,focused):path+"?r="+key+" => "+opened+" / "+focused;
+          }
+          static void check(String key,String screen,String dest,boolean fallback){
+            var cell=new TextCheckCell();
             var values=HeartGramPrefs.prefs().values;
-            ok(values.isEmpty());
-            for(var key:addresses.keySet()) ok(tools.rowTitle(key)!=null && !tools.rowTitle(key).isEmpty());
-            ok(tools.rowTitle("unknown")==null && values.isEmpty());
-            for(var e:addresses.entrySet()){
-              String key=e.getKey();
-              tools.tap(e.getValue());
-              if(!values.containsKey(key)) continue;
-              boolean on=values.get(key);
-              tools.tap(e.getValue());
-              ok(values.get(key)!=on);
-            }
-            ok(tools.opened==3 && values.size()==15);
-            ok(app.exteraless.settings.OpenExteraGeneralActivity.focused==1);
-            ok(!values.get("storyPrivacyAlways") && !values.get("personal_chat_pin") && !values.get("reply_full_quote"));
-            ok(values.get("jump_undo") && values.get("monet_panels"));
-            ok(tw.nekomimi.nekogram.helpers.MonetHelper.refreshed==6);
-            ok(app.heartgram.attachments.QuickAttachmentGrid.opened==1 && app.heartgram.badges.HeartGramSupportSheet.opened==1);
+            String path=linkPathFor("exteraless_"+screen);
+            assert path.equals("HeartGramSettings/"+screen)&&isDeepLink(path)&&!isDeepLink(path+"wrong");
+            open(path,key,dest,key);
+            for(String legacy:List.of("HeartGramSettings/tools","exteraless/tools","nasettings/exteraless_tools"))
+              open(legacy,key,dest,key);
+            assert !values.containsKey(key);
+            HeartGramLabels.ru=false;
+            assert HeartGramOption.bind(key,cell)&&cell.checked==fallback&&cell.enabled&&cell.icon==0;
+            assert !cell.title.isEmpty()&&!cell.detail.isEmpty();
+            String english=cell.title;
+            HeartGramLabels.ru=true;
+            assert HeartGramOption.bind(key,cell)&&!english.equals(cell.title);
+            assert !HeartGramOption.toggle(key,new android.view.View())&&!values.containsKey(key);
+            assert HeartGramOption.toggle(key,cell)&&cell.checked!=fallback&&values.get(key)!=fallback;
+            var recycled=new TextCheckCell();
+            assert HeartGramOption.bind(key,recycled)&&recycled.checked!=fallback;
+            assert HeartGramOption.toggle(key,recycled)&&recycled.checked==fallback&&values.get(key)==fallback;
+          }
+          public static void main(String[] args) {
+            var values=HeartGramPrefs.prefs().values;
+            String legacy="HeartGramSettings/tools";
+            assert isDeepLink(legacy);
+            open(legacy,"storyPrivacyAlways","GhostModeActivity","storyPrivacyAlways");
+            open(linkPathFor("exteraless_ghost"),"storyPrivacyAlways","GhostModeActivity","storyPrivacyAlways");
+            open(legacy,"shortcut_ghost","GhostModeActivity","ghostMode");
+            open(legacy,"shortcut_safe","PluginsInfoActivity",null);
+            open(legacy,"support_heart","OpenExteraOtherActivity",null);
+            open(legacy,"browser_adblock","OpenExteraGeneralActivity","blockAds");
+            open(legacy,"attachment_quick_grid","OpenExteraSettingsActivity",null);
+            open(legacy,null,"OpenExteraSettingsActivity",null);
+            open("HeartGramSettings/settings","tools","OpenExteraSettingsActivity",null);
+            assert !HeartGramOption.bind(null,new TextCheckCell());
+            assert !HeartGramOption.toggle("unknown",new TextCheckCell())&&values.isEmpty();
+            CASES
+            assert values.size()==13&&tw.nekomimi.nekogram.helpers.MonetHelper.refreshed==6;
+            android.os.Build.VERSION.SDK_INT=24;
+            open(legacy,"monet_panels","OpenExteraAppearanceActivity",null);
+            open("HeartGramSettings/appearance","monet_bubbles","OpenExteraAppearanceActivity",null);
           }
         }
-        """.replace("ROUTE_CODE",route))
-    subprocess.run(["javac","-encoding","UTF-8","-d", tmp_path,*files,test],check=True,timeout=30)
-    subprocess.run(["java","-cp",tmp_path,"ToolsTest"],check=True,timeout=10)
+        """.replace("FRAGMENTS", fragments).replace("ROUTE_CODE", route).replace("CASES", cases))
+    subprocess.run(["javac", "-encoding", "UTF-8", "-d", tmp_path, *files, test], check=True, timeout=30)
+    subprocess.run(["java", "-ea", "-cp", tmp_path, "SettingsTest"], check=True, timeout=10)

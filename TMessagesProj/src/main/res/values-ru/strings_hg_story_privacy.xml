@@ -5,4 +5,6 @@
     <string name="HgStoryPrivacyNotice">HeartGram не отправляет автоматические отметки о просмотрах и прочтении там, где это поддерживается, даже если режим призрака выключен. Это не режим невидимки Telegram. Прямые эфиры, ответы и реакции могут раскрыть ваше присутствие. Обычный просмотр позже может отметить прочитанными и более ранние истории.</string>
     <string name="HgShortcutGhostConfirm">Включить режим призрака с параметрами, выбранными в HeartGram?</string>
     <string name="HgShortcutSafeConfirm">Включить безопасный режим и выгрузить все плагины? Они останутся выключенными, пока вы не отключите безопасный режим в настройках.</string>
+    <string name="HgShortcutEnableSafeMode">Включить безопасный режим</string>
+    <string name="HgShortcutEnableFailed">Не удалось включить режим.</string>
 </resources>

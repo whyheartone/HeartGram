@@ -150,7 +150,7 @@ public class QuoteTest {
     assert chat.count("showHeartGramReply(") == 3  # method, explicit swipe, explicit menu
     policy = chat[chat.index("private void showHeartGramReply("):chat.index("public void showFieldPanelForReply(")]
     for condition in ['"reply_full_quote", false', '!isSecretChat()', 'isPeerNoForwards(dialog_id)',
-                      'config.quoteLengthMax.get()', 'showFieldPanelForReplyQuote(original, quote)',
+                      'config.quoteLengthMax.get()', 'showFieldPanel(true, original, null, null, null, true, 0, quote, false, 0, null, true, true)',
                       'showFieldPanelForReply(original)', '!quote.limited()']:
         assert condition in policy
     assert "sendMessage(" not in policy and "openForwardingPreview(MessagePreviewView.TAB_REPLY)" in chat
@@ -166,5 +166,88 @@ def test_history_and_chat_bindings():
                                       "isEncryptedDialog", "FLAG_26", "FLAG_25", "TL_messageEntitySpoiler",
                                       "Utilities.globalQueue", "WeakReference", "isPeerNoForwards"])
     assert "VoiceBookmarks.canOpen(message)" in chat and "VoiceBookmarks.show(this, selectedObject)" in chat
-    assert "chatAttachAlert.showQuickAttachmentGrid" in chat and "this::openQuickCamera" in chat
+    assert "chatAttachAlert.showQuickAttachmentGrid" not in chat
+    assert "chatAttachAlert.resumeQuickAttachmentAfterStoragePermission" not in chat
     assert chat.count("ChatMessageCell.drawHeartGramReplyThread(this, canvas);") == 2
+
+
+def test_explicit_quoted_reply_uses_native_focus_and_ime(tmp_path):
+    chat = CHAT.read_text()
+    enter = (JAVA / "org/telegram/ui/Components/ChatActivityEnterView.java").read_text()
+    entry = chat.index("boolean requestReplyKeyboard) {")
+    call = chat.index("            if (requestReplyKeyboard && messageObjectToReply != null", entry)
+    dispatch = chat[call:chat.index("\n        } else {", call)]
+    assert "showHeartGramReply(getSlidingMessageObject())" in chat
+    assert "showHeartGramReply(selectedObject)" in chat
+    assert "payStars, suggestionParams, animated, false);" in chat
+    assert chat.count("chatActivityEnterView.showTopViewForExplicitReply();") == 1
+    assert chat.index("requestReplyKeyboard = false;", entry) < call
+    assert chat.index("chatActivityEnterView.setReplyingMessageObject(messageObjectToReply, quote", entry) < call
+    panel = enter[enter.index("    public void showTopViewForExplicitReply()"):
+                  enter.index("    public void onEditTimeExpired()")]
+    run(tmp_path, "ReplyInput", r"""
+public class ReplyInput {
+    static final int VISIBLE=0;
+    Object replyingQuote=new Object(), replyingMessageObject=new Object(), topView=new Object();
+    Object botReplyMarkup, parentFragment, editingMessageObject;
+    boolean forceShowSendButton, recording, botMenu, paused, detached, topViewShowed, needShowTopView, keyboardVisible;
+    boolean allowShowTopView=true;
+    int visibility=VISIBLE;
+    ReplyInput chatActivityEnterView=this;
+    Runnable showTopViewRunnable;
+    String calls="";
+    static class AndroidUtilities {
+        static void runOnUIThread(Runnable task,int timeout){if(timeout!=200)throw new AssertionError();}
+        static void cancelRunOnUIThread(Runnable task){}
+    }
+    static class BaseFragment {static boolean hasSheets(Object parent){return parent!=null;}}
+    class Stub {
+        void requestFocus(){calls+="f";}
+        int getVisibility(){return VISIBLE;}
+        void setValue(boolean v, boolean animate){calls+="p";}
+    }
+    Stub messageEditText=new Stub(), recordedAudioPanel, animatorTopViewVisibility=new Stub();
+    int getVisibility(){return visibility;}
+    boolean isRecordingAudioVideo(){return recording;}
+    boolean hasBotWebView(){return botMenu;}
+    boolean botCommandsMenuIsShowing(){return botMenu;}
+    boolean isPopupShowing(){return false;}
+    boolean isRemovingFromStack(){return detached;}
+    void openKeyboard(){calls+="k";}
+    void setFieldFocused(){messageEditText.requestFocus();}
+    PANEL
+    void show(boolean requestReplyKeyboard, Object quote, Object messageObjectToReply){
+        DISPATCH
+    }
+    void check(boolean ok){if(!ok) throw new AssertionError(calls);}
+    public static void main(String[] args) {
+        ReplyInput swipe=new ReplyInput();
+        swipe.show(true, swipe.replyingQuote, swipe.replyingMessageObject);
+        swipe.check(swipe.calls.equals("fk") && swipe.showTopViewRunnable!=null);
+        swipe.showTopViewRunnable.run();
+        swipe.check(swipe.calls.equals("fkp") && swipe.showTopViewRunnable==null);
+        swipe.show(true, swipe.replyingQuote, swipe.replyingMessageObject);
+        swipe.check(swipe.calls.equals("fkpfk")); // native top panel already visible
+        for (int i=0;i<11;i++) {
+            ReplyInput c=new ReplyInput();
+            switch (i) {
+                case 0 -> c.paused=true;
+                case 1 -> c.detached=true;
+                case 2 -> c.recording=true;
+                case 3 -> c.recordedAudioPanel=c.new Stub();
+                case 4 -> c.forceShowSendButton=true;
+                case 5 -> c.botReplyMarkup=new Object();
+                case 6 -> c.botMenu=true;
+                case 7 -> c.parentFragment=new Object();
+                case 8 -> c.visibility=8;
+            }
+            c.show(i!=9, i==10 ? new Object() : c.replyingQuote, c.replyingMessageObject);
+            c.check(!c.calls.contains("f") && !c.calls.contains("k") && c.showTopViewRunnable==null);
+        }
+        ReplyInput normal=new ReplyInput();
+        normal.replyingQuote=null;
+        normal.show(false, null, normal.replyingMessageObject);
+        normal.check(normal.calls.equals("k")); // unchanged ordinary native reply
+    }
+}
+""".replace("PANEL",panel).replace("DISPATCH",dispatch), [])

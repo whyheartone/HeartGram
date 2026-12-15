@@ -306,6 +306,12 @@ public class GLIconTextureView extends TextureView implements TextureView.Surfac
     @Override
     public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) {
         setScaledDimensions(surface, width, height);
+        requestSupportFrame();
+    }
+
+    protected final void requestSupportFrame() {
+        RenderThread current = thread;
+        if (type == Icon3D.TYPE_SUPPORT_HEART && current != null) current.requestFrame();
     }
 
     public void setPaused(boolean isPaused) {
@@ -314,6 +320,7 @@ public class GLIconTextureView extends TextureView implements TextureView.Surfac
         if (wasPaused && !isPaused && thread != null) {
             // Wake the paused 100 ms sleep immediately on a fast scroll back.
             thread.interrupt();
+            requestSupportFrame();
         }
     }
 
@@ -371,6 +378,25 @@ public class GLIconTextureView extends TextureView implements TextureView.Surfac
         private final SurfaceTexture surface;
         private volatile boolean cancelled;
         private boolean readyPosted;
+        private boolean frameRequested = true;
+
+        synchronized void requestFrame() {
+            frameRequested = true;
+            notifyAll();
+        }
+
+        private synchronized boolean awaitSupportFrame() {
+            while (!cancelled && (isPaused() || !frameRequested)) {
+                try {
+                    wait();
+                } catch (InterruptedException ignore) {
+                    // Visibility/restoration and teardown use the same wake path.
+                }
+            }
+            if (cancelled) return false;
+            frameRequested = false;
+            return true;
+        }
 
         RenderThread(SurfaceTexture surface) {
             this.surface = surface;
@@ -408,6 +434,7 @@ public class GLIconTextureView extends TextureView implements TextureView.Surfac
             checkGlError();
             long lastFrameTime = System.nanoTime();
             while (!cancelled) {
+                if (type == Icon3D.TYPE_SUPPORT_HEART && !awaitSupportFrame()) return;
                 synchronized (GLIconTextureView.this) {
                     if (rendererChanged && mRenderer != null) {
                         initializeRenderer(mRenderer);
@@ -669,6 +696,8 @@ public class GLIconTextureView extends TextureView implements TextureView.Surfac
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        // Support preview can react to a click, but never steals a sheet drag.
+        if (type == Icon3D.TYPE_SUPPORT_HEART) return super.onTouchEvent(event);
         if (event.getAction() == MotionEvent.ACTION_DOWN) {
             getParent().requestDisallowInterceptTouchEvent(true);
         } else if (event.getAction() == MotionEvent.ACTION_CANCEL || event.getAction() == MotionEvent.ACTION_UP) {
@@ -691,6 +720,7 @@ public class GLIconTextureView extends TextureView implements TextureView.Surfac
             mRenderer.angleX = v * fromX;
             mRenderer.angleX2 = v * fromX2;
             mRenderer.angleY = v * fromY;
+            requestSupportFrame();
 
         });
         backAnimation.setDuration(600);
