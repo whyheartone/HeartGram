@@ -122,6 +122,11 @@ def test_reply_thread_integration_wiring():
     cell = CELL.read_text()
     assert "if (startHeartGramReplyThread()) return false;" in cell
     assert "if (stripe) replyThreadGesture.arm(" in cell
+    stripe = cell[cell.index("    private boolean isHeartGramReplyStripe("):cell.index("    private boolean startHeartGramReplyThread(")]
+    assert "needDrawReplyBackground" not in stripe
+    assert "!heartGramReplyStripeDrawn" in stripe
+    assert "if (!drawingToBitmap) heartGramReplyStripeDrawn = needDrawReplyBackground;" in cell
+    assert "private void detachHeartGramReplyThread() {\n        heartGramReplyStripeDrawn = false;" in cell
     assert "detachHeartGramReplyThread();\n        super.onDetachedFromWindow();" in cell
     assert "if (currentMessageObject != messageObject) detachHeartGramReplyThread();" in cell
     assert "replyAction == MotionEvent.ACTION_UP || replyAction == MotionEvent.ACTION_CANCEL" in cell

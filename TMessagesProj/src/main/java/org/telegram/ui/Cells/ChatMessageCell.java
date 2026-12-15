@@ -4430,6 +4430,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return compactPressedRow != null;
     }
 
+    private boolean heartGramReplyStripeDrawn;
     private final ReplyThreadHighlight.Gesture replyThreadGesture = new ReplyThreadHighlight.Gesture();
     private WeakReference<ViewGroup> replyThreadHost;
     private static final WeakHashMap<ViewGroup, ReplyThreadOverlay> replyThreadOverlays = new WeakHashMap<>();
@@ -4494,7 +4495,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     private boolean isHeartGramReplyStripe(float x, float y) {
-        if (!needDrawReplyBackground || replyLine == null || replySelectorRect.isEmpty()
+        if (!heartGramReplyStripeDrawn || replyLine == null || replySelectorRect.isEmpty()
                 || replyPanelIsForward || drawCompactForward || drawCompactReply || drawForwardedName
                 || !replyThreadEnabled() || !(getParent() instanceof ViewGroup)
                 || !replyThreadOverlays.containsKey((ViewGroup) getParent())) return false;
@@ -4566,6 +4567,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     private void detachHeartGramReplyThread() {
+        heartGramReplyStripeDrawn = false;
         if (replyThreadGesture.isCandidate() || replyThreadGesture.consumesTouch()) {
             replyPressed = false;
             replySelectorPressed = false;
@@ -20551,6 +20553,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public void drawNamesLayout(Canvas canvas, float alpha) {
+        if (!drawingToBitmap) heartGramReplyStripeDrawn = false;
         long newAnimationTime = SystemClock.elapsedRealtime();
         long dt = newAnimationTime - lastNamesAnimationTime;
         if (dt > 17) {
@@ -21456,6 +21459,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     replyRoundRectPath.rewind();
                 }
                 replyLine.drawLine(canvas, replySelectorRect);
+                if (!drawingToBitmap) heartGramReplyStripeDrawn = needDrawReplyBackground;
                 replyLine.drawLoadingBackground(canvas, replySelectorRect, leftRad, rightRad, bottomRad, alpha);
 
                 float replyImageSz = 0;
