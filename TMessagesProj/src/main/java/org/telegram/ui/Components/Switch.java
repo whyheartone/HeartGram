@@ -345,6 +345,7 @@ public class Switch extends View implements Theme.Colorable {
     }
 
     private void animateIcon(boolean newCheckedState) {
+        cancelIconAnimator();
         iconAnimator = ObjectAnimator.ofFloat(this, "iconProgress", newCheckedState ? 1 : 0);
         iconAnimator.setDuration(200);
         iconAnimator.addListener(new AnimatorListenerAdapter() {
@@ -374,6 +375,15 @@ public class Switch extends View implements Theme.Colorable {
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         attachedToWindow = false;
+        // A recycled row may bind the same checked value and skip setProgress().
+        if (checkSpringAnimator != null || checkAnimator != null) {
+            cancelCheckAnimator();
+            setProgress(isChecked ? 1f : 0f);
+        }
+        if (iconAnimator != null) {
+            cancelIconAnimator();
+            setIconProgress(drawIconType == 0 ? 1f : 0f);
+        }
     }
 
     public void setOnCheckedChangeListener(OnCheckedChangeListener listener) {
@@ -912,9 +922,10 @@ public class Switch extends View implements Theme.Colorable {
             alphaSave = -1;
         }
 
-        // smali 633-638: position uses clamp01(progress); color uses raw progress.
+        // A spring can briefly overshoot. Keep ARGB components in range too:
+        // lerpColor masks channels to 8 bits, so 256 would flash back to zero.
         final float pp = Utilities.clamp01(progress);
-        final float colorProgress = progress;
+        final float colorProgress = pp;
 
         // Track capsule (smali 903-964).
         final int trackH = dp(26);                                   // smali 595 (v4)

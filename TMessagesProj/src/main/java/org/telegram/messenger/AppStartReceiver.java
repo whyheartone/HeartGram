@@ -23,6 +23,7 @@ public class AppStartReceiver extends BroadcastReceiver {
                     SharedConfig.appLocked = true;
                     SharedConfig.saveConfig();
                 }
+                ApplicationLoader.postInitApplication();
                 ApplicationLoader.startPushService();
             });
         } else if ("org.telegram.start".equals(action) || ApplicationLoader.PUSH_RECOVERY_ALARM.equals(action)) {

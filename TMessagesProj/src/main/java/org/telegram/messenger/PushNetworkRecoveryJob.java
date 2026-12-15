@@ -6,111 +6,111 @@ import android.app.job.JobScheduler;
 import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
+import android.os.SystemClock;
 
-import java.util.HashSet;
-import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class PushNetworkRecoveryJob extends JobService {
     private static final int JOB_ID = 1019;
     private static final int RESUME_JOB_ID = 1021;
     private static final int PERIODIC_JOB_ID = 1020;
-    private final Set<JobParameters> activeJobs = new HashSet<>();
+    // Stop callbacks may arrive in a different parcel. The job ID identifies the
+    // stopped request; the original parameters distinguish old queued work from a restart.
+    private final ConcurrentHashMap<Integer, JobParameters> activeJobs = new ConcurrentHashMap<>();
 
     static void schedule(Context context) {
-        JobScheduler scheduler = context.getSystemService(JobScheduler.class);
-        if (scheduler == null) {
-            return;
-        }
-        for (JobInfo pending : scheduler.getAllPendingJobs()) {
-            if (pending.getId() == JOB_ID) {
-                return;
-            }
-        }
-        JobInfo job = new JobInfo.Builder(JOB_ID, new ComponentName(context, PushNetworkRecoveryJob.class))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .build();
-        if (scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS) {
-            MessagesController.getGlobalNotificationsSettings().edit()
-                    .putLong("lastPushRecoveryJobScheduled", System.currentTimeMillis()).apply();
-        }
+        enqueue(context, JOB_ID);
     }
 
     // Arm before losing the process. A network-loss callback might never arrive.
     static void armOnPause(Context context) {
         if (!ApplicationLoader.shouldRunPushService() && !ApplicationLoader.hasBackgroundPushAccount()) return;
-        if (!ApplicationLoader.hasDefaultNetwork()) {
-            schedule(context);
-            return;
-        }
-        JobScheduler scheduler = context.getSystemService(JobScheduler.class);
-        if (scheduler == null) return;
-        for (JobInfo pending : scheduler.getAllPendingJobs()) {
-            if (pending.getId() == RESUME_JOB_ID || pending.getId() == JOB_ID) return;
-        }
-        JobInfo job = new JobInfo.Builder(RESUME_JOB_ID, new ComponentName(context, PushNetworkRecoveryJob.class))
-                .setMinimumLatency(10 * 60_000L)
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setPersisted(true)
-                .build();
-        PushDiagnostics.record("Background network check armed=" + (scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS));
+        enqueue(context, ApplicationLoader.hasDefaultNetwork() ? RESUME_JOB_ID : JOB_ID);
     }
 
     static void schedulePeriodic(Context context) {
-        JobScheduler scheduler = context.getSystemService(JobScheduler.class);
-        if (scheduler == null) {
-            return;
-        }
-        for (JobInfo pending : scheduler.getAllPendingJobs()) {
-            if (pending.getId() == PERIODIC_JOB_ID) {
+        enqueue(context, PERIODIC_JOB_ID);
+    }
+
+    // Network callbacks and onPause use different queues. Don't replace an active job
+    // or enumerate unrelated jobs on every network change. getPendingJob is API 24+.
+    private static synchronized void enqueue(Context context, int id) {
+        try {
+            JobScheduler scheduler = context.getSystemService(JobScheduler.class);
+            if (scheduler == null || scheduler.getPendingJob(id) != null) return;
+            if (id == RESUME_JOB_ID && scheduler.getPendingJob(JOB_ID) != null) return;
+
+            JobInfo.Builder builder = new JobInfo.Builder(id, new ComponentName(context, PushNetworkRecoveryJob.class))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY);
+            if (id == PERIODIC_JOB_ID) {
+                builder.setPeriodic(15 * 60_000L).setPersisted(true);
+            } else if (id == RESUME_JOB_ID) {
+                builder.setMinimumLatency(10 * 60_000L).setPersisted(true);
+            }
+            if (scheduler.schedule(builder.build()) != JobScheduler.RESULT_SUCCESS) {
+                PushDiagnostics.record("Network job rejected: " + id);
                 return;
             }
-        }
-        JobInfo job = new JobInfo.Builder(PERIODIC_JOB_ID, new ComponentName(context, PushNetworkRecoveryJob.class))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setPeriodic(15 * 60 * 1000L)
-                .setPersisted(true)
-                .build();
-        if (scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS) {
+            String key = id == PERIODIC_JOB_ID ? "lastPushPeriodicJobScheduled" : "lastPushRecoveryJobScheduled";
             MessagesController.getGlobalNotificationsSettings().edit()
-                    .putLong("lastPushPeriodicJobScheduled", System.currentTimeMillis()).apply();
+                    .putLong(key, System.currentTimeMillis()).apply();
+            if (id == RESUME_JOB_ID) PushDiagnostics.record("Background network check armed");
+        } catch (RuntimeException e) {
+            PushDiagnostics.record("Network job " + id + " unavailable: " + e.getClass().getSimpleName());
         }
     }
 
-    static void cancel(Context context) {
-        JobScheduler scheduler = context.getSystemService(JobScheduler.class);
-        if (scheduler != null) {
+    static synchronized void cancel(Context context) {
+        try {
+            JobScheduler scheduler = context.getSystemService(JobScheduler.class);
+            if (scheduler == null) return;
             scheduler.cancel(JOB_ID);
             scheduler.cancel(RESUME_JOB_ID);
             scheduler.cancel(PERIODIC_JOB_ID);
+        } catch (RuntimeException e) {
+            PushDiagnostics.record("Network job cancellation failed: " + e.getClass().getSimpleName());
         }
+    }
+
+    private static boolean enabled() {
+        return ApplicationLoader.shouldRunPushService() || ApplicationLoader.hasBackgroundPushAccount();
     }
 
     @Override
     public boolean onStartJob(JobParameters params) {
         ApplicationLoader.postInitApplication();
-        activeJobs.add(params);
+        if (!enabled()) {
+            cancel(this);
+            return false;
+        }
+        if (!ApplicationLoader.mainInterfacePaused && ApplicationLoader.isScreenOn) return false;
+        activeJobs.put(params.getJobId(), params);
+        long started = SystemClock.elapsedRealtime();
         PushDiagnostics.record("Network job started: " + params.getJobId());
         MessagesController.getGlobalNotificationsSettings().edit()
                 .putLong("lastPushRecoveryJobStart", System.currentTimeMillis()).apply();
         Utilities.stageQueue.postRunnable(() -> {
+            if (activeJobs.get(params.getJobId()) != params) return;
             ApplicationLoader.syncBackgroundPush(params.getJobId() == PERIODIC_JOB_ID ? "periodic-job"
                     : params.getJobId() == RESUME_JOB_ID ? "resume-job" : "job");
         });
-        // A network request is asynchronous. Keep the job alive through the Wi-Fi/VPN handoff,
-        // and retry once after it has had a chance to establish the default route.
-        AndroidUtilities.runOnUIThread(() -> {
-            if (activeJobs.contains(params)) ApplicationLoader.catchUpBackgroundPush("job-retry");
+        // Only retry accounts that have not completed a background difference since
+        // this job began. Check ownership on the worker, not before posting to it.
+        Utilities.stageQueue.postRunnable(() -> {
+            if (activeJobs.get(params.getJobId()) == params) ApplicationLoader.syncBackgroundPush("job-retry", started);
         }, 10_000L);
         AndroidUtilities.runOnUIThread(() -> {
-            if (activeJobs.remove(params)) jobFinished(params, false);
+            if (!activeJobs.remove(params.getJobId(), params)) return;
+            boolean lostNetwork = params.getJobId() != PERIODIC_JOB_ID && enabled() && !ApplicationLoader.hasDefaultNetwork();
+            jobFinished(params, lostNetwork);
         }, 30_000L);
         return true;
     }
 
     @Override
     public boolean onStopJob(JobParameters params) {
-        activeJobs.remove(params);
+        activeJobs.remove(params.getJobId());
         PushDiagnostics.record("Network job stopped: " + params.getJobId());
-        return ApplicationLoader.shouldRunPushService() || ApplicationLoader.hasBackgroundPushAccount();
+        return params.getJobId() != PERIODIC_JOB_ID && enabled();
     }
 }

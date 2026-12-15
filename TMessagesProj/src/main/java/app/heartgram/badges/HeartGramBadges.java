@@ -61,6 +61,7 @@ public final class HeartGramBadges {
     private static final long REFRESH_MINUTES = 30;
     /** Эмодзи значка разработчика по умолчанию (тот же, что в моде). */
     private static final String DEV_EMOJI_ID = "5278611606756942667";
+    private static final Pattern DOCUMENT_REF = Pattern.compile("\\d{5,20}");
     /** «имя_набора/номер», номер с единицы. */
     private static final Pattern PACK_REF = Pattern.compile("([A-Za-z0-9_]{3,64})/(\\d{1,4})");
 
@@ -88,11 +89,13 @@ public final class HeartGramBadges {
         final Set<Long> developers = new HashSet<>();
         final Set<Long> owners = new HashSet<>();
         final Set<Long> official = new HashSet<>();
-        final List<Long> supporters = new ArrayList<>();
+        final Set<Long> supporters = new HashSet<>();
         final Map<Long, Integer> supporterNo = new HashMap<>();
         final Map<Long, String> customEmoji = new HashMap<>();
         final Map<Long, String> customText = new HashMap<>();
         final Map<String, String> emoji = new HashMap<>();
+        // Для updateAutoRepeat: проверяем статус без обхода значков всех пользователей.
+        final Set<String> badgeEmojiRefs = new HashSet<>();
         String project = "HeartGram";
         /** Способы поддержать проект: {название, подробности, ссылка или адрес}. */
         final List<String[]> support = new ArrayList<>();
@@ -118,9 +121,7 @@ public final class HeartGramBadges {
         if (documentId == 0) {
             return false;
         }
-        String id = String.valueOf(documentId);
-        Snapshot s = snapshot;
-        return s.emoji.containsValue(id) || s.customEmoji.containsValue(id);
+        return snapshot.badgeEmojiRefs.contains(String.valueOf(documentId));
     }
 
     /** true, если для этого человека/канала задано своё кастомное эмодзи (отличное от стандартного значка). */
@@ -549,15 +550,7 @@ public final class HeartGramBadges {
         fill(s.developers, data.optJSONArray("developers"));
         fill(s.owners, data.optJSONArray("owners"));
         fill(s.official, data.optJSONArray("official"));
-        JSONArray sup = data.optJSONArray("supporters");
-        if (sup != null) {
-            for (int i = 0; i < sup.length(); i++) {
-                Long id = idOf(sup.opt(i));
-                if (id != null) {
-                    s.supporters.add(id);
-                }
-            }
-        }
+        fill(s.supporters, data.optJSONArray("supporters"));
         JSONObject no = data.optJSONObject("supporterNo");
         if (no != null) {
             for (Iterator<String> it = no.keys(); it.hasNext(); ) {
@@ -574,6 +567,8 @@ public final class HeartGramBadges {
             s.project = project;
         }
         readPeerStrings(s.customEmoji, data.optJSONObject("customEmoji"));
+        s.badgeEmojiRefs.addAll(s.emoji.values());
+        s.badgeEmojiRefs.addAll(s.customEmoji.values());
         JSONObject secret = unseal(data.optString("sealed", ""));
         // кнопки уровня: buttons[уровень] = {text, url, show?}
         JSONObject levels = secret.optJSONObject("buttons");
@@ -766,7 +761,7 @@ public final class HeartGramBadges {
         Map<Long, BadgeInfo> next = new HashMap<>();
         boolean waiting = false;
 
-        List<Long> all = new ArrayList<>();
+        Set<Long> all = new HashSet<>();
         all.addAll(s.clients);
         all.addAll(s.supporters);
         all.addAll(s.official);
@@ -838,8 +833,12 @@ public final class HeartGramBadges {
 
     /** Цифры — id документа, «набор/номер» — документ из набора (грузится один раз). 0 — пока неизвестно. */
     private static long documentId(String ref) {
-        if (ref.matches("\\d{5,20}")) {
-            return Long.parseLong(ref);
+        if (DOCUMENT_REF.matcher(ref).matches()) {
+            try {
+                return Long.parseLong(ref);
+            } catch (NumberFormatException ignored) {
+                return 0; // Один id вне диапазона long не должен прерывать обновление всего списка.
+            }
         }
         Long cached = packDocuments.get(ref);
         if (cached != null) {

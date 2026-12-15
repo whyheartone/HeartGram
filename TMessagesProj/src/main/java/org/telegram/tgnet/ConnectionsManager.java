@@ -313,6 +313,11 @@ public class ConnectionsManager extends BaseController {
     }
 
     public boolean isPushConnectionEnabled() {
+        return isPushConnectionEnabled(false);
+    }
+
+    /** A local service supplies a fallback, never an override of a user's explicit choice. */
+    public boolean isPushConnectionEnabled(boolean serviceFallback) {
         // Переключатель в настройках уведомлений пишет в хранилище аккаунта
         // (NotificationsSettingsActivity), а читалось глобальное — значение
         // не находилось никогда, и постоянное подключение оставалось выключенным
@@ -326,7 +331,7 @@ public class ConnectionsManager extends BaseController {
         if (preferences.contains("pushConnection")) {
             return preferences.getBoolean("pushConnection", true);
         }
-        if (xyz.nextalone.nagram.NaConfig.INSTANCE.getHybridPush().Bool() || xyz.nextalone.nagram.NaConfig.INSTANCE.getPushServiceType().Int() == 0) {
+        if (serviceFallback || xyz.nextalone.nagram.NaConfig.INSTANCE.getHybridPush().Bool() || xyz.nextalone.nagram.NaConfig.INSTANCE.getPushServiceType().Int() == 0) {
             return true;
         }
         return MessagesController.getMainSettings(currentAccount).getBoolean("backgroundConnection", false);

@@ -278,28 +278,14 @@ public class NotificationsController extends BaseController implements Notificat
         if (Build.VERSION.SDK_INT < 26) {
             return;
         }
-        SharedPreferences preferences = null;
+        if (systemNotificationManager == null) return;
         if (OTHER_NOTIFICATIONS_CHANNEL == null) {
-            preferences = ApplicationLoader.applicationContext.getSharedPreferences("Notifications", Activity.MODE_PRIVATE);
+            SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("Notifications", Activity.MODE_PRIVATE);
             OTHER_NOTIFICATIONS_CHANNEL = preferences.getString("OtherKey", "Other3");
         }
         NotificationChannel notificationChannel = systemNotificationManager.getNotificationChannel(OTHER_NOTIFICATIONS_CHANNEL);
-        if (notificationChannel != null && notificationChannel.getImportance() == NotificationManager.IMPORTANCE_NONE) {
-            try {
-                systemNotificationManager.deleteNotificationChannel(OTHER_NOTIFICATIONS_CHANNEL);
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-            OTHER_NOTIFICATIONS_CHANNEL = null;
-            notificationChannel = null;
-        }
-        if (OTHER_NOTIFICATIONS_CHANNEL == null) {
-            if (preferences == null) {
-                preferences = ApplicationLoader.applicationContext.getSharedPreferences("Notifications", Activity.MODE_PRIVATE);
-            }
-            OTHER_NOTIFICATIONS_CHANNEL = "Other" + Utilities.random.nextLong();
-            preferences.edit().putString("OtherKey", OTHER_NOTIFICATIONS_CHANNEL).commit();
-        }
+        // Keep the user's blocked channel and its ID. Creating a replacement would bypass the mute.
+        if (notificationChannel != null && notificationChannel.getImportance() == NotificationManager.IMPORTANCE_NONE) return;
         final String channelName = LocaleController.getString(R.string.InternalNotificationsSystemSetting);
         if (notificationChannel != null && !TextUtils.equals(notificationChannel.getName(), channelName)) {
             notificationChannel.setName(channelName);
@@ -329,32 +315,18 @@ public class NotificationsController extends BaseController implements Notificat
     }
 
     public static String getSharedPrefKey(long dialog_id, long topicId, boolean backgroundThread) {
-        if (backgroundThread) {
-            String key;
-            if (topicId != 0) {
-                key = String.format(Locale.US, "%d_%d", dialog_id, topicId);
-            } else {
-                key = String.valueOf(dialog_id);
-            }
-            return key;
+        // A combined long hash aliases different (dialog, topic) pairs; e.g.
+        // (-4097, 1) and (-1, 0). Never share a mute key between them.
+        if (topicId != 0) return dialog_id + "_" + topicId;
+        if (backgroundThread || android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            return String.valueOf(dialog_id);
         }
-//        if (BuildVars.DEBUG_PRIVATE_VERSION) {
-//            if (Thread.currentThread() != Looper.getMainLooper().getThread()) {
-//                throw new IllegalStateException("Not on main thread!");
-//            }
-//        }
-        long hash = dialog_id + ((long) topicId << 12);
-        int index = sharedPrefCachedKeys.indexOfKey(hash);
-        if (index >= 0) {
-            return sharedPrefCachedKeys.valueAt(index);
-        }
-        String key;
-        if (topicId != 0) {
-            key = String.format(Locale.US, "%d_%d", dialog_id, topicId);
-        } else {
+        String key = sharedPrefCachedKeys.get(dialog_id);
+        if (key == null) {
             key = String.valueOf(dialog_id);
+            if (sharedPrefCachedKeys.size() >= 4096) sharedPrefCachedKeys.clear();
+            sharedPrefCachedKeys.put(dialog_id, key);
         }
-        sharedPrefCachedKeys.put(hash, key);
         return key;
     }
 
@@ -4138,6 +4110,12 @@ public class NotificationsController extends BaseController implements Notificat
                     }
                     newSettingsHash = Utilities.MD5(newSettings.toString());
                     newSettings.setLength(0);
+                    if (channelImportance == NotificationManager.IMPORTANCE_NONE &&
+                            (isInApp || type == TYPE_REACTIONS_MESSAGES || type == TYPE_REACTIONS_STORIES)) {
+                        // These channels are local or shared between two independent settings.
+                        // Respect the OS block without overwriting either saved preference.
+                        return channelId;
+                    }
                     if (isInApp && importance != channelImportance) {
                         shouldOverwrite = true;
                     } else if (!newSettingsHash.equals(settings)) {
@@ -4148,21 +4126,22 @@ public class NotificationsController extends BaseController implements Notificat
                                 if (!isInApp) {
                                     if (type == TYPE_STORIES) {
                                         editor.putBoolean("EnableAllStories", false);
-                                    } else if (type == TYPE_REACTIONS_MESSAGES) {
-                                        editor.putBoolean("EnableReactionsMessages", true);
-                                        editor.putBoolean("EnableReactionsStories", true);
                                     } else {
                                         editor.putInt(getGlobalNotificationsKey(type), Integer.MAX_VALUE);
                                     }
+                                    editor.apply();
+                                    editor = null;
                                     updateServerNotificationsSettings(type);
                                 }
                             } else {
                                 if (type == TYPE_STORIES) {
-                                    editor.putBoolean("stories_" + NotificationsController.getSharedPrefKey(dialogId, 0), false);
+                                    editor.putBoolean("stories_" + NotificationsController.getSharedPrefKey(dialogId, topicId, true), false);
                                 } else {
-                                    editor.putInt("notify2_" + NotificationsController.getSharedPrefKey(dialogId, 0), 2);
+                                    editor.putInt("notify2_" + NotificationsController.getSharedPrefKey(dialogId, topicId, true), 2);
                                 }
-                                updateServerNotificationsSettings(dialogId, 0, true);
+                                editor.apply();
+                                editor = null;
+                                updateServerNotificationsSettings(dialogId, topicId, true);
                             }
                             edited = true;
                         } else if (channelImportance != importance) {
@@ -4181,10 +4160,7 @@ public class NotificationsController extends BaseController implements Notificat
                                 if (isDefault) {
                                     if (type == TYPE_STORIES) {
                                         editor.putBoolean("EnableAllStories", true);
-                                    } else if (type == TYPE_REACTIONS_MESSAGES) {
-                                        editor.putBoolean("EnableReactionsMessages", true);
-                                        editor.putBoolean("EnableReactionsStories", true);
-                                    } else {
+                                    } else if (type != TYPE_REACTIONS_MESSAGES && type != TYPE_REACTIONS_STORIES) {
                                         editor.putInt(getGlobalNotificationsKey(type), 0);
                                     }
                                     if (type == TYPE_CHANNEL) {
@@ -4202,8 +4178,9 @@ public class NotificationsController extends BaseController implements Notificat
                                     if (type == TYPE_STORIES) {
                                         editor.putBoolean("stories_" + dialogId, true);
                                     } else {
-                                        editor.putInt("notify2_" + dialogId, 0);
-                                        editor.remove("notifyuntil_" + dialogId);
+                                        String dialogKey = getSharedPrefKey(dialogId, topicId, true);
+                                        editor.putInt("notify2_" + dialogKey, 0);
+                                        editor.remove("notifyuntil_" + dialogKey);
                                         editor.putInt("priority_" + dialogId, priority);
                                     }
                                 }

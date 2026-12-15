@@ -142,6 +142,36 @@ namespace {
         videoCapturePlatformContexts.erase(videoCapture);
         videoCaptureSinks.erase(videoCapture);
     }
+
+    // Register and consume under the same lock, but never invoke a callback while holding it.
+    std::mutex descriptionTasksMutex;
+
+    void addDescriptionTask(
+            AndroidContext *context,
+            std::shared_ptr<RequestMediaChannelDescriptionTask> task) {
+        if (context == nullptr || task == nullptr) {
+            return;
+        }
+        std::lock_guard<std::mutex> lock(descriptionTasksMutex);
+        context->descriptionTasks.push_back(std::move(task));
+    }
+
+    std::shared_ptr<RequestMediaChannelDescriptionTask> takeDescriptionTask(
+            AndroidContext *context,
+            RequestMediaChannelDescriptionTask *task) {
+        if (context == nullptr || task == nullptr) {
+            return nullptr;
+        }
+        std::lock_guard<std::mutex> lock(descriptionTasksMutex);
+        for (auto iter = context->descriptionTasks.begin(); iter != context->descriptionTasks.end(); ++iter) {
+            if (iter->get() == task) {
+                auto result = std::move(*iter);
+                context->descriptionTasks.erase(iter);
+                return result;
+            }
+        }
+        return nullptr;
+    }
 }
 
 namespace tgvoip{
@@ -713,7 +743,7 @@ JNIEXPORT jlong JNICALL Java_org_telegram_messenger_voip_NativeInstance_makeGrou
         };
         descriptor.requestMediaChannelDescriptions = [platformContext](std::vector<uint32_t> const &ssrcs, std::function<void(std::vector<MediaChannelDescription> &&)> callback) -> std::shared_ptr<RequestMediaChannelDescriptionTask> {
             std::shared_ptr<RequestMediaChannelDescriptionTaskJava> task = std::make_shared<RequestMediaChannelDescriptionTaskJava>(platformContext, callback);
-            ((AndroidContext *) platformContext.get())->descriptionTasks.push_back(task);
+            addDescriptionTask(static_cast<AndroidContext *>(platformContext.get()), task);
             tgvoip::jni::DoWithJNI([platformContext, ssrcs, task](JNIEnv *env) {
                 unsigned int size = ssrcs.size();
                 jintArray intArray = env->NewIntArray(size);
@@ -725,7 +755,7 @@ JNIEXPORT jlong JNICALL Java_org_telegram_messenger_voip_NativeInstance_makeGrou
                 env->SetIntArrayRegion(intArray, 0, size, intFill);
 
                 jobject globalRef = ((AndroidContext *) platformContext.get())->getJavaGroupInstance();
-                env->CallVoidMethod(globalRef, env->GetMethodID(NativeInstanceClass, "onParticipantDescriptionsRequired", "(J[I)V"), (jlong) task.get(), intArray);
+                env->CallVoidMethod(globalRef, env->GetMethodID(NativeInstanceClass, "onParticipantDescriptionsRequired", "(J[I)V"), reinterpret_cast<jlong>(static_cast<RequestMediaChannelDescriptionTask *>(task.get())), intArray);
                 env->DeleteLocalRef(intArray);
             });
             return task;
@@ -1345,17 +1375,14 @@ JNIEXPORT jboolean JNICALL Java_org_telegram_messenger_voip_NativeInstance_playL
 extern "C"
 JNIEXPORT void JNICALL Java_org_telegram_messenger_voip_NativeInstance_onMediaDescriptionAvailable(JNIEnv *env, jobject obj, jlong taskPtr, jobjectArray arr) {
     InstanceHolder *instance = getInstanceHolder(env, obj);
-    if (instance->groupNativeInstance == nullptr) {
+    if (instance == nullptr || instance->groupNativeInstance == nullptr) {
         return;
     }
-    auto task = reinterpret_cast<RequestMediaChannelDescriptionTaskJava *>(taskPtr);
-    task->call(env, arr);
-    auto context = (AndroidContext *) instance->_platformContext.get();
-    for (auto iter = context->descriptionTasks.begin(); iter != context->descriptionTasks.end(); iter++) {
-        if (reinterpret_cast<intptr_t>(iter->get()) == taskPtr) {
-            context->descriptionTasks.erase(iter);
-            break;
-        }
+    auto context = static_cast<AndroidContext *>(instance->_platformContext.get());
+    auto task = std::static_pointer_cast<RequestMediaChannelDescriptionTaskJava>(
+            takeDescriptionTask(context, reinterpret_cast<RequestMediaChannelDescriptionTask *>(taskPtr)));
+    if (task != nullptr) {
+        task->call(env, arr);
     }
 }
 

@@ -769,13 +769,14 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 }
             } else if (position == notificationsServiceRow) {
                 SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
-                enabled = preferences.getBoolean("pushService", getMessagesController().config.keepAliveService.get())
-                        || org.telegram.messenger.ApplicationLoader.shouldRunPushService();
+                enabled = ApplicationLoader.shouldRunPushService();
                 boolean next = !enabled;
                 SharedPreferences.Editor editor = preferences.edit();
                 editor.putBoolean("pushService", next);
-                if (!next) {
-                    xyz.nextalone.nagram.NaConfig.INSTANCE.getHybridPush().setConfigBool(false);
+                // In remote mode the local service is the hybrid option. Keep the
+                // independent background connection preference intact in both directions.
+                if (!next || xyz.nextalone.nagram.NaConfig.INSTANCE.getPushServiceType().Int() != 0) {
+                    xyz.nextalone.nagram.NaConfig.INSTANCE.getHybridPush().setConfigBool(next);
                 }
                 editor.commit();
                 ApplicationLoader.startPushService();

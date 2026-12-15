@@ -1,15 +1,25 @@
 package app.heartgram.animations;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.graphics.BlurMaskFilter;
 import android.graphics.Color;
+import android.os.Build;
 import android.text.Editable;
+import android.text.InputType;
+import android.text.Layout;
+import android.text.NoCopySpan;
 import android.text.Spannable;
 import android.text.TextPaint;
 import android.text.TextWatcher;
 import android.text.style.CharacterStyle;
 import android.text.style.UpdateAppearance;
+import android.view.View;
+import android.view.inputmethod.BaseInputConnection;
 import android.widget.EditText;
+
+import java.util.ArrayList;
 
 import app.heartgram.HeartGramPrefs;
 
@@ -30,7 +40,9 @@ public final class TextAnimation {
     }
 
     public static boolean enabled() {
-        return !HeartGramPrefs.weakDeviceMode() && HeartGramPrefs.prefs().getBoolean("ta_enabled", false);
+        return HeartGramPrefs.prefs().getBoolean("ta_enabled", false)
+                && !HeartGramPrefs.weakDeviceMode()
+                && (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled());
     }
 
     static int preset() {
@@ -73,130 +85,206 @@ public final class TextAnimation {
     /** Вешается на поле ввода сообщения. */
     public static void attach(EditText et) {
         if (et != null) {
-            et.addTextChangedListener(new Watcher(et));
+            Watcher watcher = new Watcher(et);
+            et.addTextChangedListener(watcher);
+            et.addOnAttachStateChangeListener(watcher);
         }
     }
 
-    private static final class Watcher implements TextWatcher {
+    // A visual effect must never split a surrogate, accent, flag or joined emoji,
+    // or draw a raw character out of a replacement / spoiler span.
+    private static boolean plainUnit(char c) {
+        switch (Character.getType(c)) {
+            case Character.SURROGATE:
+            case Character.FORMAT:
+            case Character.CONTROL:
+            case Character.NON_SPACING_MARK:
+            case Character.COMBINING_SPACING_MARK:
+            case Character.ENCLOSING_MARK:
+            case Character.OTHER_SYMBOL:
+                return false;
+            default:
+                return true;
+        }
+    }
+
+    private static boolean simpleRange(Editable text, int start, int end) {
+        if (start < 0 || start >= end || end > text.length()) return false;
+        int a = BaseInputConnection.getComposingSpanStart(text);
+        int b = BaseInputConnection.getComposingSpanEnd(text);
+        if (a >= 0 && b >= 0 && Math.min(a, b) < end && Math.max(a, b) > start) return false;
+        if (end < text.length() && !plainUnit(text.charAt(end))) return false;
+        if (start > 0 && text.charAt(start - 1) == '\u200d') return false;
+        for (int i = start; i < end; i++) {
+            if (!plainUnit(text.charAt(i))) return false;
+        }
+        for (CharacterStyle style : text.getSpans(start, end, CharacterStyle.class)) {
+            if (!(style instanceof AppearSpan)) return false;
+        }
+        return true;
+    }
+
+    // Shared by the active effects of this editor only. No filter allocation per glyph/frame.
+    private static final class BlurCache {
+        private BlurMaskFilter[] filters;
+
+        BlurMaskFilter get(float radius) {
+            int i = Math.min(64, Math.round(radius * 4f));
+            if (i <= 2) return null;
+            if (filters == null) filters = new BlurMaskFilter[65];
+            if (filters[i] == null) {
+                filters[i] = new BlurMaskFilter(i / 4f, BlurMaskFilter.Blur.NORMAL);
+            }
+            return filters[i];
+        }
+    }
+
+    private static final class Watcher extends AnimatorListenerAdapter implements TextWatcher, View.OnAttachStateChangeListener {
+        private static final int MAX_ACTIVE = 6;
         private final EditText view;
+        private final ArrayList<Animator> active = new ArrayList<>();
+        private final BlurCache filters = new BlurCache();
+        private Editable source;
+        private Ghost pending;
+        private int pendingAddStart = -1;
+        private int pendingAddEnd;
 
         Watcher(EditText view) {
             this.view = view;
         }
 
-        /** Стираемые буквы (до изменения): текст и позиции в координатах поля. */
-        private Ghost pending;
-        private int pendingAddStart = -1;
-        private int pendingAddEnd = -1;
+        private boolean ready() {
+            if (!view.isAttachedToWindow() || !view.isShown() || !view.hasFocus()
+                    || !view.hasWindowFocus() || view.hasSelection()) return false;
+            int type = view.getInputType();
+            int variation = type & InputType.TYPE_MASK_VARIATION;
+            if ((type & InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_NUMBER) {
+                return variation != InputType.TYPE_NUMBER_VARIATION_PASSWORD;
+            }
+            return variation != InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    && variation != InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                    && variation != InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD;
+        }
+
+        private void start(ValueAnimator animator) {
+            if (active.size() >= MAX_ACTIVE) active.get(0).cancel();
+            active.add(animator);
+            animator.addListener(this);
+            animator.start();
+        }
+
+        @Override
+        public void onAnimationEnd(Animator animation) {
+            active.remove(animation);
+        }
+
+        private void stop() {
+            source = null;
+            pending = null;
+            pendingAddStart = -1;
+            while (!active.isEmpty()) active.remove(active.size() - 1).cancel();
+        }
+
+        @Override
+        public void onViewAttachedToWindow(View v) {}
+
+        @Override
+        public void onViewDetachedFromWindow(View v) {
+            stop();
+        }
 
         @Override
         public void beforeTextChanged(CharSequence s, int start, int count, int after) {
             pending = null;
             pendingAddStart = -1;
-            pendingAddEnd = -1;
-            if (!enabled() || !deleteAnim() || count <= after || isPassword()) {
+            source = null;
+            if (!enabled() || !ready() || !(s instanceof Editable)) {
+                if (!active.isEmpty()) stop();
                 return;
             }
-            // убирается [start + after, start + count)
-            int from = start + after, to = Math.min(start + count, from + 160);
-            android.text.Layout layout = view.getLayout();
-            if (layout == null || to > s.length() || from >= to) {
-                return;
-            }
+            source = (Editable) s;
+            // Do not turn autocorrection, IME recomposition or a large clear into flying glyphs.
+            if (after != 0 || count <= 0 || count > 32 || !deleteAnim() || MessageAnimations.comfort()
+                    || !simpleRange(source, start, start + count)) return;
+            Layout layout = view.getLayout();
+            if (layout == null || layout.getText() != s) return;
             try {
-                Ghost g = new Ghost(view);
+                Ghost g = new Ghost(this, count);
                 float dx = view.getTotalPaddingLeft() - view.getScrollX();
                 float dy = view.getTotalPaddingTop() - view.getScrollY();
-                for (int i = from; i < to; i++) {
+                for (int i = start; i < start + count; i++) {
                     char c = s.charAt(i);
-                    if (Character.isWhitespace(c) || Character.isLowSurrogate(c)) {
-                        continue;
-                    }
-                    int end = Character.isHighSurrogate(c) && i + 1 < s.length() ? i + 2 : i + 1;
+                    if (Character.isWhitespace(c)) continue;
                     int line = layout.getLineForOffset(i);
-                    g.add(s.subSequence(i, end).toString(), layout.getPrimaryHorizontal(i) + dx,
-                            layout.getLineBaseline(line) + dy);
+                    // The native layout owns bidi shaping; never redraw a joined run letter by letter.
+                    if (layout.getParagraphDirection(line) != Layout.DIR_LEFT_TO_RIGHT || layout.isRtlCharAt(i)) return;
+                    g.add(c, layout.getPrimaryHorizontal(i) + dx, layout.getLineBaseline(line) + dy);
                 }
-                pending = g.isEmpty() ? null : g;
-            } catch (Throwable t) {
-                pending = null;
+                if (g.n > 0) pending = g;
+            } catch (IndexOutOfBoundsException ignored) {
+                // A stale layout during relayout is not a reason to interrupt editing.
             }
-        }
-
-        private boolean isPassword() {
-            return view.getInputType() != 0
-                    && (view.getInputType() & android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD) != 0;
         }
 
         @Override
         public void onTextChanged(CharSequence s, int start, int before, int count) {
+            if (source == null) return;
+            if (source != s || !ready() || (before > 0 && count > 0)) {
+                // setText swaps buffers. An IME replacement may keep the same buffer and
+                // retain the previous letter's span over a newly corrected word.
+                stop();
+                return;
+            }
             if (pending != null) {
                 Ghost g = pending;
                 pending = null;
                 g.start(DURATION_MS[duration()], blur());
             }
-            // набор, свайп-ввод целым словом и подсказки клавиатуры: запоминаем диапазон и вешаем спан в afterTextChanged
-            if (!enabled() || count <= before || count - before > 80 || isPassword() || !(s instanceof Spannable)) {
-                return;
+            if (count > 0 && count <= 80) {
+                pendingAddStart = start;
+                pendingAddEnd = start + count;
             }
-            int from = start + before;
-            int to = start + count;
-            if (from < 0 || from >= to || to > s.length()) {
-                return;
-            }
-            for (int i = from; i < to; i++) {
-                char c = s.charAt(i);
-                if (c == '\n' || c == '\r' || c == '\uFEFF') {
-                    return;
-                }
-            }
-            pendingAddStart = from;
-            pendingAddEnd = to;
         }
 
         @Override
         public void afterTextChanged(Editable s) {
             int from = pendingAddStart;
             int to = pendingAddEnd;
+            Editable original = source;
+            source = null;
             pendingAddStart = -1;
-            pendingAddEnd = -1;
-            if (from < 0 || from >= to || s == null || to > s.length() || !enabled() || view.hasSelection()) {
+            if (s == null || original != s || from < 0 || !ready()) return;
+            if (!simpleRange(s, from, to)) {
+                // A combining mark can extend a previously animated letter.
+                stop();
                 return;
             }
-            try {
-                AppearSpan span = new AppearSpan(character(), blur(), view.getTextSize());
-                s.setSpan(span, from, to, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-                ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
-                a.setDuration(DURATION_MS[duration()]);
-                a.addUpdateListener(v -> {
-                    span.progress = (float) v.getAnimatedValue();
-                    Editable e = view.getText();
-                    int s0 = e == null ? -1 : e.getSpanStart(span);
-                    int s1 = e == null ? -1 : e.getSpanEnd(span);
-                    if (s0 >= 0 && s1 > s0 && s1 <= e.length()) {
-                        if (!view.hasSelection()) {
-                            // повторный setSpan сбрасывает кэш отрисовки блока текста у EditText
-                            e.setSpan(span, s0, s1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-                        } else {
-                            view.invalidate();
-                        }
-                    } else {
-                        v.cancel();
-                    }
-                });
-                a.addListener(new android.animation.AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(android.animation.Animator animation) {
-                        Editable e = view.getText();
-                        if (e != null) {
-                            e.removeSpan(span);
-                        }
-                        view.invalidate();
-                    }
-                });
-                a.start();
-            } catch (Throwable ignored) {
-            }
+            boolean comfort = MessageAnimations.comfort();
+            AppearSpan span = new AppearSpan(comfort ? 0 : character(),
+                    !comfort && blur() ? filters : null, view.getTextSize(), comfort);
+            ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
+            a.setDuration(comfort ? 120 : DURATION_MS[duration()]);
+            a.addUpdateListener(v -> {
+                int lo = s.getSpanStart(span);
+                int hi = s.getSpanEnd(span);
+                if (!ready() || view.getText() != s || lo < 0 || hi <= lo || hi > s.length()) {
+                    v.cancel();
+                    return;
+                }
+                span.progress = (float) v.getAnimatedValue();
+                // Rebind only our own visual span, never a keyboard composing or formatting span.
+                s.setSpan(span, lo, hi, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+            });
+            a.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    span.progress = 1f;
+                    s.removeSpan(span);
+                    view.invalidate();
+                }
+            });
+            s.setSpan(span, from, to, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+            start(a);
         }
     }
 
@@ -204,24 +292,27 @@ public final class TextAnimation {
     static final class Ghost extends android.graphics.drawable.Drawable {
         private final EditText view;
         private final TextPaint paint;
-        private final java.util.ArrayList<String> chars = new java.util.ArrayList<>();
-        private final java.util.ArrayList<float[]> pos = new java.util.ArrayList<>();
+        private final Watcher owner;
+        private final char[] chars;
+        private final float[] pos;
+        private int n;
         private float progress;
         private boolean blur;
 
-        Ghost(EditText view) {
-            this.view = view;
+        Ghost(Watcher owner, int capacity) {
+            this.owner = owner;
+            this.view = owner.view;
+            chars = new char[capacity];
+            pos = new float[capacity * 2];
             this.paint = new TextPaint(view.getPaint());
             paint.setColor(view.getCurrentTextColor());
         }
 
-        void add(String c, float x, float y) {
-            chars.add(c);
-            pos.add(new float[]{x, y});
-        }
-
-        boolean isEmpty() {
-            return chars.isEmpty();
+        void add(char c, float x, float y) {
+            chars[n] = c;
+            pos[2 * n] = x;
+            pos[2 * n + 1] = y;
+            n++;
         }
 
         void start(int duration, boolean blur) {
@@ -230,31 +321,31 @@ public final class TextAnimation {
             view.getOverlay().add(this);
             ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
             // много букв (свайп по Backspace): волна дольше, но не затягивается
-            int n = chars.size();
             a.setDuration(Math.max(120, (int) (duration * 0.55f)) + Math.min(n, 40) * 5); // коротко: буква не «висит»
             a.addUpdateListener(v -> {
+                if (!owner.ready()) {
+                    v.cancel();
+                    return;
+                }
                 progress = (float) v.getAnimatedValue();
                 invalidateSelf();
-                view.invalidate();
             });
-            a.addListener(new android.animation.AnimatorListenerAdapter() {
+            a.addListener(new AnimatorListenerAdapter() {
                 @Override
-                public void onAnimationEnd(android.animation.Animator animation) {
+                public void onAnimationEnd(Animator animation) {
                     view.getOverlay().remove(Ghost.this);
                 }
             });
-            a.start();
+            owner.start(a);
         }
 
         @Override
         public void draw(android.graphics.Canvas canvas) {
-            int n = chars.size();
             float size = view.getTextSize();
             int baseAlpha = Color.alpha(view.getCurrentTextColor());
             // волна справа налево: последняя буква уходит первой, как их стирает палец
             float spread = n > 1 ? Math.min(0.45f, 0.025f * n) : 0f;
             float window = 1f - spread;
-            float lastBlur = -1f;
             for (int i = 0; i < n; i++) {
                 float delay = n > 1 ? spread * (n - 1 - i) / (n - 1) : 0f;
                 float p = Math.max(0f, Math.min(1f, (progress - delay) / window));
@@ -264,19 +355,14 @@ public final class TextAnimation {
                     continue;
                 }
                 paint.setAlpha(alpha);
-                // размытие квантуется, чтобы не создавать фильтр на каждую букву
-                float r = blur ? Math.round(size * 0.14f * eased * 4f) / 4f : 0f;
-                if (r != lastBlur) {
-                    paint.setMaskFilter(r > 0.5f ? new BlurMaskFilter(r, BlurMaskFilter.Blur.NORMAL) : null);
-                    lastBlur = r;
-                }
-                float[] xy = pos.get(i);
+                if (blur) paint.setMaskFilter(owner.filters.get(size * 0.14f * eased));
+                float x = pos[2 * i], y = pos[2 * i + 1];
                 float lift = -size * 0.30f * eased;
                 float drift = size * 0.12f * eased;
                 float scale = 1f - 0.30f * eased;
                 canvas.save();
-                canvas.scale(scale, scale, xy[0], xy[1] - size * 0.35f);
-                canvas.drawText(chars.get(i), xy[0] + drift, xy[1] + lift, paint);
+                canvas.scale(scale, scale, x, y - size * 0.35f);
+                canvas.drawText(chars, i, 1, x + drift, y + lift, paint);
                 canvas.restore();
             }
         }
@@ -296,23 +382,25 @@ public final class TextAnimation {
     }
 
     /** Буква в процессе появления: прозрачность, сдвиг и размытие по прогрессу. */
-    static final class AppearSpan extends CharacterStyle implements UpdateAppearance {
+    static final class AppearSpan extends CharacterStyle implements UpdateAppearance, NoCopySpan {
         float progress;
         private final int character;
-        private final boolean blur;
+        private final BlurCache filters;
         private final float size;
+        private final boolean comfort;
 
-        AppearSpan(int character, boolean blur, float size) {
+        AppearSpan(int character, BlurCache filters, float size, boolean comfort) {
             this.character = character;
-            this.blur = blur;
+            this.filters = filters;
             this.size = size;
+            this.comfort = comfort;
         }
 
         @Override
         public void updateDrawState(TextPaint tp) {
             float p = Math.max(0f, Math.min(1f, progress));
             float eased = 1f - (1f - p) * (1f - p);
-            tp.setAlpha((int) (tp.getAlpha() * eased));
+            tp.setAlpha((int) (tp.getAlpha() * (comfort ? 0.65f + 0.35f * eased : eased)));
             float shift;
             switch (character) {
                 case 1:
@@ -331,11 +419,9 @@ public final class TextAnimation {
                     shift = 0;
             }
             tp.baselineShift -= (int) shift;
-            if (blur && p < 1f) {
-                float r = size * 0.18f * (1f - eased);
-                if (r > 0.5f) {
-                    tp.setMaskFilter(new BlurMaskFilter(r, BlurMaskFilter.Blur.NORMAL));
-                }
+            if (filters != null && p < 1f) {
+                BlurMaskFilter filter = filters.get(size * 0.18f * (1f - eased));
+                if (filter != null) tp.setMaskFilter(filter);
             }
         }
     }

@@ -492,7 +492,7 @@ public class ProfileActionsView extends View {
         }
 
         final boolean hasGlass = glassFactory != null;
-        final boolean themeColors = !hasColorById && Theme.isCurrentThemeMonet(resourcesProvider);
+        final boolean themeColors = !hasColorById && MonetUtils.isSupported() && Theme.isCurrentThemeMonet(resourcesProvider);
         final float useFilledWhiteIcon = getFilledIconProgress(themeColors || isButtonColorLight());
         final boolean dark = Theme.isCurrentThemeDark();
         final int filledColor = ColorUtils.blendARGB(textColor, Color.WHITE, parentExpanded);
@@ -501,7 +501,8 @@ public class ProfileActionsView extends View {
         final int labelColor = hasColorById ? filledColor : ColorUtils.blendARGB(Theme.getColor(Theme.key_profile_title, resourcesProvider), Color.WHITE, parentExpanded);
         final int flatTonalColor = ColorUtils.blendARGB(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider), accentColor, dark ? 0.22f : 0.14f);
         final int fallbackContainer = (!hasColorById && !hasGlass) ? ColorUtils.blendARGB(flatTonalColor, paint.getColor(), useFilledWhiteIcon) : paint.getColor();
-        final int containerColor = themeColors ? ColorUtils.blendARGB(MonetUtils.getSecondaryContainerColor(dark), paint.getColor(), useFilledWhiteIcon) : fallbackContainer;
+        final int monetContainerColor = themeColors ? MonetUtils.getSecondaryContainerColor(dark) : 0;
+        final int containerColor = themeColors ? ColorUtils.blendARGB(monetContainerColor, paint.getColor(), useFilledWhiteIcon) : fallbackContainer;
         final boolean drawGradient = !themeColors && radialGradient != null;
 
         final int stateLayerColor = ProfileUiHelper.getStateLayerColor(contentColor);
@@ -532,7 +533,6 @@ public class ProfileActionsView extends View {
                     shaderPaint.setAlpha(wasAlpha);
                 }
             } else if (themeColors && useFilledWhiteIcon < 1f) {
-                final int monetContainerColor = MonetUtils.getSecondaryContainerColor(dark);
                 containerPaint.setColor(monetContainerColor);
                 containerPaint.setAlpha((int) (Color.alpha(monetContainerColor) * alpha * (1f - useFilledWhiteIcon)));
                 canvas.drawRoundRect(action.container, r, r, containerPaint);

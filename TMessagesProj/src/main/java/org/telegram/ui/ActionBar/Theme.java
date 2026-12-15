@@ -3919,9 +3919,6 @@ public class Theme {
             themeInfo = new ThemeInfo();
             themeInfo.name = "Monet Light";
             themeInfo.assetName = monetAssetName("monet_light");
-            themeInfo.previewBackgroundColor = MonetHelper.getColor("surface_light");
-            themeInfo.previewInColor = MonetHelper.getColor("neutral_95");
-            themeInfo.previewOutColor = MonetHelper.getColor("primary_container_light");
             themeInfo.sortIndex = 6;
             themes.add(themeInfo);
             themesDict.put("Monet Light", themeInfo);
@@ -3929,9 +3926,6 @@ public class Theme {
             themeInfo = new ThemeInfo();
             themeInfo.name = "Monet Dark";
             themeInfo.assetName = monetAssetName("monet_dark");
-            themeInfo.previewBackgroundColor = MonetHelper.getColor("surface_dark");
-            themeInfo.previewInColor = MonetHelper.getColor("neutral_20");
-            themeInfo.previewOutColor = MonetHelper.getColor("primary_dark");
             themeInfo.sortIndex = 7;
             themes.add(themeInfo);
             themesDict.put("Monet Dark", themeInfo);
@@ -3939,12 +3933,10 @@ public class Theme {
             themeInfo = new ThemeInfo();
             themeInfo.name = "Monet AMOLED";
             themeInfo.assetName = monetAssetName("monet_amoled");
-            themeInfo.previewBackgroundColor = MonetHelper.getColor("black");
-            themeInfo.previewInColor = MonetHelper.getColor("neutral_10");
-            themeInfo.previewOutColor = MonetHelper.getColor("primary_dark");
             themeInfo.sortIndex = 8;
             themes.add(themeInfo);
             themesDict.put("Monet AMOLED", themeInfo);
+            refreshMonetPreviews();
         }
 
         String themesString = themeConfig.getString("themes2", null);
@@ -5586,7 +5578,28 @@ public class Theme {
         return base + app.exteraless.appearance.AppearanceConfig.monetAssetSuffix() + ".attheme";
     }
 
+    /** Keep preview tokens in sync with chat_wallpaper, chat_inBubble and chat_outBubble in each asset. */
+    public static void refreshMonetPreviews() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+        boolean classic = "_gram".equals(app.exteraless.appearance.AppearanceConfig.monetAssetSuffix());
+        updateMonetPreview("Monet Light", classic ? "n1_50" : "surface_light",
+                classic ? "n1_10" : "neutral_95", classic ? "a1_600" : "primary_container_light");
+        updateMonetPreview("Monet Dark", classic ? "n1_900_80" : "surface_dark",
+                classic ? "n1_800_75" : "neutral_20", classic ? "a1_100" : "primary_dark");
+        updateMonetPreview("Monet AMOLED", classic ? "n1_1000" : "black",
+                classic ? "n1_900" : "neutral_10", classic ? "a1_100" : "primary_dark");
+    }
+
+    private static void updateMonetPreview(String name, String background, String incoming, String outgoing) {
+        ThemeInfo info = themesDict.get(name);
+        if (info == null) return;
+        info.previewBackgroundColor = MonetHelper.getColor(background);
+        info.previewInColor = MonetHelper.getColor(incoming);
+        info.previewOutColor = MonetHelper.getColor(outgoing);
+    }
+
     public static void reloadMonetThemes() {
+        refreshMonetPreviews();
         String[][] pairs = {
                 {"Monet Light", "monet_light"},
                 {"Monet Dark", "monet_dark"},

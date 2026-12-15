@@ -4655,6 +4655,7 @@ public class MessagesController extends BaseController implements NotificationCe
         offlineSent = false;
         registeringForPush = false;
         pushRegistrationId++;
+        lastBackgroundDifferenceSuccessElapsed = -1L;
         clearSimplePushRegistration();
         getDifferenceFirstSync = true;
         uploadingAvatar = null;
@@ -14692,19 +14693,8 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void unregistedPush() {
-        if (getUserConfig().registeredForPush && SharedConfig.pushString.length() == 0) {
-            TL_account.unregisterDevice req = new TL_account.unregisterDevice();
-            req.token = SharedConfig.pushString;
-            req.token_type = SharedConfig.pushType;
-            for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-                UserConfig userConfig = UserConfig.getInstance(a);
-                if (a != currentAccount && userConfig.isClientActivated()) {
-                    req.other_uids.add(userConfig.getClientUserId());
-                }
-            }
-            getConnectionsManager().sendRequest(req, (response, error) -> {
-
-            });
+        if (getUserConfig().registeredForPush && !TextUtils.isEmpty(SharedConfig.pushString)) {
+            unregisterPush(SharedConfig.pushType, SharedConfig.pushString);
         }
     }
 
@@ -15479,6 +15469,8 @@ public class MessagesController extends BaseController implements NotificationCe
         getDifference(getMessagesStorage().getLastPtsValue(), getMessagesStorage().getLastDateValue(), getMessagesStorage().getLastQtsValue(), false);
     }
 
+    volatile long lastBackgroundDifferenceSuccessElapsed = -1L;
+
     void getDifferenceForBackgroundPush() {
         getDifference(getMessagesStorage().getLastPtsValue(), getMessagesStorage().getLastDateValue(),
                 getMessagesStorage().getLastQtsValue(), false, true);
@@ -15541,6 +15533,9 @@ public class MessagesController extends BaseController implements NotificationCe
                         + (error == null ? "ok" : "RPC " + error.code));
             }
             if (backgroundPushSync) {
+                if (error == null && response != null && !(response instanceof TLRPC.TL_updates_differenceSlice)) {
+                    lastBackgroundDifferenceSuccessElapsed = SystemClock.elapsedRealtime();
+                }
                 PushDiagnostics.record("Account " + currentAccount + " difference reply: " + (error == null ? "ok" : "RPC " + error.code));
                 notificationsPreferences.edit().putLong("lastBackgroundDifferenceReply", System.currentTimeMillis())
                         .putInt("lastBackgroundDifferenceError", error == null ? 0 : error.code).apply();

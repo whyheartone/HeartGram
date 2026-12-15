@@ -2,7 +2,7 @@ package com.exteragram.messenger.utils.ui
 
 import android.os.Build
 import androidx.annotation.ColorInt
-import org.telegram.messenger.ApplicationLoader
+import tw.nekomimi.nekogram.helpers.MonetHelper
 
 object MonetUtils {
 
@@ -12,32 +12,17 @@ object MonetUtils {
     @JvmStatic
     @ColorInt
     fun getSecondaryContainerColor(isDark: Boolean): Int {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            return ApplicationLoader.applicationContext.getColor(
-                if (isDark) android.R.color.system_secondary_container_dark else android.R.color.system_secondary_container_light
-            )
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            return ApplicationLoader.applicationContext.getColor(
-                if (isDark) android.R.color.system_accent2_700 else android.R.color.system_accent2_100
-            )
-        }
-        return 0
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0
+        // Resolve through the same custom seed and OEM role checks as .attheme.
+        return MonetHelper.getColorOrNull(if (isDark) "secondary_container_dark" else "secondary_container_light")
+            ?: if (isDark) 0xff4a4458.toInt() else 0xffe8def8.toInt()
     }
 
     @JvmStatic
     @ColorInt
     fun getOnSecondaryContainerColor(isDark: Boolean): Int {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            return ApplicationLoader.applicationContext.getColor(
-                if (isDark) android.R.color.system_on_secondary_container_dark else android.R.color.system_on_secondary_container_light
-            )
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            return ApplicationLoader.applicationContext.getColor(
-                if (isDark) android.R.color.system_accent2_100 else android.R.color.system_accent2_900
-            )
-        }
-        return 0
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0
+        return MonetHelper.getColorOrNull(if (isDark) "on_secondary_container_dark" else "on_secondary_container_light")
+            ?: if (isDark) 0xffe8def8.toInt() else 0xff1d192b.toInt()
     }
 }

@@ -301,7 +301,9 @@ public class MonetHelper {
     private static final String ACTION_OVERLAY_CHANGED = "android.intent.action.OVERLAY_CHANGED";
     private static final HashMap<String, Integer> tokenCache = new HashMap<>();
     private static final OverlayChangeReceiver overlayChangeReceiver = new OverlayChangeReceiver();
-    private static int lastMonetColor = 0;
+    private static int cacheGeneration;
+    // Keep a raw system snapshot separate from the resolved (possibly custom) palette.
+    private static int[] lastSystemPalette;
 
     public static int getColor(String color) {
         Integer resolved = getColorOrNull(color);
@@ -329,8 +331,8 @@ public class MonetHelper {
             int tone = -1;
             int chroma = 100;
 
-            Matcher matcher = MODIFIER_PATTERN.matcher(rawColor);
-            if (matcher.find()) {
+            Matcher matcher = rawColor.indexOf('(') < 0 ? null : MODIFIER_PATTERN.matcher(rawColor);
+            if (matcher != null && matcher.find()) {
                 String base = matcher.group(1);
                 String params = matcher.group(2);
                 if (base == null || params == null) {
@@ -400,12 +402,15 @@ public class MonetHelper {
     public static void invalidateCache() {
         synchronized (tokenCache) {
             tokenCache.clear();
+            cacheGeneration++;
+            frameworkRolesTrusted = null;
         }
-        invalidateRoleTrust();
     }
 
     private static Integer resolveToken(String token) {
+        final int generation;
         synchronized (tokenCache) {
+            generation = cacheGeneration;
             Integer cached = tokenCache.get(token);
             if (cached != null) {
                 return cached;
@@ -414,7 +419,10 @@ public class MonetHelper {
         Integer resolved = computeToken(token);
         if (resolved != null) {
             synchronized (tokenCache) {
-                tokenCache.put(token, resolved);
+                // A background .attheme parse can finish after a seed or overlay change.
+                if (generation == cacheGeneration) {
+                    tokenCache.put(token, resolved);
+                }
             }
         }
         return resolved;
@@ -454,8 +462,13 @@ public class MonetHelper {
 
     public static void applyCustomSeed(int seed) {
         app.heartgram.HeartGramPrefs.prefs().edit().putInt("monet_seed", seed).apply();
+        lastSystemPalette = readSystemPalette();
+        refreshPalette();
+    }
+
+    private static void refreshPalette() {
         invalidateCache();
-        lastMonetColor = 0;
+        Theme.refreshMonetPreviews();
         Theme.ThemeInfo active = Theme.getActiveTheme();
         if (active == null || !active.isMonet()) return;
         boolean night = Theme.isCurrentThemeNight();
@@ -594,9 +607,12 @@ public class MonetHelper {
     private static final int ROLE_PROBE_TOLERANCE = 24;
 
     private static boolean frameworkRolesMatchPalettes() {
-        Boolean cached = frameworkRolesTrusted;
-        if (cached != null) {
-            return cached;
+        final int generation;
+        synchronized (tokenCache) {
+            if (frameworkRolesTrusted != null) {
+                return frameworkRolesTrusted;
+            }
+            generation = cacheGeneration;
         }
         boolean trusted = true;
         int checked = 0;
@@ -620,7 +636,11 @@ public class MonetHelper {
         if (checked == 0) {
             trusted = false;
         }
-        frameworkRolesTrusted = trusted;
+        synchronized (tokenCache) {
+            if (generation == cacheGeneration) {
+                frameworkRolesTrusted = trusted;
+            }
+        }
         return trusted;
     }
 
@@ -629,10 +649,6 @@ public class MonetHelper {
                 Math.abs(android.graphics.Color.red(a) - android.graphics.Color.red(b)),
                 Math.abs(android.graphics.Color.green(a) - android.graphics.Color.green(b))),
                 Math.abs(android.graphics.Color.blue(a) - android.graphics.Color.blue(b)));
-    }
-
-    private static void invalidateRoleTrust() {
-        frameworkRolesTrusted = null;
     }
 
     private static Integer resolveFrameworkRole(String role, String mode) {
@@ -719,14 +735,14 @@ public class MonetHelper {
     }
 
     private static int darkenByPercent(int color, int percent) {
-        int normalizedPercent = Math.clamp(percent, 1, 100);
+        int normalizedPercent = Math.max(1, Math.min(100, percent));
         if (normalizedPercent == 100) {
             return color;
         }
 
         float[] hsl = new float[3];
         ColorUtils.colorToHSL(color, hsl);
-        hsl[2] = Math.clamp(hsl[2] * normalizedPercent / 100f, 0f, 1f);
+        hsl[2] = Math.max(0f, Math.min(1f, hsl[2] * normalizedPercent / 100f));
 
         return ColorUtils.setAlphaComponent(ColorUtils.HSLToColor(hsl), Color.alpha(color));
     }
@@ -765,17 +781,8 @@ public class MonetHelper {
             if (intent == null || !ACTION_OVERLAY_CHANGED.equals(intent.getAction())) {
                 return;
             }
-            invalidateCache();
-            lastMonetColor = 0;
-            Theme.ThemeInfo activeTheme = Theme.getActiveTheme();
-            if (activeTheme == null || !activeTheme.isMonet()) {
-                return;
-            }
-            boolean isNight = Theme.isCurrentThemeNight();
-            Theme.applyTheme(activeTheme, isNight);
-            NotificationCenter.getGlobalInstance().postNotificationName(
-                    NotificationCenter.needSetDayNightTheme, activeTheme, isNight, null, -1
-            );
+            lastSystemPalette = readSystemPalette();
+            refreshPalette();
         }
 
         void register(Context context) {
@@ -795,35 +802,32 @@ public class MonetHelper {
      * Called in LaunchActivity.onResume()
      */
     public static void refreshMonetThemeIfChanged() {
-        // Quick check: if the current theme is not a Monet theme, return directly
-        Theme.ThemeInfo activeTheme = Theme.getActiveTheme();
-        if (activeTheme == null || !activeTheme.isMonet()) {
-            lastMonetColor = 0; // Reset to detect correctly when switching back to Monet theme
-            return;
+        int[] current = readSystemPalette();
+        if (current == null) return;
+        boolean changed = lastSystemPalette != null && !java.util.Arrays.equals(lastSystemPalette, current);
+        lastSystemPalette = current;
+        if (changed) {
+            refreshPalette();
         }
+    }
 
-        int currentColor = getColor("a1_600");
-
-        // Record the color only on the first call, do not trigger refresh
-        if (lastMonetColor == 0) {
-            lastMonetColor = currentColor;
-            return;
+    private static int[] readSystemPalette() {
+        Context context = ApplicationLoader.applicationContext;
+        if (context == null) return null;
+        // Never probe via getColor(): that would compare the cached color to itself
+        // whenever an OEM missed the overlay broadcast. Check inactive previews too.
+        try {
+            return new int[] {
+                    context.getColor(android.R.color.system_accent1_600),
+                    context.getColor(android.R.color.system_accent2_700),
+                    context.getColor(android.R.color.system_accent3_600),
+                    context.getColor(android.R.color.system_neutral1_900),
+                    context.getColor(android.R.color.system_neutral2_800),
+                    customSeed()
+            };
+        } catch (RuntimeException e) {
+            FileLog.e(e);
+            return null;
         }
-
-        // Return directly if the color has not changed
-        if (lastMonetColor == currentColor) {
-            return;
-        }
-
-        invalidateCache();
-
-        // Refresh theme
-        boolean isNight = Theme.isCurrentThemeNight();
-        Theme.applyTheme(activeTheme, isNight);
-        NotificationCenter.getGlobalInstance().postNotificationName(
-                NotificationCenter.needSetDayNightTheme, activeTheme, isNight, null, -1
-        );
-
-        lastMonetColor = currentColor;
     }
 }

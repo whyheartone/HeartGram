@@ -16,7 +16,14 @@ public final class Material3SwitchHelper {
     private static final float[] ICON_CROSS = {6f, 6f, 18f, 18f, 6f, 18f, 18f, 6f};
     private static final float[] ICON_CHECK = {4.5f, 13.1f, 9f, 17.6f, 9f, 17.6f, 19.8f, 6.8f};
     private static final Interpolator THUMB_INTERPOLATOR = new AccelerateDecelerateInterpolator();
-    private static final double[] lab = new double[3];
+    // A settings list normally paints the same palette on every row and animation frame.
+    // Key by resolved colors rather than theme identity (live previews animate in place).
+    private static final ThreadLocal<OffColors> offColors = new ThreadLocal<OffColors>() {
+        @Override
+        protected OffColors initialValue() {
+            return new OffColors();
+        }
+    };
 
     private Material3SwitchHelper() {
     }
@@ -42,40 +49,52 @@ public final class Material3SwitchHelper {
     }
 
     public static int unselectedTrackColor(int trackKey, Theme.ResourcesProvider resourcesProvider) {
-        return trackAtTone(trackKey, resourcesProvider, 90f, 22f);
+        return resolveOffColors(trackKey, resourcesProvider).track;
     }
 
     public static int unselectedThumbColor(int trackKey, Theme.ResourcesProvider resourcesProvider) {
-        int thumb = trackAtTone(trackKey, resourcesProvider, 50f, 60f);
-        if (Theme.isCurrentThemeMonet()) {
-            return thumb;
-        }
-        return ColorUtils.blendARGB(trackAtTone(trackKey, resourcesProvider, 90f, 22f), thumb,
-                isLightSurface(resourcesProvider) ? 0.55f : 0.8f);
+        return resolveOffColors(trackKey, resourcesProvider).thumb;
     }
 
     public static int selectedThumbColor(int thumbCheckedKey, Theme.ResourcesProvider resourcesProvider) {
-        if (Build.VERSION.SDK_INT >= 31 && Theme.isCurrentThemeMonet()) {
+        if (Build.VERSION.SDK_INT >= 31 && Theme.isCurrentThemeMonet(resourcesProvider)) {
             return Theme.getColor(Theme.key_switchTrackBlueThumbChecked, resourcesProvider);
         }
         return Theme.getColor(thumbCheckedKey, resourcesProvider);
     }
 
-    private static boolean isLightSurface(Theme.ResourcesProvider resourcesProvider) {
-        ColorUtils.colorToLAB(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider), lab);
-        return lab[0] > 50.0;
-    }
+    private static OffColors resolveOffColors(int trackKey, Theme.ResourcesProvider resourcesProvider) {
+        final int surface = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+        final int base = Theme.getColor(trackKey, resourcesProvider);
+        OffColors colors = offColors.get();
+        if (colors.valid && surface == colors.surface && base == colors.base) {
+            return colors;
+        }
 
-    private static int trackAtTone(int key, Theme.ResourcesProvider resourcesProvider, float lightTone, float darkTone) {
-        float tone = isLightSurface(resourcesProvider) ? lightTone : darkTone;
-        ColorUtils.colorToLAB(Theme.getColor(key, resourcesProvider), lab);
+        final double[] lab = colors.lab;
+        ColorUtils.colorToLAB(surface, lab);
+        boolean light = lab[0] > 50.0;
+        ColorUtils.colorToLAB(base, lab);
         double chroma = Math.hypot(lab[1], lab[2]);
         if (chroma > 32.0) {
             double k = 32.0 / chroma;
             lab[1] *= k;
             lab[2] *= k;
         }
-        return ColorUtils.LABToColor(tone, lab[1], lab[2]);
+        colors.track = ColorUtils.LABToColor(light ? 90 : 22, lab[1], lab[2]);
+        // Use the same contrasting outline tone as Monet. Blending it back into
+        // the track made the off thumb almost disappear on light custom themes.
+        colors.thumb = ColorUtils.LABToColor(light ? 50 : 60, lab[1], lab[2]);
+        colors.surface = surface;
+        colors.base = base;
+        colors.valid = true;
+        return colors;
+    }
+
+    private static final class OffColors {
+        final double[] lab = new double[3];
+        int surface, base, track, thumb;
+        boolean valid;
     }
 
     public static float thumbCenterX(int width, float progress) {

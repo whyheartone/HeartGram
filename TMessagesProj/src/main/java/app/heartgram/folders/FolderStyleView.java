@@ -15,7 +15,7 @@ import org.telegram.ui.ActionBar.Theme;
 import app.heartgram.HeartGramPrefs;
 
 /**
- * Выбор вида папок (как в opexGram): карточки с превью «Telegram», «Вкладки», «Кнопки», «Классика».
+ * Выбор вида папок (как в opexGram): карточки с превью «Telegram», «Вкладки», «Кнопки».
  * Нажатие сразу сохраняет выбор и вызывает onChange.
  */
 public final class FolderStyleView extends View {
@@ -80,36 +80,30 @@ public final class FolderStyleView extends View {
             c.clipRect(left, top, left + w, top + h);
             if (i == 0) {
                 paint.setColor(strip); // Telegram: общая капсула
-                c.drawRoundRect(new RectF(left + dp(5), cy - dp(10), left + w - dp(5), cy + dp(10)), dp(10), dp(10), paint);
-            } else if (i == 1 || i == 3) {
+                c.drawRoundRect(left + dp(5), cy - dp(10), left + w - dp(5), cy + dp(10), dp(10), dp(10), paint);
+            } else if (i == 1) {
                 paint.setColor(strip); // ровная полоса во всю ширину
                 c.drawRect(left, cy - dp(10), left + w, cy + dp(10), paint);
-                if (i == 1) {
-                    paint.setColor(grey);
-                    c.drawRect(left, cy + dp(10), left + w, cy + dp(10) + Math.max(1, dp(0.5f)), paint);
-                }
+                paint.setColor(grey);
+                c.drawRect(left, cy + dp(10), left + w, cy + dp(10) + Math.max(1, dp(0.5f)), paint);
             }
-            float pad = i == 1 || i == 3 ? 0 : dp(7);
+            float pad = i == 1 ? 0 : dp(7);
             float seg = (w - pad * 2) / 3f;
             for (int t = 0; t < 3; t++) {
                 float sx = left + pad + t * seg;
                 float cx = sx + seg / 2f;
-                RectF bar = new RectF(cx - dp(5), cy - dp(1.5f), cx + dp(5), cy + dp(1.5f));
                 if (t == 0 && i == 0) {
                     paint.setColor((accent & 0x00FFFFFF) | 0x40000000);
-                    c.drawRoundRect(new RectF(sx + dp(1), cy - dp(8), sx + seg - dp(1), cy + dp(8)), dp(8), dp(8), paint);
+                    c.drawRoundRect(sx + dp(1), cy - dp(8), sx + seg - dp(1), cy + dp(8), dp(8), dp(8), paint);
                 } else if (t == 0 && i == 1) {
                     paint.setColor(accent);
-                    c.drawRoundRect(new RectF(cx - dp(6), cy + dp(7), cx + dp(6), cy + dp(10)), dp(2), dp(2), paint);
-                } else if (t == 0 && i == 3) {
-                    paint.setColor(accent);
-                    c.drawRoundRect(new RectF(sx + dp(3), cy + dp(7), sx + seg - dp(3), cy + dp(10)), dp(2), dp(2), paint);
+                    c.drawRoundRect(cx - dp(6), cy + dp(7), cx + dp(6), cy + dp(10), dp(2), dp(2), paint);
                 } else if (i == 2) {
                     paint.setColor(t == 0 ? accent : strip);
-                    c.drawRoundRect(new RectF(sx + dp(1.5f), cy - dp(9), sx + seg - dp(1.5f), cy + dp(9)), dp(9), dp(9), paint);
+                    c.drawRoundRect(sx + dp(1.5f), cy - dp(9), sx + seg - dp(1.5f), cy + dp(9), dp(9), dp(9), paint);
                 }
                 paint.setColor(i == 2 && t == 0 ? tile : (t == 0 ? accent : grey));
-                c.drawRoundRect(bar, dp(2), dp(2), paint);
+                c.drawRoundRect(cx - dp(5), cy - dp(1.5f), cx + dp(5), cy + dp(1.5f), dp(2), dp(2), paint);
             }
             c.restore();
             // кружок выбора

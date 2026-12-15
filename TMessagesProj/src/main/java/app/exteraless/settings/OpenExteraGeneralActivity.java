@@ -919,9 +919,27 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
 
     private boolean osNotificationsEnabled() {
         try {
-            return NotificationManagerCompat.from(ApplicationLoader.applicationContext).areNotificationsEnabled();
+            Context context = ApplicationLoader.applicationContext;
+            if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) return false;
+            return NotificationManagerCompat.from(context).areNotificationsEnabled();
         } catch (Exception e) {
             return true;
+        }
+    }
+
+    private int blockedNotificationChannels() {
+        if (Build.VERSION.SDK_INT < 26) return -1;
+        try {
+            android.app.NotificationManager manager = ApplicationLoader.applicationContext.getSystemService(android.app.NotificationManager.class);
+            if (manager == null) return -1;
+            int blocked = 0;
+            for (android.app.NotificationChannel channel : manager.getNotificationChannels()) {
+                if (channel.getImportance() == android.app.NotificationManager.IMPORTANCE_NONE) blocked++;
+            }
+            return blocked;
+        } catch (RuntimeException ignored) {
+            return -1;
         }
     }
 
@@ -994,6 +1012,10 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         StringBuilder text = new StringBuilder();
         text.append(allowed ? (ru ? "Уведомления разрешены" : "Notifications allowed")
                 : (ru ? "Уведомления заблокированы в Android" : "Notifications blocked by Android"));
+        int blockedChannels = blockedNotificationChannels();
+        if (blockedChannels > 0) {
+            text.append(ru ? "\nОтключено каналов в Android: " : "\nBlocked Android channels: ").append(blockedChannels);
+        }
         text.append("\n").append(unrestricted ? (ru ? "Без ограничений батареи" : "Battery unrestricted")
                 : (ru ? "Включена оптимизация батареи" : "Battery optimization enabled"));
         text.append("\n").append(org.telegram.messenger.NotificationsService.isForegroundRunning()
@@ -1027,7 +1049,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         builder.setMessage(text);
         builder.setPositiveButton(ru ? "Скопировать отчёт" : "Copy report", (d, w) -> copyPushStatus());
         builder.setNeutralButton(getString(R.string.Settings), (d, w) -> {
-            if (!allowed) openAppSettings(ApplicationLoader.getApplicationId());
+            if (!allowed || blockedChannels > 0) openAppSettings(ApplicationLoader.getApplicationId());
             else if (!unrestricted) openBatteryOptimizationSettings();
             else if (isXiaomi()) showXiaomiPushHelper();
             else openAppSettings(ApplicationLoader.getApplicationId());
@@ -1080,9 +1102,9 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         text.append("play services: ")
                 .append(PushListenerController.getProvider().hasServices()).append('\n');
         text.append("gms version: ").append(gmsVersion()).append('\n');
-        text.append("keep alive: ").append(MessagesController
-                .getNotificationsSettings(UserConfig.selectedAccount)
-                .getBoolean("pushService", false)).append('\n');
+        text.append("keep alive: ").append(ApplicationLoader.shouldRunPushService()).append('\n');
+        int blockedChannels = blockedNotificationChannels();
+        if (blockedChannels >= 0) text.append("blocked Android channels: ").append(blockedChannels).append('\n');
         final long serviceStart = MessagesController.getGlobalNotificationsSettings().getLong("lastPushServiceStart", 0);
         text.append("foreground service running: ").append(org.telegram.messenger.NotificationsService.isForegroundRunning()).append('\n');
         text.append("foreground service last start: ")

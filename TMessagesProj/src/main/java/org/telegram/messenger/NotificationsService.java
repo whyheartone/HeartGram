@@ -16,7 +16,6 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
@@ -34,13 +33,16 @@ public class NotificationsService extends Service {
     private static final String CHANNEL_ID = "push_service_channel";
     private static final String CHANNEL_ID_QUIET = "push_service_channel_min";
     private static volatile boolean foregroundRunning;
+    private volatile boolean keepingAlive;
+    private boolean foregroundFailed;
 
     private final Runnable keepAliveRunnable = new Runnable() {
         @Override
         public void run() {
+            if (!keepingAlive) return;
             keepConnectionsAlive();
-            ApplicationLoader.catchUpBackgroundPush("service");
-            Utilities.stageQueue.postRunnable(this, 240_000L);
+            ApplicationLoader.syncBackgroundPush("service");
+            if (keepingAlive) Utilities.stageQueue.postRunnable(this, 240_000L);
         }
     };
 
@@ -55,27 +57,45 @@ public class NotificationsService extends Service {
         super.onCreate();
         ApplicationLoader.postInitApplication();
         goForeground();
-        if (!ApplicationLoader.shouldRunPushService()) {
+        if (foregroundFailed || !ApplicationLoader.shouldRunPushService()) {
             stopSelf();
             return;
         }
-        Utilities.stageQueue.cancelRunnable(keepAliveRunnable);
+        keepingAlive = true;
         Utilities.stageQueue.postRunnable(keepAliveRunnable);
     }
 
     private void keepConnectionsAlive() {
-        Utilities.stageQueue.postRunnable(() -> {
-            for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-                if (UserConfig.getInstance(a).isClientActivated()) {
-                    ConnectionsManager cm = ConnectionsManager.getInstance(a);
-                    cm.setPushConnectionEnabled(true);
-                    cm.resumeNetworkMaybe();
-                }
-            }
-        });
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (!UserConfig.getInstance(a).isClientActivated()) continue;
+            ConnectionsManager cm = ConnectionsManager.getInstance(a);
+            boolean enabled = cm.isPushConnectionEnabled(true);
+            cm.setPushConnectionEnabled(enabled);
+            if (enabled) cm.resumeNetworkMaybe();
+        }
     }
 
     private void goForeground() {
+        try {
+            showForegroundNotification();
+        } catch (RuntimeException e) {
+            foregroundFailed = true;
+            keepingAlive = false;
+            foregroundRunning = false;
+            Log.e("HeartGram", "Failed to start push service", e);
+            MessagesController.getGlobalNotificationsSettings().edit()
+                    .putLong("lastPushServiceStartFailure", System.currentTimeMillis()).apply();
+            PushDiagnostics.record("Push foreground unavailable: " + e.getClass().getSimpleName());
+            // Do not immediately launch this service again from onDestroy.
+            if (ApplicationLoader.shouldRunPushService() || ApplicationLoader.hasBackgroundPushAccount()) {
+                PushNetworkRecoveryJob.schedulePeriodic(this);
+                PushNetworkRecoveryJob.schedule(this);
+            }
+            app.exteraless.crash.CrashLog.reportFailure("push_foreground", e);
+        }
+    }
+
+    private void showForegroundNotification() {
         final boolean visible = NaConfig.INSTANCE.getPushServiceTypeInAppDialog().Bool();
         final String channelId = visible ? CHANNEL_ID : CHANNEL_ID_QUIET;
         NotificationManager notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -106,34 +126,28 @@ public class NotificationsService extends Service {
             builder.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED);
         }
         Notification notification = builder.build();
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                startForeground(9999, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING);
-            } else {
-                startForeground(9999, notification);
-            }
-            if (!foregroundRunning) {
-                MessagesController.getGlobalNotificationsSettings().edit()
-                        .putLong("lastPushServiceStart", System.currentTimeMillis()).apply();
-            }
-            if (!foregroundRunning) PushDiagnostics.record("Push service entered foreground");
-            foregroundRunning = true;
-            lastVisibleState = visible;
-        } catch (Throwable e) {
-            Log.e("HeartGram", "Failed to start push service", e);
-            if (e instanceof Exception) app.exteraless.crash.CrashLog.reportFailure("push_foreground", (Exception) e);
-            MessagesController.getGlobalNotificationsSettings().edit()
-                    .putLong("lastPushServiceStartFailure", System.currentTimeMillis()).apply();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(9999, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING);
+        } else {
+            startForeground(9999, notification);
         }
+        if (!foregroundRunning) {
+            MessagesController.getGlobalNotificationsSettings().edit()
+                    .putLong("lastPushServiceStart", System.currentTimeMillis()).apply();
+        }
+        if (!foregroundRunning) PushDiagnostics.record("Push service entered foreground");
+        foregroundRunning = true;
+        lastVisibleState = visible;
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         final boolean visible = NaConfig.INSTANCE.getPushServiceTypeInAppDialog().Bool();
-        if (lastVisibleState == null || lastVisibleState != visible) {
+        if (!foregroundFailed && (lastVisibleState == null || lastVisibleState != visible)) {
             goForeground();
         }
-        if (!ApplicationLoader.shouldRunPushService()) {
+        if (foregroundFailed || !ApplicationLoader.shouldRunPushService()) {
+            keepingAlive = false;
             try {
                 stopForeground(true);
             } catch (Throwable ignore) {
@@ -141,7 +155,6 @@ public class NotificationsService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        keepConnectionsAlive();
         return START_STICKY;
     }
 
@@ -161,6 +174,7 @@ public class NotificationsService extends Service {
     public void onDestroy() {
         PushDiagnostics.record("Push service destroyed");
         foregroundRunning = false;
+        keepingAlive = false;
         Utilities.stageQueue.cancelRunnable(keepAliveRunnable);
         super.onDestroy();
         try {
@@ -171,7 +185,7 @@ public class NotificationsService extends Service {
     }
 
     private void requestRestart() {
-        if (ApplicationLoader.shouldRunPushService()) {
+        if (!foregroundFailed && ApplicationLoader.shouldRunPushService()) {
             Intent intent = new Intent(this, AppStartReceiver.class).setAction("org.telegram.start");
             try {
                 sendBroadcast(intent);

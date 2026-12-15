@@ -29,11 +29,7 @@ public class GooglePushListenerServiceProvider implements PushListenerController
     @Override
     public void onRequestPushToken() {
         String currentPushString = SharedConfig.pushString;
-        if (!TextUtils.isEmpty(currentPushString)) {
-            if (BuildVars.DEBUG_PRIVATE_VERSION) {
-                FileLog.d("FCM regId = " + currentPushString);
-            }
-        } else {
+        if (TextUtils.isEmpty(currentPushString)) {
             FileLog.d("FCM Registration not found.");
         }
         Utilities.globalQueue.postRunnable(() -> {

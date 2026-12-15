@@ -492,33 +492,12 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
     }
 
     private static void startPushServiceInternal() {
-        SharedPreferences preferences = MessagesController.getNotificationsSettings(UserConfig.selectedAccount);
-        final int pushServiceType = NaConfig.INSTANCE.getPushServiceType().Int();
-        final boolean remoteFailed = TextUtils.isEmpty(SharedConfig.pushString)
-                && ("__FIREBASE_FAILED__".equals(SharedConfig.pushStringStatus)
-                || UnifiedPushService.UP_FAILED.equals(SharedConfig.pushStringStatus));
-        final boolean remotePush = pushServiceType != 0 && !remoteFailed
-                && PushListenerController.getProvider().hasServices();
-        final boolean hybrid = remotePush && NaConfig.INSTANCE.getHybridPush().Bool();
-        boolean enabled;
-        if (hybrid) {
-            enabled = preferences.getBoolean("pushService", true);
-        } else if (remotePush) {
-            enabled = false;
-        } else if (preferences.contains("pushService")) {
-            enabled = preferences.getBoolean("pushService", true);
-        } else {
-            // FCM по умолчанию; если Firebase не отдал токен (или выбран режим «В приложении»), работает своя служба
-            enabled = pushServiceType == 0 || remoteFailed
-                    || MessagesController.getMainSettings(UserConfig.selectedAccount).getBoolean("keepAliveService", false);
-            SharedPreferences.Editor editor = preferences.edit();
-            editor.putBoolean("pushService", enabled);
-            editor.apply();
-        }
+        // A temporary provider failure must not become a persisted user preference.
+        final boolean enabled = shouldRunPushService();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             if (UserConfig.getInstance(a).isClientActivated()) {
                 ConnectionsManager manager = ConnectionsManager.getInstance(a);
-                manager.setPushConnectionEnabled(manager.isPushConnectionEnabled());
+                manager.setPushConnectionEnabled(manager.isPushConnectionEnabled(enabled));
             }
         }
         if (enabled) {
@@ -532,11 +511,16 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
                     }
                 } catch (Exception e) {
                     Log.e("HeartGram", "Failed to start push service", e);
+                    PushNetworkRecoveryJob.schedule(applicationContext);
                     app.exteraless.crash.CrashLog.reportFailure("push_start", e);
                     MessagesController.getGlobalNotificationsSettings().edit()
                             .putLong("lastPushServiceStartFailure", System.currentTimeMillis()).apply();
                 }
-                schedulePushServiceAlarm();
+                try {
+                    schedulePushServiceAlarm();
+                } catch (RuntimeException e) {
+                    PushDiagnostics.record("Recovery alarm unavailable: " + e.getClass().getSimpleName());
+                }
                 PushNetworkRecoveryJob.schedulePeriodic(applicationContext);
                 if (!hasDefaultNetwork()) {
                     PushNetworkRecoveryJob.schedule(applicationContext);
@@ -551,8 +535,7 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
                 PushNetworkRecoveryJob.cancel(applicationContext);
             }
             if (applicationContext.stopService(new Intent(applicationContext, NotificationsService.class))) {
-                PushDiagnostics.record("Service stop requested by app, selected account=" + UserConfig.selectedAccount
-                        + ", remotePush=" + remotePush + ", hybrid=" + hybrid);
+                PushDiagnostics.record("Service stop requested by app, selected account=" + UserConfig.selectedAccount);
             }
 
             AlarmManager alarm = (AlarmManager) applicationContext.getSystemService(Context.ALARM_SERVICE);
@@ -614,7 +597,11 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
     static void onPushRecoveryAlarm() {
         pushRecoveryAlarm = null;
         if (shouldRunPushService()) {
-            schedulePushServiceAlarm();
+            try {
+                schedulePushServiceAlarm();
+            } catch (RuntimeException e) {
+                PushDiagnostics.record("Recovery alarm unavailable: " + e.getClass().getSimpleName());
+            }
             MessagesController.getGlobalNotificationsSettings().edit()
                     .putLong("lastPushRecoveryAlarm", System.currentTimeMillis()).apply();
         }
@@ -660,7 +647,9 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
 
     private static void initPushServices() {
         AndroidUtilities.runOnUIThread(() -> {
-            if (NaConfig.INSTANCE.getPushServiceType().Int() == 0 || NaConfig.INSTANCE.getHybridPush().Bool()) {
+            // Restore service-free jobs even when the remote token callback is delayed.
+            if (NaConfig.INSTANCE.getPushServiceType().Int() == 0 || NaConfig.INSTANCE.getHybridPush().Bool()
+                    || hasBackgroundPushAccount()) {
                 startPushService();
             }
             if (getPushProvider().hasServices()) {
@@ -724,7 +713,7 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
         }
     };
 
-    private static long lastBackgroundPushSyncElapsed = -1;
+    private static final PushRecoveryPolicy backgroundPushPolicy = new PushRecoveryPolicy(UserConfig.MAX_ACCOUNT_COUNT);
 
     static boolean hasBackgroundPushAccount() {
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
@@ -735,7 +724,16 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
     }
 
     static boolean hasDefaultNetwork() {
-        return connectivityManager != null && connectivityManager.getActiveNetwork() != null;
+        try {
+            ConnectivityManager manager = connectivityManager;
+            if (manager == null && applicationContext != null) {
+                manager = applicationContext.getSystemService(ConnectivityManager.class);
+            }
+            return manager != null && manager.getActiveNetwork() != null;
+        } catch (RuntimeException e) {
+            PushDiagnostics.record("Network state unavailable: " + e.getClass().getSimpleName());
+            return false;
+        }
     }
 
     static void catchUpBackgroundPush(String source) {
@@ -743,6 +741,10 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
     }
 
     static void syncBackgroundPush(String source) {
+        syncBackgroundPush(source, -1L);
+    }
+
+    static void syncBackgroundPush(String source, long retrySince) {
         final boolean serviceEnabled = shouldRunPushService();
         String skipped = !mainInterfacePaused && isScreenOn ? "foreground"
                 : !serviceEnabled && !hasBackgroundPushAccount() ? "disabled" : !hasDefaultNetwork() ? "no network" : null;
@@ -754,26 +756,23 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
             return;
         }
         final long now = SystemClock.elapsedRealtime();
-        // The service tick and alarm can fire together. Network handoffs can retry sooner.
-        final long minInterval = "service".equals(source) || "alarm".equals(source) ? 120_000L : 2_000L;
-        if (lastBackgroundPushSyncElapsed >= 0 && now - lastBackgroundPushSyncElapsed < minInterval) {
-            return;
-        }
-        lastBackgroundPushSyncElapsed = now;
         boolean requested = false;
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             if (!UserConfig.getInstance(a).isClientActivated()) {
                 continue;
             }
             ConnectionsManager manager = ConnectionsManager.getInstance(a);
-            if (!serviceEnabled && !manager.isPushConnectionEnabled()) continue;
+            if (!manager.isPushConnectionEnabled(serviceEnabled)) continue;
+            MessagesController messages = MessagesController.getInstance(a);
+            if (!backgroundPushPolicy.begin(a, UserConfig.getInstance(a).getClientUserId(), now,
+                    source, retrySince, messages.lastBackgroundDifferenceSuccessElapsed)) continue;
             if (!requested) {
                 KeepAliveJob.startJob();
                 requested = true;
             }
             manager.checkConnection();
             manager.resumeNetworkMaybe();
-            MessagesController.getInstance(a).getDifferenceForBackgroundPush();
+            messages.getDifferenceForBackgroundPush();
         }
         if (requested) {
             MessagesController.getGlobalNotificationsSettings().edit()

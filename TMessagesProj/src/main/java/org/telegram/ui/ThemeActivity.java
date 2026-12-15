@@ -233,6 +233,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         }
         AppearanceConfig.monetStyle.setConfigInt(style);
         Theme.reloadMonetThemes();
+        if (themesHorizontalListCell != null && themesHorizontalListCell.getAdapter() != null) {
+            // The number of themes stays the same, but all three Monet swatches changed.
+            themesHorizontalListCell.getAdapter().notifyDataSetChanged();
+        }
         if (listAdapter != null) {
             listAdapter.notifyItemChanged(monetStyleRow);
         }
