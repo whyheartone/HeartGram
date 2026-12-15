@@ -1183,6 +1183,8 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
 
     @Override
     public void endAnimation(RecyclerView.ViewHolder item) {
+        // RecyclerView is taking ownership of this holder's transforms.
+        app.heartgram.animations.MessageAnimations.onDetach(item.itemView);
         Animator animator = animators.remove(item);
         if (animator != null) {
             animator.cancel();

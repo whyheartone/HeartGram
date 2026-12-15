@@ -9,6 +9,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -18,7 +19,6 @@ import android.os.SystemClock;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
@@ -38,7 +38,6 @@ import com.exteragram.messenger.player.mini.MiniPlayerUiHelper;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ImageReceiver;
-import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.NotificationCenter;
@@ -82,12 +81,12 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
     private static final float CARD_RADIUS_DP = 18f;
     private static final float COVER_RADIUS_DP = 14f;
 
-    private final Theme.ResourcesProvider resourcesProvider;
     private final Theme.ResourcesProvider miniResourcesProvider;
     private final RhythmBackground rhythmBackground = new RhythmBackground();
     private final ImageReceiver coverReceiver = new ImageReceiver(this);
     private final ImageReceiver miniCoverReceiver = new ImageReceiver(this);
 
+    private final PlayerPreviewTransport transport;
     private final FrameLayout miniHost;
     private final View miniBaseSurface;
     private final View miniTintSurface;
@@ -98,14 +97,14 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
     private final Paint miniPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint coverPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Matrix sheenMatrix = new Matrix();
+    private final LinearGradient sheen = new LinearGradient(0f, 0f, 1f, 1f,
+            new int[]{0x00FFFFFF, 0x3CFFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP);
     private final Paint badgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint wavePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint waveTrackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint iconPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint playBtnPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint titlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint subtitlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-    private final TextPaint timePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint lyricActivePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint lyricFillPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint lyricDimPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -118,9 +117,6 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
     private final RectF cardRect = new RectF();
     private final RectF coverRect = new RectF();
     private final RectF badgeRect = new RectF();
-    private final RectF playBtnRect = new RectF();
-    private final RectF seekRect = new RectF();
-    private final Path wavePath = new Path();
     private final Path clipPath = new Path();
 
     private int mode = MODE_APPEARANCE;
@@ -135,9 +131,6 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
     private int lastGradientAccent;
 
     // Live playback & seek tracking
-    private int observedAccount = -1;
-    private boolean scrubbing;
-    private float scrubProgress;
     private int lastObservedAudioSec = -1;
     private long lastAudioSecSyncMs;
 
@@ -154,14 +147,12 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
 
     public PlayerSettingsPreviewView(Context context, Theme.ResourcesProvider resourcesProvider, Theme.ResourcesProvider miniResourcesProvider) {
         super(context);
-        this.resourcesProvider = resourcesProvider;
         this.miniResourcesProvider = miniResourcesProvider != null ? miniResourcesProvider : resourcesProvider;
         setWillNotDraw(false);
 
         titlePaint.setTypeface(AndroidUtilities.bold());
         titlePaint.setTextSize(dp(14f));
         subtitlePaint.setTextSize(dp(12f));
-        timePaint.setTextSize(dp(10.5f));
         lyricActivePaint.setTypeface(AndroidUtilities.bold());
         lyricActivePaint.setTextSize(dp(14.5f));
         lyricFillPaint.setTypeface(AndroidUtilities.bold());
@@ -172,9 +163,6 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
         badgeTextPaint.setTypeface(AndroidUtilities.bold());
         badgeTextPaint.setTextSize(dp(10f));
 
-        wavePaint.setStyle(Paint.Style.STROKE);
-        wavePaint.setStrokeCap(Paint.Cap.ROUND);
-        wavePaint.setStrokeWidth(dpf2(2.6f));
         waveTrackPaint.setStyle(Paint.Style.STROKE);
         waveTrackPaint.setStrokeCap(Paint.Cap.ROUND);
         waveTrackPaint.setStrokeWidth(dpf2(2.6f));
@@ -183,13 +171,18 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
         miniCoverReceiver.setRoundRadius(dp(8));
         coverReceiver.setDelegate((imageReceiver, set, thumb, memCache) -> {
             if (set && boundMessage != null) {
-                CoverColorExtractor.extract(boundMessage, imageReceiver, seed -> {
-                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.playerColorsChanged);
-                    refresh();
+                final MessageObject source = boundMessage;
+                CoverColorExtractor.extract(source, imageReceiver, seed -> {
+                    if (isAttachedToWindow() && source == boundMessage) {
+                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.playerColorsChanged);
+                    }
                 });
                 invalidate();
             }
         });
+
+        transport = new PlayerPreviewTransport(context);
+        addView(transport, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, PlayerPreviewTransport.HEIGHT_DP));
 
         miniHost = new FrameLayout(context) {
             @Override
@@ -227,39 +220,29 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
     public void setMode(int mode) {
         if (this.mode != mode) {
             this.mode = mode;
-            updateMiniHostVisibility();
+            transport.setVisibility(mode == MODE_APPEARANCE ? VISIBLE : GONE);
+            refresh();
             requestLayout();
             invalidate();
         }
     }
 
     public int getPreferredHeightDp() {
-        return mode == MODE_MINI ? 68 : 156;
+        return mode == MODE_MINI ? 68 : mode == MODE_LYRICS ? 156 : PlayerPreviewTransport.HEIGHT_DP;
     }
 
     public void refresh() {
-        themeColors = PlayerColors.fromTheme(resourcesProvider);
+        themeColors = PlayerColors.fromTheme(miniResourcesProvider);
         final MessageObject rawPlaying = MediaController.getInstance().getPlayingMessageObject();
         final MessageObject music = rawPlaying != null && rawPlaying.isMusic() ? rawPlaying : null;
         if (music != boundMessage) {
             boundMessage = music;
             lastObservedAudioSec = -1;
             lastAudioSecSyncMs = SystemClock.uptimeMillis();
-            if (music != null) {
-                final boolean big = PlayerCovers.setCover(coverReceiver, music, 180, true);
-                final boolean small = PlayerCovers.setCover(miniCoverReceiver, music, 72, false);
-                hasRealCover = big || small;
-            } else {
-                coverReceiver.clearImage();
-                miniCoverReceiver.clearImage();
-                hasRealCover = false;
-                realLyrics = null;
-                lyricsLookupKey = null;
-                lyricsLoading = false;
-                lyricsError = false;
-            }
+            resetLyrics();
+            bindArtwork();
         }
-        playing = rawPlaying != null && !MediaController.getInstance().isMessagePaused();
+        playing = music != null && !MediaController.getInstance().isMessagePaused();
 
         final Integer seed = boundMessage != null ? CoverColorExtractor.getCachedSeed(boundMessage) : null;
         if (seed != null && seed != CoverColorExtractor.NO_SEED) {
@@ -268,12 +251,15 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
             if (glow != null) {
                 coverColors.setCoverGlow(glow);
             }
+        } else if (music != null) {
+            coverColors = themeColors; // No artwork: match the real player's theme fallback.
         } else {
             final int demoSeed = ColorUtils.blendARGB(themeColors.accent, 0xFF5C8DF6, 0.25f);
             coverColors = PlayerColors.fromSeed(demoSeed, themeColors.dark);
         }
 
         final PlayerColors activeCard = ExteraConfig.getPlayerCoverColors() ? coverColors : themeColors;
+        transport.bind(music, activeCard, playing);
         rhythmBackground.setColors(activeCard.glow, activeCard.background, activeCard.dark);
         rhythmBackground.setActive(ExteraConfig.getPlayerCoverColors() && ExteraConfig.getPlayerRhythmBackground());
         rhythmBackground.setAnimating(playing && boundMessage != null && ExteraConfig.getPlayerCoverColors() && ExteraConfig.getPlayerRhythmBackground());
@@ -287,12 +273,32 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
 
         miniBaseSurface.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite, miniResourcesProvider));
         updateMiniHostVisibility();
-        if (rawPlaying != null && mode == MODE_MINI) {
-            miniPlayerHelper.bind(rawPlaying, false);
-            miniPlayerHelper.updateColors();
-        }
-        ensureLyricsLoaded();
+        if (mode == MODE_LYRICS && isAttachedToWindow()) ensureLyricsLoaded();
         invalidate();
+    }
+
+    private void bindArtwork() {
+        if (boundMessage == null) {
+            coverReceiver.clearImage();
+            miniCoverReceiver.clearImage();
+            hasRealCover = false;
+            return;
+        }
+        final boolean big = PlayerCovers.setCover(coverReceiver, boundMessage, 180, true);
+        final boolean small = PlayerCovers.setCover(miniCoverReceiver, boundMessage, 72, false);
+        hasRealCover = big || small;
+    }
+
+    private void resetLyrics() {
+        ++lyricsRequestId;
+        realLyrics = null;
+        lyricsLookupKey = null;
+        lyricsLoading = false;
+        lyricsError = false;
+    }
+
+    void recycle() {
+        transport.recycle();
     }
 
     private void updateMiniHostVisibility() {
@@ -388,12 +394,16 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
         super.onAttachedToWindow();
         coverReceiver.onAttachedToWindow();
         miniCoverReceiver.onAttachedToWindow();
-        observedAccount = UserConfig.selectedAccount;
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.playerColorsChanged);
-        NotificationCenter.getInstance(observedAccount).addObserver(this, NotificationCenter.messagePlayingDidStart);
-        NotificationCenter.getInstance(observedAccount).addObserver(this, NotificationCenter.messagePlayingDidReset);
-        NotificationCenter.getInstance(observedAccount).addObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
-        NotificationCenter.getInstance(observedAccount).addObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
+        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.messagePlayingSpeedChanged);
+        for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+            NotificationCenter nc = NotificationCenter.getInstance(account);
+            nc.addObserver(this, NotificationCenter.messagePlayingDidStart);
+            nc.addObserver(this, NotificationCenter.messagePlayingDidReset);
+            nc.addObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
+            nc.addObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
+            nc.addObserver(this, NotificationCenter.audioInfoLoaded);
+        }
         lastFrameMs = SystemClock.uptimeMillis();
         refresh();
     }
@@ -404,101 +414,40 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
         coverReceiver.onDetachedFromWindow();
         miniCoverReceiver.onDetachedFromWindow();
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.playerColorsChanged);
-        if (observedAccount >= 0) {
-            NotificationCenter.getInstance(observedAccount).removeObserver(this, NotificationCenter.messagePlayingDidStart);
-            NotificationCenter.getInstance(observedAccount).removeObserver(this, NotificationCenter.messagePlayingDidReset);
-            NotificationCenter.getInstance(observedAccount).removeObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
-            NotificationCenter.getInstance(observedAccount).removeObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
-            observedAccount = -1;
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.messagePlayingSpeedChanged);
+        for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+            NotificationCenter nc = NotificationCenter.getInstance(account);
+            nc.removeObserver(this, NotificationCenter.messagePlayingDidStart);
+            nc.removeObserver(this, NotificationCenter.messagePlayingDidReset);
+            nc.removeObserver(this, NotificationCenter.messagePlayingPlayStateChanged);
+            nc.removeObserver(this, NotificationCenter.messagePlayingProgressDidChanged);
+            nc.removeObserver(this, NotificationCenter.audioInfoLoaded);
         }
+        resetLyrics();
     }
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.messagePlayingProgressDidChanged) {
             final MessageObject mo = MediaController.getInstance().getPlayingMessageObject();
-            if (mo != null && mo == boundMessage) {
+            if (mode == MODE_MINI && mo != null && miniHost.getVisibility() == VISIBLE) {
+                miniHost.invalidate();
+            } else if (mo != null && mo == boundMessage) {
                 if (mo.audioProgressSec != lastObservedAudioSec) {
                     lastObservedAudioSec = mo.audioProgressSec;
                     lastAudioSecSyncMs = SystemClock.uptimeMillis();
                 }
-                invalidate();
-                if (miniHost.getVisibility() == VISIBLE) {
-                    miniHost.invalidate();
-                }
+                if (mode == MODE_APPEARANCE) transport.updateProgress(true);
+                if (mode == MODE_LYRICS) invalidate();
             }
             return;
         }
+        if (id == NotificationCenter.audioInfoLoaded) {
+            if (boundMessage == null || args.length == 0 || args[0] != boundMessage) return;
+            bindArtwork();
+            resetLyrics();
+        }
         refresh();
-    }
-
-    @Override
-    public boolean onTouchEvent(MotionEvent event) {
-        if (mode != MODE_APPEARANCE || boundMessage == null) {
-            return super.onTouchEvent(event);
-        }
-        final float x = event.getX();
-        final float y = event.getY();
-        switch (event.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                if (seekRect.width() > 0 && x >= seekRect.left - dp(10) && x <= seekRect.right + dp(10)
-                        && y >= seekRect.top - dp(14) && y <= seekRect.bottom + dp(14)) {
-                    scrubbing = true;
-                    scrubProgress = Utilities.clamp01((x - seekRect.left) / seekRect.width());
-                    if (getParent() != null) {
-                        getParent().requestDisallowInterceptTouchEvent(true);
-                    }
-                    invalidate();
-                    return true;
-                }
-                if (playBtnRect.contains(x, y)) {
-                    return true;
-                }
-                return super.onTouchEvent(event);
-            case MotionEvent.ACTION_MOVE:
-                if (scrubbing && seekRect.width() > 0) {
-                    scrubProgress = Utilities.clamp01((x - seekRect.left) / seekRect.width());
-                    invalidate();
-                    return true;
-                }
-                break;
-            case MotionEvent.ACTION_UP:
-                if (scrubbing) {
-                    scrubbing = false;
-                    if (seekRect.width() > 0) {
-                        scrubProgress = Utilities.clamp01((x - seekRect.left) / seekRect.width());
-                    }
-                    MediaController.getInstance().seekToProgress(boundMessage, scrubProgress);
-                    lastObservedAudioSec = boundMessage.audioProgressSec;
-                    lastAudioSecSyncMs = SystemClock.uptimeMillis();
-                    if (getParent() != null) {
-                        getParent().requestDisallowInterceptTouchEvent(false);
-                    }
-                    invalidate();
-                    return true;
-                }
-                if (playBtnRect.contains(x, y)) {
-                    final MediaController mc = MediaController.getInstance();
-                    if (mc.isMessagePaused()) {
-                        mc.playMessage(boundMessage);
-                    } else {
-                        mc.pauseMessage(boundMessage);
-                    }
-                    return true;
-                }
-                break;
-            case MotionEvent.ACTION_CANCEL:
-                if (scrubbing) {
-                    scrubbing = false;
-                    if (getParent() != null) {
-                        getParent().requestDisallowInterceptTouchEvent(false);
-                    }
-                    invalidate();
-                    return true;
-                }
-                break;
-        }
-        return super.onTouchEvent(event);
     }
 
     @Override
@@ -530,7 +479,8 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
             drawAppearancePreview(canvas, padX, padY, w - padX, h - padY);
         }
 
-        if (realActivePlaying) {
+        if (realActivePlaying && (mode == MODE_LYRICS || (mode == MODE_APPEARANCE &&
+                (ExteraConfig.getPlayerMotionCovers() || (ExteraConfig.getPlayerCoverColors() && ExteraConfig.getPlayerParticles()))))) {
             postInvalidateOnAnimation();
         }
     }
@@ -608,8 +558,10 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
         cardPaint.setColor(pal.background);
         canvas.drawRoundRect(cardRect, cardR, cardR, cardPaint);
 
-        final float covSize = dp(92);
-        coverRect.set(cardRect.left + dp(16), cardRect.centerY() - covSize / 2f, cardRect.left + dp(16) + covSize, cardRect.centerY() + covSize / 2f);
+        final float covSize = dp(PlayerPreviewTransport.COVER_DP);
+        final float coverLeft = dp(PlayerPreviewTransport.COVER_LEFT_DP);
+        final float coverTop = dp(PlayerPreviewTransport.COVER_TOP_DP);
+        coverRect.set(coverLeft, coverTop, coverLeft + covSize, coverTop + covSize);
 
         canvas.save();
         clipPath.rewind();
@@ -617,57 +569,15 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
         canvas.clipPath(clipPath);
         if (coverOn && rhythmOn) {
             rhythmBackground.setParticlesEnabled(livePlaying && particlesOn);
-            rhythmBackground.draw(canvas, cardRect, cardR, coverRect, dp(COVER_RADIUS_DP), 1f, 0f);
+            if (rhythmBackground.draw(canvas, cardRect, cardR, coverRect, dp(COVER_RADIUS_DP), 1f, 0f)) {
+                postInvalidateOnAnimation();
+            }
         } else if (particlesOn && coverOn && livePlaying) {
             drawAmbientParticles(canvas, cardRect, coverRect, pal);
         }
         canvas.restore();
 
         drawCoverArtwork(canvas, coverRect, coverReceiver, dp(COVER_RADIUS_DP), motionOn && livePlaying, canvasOn);
-
-        final float infoLeft = coverRect.right + dp(16);
-        final float infoRight = cardRect.right - dp(16);
-        final float btnSize = dp(34);
-        playBtnRect.set(infoRight - btnSize, cardRect.top + dp(20), infoRight, cardRect.top + dp(20) + btnSize);
-        playBtnPaint.setColor(boundMessage != null ? pal.accent : ColorUtils.setAlphaComponent(pal.tonal, 180));
-        canvas.drawRoundRect(playBtnRect, btnSize / 2f, btnSize / 2f, playBtnPaint);
-        iconPaint.setStyle(Paint.Style.FILL);
-        iconPaint.setColor(boundMessage != null ? pal.onAccent : pal.onTonal);
-        drawPlayPauseIcon(canvas, playBtnRect.centerX(), playBtnRect.centerY(), dp(5f), livePlaying, iconPaint);
-
-        final float titleRight = playBtnRect.left - dp(10);
-        final String heading = boundMessage != null && !TextUtils.isEmpty(boundMessage.getMusicTitle())
-                ? boundMessage.getMusicTitle()
-                : getString(R.string.PlayerCoverColors);
-        final String sub = boundMessage != null && !TextUtils.isEmpty(boundMessage.getMusicAuthor())
-                ? boundMessage.getMusicAuthor()
-                : buildAppearanceSummary(coverOn, rhythmOn, particlesOn, motionOn);
-
-        titlePaint.setColor(pal.text);
-        subtitlePaint.setColor(pal.textSecondary);
-        canvas.drawText(TextUtils.ellipsize(heading, titlePaint, Math.max(0f, titleRight - infoLeft), TextUtils.TruncateAt.END).toString(),
-                infoLeft, cardRect.top + dp(34), titlePaint);
-        canvas.drawText(TextUtils.ellipsize(sub, subtitlePaint, Math.max(0f, titleRight - infoLeft), TextUtils.TruncateAt.END).toString(),
-                infoLeft, cardRect.top + dp(53), subtitlePaint);
-
-        final float seekY = cardRect.bottom - dp(38);
-        seekRect.set(infoLeft, seekY - dp(8), infoRight, seekY + dp(8));
-        final float durSec = boundMessage != null ? Math.max(1f, (float) boundMessage.getDuration()) : 0f;
-        final float progress = boundMessage != null
-                ? (scrubbing ? scrubProgress : Utilities.clamp01(boundMessage.audioProgress))
-                : 0f;
-        drawWavyBar(canvas, infoLeft, seekY, infoRight, progress, livePlaying, pal.wave, pal.track);
-
-        final int curSec = boundMessage != null
-                ? (scrubbing ? Math.round(scrubProgress * durSec) : boundMessage.audioProgressSec)
-                : 0;
-        final int totalSec = boundMessage != null ? (int) Math.round(durSec) : 0;
-        final String leftTime = AndroidUtilities.formatShortDuration(Math.max(0, curSec));
-        final String rightTime = AndroidUtilities.formatShortDuration(Math.max(0, totalSec));
-        timePaint.setColor(pal.textSecondary);
-        canvas.drawText(leftTime, infoLeft, cardRect.bottom - dp(16), timePaint);
-        final float rw = timePaint.measureText(rightTime);
-        canvas.drawText(rightTime, infoRight - rw, cardRect.bottom - dp(16), timePaint);
     }
 
     private long getLivePositionMs(MessageObject msg) {
@@ -680,7 +590,7 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
             lastAudioSecSyncMs = SystemClock.uptimeMillis();
         }
         long baseMs = sec * 1000L;
-        if (playing && !scrubbing && lastAudioSecSyncMs > 0) {
+        if (playing && lastAudioSecSyncMs > 0) {
             final long delta = Math.max(0L, Math.min(800L, SystemClock.uptimeMillis() - lastAudioSecSyncMs));
             baseMs += delta;
         }
@@ -854,23 +764,6 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
         return -1;
     }
 
-    private String buildAppearanceSummary(boolean coverOn, boolean rhythmOn, boolean particlesOn, boolean motionOn) {
-        if (!coverOn) {
-            return getString(R.string.BlurOff);
-        }
-        final StringBuilder sb = new StringBuilder();
-        if (rhythmOn) sb.append(getString(R.string.PlayerRhythmBackground));
-        if (particlesOn) {
-            if (sb.length() > 0) sb.append(" • ");
-            sb.append(getString(R.string.PlayerParticles));
-        }
-        if (motionOn) {
-            if (sb.length() > 0) sb.append(" • ");
-            sb.append(getString(R.string.PlayerMotionCovers));
-        }
-        return sb.length() > 0 ? sb.toString() : getString(R.string.PlayerCoverColors);
-    }
-
     private void drawCoverArtwork(Canvas canvas, RectF rect, ImageReceiver receiver, float radius, boolean motion, boolean yandexCanvas) {
         canvas.save();
         if (motion) {
@@ -897,8 +790,10 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
         if (motion) {
             final float sweep = (float) Math.sin(phaseTimeSec * 1.9f) * 0.5f + 0.5f;
             final float sx = rect.left + rect.width() * sweep;
-            sheenPaint.setShader(new LinearGradient(sx - rect.width() * 0.5f, rect.top, sx + rect.width() * 0.5f, rect.bottom,
-                    new int[]{0x00FFFFFF, 0x3CFFFFFF, 0x00FFFFFF}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+            sheenMatrix.setScale(rect.width(), rect.height());
+            sheenMatrix.postTranslate(sx - rect.width() * 0.5f, rect.top);
+            sheen.setLocalMatrix(sheenMatrix);
+            sheenPaint.setShader(sheen);
             canvas.drawRoundRect(rect, radius, radius, sheenPaint);
         }
         if (yandexCanvas && rect.width() >= dp(50)) {
@@ -925,31 +820,6 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
             final float alpha = (float) Math.sin(t * Math.PI) * 0.55f;
             badgePaint.setColor(ColorUtils.setAlphaComponent(pal.glow[i % pal.glow.length], (int) (255 * alpha)));
             canvas.drawCircle(px, py, dpf2(1.4f + (i % 3) * 0.6f), badgePaint);
-        }
-    }
-
-    private void drawWavyBar(Canvas canvas, float left, float cy, float right, float progress, boolean livePlaying, int waveColor, int trackColor) {
-        final float width = right - left;
-        final float splitX = left + width * progress;
-        waveTrackPaint.setColor(trackColor);
-        canvas.drawLine(splitX, cy, right, cy, waveTrackPaint);
-
-        if (splitX > left) {
-            wavePath.rewind();
-            final int steps = 24;
-            final float amp = livePlaying ? dpf2(2.2f) : 0f;
-            for (int i = 0; i <= steps; i++) {
-                final float u = i / (float) steps;
-                final float x = left + (splitX - left) * u;
-                final float y = cy + amp * (float) Math.sin(u * Math.PI * 3.5f - phaseTimeSec * 7f);
-                if (i == 0) {
-                    wavePath.moveTo(x, y);
-                } else {
-                    wavePath.lineTo(x, y);
-                }
-            }
-            wavePaint.setColor(waveColor);
-            canvas.drawPath(wavePath, wavePaint);
         }
     }
 

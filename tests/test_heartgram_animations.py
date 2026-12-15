@@ -1,0 +1,321 @@
+"""Exercise production animation and inline keyboard logic on a small JVM UI harness."""
+from pathlib import Path
+import subprocess
+
+
+JAVA = Path("TMessagesProj/src/main/java")
+
+
+def run_java(tmp_path, source):
+    path = tmp_path / "Regression.java"
+    path.write_text(source)
+    subprocess.run(["javac", str(path)], check=True)
+    subprocess.run(["java", "-ea", "-cp", str(tmp_path), "Regression"], check=True)
+
+
+def test_attachment_ownership_recycling_and_controls(tmp_path):
+    source = (JAVA / "app/heartgram/animations/MessageAnimations.java").read_text()
+    body = source[source.index("public final class MessageAnimations"):]
+    body = body.replace("public final class", "static final class", 1)
+    body = body.replace("android.util.Log.w", "fail").replace("android.os.SystemClock.uptimeMillis()", "1000L")
+    body = body.replace("org.telegram.messenger.AndroidUtilities.dp", "dp")
+    run_java(tmp_path, """
+import java.util.*;
+class Regression {
+    static void fail(String tag, String message) { throw new AssertionError(message); }
+    static int dp(int value) { return value; }
+    static class HeartGramPrefs {
+        static SharedPreferences prefs() { return new SharedPreferences(); }
+        static boolean weakDeviceMode() { return false; }
+    }
+    static class SharedPreferences {
+        boolean getBoolean(String key, boolean fallback) { return key.equals("am_enabled") || fallback; }
+        int getInt(String key, int fallback) { return fallback; }
+    }
+    static class MessageObject {
+        int currentAccount;
+        long dialog;
+        int getId() { return 7; }
+        long getDialogId() { return dialog; }
+        boolean isOutOwner() { return false; }
+    }
+    static class View {
+        Runnable pending;
+        void post(Runnable r) { pending = r; }
+        void postDelayed(Runnable r, int delay) { pending = r; }
+        void removeCallbacks(Runnable r) { assert pending == r; pending = null; }
+        void tick() { Runnable r = pending; pending = null; r.run(); }
+        boolean isAttachedToWindow() { return true; }
+        int getWidth() { return 500; }
+        int getHeight() { return 400; }
+        float alpha = 1, x, y;
+        float getAlpha() { return alpha; }
+        float getTranslationX() { return x; }
+        float getTranslationY() { return y; }
+        float getScaleX() { return 1; }
+        float getScaleY() { return 1; }
+        float getRotation() { return 0; }
+        float getRotationX() { return 0; }
+        float getRotationY() { return 0; }
+        void setAlpha(float a) { alpha = a; }
+        void setTranslationX(float a) { x = a; }
+        void setTranslationY(float a) { y = a; }
+        void setScaleX(float a) {}
+        void setScaleY(float a) {}
+        void setRotation(float a) {}
+        void setRotationX(float a) {}
+        void setRotationY(float a) {}
+    }
+    static class ChatMessageCell extends View {
+        MessageObject m = new MessageObject();
+        boolean nativeTransition;
+        MessageObject getMessageObject() { return m; }
+        boolean hasMessageControls() { return true; }
+        boolean hasNativeMessageTransition() { return nativeTransition; }
+        void invalidateOutbounds() {}
+    }
+    interface TimeInterpolator {}
+    static class DecelerateInterpolator implements TimeInterpolator {}
+    static class AccelerateDecelerateInterpolator implements TimeInterpolator {}
+    static class OvershootInterpolator implements TimeInterpolator { OvershootInterpolator(float f) {} }
+    static class AnimatorListenerAdapter { public void onAnimationEnd(Animator animator) {} }
+    static class Animator {
+        static Animator last;
+        AnimatorListenerAdapter listener;
+        boolean ended;
+        void addListener(AnimatorListenerAdapter l) { listener = l; }
+        void start() { last = this; }
+        void end() { ended = true; listener.onAnimationEnd(this); }
+        void setInterpolator(TimeInterpolator t) {}
+        void setDuration(int d) {}
+    }
+    static class ObjectAnimator extends Animator {
+        String property;
+        static ObjectAnimator ofFloat(View v, String prop, float... values) {
+            ObjectAnimator a = new ObjectAnimator();
+            a.property = prop;
+            return a;
+        }
+        void addUpdateListener(java.util.function.Consumer<Animator> cb) {}
+    }
+    static class AnimatorSet extends Animator {
+        void playTogether(List<Animator> anims) {}
+        void playTogether(Animator... anims) {}
+        void playSequentially(Animator... anims) {}
+    }
+    BODY
+    public static void main(String[] args) {
+        ChatMessageCell v = new ChatMessageCell();
+        MessageAnimations.onAttachMessage(v);
+        MessageAnimations.onDetach(v);
+        assert v.pending == null;
+        MessageAnimations.onAttachMessage(v);
+        v.m = new MessageObject();
+        v.tick();
+        assert Animator.last == null : "Delayed animation survived rebind";
+        v.nativeTransition = true;
+        MessageAnimations.onAttachMessage(v);
+        v.tick();
+        assert Animator.last == null : "Interrupted native transition";
+        v.nativeTransition = false;
+        v.x = 53; v.alpha = .6f;
+        MessageAnimations.onAttachMessage(v);
+        v.tick();
+        MessageAnimations.onDetach(v);
+        assert Animator.last == null && v.x == 53 && v.alpha == .6f : "Reset an unrelated swipe or fade";
+        v.x = 0; v.alpha = 1;
+        MessageAnimations.onAttachMessage(v);
+        v.tick();
+        assert ((ObjectAnimator) Animator.last).property.equals("translationY") : "Keyboard should never fade";
+        MessageAnimations.onDetach(v);
+        assert Animator.last.ended;
+        Animator.last = null;
+        MessageAnimations.onAttachMessage(v);
+        v.tick();
+        assert Animator.last == null : "Duplicate animation";
+        v.m.dialog++;
+        MessageAnimations.onAttachMessage(v);
+        v.tick();
+        assert Animator.last != null : "Same id in a different chat";
+        MessageAnimations.onDetach(v);
+        Animator.last = null;
+        v.m.currentAccount++;
+        MessageAnimations.onAttachMessage(v);
+        v.tick();
+        assert Animator.last != null : "Same id in a different account";
+        MessageAnimations.onDetach(v);
+        View date = new View();
+        MessageAnimations.onAttachDate(date);
+        date.tick();
+        assert Animator.last instanceof AnimatorSet && !Animator.last.ended;
+        MessageAnimations.onDetach(date);
+        assert Animator.last.ended : "Detached service cell kept animating";
+    }
+}
+""".replace("BODY", body))
+
+
+def test_bot_button_press_cancel_rebind_and_pinned_hit_bounds(tmp_path):
+    source = (JAVA / "org/telegram/ui/Cells/ChatMessageBotButtons.java").read_text()
+    body = source[source.index("private Runnable pendingLongPress;"):source.index("void drawButtons(")]
+    body = body.replace("app.heartgram.tiles.ChatTiles", "ChatTiles")
+    run_java(tmp_path, """
+import java.util.*;
+class Regression {
+    static int dp(int n) { return n; }
+    static int getString(int n) { return n; }
+    static class R { static class string { static int MessageScheduledBotAction; } }
+    static class Toast {
+        static int LENGTH_LONG;
+        static Toast makeText(int a, int b, int c) { return new Toast(); }
+        void show() {}
+    }
+    static class ViewConfiguration { static int getLongPressTimeout() { return 500; } }
+    static class StateSet { static int NOTHING = 0; }
+    static class SoundEffectConstants { static int CLICK; }
+    static class ChatTiles {
+        static boolean menus() { return true; }
+        static int rippleColor(int text, int color) { return 42; }
+    }
+    static class Theme {
+        static int key_chat_serviceBackgroundSelector, key_chat_compact_botButtonText, key_chat_serviceText;
+        static Selector createRadSelectorDrawable(int color, int a, int b) {
+            assert color == 42;
+            return new Selector();
+        }
+    }
+    static class Selector {
+        int state;
+        void setCallback(Cell cell) {}
+        void setBounds(int l, int t, int r, int b) { assert l == 3 && t == 108; }
+        void setHotspot(float x, float y) {}
+        void setState(int state) { this.state = state; }
+    }
+    static class MotionEvent {
+        static int ACTION_DOWN = 0, ACTION_UP = 1, ACTION_CANCEL = 3;
+        int action;
+        MotionEvent(int action) { this.action = action; }
+        int getAction() { return action; }
+    }
+    static class BotButton {
+        float x, width = 1;
+        int y, height = 40;
+        boolean isLocked, isSeparator, pressed;
+        Object button = new Object(), buttonCustom;
+        Selector selectorDrawable;
+        void setPressed(boolean value) { pressed = value; }
+    }
+    static class Cell {
+        ArrayList<BotButton> botButtons = new ArrayList<>();
+        int pressedBotButton = -1, layoutHeight = 100, pressedState = 1, backgroundDrawableLeft;
+        int deltaLeft = 2, deltaBottom = 10, clicks, holds;
+        boolean drawPinnedBottom = true, mediaBackground, animateBackgroundBoundsInner = true, scheduled;
+        Cell currentMessageObject = this, transitionParams = this, delegate = this;
+        Runnable pending;
+        boolean isOutOwner() { return false; }
+        boolean isCompactLayout() { return false; }
+        boolean isAttachedToWindow() { return true; }
+        int getContext() { return 0; }
+        int getMeasuredWidth() { return 100; }
+        int getWidthForButtons() { return 100; }
+        int getCompactLeft() { return 0; }
+        int getEventX(MotionEvent e) { return 4; }
+        int getEventY(MotionEvent e) { return 145; }
+        int getThemedColor(int c) { return c; }
+        void invalidateOutbounds() {}
+        void cancelCheckLongPress() {}
+        void playSoundEffect(int i) {}
+        void postDelayed(Runnable r, int d) { assert pending == null; pending = r; }
+        void removeCallbacks(Runnable r) { assert r == pending; pending = null; }
+        void didLongPressCustomBotButton(Cell c, Object b) { holds++; }
+        void didLongPressBotButton(Cell c, Object b) { holds++; }
+        void didPressCustomBotButton(Cell c, Object b) { clicks++; }
+        void didPressBotButton(Cell c, Object b) { clicks++; }
+    }
+    final Cell cell = new Cell();
+    BODY
+    public static void main(String[] args) {
+        Regression keyboard = new Regression();
+        Cell c = keyboard.cell;
+        BotButton b = new BotButton();
+        c.botButtons.add(b);
+        MotionEvent down = new MotionEvent(0);
+        assert keyboard.checkMotionEvent(down) && b.pressed && b.selectorDrawable.state == 1;
+        keyboard.checkMotionEvent(new MotionEvent(3));
+        assert c.pending == null && !b.pressed && c.clicks == 0;
+        assert keyboard.checkMotionEvent(down);
+        keyboard.checkMotionEvent(new MotionEvent(1));
+        assert c.pending == null && c.clicks == 1 && !b.pressed && b.selectorDrawable.state == 0;
+        assert keyboard.checkMotionEvent(down);
+        c.pending.run();
+        keyboard.checkMotionEvent(new MotionEvent(1));
+        assert c.holds == 1 && c.clicks == 1;
+        c.pending = null;
+        assert keyboard.checkMotionEvent(down);
+        c.botButtons.set(0, new BotButton());
+        c.pending.run();
+        assert c.holds == 1 : "Fired a long press on a rebound button";
+    }
+}
+""".replace("BODY", body))
+
+
+def test_md3_inset_ripple_follows_press_and_restores_grouped_corners(tmp_path):
+    tiles = (JAVA / "app/heartgram/tiles/ChatTiles.java").read_text()
+    ripple = tiles[tiles.index("public static final class MenuRipple"):tiles.index("private static final class Shape")]
+    ui = (JAVA / "app/exteraless/utils/UIUtil.java").read_text()
+    update = ui[ui.index("final Consumer<Float> updateRipple"):ui.index("ScaleStateListAnimator.apply(")]
+    run_java(tmp_path, """
+import java.util.function.Consumer;
+class Regression {
+    static class Drawable {}
+    static class InsetDrawable extends Drawable {
+        Drawable child;
+        InsetDrawable(Drawable d, int l, int t, int r, int b) { child = d; }
+        Drawable getDrawable() { return child; }
+    }
+    static class AndroidUtilities {
+        static float density = 1;
+        static int dp(float value) { return Math.round(value); }
+    }
+    static class Theme {
+        static class RippleRadMaskDrawable extends Drawable {
+            float upper, lower, pad;
+            void setRadius(float a, float b) { upper = a; lower = b; }
+            void setPadding(float l, float t, float r, float b) { pad = t; }
+        }
+        static Drawable createRadSelectorDrawable(int c, int t, int b) { return new BaseCell.RippleDrawableSafe(); }
+    }
+    static class BaseCell {
+        static class RippleDrawableSafe extends Drawable { Drawable mask = new Theme.RippleRadMaskDrawable(); }
+    }
+    static class View {
+        Drawable bg;
+        Drawable getBackground() { return bg; }
+        int getWidth() { return 200; }
+        int getHeight() { return 40; }
+    }
+    RIPPLE
+    public static void main(String[] args) {
+        final View view = new View();
+        final float effectiveScale = .04f, selectorRad = 12f, RIPPLE_PRESS_GAP = 4;
+        final boolean top = true, bottom = false;
+        final int basePadding = 3;
+        UPDATE
+        for (int i = 0; i < 4; i++) {
+            MenuRipple tile = new MenuRipple(0, 6, (i & 1) != 0, (i & 2) != 0);
+            view.bg = tile;
+            Theme.RippleRadMaskDrawable m = (Theme.RippleRadMaskDrawable)
+                    ((BaseCell.RippleDrawableSafe) tile.getDrawable()).mask;
+            updateRipple.accept(1f);
+            assert m.upper == m.lower && m.upper > 16 && m.pad > 0;
+            updateRipple.accept(0f);
+            assert m.upper == ((i & 1) == 0 ? 6 : 16);
+            assert m.lower == ((i & 2) == 0 ? 6 : 16) && m.pad == 0;
+        }
+        view.bg = new BaseCell.RippleDrawableSafe();
+        updateRipple.accept(0f);
+        assert ((Theme.RippleRadMaskDrawable) ((BaseCell.RippleDrawableSafe) view.bg).mask).upper == 12;
+    }
+}
+""".replace("RIPPLE\n", ripple + "\n").replace("UPDATE", update.replace("app.heartgram.tiles.ChatTiles.", "")))

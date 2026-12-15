@@ -380,6 +380,15 @@ public class WavySeekBar extends View {
         invalidate();
     }
 
+    // A settings preview can change tracks or tabs while the user's finger is down.
+    void abortDrag() {
+        if (dragging) {
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+            cancelDrag();
+            invalidate();
+        }
+    }
+
     private void cancelDrag() {
         dragging = false;
         handleSpring.cancel();

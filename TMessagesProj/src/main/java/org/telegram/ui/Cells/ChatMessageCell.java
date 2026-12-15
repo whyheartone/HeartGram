@@ -1539,7 +1539,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     int widthForButtons;
     private boolean drawStartBotTopic;
     private boolean drawContinueBotTopic;
-    int pressedBotButton;
+    int pressedBotButton = -1;
 
     private SpoilerEffect spoilerPressed;
     private boolean isSpoilerRevealing;
@@ -4700,7 +4700,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             spoilerPressed = null;
             buttonPressed = 0;
             miniButtonPressed = 0;
-            pressedBotButton = -1;
+            if (botKeyboard != null) {
+                botKeyboard.cancelPress();
+            }
             pressedVoteButton = -1;
             if (poll != null) {
                 poll.mediaPressedIndex = PollAttachedMediaPack.INDEX_NONE;
@@ -6006,6 +6008,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         app.heartgram.animations.MessageAnimations.onDetach(this);
+        if (botKeyboard != null) {
+            botKeyboard.cancelPress();
+        }
         requestedAyuRoundPreview = null;
         ayuRoundPreviewFile = null;
 
@@ -6783,7 +6788,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             buttonPressed = 0;
             additionalTimeOffsetY = 0;
             miniButtonPressed = 0;
-            pressedBotButton = -1;
+            if (botKeyboard != null) {
+                botKeyboard.cancelPress();
+            }
             pressedVoteButton = -1;
             pollHintPressed = false;
             pollAddButtonPressed = -1;
@@ -10493,6 +10500,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 backgroundWidth = getWideChannelPostBackgroundWidth(messageObject, mediaBackground);
             }
 
+            if (botKeyboard != null) {
+                botKeyboard.cancelPress();
+            }
             for (BotButton botButton : botButtons) {
                 if (botButton.animatedEmojiDrawable != null) {
                     botButton.animatedEmojiDrawable.clear();
@@ -11182,10 +11192,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (pressedBotButton != -1) {
             BotButton button = botButtons.get(pressedBotButton);
             if (button.button != null) {
-                if (button.selectorDrawable != null) {
-                    button.selectorDrawable.setState(StateSet.NOTHING);
-                }
-                button.setPressed(false);
+                botKeyboard.cancelPress();
                 if (delegate.didLongPressBotButton(this, button.button)) {
                     return true;
                 }
@@ -12212,9 +12219,23 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return false;
     }
 
+    private boolean isBotButtonSelector(Drawable drawable) {
+        if (drawable instanceof android.graphics.drawable.RippleDrawable && botButtons != null) {
+            for (int i = 0; i < botButtons.size(); i++) {
+                if (botButtons.get(i).selectorDrawable == drawable) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     @Override
     protected boolean verifyDrawable(@NonNull Drawable who) {
         if (super.verifyDrawable(who) || who == selectorDrawable[0] || who == animatedInfoLayout || who == selectorDrawable[1] || who == (linkPreview != null ? linkPreview.selector : null) || who == nameLayoutSelector || who == replySelector || isCompactHeaderSelector(who) || reactionsLayoutInBubble != null && reactionsLayoutInBubble.verifyDrawable(who) || who instanceof LoadingDrawable) {
+            return true;
+        }
+        if (isBotButtonSelector(who)) {
             return true;
         }
         if (poll != null && poll.addButtonDrawable != null && poll.addButtonDrawable.verifyDrawable(who)) {
@@ -12231,6 +12252,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     @Override
     public void invalidateDrawable(Drawable drawable) {
         super.invalidateDrawable(drawable);
+        if (isBotButtonSelector(drawable)) {
+            invalidateOutbounds();
+        }
         if (currentMessagesGroup != null) {
             invalidateWithParent();
         }
@@ -18243,7 +18267,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             int bottom = getMeasuredHeight();
             int right = getMeasuredWidth();
 
-            if (currentBackgroundDrawable != null) {
+            // Inline keyboards can be both wider and lower than the bubble.
+            if (currentBackgroundDrawable != null && !hasMessageControls()) {
                 top = currentBackgroundDrawable.getBounds().top;
                 bottom = currentBackgroundDrawable.getBounds().bottom;
                 left = currentBackgroundDrawable.getBounds().left;
@@ -18260,7 +18285,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             if (getY() < 0) {
                 top = (int) -getY();
             }
-            if (getY() + getMeasuredHeight() > parentHeight) {
+            if (parentHeight > 0 && getY() + getMeasuredHeight() > parentHeight) {
                 bottom = (int) (parentHeight - getY());
             }
             rect.set(left, top, right, bottom);
@@ -18412,7 +18437,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             selectionOverlayPaint.setAlpha(wasAlpha);
         }
 
-        if (delegate == null || delegate.canDrawOutboundsContent() || transitionParams.messageEntering || getAlpha() != 1f) {
+        if (drawsOutboundsInternally()) {
             drawOutboundsContent(canvas);
         }
         updateSelectionTextPosition();
@@ -19075,6 +19100,20 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         } else {
             Theme.applyServiceShaderMatrix(measuredWidth, backgroundHeight, x, viewTop + starsPriceTopPadding + topicSeparatorTopPadding + suggestionOfferTopPadding);
         }
+    }
+
+    public boolean drawsOutboundsInternally() {
+        return delegate == null || delegate.canDrawOutboundsContent() || transitionParams.messageEntering || getAlpha() != 1f;
+    }
+
+    public boolean hasNativeMessageTransition() {
+        return animationRunning || enterTransitionInProgress || transitionParams.messageEntering
+                || transitionParams.animateChange || transitionParams.animateBackgroundBoundsInner;
+    }
+
+    public boolean hasMessageControls() {
+        return !botButtons.isEmpty() || transitionParams.animateBotButtonsChanged || drawSideButton != 0
+                || drawSummarizeButton || drawCommentButton || drawInstantView;
     }
 
     public boolean hasOutboundsContent() {

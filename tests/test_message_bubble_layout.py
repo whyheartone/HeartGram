@@ -6,7 +6,7 @@ from pathlib import Path
 def test_sending_overlay_draws_parent_owned_bubble_before_content(tmp_path):
     source = Path("TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java").read_text()
     start = source.index("                    cell.setTimeAlpha(data.timeAlpha);")
-    end = source.index("                    cell.draw(canvas);", start) + len("                    cell.draw(canvas);")
+    end = source.index("\n                    canvas.restore();", source.index("                    cell.draw(canvas);", start))
     block = source[start:end]
     java = """
 class BubbleOverlayTest {
@@ -19,7 +19,10 @@ class BubbleOverlayTest {
     static class Cell {
         boolean gradient;
         float alpha;
-        int backgrounds, contents;
+        int backgrounds, contents, keyboards;
+        boolean drawsOutboundsInternally() { return alpha != 1f; }
+        boolean hasOutboundsContent() { return true; }
+        void drawOutboundsContent(Canvas canvas) { keyboards++; }
         float getAlpha() { return alpha; }
         void setAlpha(float value) { alpha = value; }
         boolean drawBackgroundInParent() { return gradient; }
@@ -32,6 +35,7 @@ class BubbleOverlayTest {
         void draw(Canvas canvas) {
             if (!gradient) backgrounds++;
             if (backgrounds != 1) throw new AssertionError("Content rendered without its bubble");
+            if (drawsOutboundsInternally()) drawOutboundsContent(canvas);
             contents++;
         }
     }
@@ -46,6 +50,7 @@ class BubbleOverlayTest {
                 cell.gradient = gradient;
                 cell.alpha = alpha;
                 BLOCK
+                if (cell.keyboards != 1) throw new AssertionError("Missing or duplicate keyboard");
                 if (cell.alpha != alpha || cell.contents != 1 || cell.backgrounds != 1)
                     throw new AssertionError("Overlay altered list state or duplicated its bubble");
             }

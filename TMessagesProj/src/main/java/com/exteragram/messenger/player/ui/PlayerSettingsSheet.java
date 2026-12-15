@@ -163,7 +163,13 @@ public class PlayerSettingsSheet extends BottomSheet {
         occupyNavigationBar = true;
         allowNestedScroll = true;
 
-        rootLayout = new LinearLayout(context);
+        rootLayout = new LinearLayout(context) {
+            @Override
+            protected void onConfigurationChanged(android.content.res.Configuration config) {
+                super.onConfigurationChanged(config);
+                positionPreview(config.screenHeightDp);
+            }
+        };
         rootLayout.setOrientation(LinearLayout.VERTICAL);
 
         headerLayout = new FrameLayout(context);
@@ -204,7 +210,7 @@ public class PlayerSettingsSheet extends BottomSheet {
         contentContainer.setPadding(0, dp(2), 0, dp(16) + AndroidUtilities.navigationBarHeight);
 
         previewView = new PlayerSettingsPreviewView(context, colors, baseResourcesProvider);
-        contentContainer.addView(previewView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 4, 0, 4, 8));
+        positionPreview(context.getResources().getConfiguration().screenHeightDp);
 
         for (int i = 0; i < sections.length; i++) {
             sections[i] = new LinearLayout(context);
@@ -221,37 +227,47 @@ public class PlayerSettingsSheet extends BottomSheet {
 
         setCustomView(rootLayout);
         playerObserver = (id, account, args) -> {
-            if (!externalColorUpdates && (id == NotificationCenter.playerColorsChanged
-                    || id == NotificationCenter.messagePlayingDidStart
-                    || id == NotificationCenter.messagePlayingDidReset)) {
-                syncPlayingColors();
-            }
-            previewView.refresh();
+            // The preview observes playback directly; the sheet only needs palette changes.
+            if (!externalColorUpdates) syncPlayingColors();
         };
         rootLayout.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
             public void onViewAttachedToWindow(View v) {
-                final int acc = UserConfig.selectedAccount;
                 NotificationCenter.getGlobalInstance().addObserver(playerObserver, NotificationCenter.playerColorsChanged);
-                NotificationCenter.getInstance(acc).addObserver(playerObserver, NotificationCenter.messagePlayingDidStart);
-                NotificationCenter.getInstance(acc).addObserver(playerObserver, NotificationCenter.messagePlayingDidReset);
-                NotificationCenter.getInstance(acc).addObserver(playerObserver, NotificationCenter.messagePlayingPlayStateChanged);
-                if (!externalColorUpdates) {
-                    syncPlayingColors();
+                for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+                    NotificationCenter nc = NotificationCenter.getInstance(account);
+                    nc.addObserver(playerObserver, NotificationCenter.messagePlayingDidStart);
+                    nc.addObserver(playerObserver, NotificationCenter.messagePlayingDidReset);
                 }
+                if (!externalColorUpdates) syncPlayingColors();
             }
 
             @Override
             public void onViewDetachedFromWindow(View v) {
-                final int acc = UserConfig.selectedAccount;
                 NotificationCenter.getGlobalInstance().removeObserver(playerObserver, NotificationCenter.playerColorsChanged);
-                NotificationCenter.getInstance(acc).removeObserver(playerObserver, NotificationCenter.messagePlayingDidStart);
-                NotificationCenter.getInstance(acc).removeObserver(playerObserver, NotificationCenter.messagePlayingDidReset);
-                NotificationCenter.getInstance(acc).removeObserver(playerObserver, NotificationCenter.messagePlayingPlayStateChanged);
+                for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+                    NotificationCenter nc = NotificationCenter.getInstance(account);
+                    nc.removeObserver(playerObserver, NotificationCenter.messagePlayingDidStart);
+                    nc.removeObserver(playerObserver, NotificationCenter.messagePlayingDidReset);
+                }
+                if (isDismissed()) previewView.recycle();
             }
         });
         selectTab(selectedTab, false);
         applyColors();
+    }
+
+    private void positionPreview(int windowHeightDp) {
+        // Keep the track visible while adjusting settings. In landscape/split-screen both
+        // scroll together, so even the last setting stays reachable on short displays.
+        final boolean pinned = windowHeightDp >= 540;
+        final LinearLayout parent = pinned ? rootLayout : contentContainer;
+        if (previewView.getParent() == parent) return;
+        if (previewView.getParent() instanceof ViewGroup) {
+            ((ViewGroup) previewView.getParent()).removeView(previewView);
+        }
+        parent.addView(previewView, pinned ? 2 : 0,
+                LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 4, 0, 4, 8));
     }
 
     private void buildAppearanceSection(Context context) {
@@ -628,6 +644,7 @@ public class PlayerSettingsSheet extends BottomSheet {
 
     private void selectTab(int tab, boolean animate) {
         selectedTab = Math.max(0, Math.min(sections.length - 1, tab));
+        scrollView.scrollTo(0, 0);
         if (animate && rootLayout.isLaidOut()) {
             TransitionManager.beginDelayedTransition(rootLayout, new AutoTransition().setDuration(180));
         }

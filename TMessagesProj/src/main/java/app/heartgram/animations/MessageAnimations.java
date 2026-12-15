@@ -17,7 +17,8 @@ import org.telegram.ui.Cells.ChatMessageCell;
 import app.heartgram.HeartGramPrefs;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.WeakHashMap;
 import java.util.List;
 
 
@@ -43,8 +44,8 @@ public final class MessageAnimations {
     private static final float[] INTENSITY = {0.5f, 1f, 1.4f, 1.8f};
     private static final long RECENT_ACTION_WINDOW_MS = 350;
 
-    private static final HashSet<Integer> animatedIds = new HashSet<>();
-    private static final HashMap<Integer, Long> recentAction = new HashMap<>();
+    private static final LinkedHashSet<String> animatedIds = new LinkedHashSet<>();
+    private static final WeakHashMap<View, Long> recentAction = new WeakHashMap<>();
     private static final HashMap<String, int[]> chatRandom = new HashMap<>();
 
     private MessageAnimations() {
@@ -87,17 +88,16 @@ public final class MessageAnimations {
     }
 
     // ── пресеты: стиль, скорость, стиль дат, скорость дат, размер дат, отскок ──
+    private static final float[][] PROFILES = {
+            {0, 1, 1, 2, 0, 1.10f},
+            {4, 1, 0, 1, 1, 1.70f},
+            {6, 2, 0, 1, 2, 2.10f},
+            {9, 3, 2, 3, 3, 2.70f}
+    };
+    private static final float[] DATE_EXTRAS = {0f, 0.12f, 0.25f, 0.45f};
+
     private static float[] profile() {
-        switch (preset()) {
-            case 0:
-                return new float[]{0, 1, 1, 2, 0, 1.10f};
-            case 1:
-                return new float[]{4, 1, 0, 1, 1, 1.70f};
-            case 2:
-                return new float[]{6, 2, 0, 1, 2, 2.10f};
-            default:
-                return new float[]{9, 3, 2, 3, 3, 2.70f};
-        }
+        return PROFILES[preset()];
     }
 
     private static int hash(String s) {
@@ -115,7 +115,7 @@ public final class MessageAnimations {
     }
 
     private static int[] perChat(long dialog, String dir) {
-        String key = dialog + ":" + dir;
+        String key = dialog + ":" + dir + ":" + preset();
         int[] r = chatRandom.get(key);
         if (r != null) {
             return r;
@@ -123,7 +123,7 @@ public final class MessageAnimations {
         if (chatRandom.size() > 500) {
             chatRandom.clear();
         }
-        int seed = hash(dialog + ":" + dir + ":" + preset());
+        int seed = hash(key);
         r = new int[]{pick(seed ^ 0xA53, STYLES.length), pick(seed ^ 0xB19, SPEEDS.length),
                 pick(seed ^ 0xC77, DATE_STYLES.length), pick(seed ^ 0xD31, DATE_SPEEDS.length),
                 pick(seed ^ 0xE11, DATE_SIZES.length)};
@@ -214,18 +214,25 @@ public final class MessageAnimations {
         }
         try {
             MessageObject m = v.getMessageObject();
-            int id = m == null ? 0 : m.getId();
-            if (id != 0 && !b("am_replay", false)) {
-                if (animatedIds.contains(id)) {
+            if (m == null) {
+                return;
+            }
+            whenMeasured(v, () -> {
+                // A posted attach can outlive a rebind or overlap Telegram's own send/move.
+                if (v.getMessageObject() != m || !canStart(v) || v.hasNativeMessageTransition()) {
                     return;
                 }
-                if (animatedIds.size() > 600) {
-                    animatedIds.clear();
+                if (m.getId() != 0 && !b("am_replay", false)) {
+                    String key = m.currentAccount + ":" + m.getDialogId() + ":" + m.getId();
+                    if (!animatedIds.add(key)) {
+                        return;
+                    }
+                    if (animatedIds.size() > 600) {
+                        animatedIds.remove(animatedIds.iterator().next());
+                    }
                 }
-                animatedIds.add(id);
-            }
-            android.util.Log.d("HeartGramAnim", "attach msg id=" + id + " size=" + v.getWidth() + "x" + v.getHeight());
-            whenMeasured(v, () -> animMessage(v), 6);
+                animMessage(v);
+            }, 6);
         } catch (Throwable t) {
             android.util.Log.w("HeartGramAnim", "анимация сообщения: " + t);
         }
@@ -248,10 +255,10 @@ public final class MessageAnimations {
             }
             Animator running = activeAnimators.remove(v);
             if (running != null) {
-                running.cancel();
+                // Finish only properties owned by our animator. Never cancel Telegram's
+                // ViewPropertyAnimator or reset unrelated swipe/selection translations.
+                running.end();
             }
-            v.animate().cancel();
-            reset(v);
         } catch (Throwable t) {
             android.util.Log.w("HeartGramAnim", "detach: " + t);
         }
@@ -302,22 +309,29 @@ public final class MessageAnimations {
         return Math.max(a, Math.min(b, v));
     }
 
-    private static void reset(View v) {
-        v.setAlpha(1f);
-        v.setTranslationX(0f);
-        v.setTranslationY(0f);
-        v.setScaleX(1f);
-        v.setScaleY(1f);
-        v.setRotation(0f);
-        v.setRotationX(0f);
-        v.setRotationY(0f);
+    private static boolean canStart(View v) {
+        return !activeAnimators.containsKey(v) && v.getAlpha() == 1f
+                && v.getTranslationX() == 0f && v.getTranslationY() == 0f
+                && v.getScaleX() == 1f && v.getScaleY() == 1f
+                && v.getRotation() == 0f && v.getRotationX() == 0f && v.getRotationY() == 0f;
+    }
+
+    private static void startTracked(View v, Animator animator) {
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                activeAnimators.remove(v, animation);
+            }
+        });
+        activeAnimators.put(v, animator);
+        animator.start();
     }
 
     private static ObjectAnimator of(View v, String prop, float... values) {
         return ObjectAnimator.ofFloat(v, prop, values);
     }
 
-    private static void animMessage(View v) {
+    private static void animMessage(ChatMessageCell v) {
         try {
             Eff e = effective(v);
             boolean rm = comfort(), dsafe = darkSafe();
@@ -326,8 +340,18 @@ public final class MessageAnimations {
             float itc = clampf(e.it, 0.5f, 2f);
             dur = (int) (dur * (1f / Math.max(0.75f, Math.min(itc, 1.6f))));
             dur = clamp(dur, 170, 920);
-            v.animate().cancel();
-            reset(v);
+            // The chat list draws the keyboard and side controls in a separate pass.
+            // That pass follows position, not cell scale/rotation; fading the cell also
+            // switches the draw path. Keep controls opaque and on the same trajectory.
+            if (v.hasMessageControls()) {
+                float dy = Math.min(org.telegram.messenger.AndroidUtilities.dp(rm ? 4 : 12), v.getHeight() * .08f);
+                ObjectAnimator slide = of(v, "translationY", dy, 0f);
+                slide.setDuration(Math.min(dur, 240));
+                slide.setInterpolator(new DecelerateInterpolator());
+                slide.addUpdateListener(animation -> v.invalidateOutbounds());
+                startTracked(v, slide);
+                return;
+            }
             float w = v.getWidth() > 0 ? v.getWidth() : 540, h = v.getHeight() > 0 ? v.getHeight() : 220;
             float sign = e.out && mir ? -1f : 1f;
             float a0 = dsafe ? 0.05f : 0f;
@@ -455,32 +479,11 @@ public final class MessageAnimations {
                     break;
                 }
             }
-            if (!v.isAttachedToWindow()) {
-                return;
-            }
-            Animator prev = activeAnimators.remove(v);
-            if (prev != null) {
-                prev.cancel();
-            }
             AnimatorSet s = new AnimatorSet();
             s.playTogether(anims);
             s.setDuration(dur);
             s.setInterpolator(interp);
-            s.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    activeAnimators.remove(v, animation);
-                    reset(v);
-                }
-
-                @Override
-                public void onAnimationCancel(Animator animation) {
-                    activeAnimators.remove(v, animation);
-                    reset(v);
-                }
-            });
-            activeAnimators.put(v, s);
-            s.start();
+            startTracked(v, s);
         } catch (Throwable t) {
             android.util.Log.w("HeartGramAnim", "анимация сообщения: " + t);
         }
@@ -488,25 +491,21 @@ public final class MessageAnimations {
 
     private static void animDate(View v) {
         try {
-            int key = System.identityHashCode(v);
-            long now = System.currentTimeMillis();
-            Long last = recentAction.get(key);
+            if (!canStart(v)) {
+                return;
+            }
+            long now = android.os.SystemClock.uptimeMillis();
+            Long last = recentAction.get(v);
             if (last != null && now - last < RECENT_ACTION_WINDOW_MS) {
                 return;
             }
-            recentAction.put(key, now);
-            if (recentAction.size() > 800) {
-                recentAction.clear();
-            }
+            recentAction.put(v, now);
             Eff e = effective(null);
             float pOv = profile()[5];
             boolean rm = comfort(), dsafe = darkSafe();
-            v.animate().cancel();
-            reset(v);
             float a0 = dsafe ? 0.05f : 0f;
             int dur = clamp(DATE_DURATIONS[e.dsp], 180, 1200);
-            float[] extras = {0f, 0.12f, 0.25f, 0.45f};
-            float extra = extras[e.dsz] * (0.85f + 0.25f * e.it) * (rm ? 0.45f : 1f);
+            float extra = DATE_EXTRAS[e.dsz] * (0.85f + 0.25f * e.it) * (rm ? 0.45f : 1f);
             float pop = 1f + extra;
             float w = v.getWidth() > 0 ? v.getWidth() : 520, h = v.getHeight() > 0 ? v.getHeight() : 180;
             if (e.ds == 0) {
@@ -528,7 +527,7 @@ public final class MessageAnimations {
                 settle.setInterpolator(new DecelerateInterpolator());
                 AnimatorSet seq = new AnimatorSet();
                 seq.playSequentially(popSet, settle);
-                seq.start();
+                startTracked(v, seq);
             } else if (e.ds == 1) {
                 float startY = h * 0.35f * (0.85f + 0.25f * e.it) * (rm ? 0.55f : 1f);
                 v.setAlpha(a0);
@@ -537,7 +536,7 @@ public final class MessageAnimations {
                 s.playTogether(of(v, "translationY", startY, 0f), of(v, "alpha", a0, 1f));
                 s.setDuration(dur);
                 s.setInterpolator(new DecelerateInterpolator());
-                s.start();
+                startTracked(v, s);
             } else if (e.ds == 2) {
                 float ang = (dsafe ? 55f : 75f) * (0.85f + 0.20f * e.it) * (rm ? 0.55f : 1f);
                 float dx = w * 0.10f * (0.85f + 0.20f * e.it) * (rm ? 0.6f : 1f);
@@ -552,7 +551,7 @@ public final class MessageAnimations {
                         of(v, "scaleX", s0, 1f), of(v, "scaleY", s0, 1f), of(v, "alpha", a0, 1f));
                 s.setDuration(dur);
                 s.setInterpolator(new AccelerateDecelerateInterpolator());
-                s.start();
+                startTracked(v, s);
             } else {
                 float startS = dsafe ? 0.98f : 0.92f;
                 v.setAlpha(a0);
@@ -568,7 +567,7 @@ public final class MessageAnimations {
                 pulse.setInterpolator(new AccelerateDecelerateInterpolator());
                 AnimatorSet seq = new AnimatorSet();
                 seq.playSequentially(in, pulse);
-                seq.start();
+                startTracked(v, seq);
             }
         } catch (Throwable t) {
             android.util.Log.w("HeartGramAnim", "анимация даты: " + t);

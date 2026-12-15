@@ -20467,6 +20467,11 @@ public class ChatActivity extends BaseFragment implements
                         canvas.restore();
                     }
                     cell.draw(canvas);
+                    // The sending overlay also bypasses the list's inline keyboard pass.
+                    if (!cell.drawsOutboundsInternally() && cell.hasOutboundsContent()) {
+                        canvas.translate(0, cell.getPaddingTop());
+                        cell.drawOutboundsContent(canvas);
+                    }
                     canvas.restore();
                 }
             }
@@ -43032,7 +43037,8 @@ public class ChatActivity extends BaseFragment implements
                                     return true;
                                 }
                             });
-                        } else if (message.isAnyKindOfSticker() && !message.isAnimatedEmojiStickers() || message.sendAnimationData != null && message.sendAnimationData.fromPreview) {
+                        } else if (message.sendAnimationData != null && (message.sendAnimationData.fromPreview
+                                || message.isAnyKindOfSticker() && !message.isAnimatedEmojiStickers())) {
                             applyAnimation = true;
                             if (message.sendAnimationData.fromPreview && chatActivityEnterView != null && chatActivityEnterView.messageSendPreview != null) {
                                 final int actionBarBottom = actionBar.getVisibility() == View.VISIBLE ? (int) actionBar.getTranslationY() + actionBar.getMeasuredHeight() + (actionBarSearchTags != null ? actionBarSearchTags.getCurrentHeight() : 0) + (hashtagSearchTabs != null ? hashtagSearchTabs.getCurrentHeight() : 0) + (inPreviewMode ? AndroidUtilities.statusBarHeight : 0) : 0;
@@ -43045,7 +43051,10 @@ public class ChatActivity extends BaseFragment implements
                                     @Override
                                     public boolean onPreDraw() {
                                         messageCell.getViewTreeObserver().removeOnPreDrawListener(this);
-                                        MessageObject.SendAnimationData sendAnimationData = messageCell.getMessageObject().sendAnimationData;
+                                        if (messageCell.getMessageObject() != message) {
+                                            return true;
+                                        }
+                                        MessageObject.SendAnimationData sendAnimationData = message.sendAnimationData;
                                         if (sendAnimationData == null) {
                                             return true;
                                         }
@@ -43053,7 +43062,7 @@ public class ChatActivity extends BaseFragment implements
                                         ImageReceiver imageReceiver = messageCell.getPhotoImage();
                                         float w = imageReceiver.getImageWidth();
                                         float scale;
-                                        if (sendAnimationData.fromPreview) {
+                                        if (sendAnimationData.fromPreview || w <= 0) {
                                             scale = 1f;
                                         } else {
                                             scale = sendAnimationData.width / w;

@@ -15,6 +15,8 @@ import android.view.Surface;
 
 import androidx.annotation.NonNull;
 
+import org.telegram.utils.recorder.audio.AudioNoiseSuppressor;
+
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -31,6 +33,8 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
     private static final int AUDIO_FRAMES_PER_INPUT = 1024;
     private static final int AUDIO_BYTES_PER_INPUT =
             AUDIO_FRAMES_PER_INPUT * AUDIO_BYTES_PER_FRAME;
+    // RNNoise operates on 10 ms blocks. 1024 samples would zero-pad the last 64 on every read.
+    private static final int NOISE_BLOCK_SAMPLES = AUDIO_SAMPLE_RATE / 100;
     private static final long CODEC_TIMEOUT_US = 10_000;
     private static final int TIMING_CAPACITY = 256;
     private static final int TIMING_LOG_INTERVAL = 30;
@@ -56,6 +60,8 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
     private MediaCodec audioCodec;
     private AudioRecord audioRecord;
     private NoiseSuppressor noiseSuppressor;
+    private AudioNoiseSuppressor softwareSuppressor;
+    private int slowNoiseFrames;
     private Surface videoInputSurface;
     private Thread videoDrainThread;
     private Thread audioThread;
@@ -347,22 +353,77 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                 AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, audioBufferSize);
         if (audioRecord.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("Unable to initialize AudioRecord");
         if (app.exteraless.chats.ChatsConfig.roundNoiseSuppression.Bool()) {
-            try {
-                if (NoiseSuppressor.isAvailable() && audioRecord.getAudioSessionId() > 0) {
-                    noiseSuppressor = NoiseSuppressor.create(audioRecord.getAudioSessionId());
-                }
-                if (noiseSuppressor != null) {
-                    noiseSuppressor.setEnabled(true);
-                    if (noiseSuppressor.getEnabled()) {
-                        diagnostics.log("round noise suppression enabled");
-                        return;
-                    }
-                }
-                diagnostics.log("round noise suppression unavailable");
-            } catch (RuntimeException e) {
-                diagnostics.error("round noise suppression failed", e);
+            configureNoiseSuppression();
+        }
+    }
+
+    private void configureNoiseSuppression() {
+        try {
+            int sessionId = audioRecord.getAudioSessionId();
+            if (sessionId > 0 && NoiseSuppressor.isAvailable()) {
+                noiseSuppressor = NoiseSuppressor.create(sessionId);
             }
-            releaseNoiseSuppressor();
+            if (noiseSuppressor != null) {
+                // Some CAMCORDER routes already have the effect enabled by the platform.
+                if (!noiseSuppressor.getEnabled()) noiseSuppressor.setEnabled(true);
+                if (noiseSuppressor.getEnabled()) {
+                    diagnostics.log("round noise suppression: Android");
+                    return;
+                }
+            }
+        } catch (RuntimeException e) {
+            diagnostics.error("Android noise suppression failed", e);
+        }
+        releaseNoiseSuppressor();
+        // Reuse the voice recorder's bundled native filter only if the platform path failed.
+        try {
+            slowNoiseFrames = 0;
+            softwareSuppressor = AudioNoiseSuppressor.create();
+            diagnostics.log(softwareSuppressor == null
+                    ? "round noise suppression unavailable" : "round noise suppression: RNNoise");
+        } catch (RuntimeException | LinkageError e) {
+            diagnostics.error("RNNoise unavailable; recording without added suppression", e);
+        }
+    }
+
+    private int audioReadSize(int capacity) {
+        if (softwareSuppressor != null) {
+            int blockBytes = NOISE_BLOCK_SAMPLES * AUDIO_BYTES_PER_FRAME;
+            int blocks = Math.min(2, capacity / blockBytes);
+            if (blocks > 0) return blocks * blockBytes;
+            diagnostics.log("RNNoise disabled: audio input smaller than 10 ms");
+            releaseSoftwareSuppressor();
+        }
+        return Math.min(capacity, AUDIO_BYTES_PER_INPUT);
+    }
+
+    private void suppressNoise(ByteBuffer buffer, int frames) {
+        if (softwareSuppressor == null) return;
+        try {
+            long start = System.nanoTime();
+            if (frames % NOISE_BLOCK_SAMPLES != 0 || !softwareSuppressor.process(buffer, frames)) {
+                diagnostics.log("RNNoise disabled: incomplete or invalid audio block");
+            } else {
+                // Stop optional work if it repeatedly consumes the entire capture budget.
+                long budgetNs = frames * 1_000_000_000L / AUDIO_SAMPLE_RATE;
+                slowNoiseFrames = System.nanoTime() - start > budgetNs ? slowNoiseFrames + 1 : 0;
+                if (slowNoiseFrames < 3) return;
+                diagnostics.log("RNNoise disabled: processing slower than real time");
+            }
+        } catch (RuntimeException | LinkageError e) {
+            diagnostics.error("RNNoise processing failed", e);
+        }
+        releaseSoftwareSuppressor();
+    }
+
+    private void releaseSoftwareSuppressor() {
+        if (softwareSuppressor == null) return;
+        try {
+            softwareSuppressor.recycle();
+        } catch (RuntimeException | LinkageError e) {
+            diagnostics.error("RNNoise release failed", e);
+        } finally {
+            softwareSuppressor = null;
         }
     }
 
@@ -420,6 +481,8 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
             while (!outputEnded && !workersAbandoned) {
                 outputEnded = drainAudioOutput(info, inputEnded ? CODEC_TIMEOUT_US : 0);
                 if (outputEnded) break;
+                // After input EOS, drain only. Another dequeue/queue can invalidate the codec.
+                if (inputEnded) continue;
                 int index = audioCodec.dequeueInputBuffer(CODEC_TIMEOUT_US);
                 if (index < 0) continue;
                 if (stopping) {
@@ -436,7 +499,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                 buffer.clear();
                 int bytesRead = audioRecord.read(
                         buffer,
-                        Math.min(buffer.remaining(), AUDIO_BYTES_PER_INPUT)
+                        audioReadSize(buffer.remaining())
                 );
                 if (bytesRead <= 0) {
                     if (bytesRead < 0) {
@@ -474,6 +537,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                             + (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
                             ? "AudioTimestamp" : "read completion"));
                 }
+                suppressNoise(buffer, framesRead);
                 long ptsUs = audioBasePtsUs + framesToDurationUs(submittedFrames);
                 audioCodec.queueInputBuffer(index, 0, framesRead * AUDIO_BYTES_PER_FRAME, ptsUs, 0);
                 submittedFrames += framesRead;
@@ -823,6 +887,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         audioReadyListener = null;
         videoReadyListener = null;
         releaseNoiseSuppressor();
+        releaseSoftwareSuppressor();
         if (audioRecord != null) { audioRecord.release(); audioRecord = null; }
         if (videoInputSurface != null) { videoInputSurface.release(); videoInputSurface = null; }
         releaseCodec(videoCodec);

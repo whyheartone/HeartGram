@@ -37,10 +37,27 @@ public final class CameraDiagnostics {
     public static android.hardware.camera2.CameraCaptureSession.CaptureCallback stabilizationProbe(String api) {
         return new android.hardware.camera2.CameraCaptureSession.CaptureCallback() {
             private int frames;
+            private java.lang.ref.WeakReference<android.hardware.camera2.CameraCaptureSession> sampledSession;
+            private boolean warned;
             @Override
             public void onCaptureCompleted(android.hardware.camera2.CameraCaptureSession session,
                     android.hardware.camera2.CaptureRequest request, android.hardware.camera2.TotalCaptureResult result) {
+                if (sampledSession == null || session != sampledSession.get()) {
+                    sampledSession = new java.lang.ref.WeakReference<>(session);
+                    frames = 0;
+                    warned = false;
+                }
                 if (++frames != 8 && frames % 60 != 0) return;
+                try {
+                    sample(session, result);
+                } catch (RuntimeException e) {
+                    // Optional vendor metadata must never interrupt the recording callback.
+                    if (!warned) FileLog.e(e);
+                    warned = true;
+                }
+            }
+            private void sample(android.hardware.camera2.CameraCaptureSession session,
+                    android.hardware.camera2.TotalCaptureResult result) {
                 String id = session.getDevice().getId();
                 String active = Build.VERSION.SDK_INT >= 29
                         ? result.get(android.hardware.camera2.CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID) : null;
@@ -55,12 +72,15 @@ public final class CameraDiagnostics {
             private void recordModes(String id, android.hardware.camera2.CaptureResult result, String active) {
                 Integer ois = result.get(android.hardware.camera2.CaptureResult.LENS_OPTICAL_STABILIZATION_MODE);
                 Integer eis = result.get(android.hardware.camera2.CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE);
-                String status = api + " · OIS " + mode(ois) + " · EIS " + mode(eis);
+                String status = api + " · OIS " + mode(ois) + " · EIS "
+                        + (eis != null && Build.VERSION.SDK_INT >= 33 && eis ==
+                                android.hardware.camera2.CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION
+                                ? "PREVIEW" : mode(eis));
                 if (active != null) status += app.heartgram.HeartGramLabels.tr(" · Активный модуль ID ", " · Active module ID ") + active;
                 if (!status.equals(stabilization.put(id, status))) FileLog.d("Camera result " + id + " " + status);
             }
             private String mode(Integer value) {
-                return value == null ? "?" : value == 0 ? "OFF" : "ON";
+                return value == null ? "?" : value == 0 ? "OFF" : value == 1 ? "ON" : "?" + value;
             }
         };
     }
@@ -76,6 +96,24 @@ public final class CameraDiagnostics {
             }
         }
         return app.heartgram.HeartGramLabels.tr("OIS · Android не сообщает о поддержке", "OIS · not advertised by Android");
+    }
+
+    private static String videoSupport(CameraCharacteristics info) {
+        int[] modes = info.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES);
+        if (modes == null || modes.length == 0) {
+            return app.heartgram.HeartGramLabels.tr("EIS · нет данных", "EIS · unknown");
+        }
+        boolean video = false, preview = false;
+        for (int mode : modes) {
+            if (mode == android.hardware.camera2.CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON) video = true;
+            if (Build.VERSION.SDK_INT >= 33 && mode ==
+                    android.hardware.camera2.CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION) preview = true;
+        }
+        if (!video && !preview) {
+            return app.heartgram.HeartGramLabels.tr("EIS · Android не сообщает о поддержке", "EIS · not advertised by Android");
+        }
+        return "EIS · " + (video && preview ? "ON / PREVIEW" : preview ? "PREVIEW" : "ON")
+                + app.heartgram.HeartGramLabels.tr(" (доступно)", " (advertised)");
     }
 
     public static String describe(Context context) {
@@ -172,6 +210,7 @@ public final class CameraDiagnostics {
                 report.append('\n').append(formatString(R.string.OECameraDiagnosticZoom, numbers.format(range.getLower()), numbers.format(range.getUpper())));
             }
             report.append('\n').append(opticalSupport(info));
+            report.append('\n').append(videoSupport(info));
             Float digitalZoom = info.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
             if (digitalZoom != null) {
                 report.append('\n').append(formatString(R.string.OECameraDiagnosticDigitalZoom, numbers.format(digitalZoom)));

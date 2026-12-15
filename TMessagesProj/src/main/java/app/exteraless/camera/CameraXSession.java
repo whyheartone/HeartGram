@@ -55,9 +55,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 import app.exteraless.chats.ChatsConfig;
 
@@ -127,7 +125,6 @@ public class CameraXSession {
     /** Если характеристик сенсора нет, считаем его обычным 4:3. */
     private static final Size FALLBACK_SENSOR_ASPECT = new Size(4, 3);
 
-    private static final Map<CameraSelector, Boolean> STABILIZATION_SUPPORT_CACHE = new ConcurrentHashMap<>();
     private static volatile Boolean seamlessSwitchingAvailableCache;
 
     private final CameraLifecycle lifecycle;
@@ -158,7 +155,8 @@ public class CameraXSession {
     private java.util.function.Consumer<Exception> recorderErrorListener;
     private volatile int recordingFrameRate = 30;
 
-    private record RearUltrawide(CameraSelector selector, String id, float ratio, float mainMaxZoom) {}
+    private record RearUltrawide(CameraSelector selector, String id, float ratio, float mainMaxZoom,
+                                   boolean opticalSupported, boolean previewSupported) {}
 
     public CameraXSession(CameraLifecycle lifecycle, Preview.SurfaceProvider surfaceProvider) {
         this.lifecycle = lifecycle;
@@ -345,7 +343,12 @@ public class CameraXSession {
                         return matching;
                     });
                     if (!standalone.contains(id)) selector.setPhysicalCameraId(id);
-                    best = new RearUltrawide(selector.build(), id, Math.round(ratio * 10f) / 10f, mainMax);
+                    best = new RearUltrawide(selector.build(), id, Math.round(ratio * 10f) / 10f, mainMax,
+                            hasMode(characteristics.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION),
+                                    android.hardware.camera2.CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON),
+                            Build.VERSION.SDK_INT >= 33 && hasMode(characteristics.get(
+                                    CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES),
+                                    android.hardware.camera2.CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION));
                 } catch (Exception e) {
                     FileLog.e("CameraX cannot inspect rear module " + id, e);
                 }
@@ -409,17 +412,15 @@ public class CameraXSession {
             }
             final boolean extendedFps = recorderPrefer60Fps != null
                     ? recorderPrefer60Fps : ChatsConfig.extendedFramesPerSecond.Bool();
-            final boolean opticalOnly = app.heartgram.HeartGramPrefs.prefs().getBoolean("camera_ois_only", false);
-            final boolean stabilization = ChatsConfig.cameraStabilization.Bool()
-                    && (opticalOnly ? supportsOptical(cameraSelector) : isPreviewStabilizationSupported(cameraSelector));
+            final RoundStabilization stabilization = stabilizationFor(cameraSelector);
 
             previewUseCase = buildPreview(cameraSelector, stabilization, null, extendedFps);
             previewUseCase.setSurfaceProvider(surfaceProviderPrimary);
 
             if (extendedFps) {
                 camera = tryBindSingleAtExtendedFrameRate();
-                if (camera == null && stabilization) {
-                    previewUseCase = buildPreview(cameraSelector, false, null, true);
+                if (camera == null && stabilization != RoundStabilization.NONE) {
+                    previewUseCase = buildPreview(cameraSelector, RoundStabilization.NONE, null, true);
                     previewUseCase.setSurfaceProvider(surfaceProviderPrimary);
                     camera = tryBindSingleAtExtendedFrameRate();
                 }
@@ -439,10 +440,13 @@ public class CameraXSession {
                     FileLog.e(e);
                 }
             }
-            if (camera == null && stabilization) {
-                previewUseCase = buildPreview(cameraSelector, false, null, false);
+            if (camera == null && stabilization != RoundStabilization.NONE) {
+                previewUseCase = buildPreview(cameraSelector, RoundStabilization.NONE, null, false);
                 previewUseCase.setSurfaceProvider(surfaceProviderPrimary);
-                camera = provider.bindToLifecycle(lifecycle, cameraSelector, previewUseCase);
+                camera = tryBindSingleAtFrameRate(FPS_30_RANGE);
+                if (camera == null) {
+                    camera = provider.bindToLifecycle(lifecycle, cameraSelector, previewUseCase);
+                }
             }
             if (camera == null) {
                 isInitiated = false;
@@ -467,14 +471,16 @@ public class CameraXSession {
         final boolean extendedFps = recorderPrefer60Fps != null
                 ? recorderPrefer60Fps : ChatsConfig.extendedFramesPerSecond.Bool();
         Range<Integer> range = extendedFps ? FPS_60_RANGE : FPS_30_RANGE;
-        ConcurrentCamera concurrent = tryBindConcurrentCameras(range);
+        RoundStabilization front = stabilizationFor(CameraSelector.DEFAULT_FRONT_CAMERA);
+        RoundStabilization back = stabilizationFor(CameraSelector.DEFAULT_BACK_CAMERA);
+        ConcurrentCamera concurrent = tryBindConcurrentCameras(range, front, back);
         if (concurrent == null && extendedFps) {
             range = FPS_30_RANGE;
-            concurrent = tryBindConcurrentCameras(range);
+            concurrent = tryBindConcurrentCameras(range, front, back);
         }
         if (concurrent == null && range != null) {
             range = null;
-            concurrent = tryBindConcurrentCameras(null);
+            concurrent = tryBindConcurrentCameras(null, front, back);
         }
         if (concurrent == null) {
             isDualMode = false;
@@ -500,28 +506,23 @@ public class CameraXSession {
         updateTorchState();
     }
 
-    private ConcurrentCamera tryBindConcurrentCameras(Range<Integer> range) {
-        boolean enabled = ChatsConfig.cameraStabilization.Bool();
-        boolean optical = app.heartgram.HeartGramPrefs.prefs().getBoolean("camera_ois_only", false);
-        CameraSelector front = CameraSelector.DEFAULT_FRONT_CAMERA;
-        CameraSelector back = CameraSelector.DEFAULT_BACK_CAMERA;
-        boolean frontEnabled = enabled && (optical ? supportsOptical(front) : isPreviewStabilizationSupported(front));
-        boolean backEnabled = enabled && (optical ? supportsOptical(back) : isPreviewStabilizationSupported(back));
-        ConcurrentCamera result = bindPair(range, frontEnabled, backEnabled);
-        if (result == null && (frontEnabled || backEnabled)) {
-            result = bindPair(range, false, false);
+    private ConcurrentCamera tryBindConcurrentCameras(Range<Integer> range,
+                                                       RoundStabilization front, RoundStabilization back) {
+        ConcurrentCamera result = bindPair(range, front, back);
+        if (result == null && (front != RoundStabilization.NONE || back != RoundStabilization.NONE)) {
+            result = bindPair(range, RoundStabilization.NONE, RoundStabilization.NONE);
         }
         return result;
     }
 
-    private ConcurrentCamera bindPair(Range<Integer> range, boolean frontEnabled, boolean backEnabled) {
+    private ConcurrentCamera bindPair(Range<Integer> range, RoundStabilization frontMode, RoundStabilization backMode) {
         try {
             final boolean sixty = FPS_60_RANGE.equals(range);
 
-            previewUseCase = buildPreview(CameraSelector.DEFAULT_FRONT_CAMERA, frontEnabled, range, sixty);
+            previewUseCase = buildPreview(CameraSelector.DEFAULT_FRONT_CAMERA, frontMode, range, sixty);
             previewUseCase.setSurfaceProvider(surfaceProviderPrimary);
 
-            previewUseCaseBack = buildPreview(CameraSelector.DEFAULT_BACK_CAMERA, backEnabled, range, sixty);
+            previewUseCaseBack = buildPreview(CameraSelector.DEFAULT_BACK_CAMERA, backMode, range, sixty);
             if (surfaceProviderSecondary != null) {
                 previewUseCaseBack.setSurfaceProvider(surfaceProviderSecondary);
             }
@@ -532,7 +533,7 @@ public class CameraXSession {
             configs.add(new ConcurrentCamera.SingleCameraConfig(CameraSelector.DEFAULT_BACK_CAMERA,
                     new UseCaseGroup.Builder().addUseCase(previewUseCaseBack).build(), lifecycle));
             ConcurrentCamera pair = provider.bindToLifecycle(configs);
-            FileLog.d("CameraX dual stabilization requested: front=" + frontEnabled + " back=" + backEnabled);
+            FileLog.d("CameraX dual stabilization requested: front=" + frontMode + " back=" + backMode);
             return pair;
         } catch (Exception e) {
             FileLog.e(e);
@@ -592,26 +593,35 @@ public class CameraXSession {
         }
     }
 
-    /**
-     * Превью под круглое видео: 4:3, свой порядок разрешений и, если попросили,
-     * стабилизация и незеркальная фронталка.
-     */
-    @OptIn(markerClass = ExperimentalCamera2Interop.class)
-    private boolean supportsOptical(CameraSelector selector) {
-        try {
-            int[] modes = Camera2CameraInfo.from(provider.getCameraInfo(selector))
-                    .getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION);
-            if (modes != null) for (int mode : modes) {
-                if (mode == android.hardware.camera2.CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON) return true;
-            }
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
+    private static boolean hasMode(int[] modes, int expected) {
+        if (modes != null) for (int mode : modes) if (mode == expected) return true;
         return false;
     }
 
     @OptIn(markerClass = ExperimentalCamera2Interop.class)
-    private Preview buildPreview(CameraSelector selector, boolean stabilization,
+    private RoundStabilization stabilizationFor(CameraSelector selector) {
+        if (!ChatsConfig.cameraStabilization.Bool()) return RoundStabilization.NONE;
+        boolean opticalOnly = app.heartgram.HeartGramPrefs.prefs().getBoolean("camera_ois_only", false);
+        // CameraX may return the logical camera's capabilities even when targeting a physical lens.
+        RearUltrawide module = recorderUltrawide != null && selector == recorderUltrawide.selector()
+                ? recorderUltrawide : null;
+        boolean preview = !opticalOnly && (module == null || module.previewSupported())
+                && isPreviewStabilizationSupported(selector);
+        boolean optical = false;
+        if (!preview && (module == null || module.opticalSupported())) {
+            try {
+                optical = hasMode(Camera2CameraInfo.from(provider.getCameraInfo(selector))
+                                .getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION),
+                        android.hardware.camera2.CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
+        return RoundStabilization.select(true, opticalOnly, preview, optical);
+    }
+
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    private Preview buildPreview(CameraSelector selector, RoundStabilization stabilization,
                                  Range<Integer> range, boolean prefer60) {
         final Size sensorAspect = getSensorAspect(selector);
         final Set<Size> capable60 = prefer60 ? get60FpsCapableSizes(selector) : Collections.emptySet();
@@ -626,12 +636,11 @@ public class CameraXSession {
         if (range != null) {
             builder.setTargetFrameRate(range);
         }
-        boolean optical = stabilization && app.heartgram.HeartGramPrefs.prefs().getBoolean("camera_ois_only", false);
-        builder.setPreviewStabilizationEnabled(stabilization && !optical);
+        builder.setPreviewStabilizationEnabled(stabilization == RoundStabilization.VIDEO);
         androidx.camera.camera2.interop.Camera2Interop.Extender<Preview> interop =
                 new androidx.camera.camera2.interop.Camera2Interop.Extender<>(builder);
         interop.setSessionCaptureCallback(CameraDiagnostics.stabilizationProbe("CameraX"));
-        if (optical) {
+        if (stabilization == RoundStabilization.OPTICAL) {
             interop.setCaptureRequestOption(android.hardware.camera2.CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
                             android.hardware.camera2.CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
                     .setCaptureRequestOption(android.hardware.camera2.CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
@@ -782,14 +791,9 @@ public class CameraXSession {
             if (provider == null || !provider.hasCamera(selector)) {
                 return false;
             }
-            Boolean cached = STABILIZATION_SUPPORT_CACHE.get(selector);
-            if (cached != null) {
-                return cached;
-            }
-            boolean supported = Preview.getPreviewCapabilities(provider.getCameraInfo(selector))
+            // Selectors with custom filters are created per session; a static cache leaks them.
+            return Preview.getPreviewCapabilities(provider.getCameraInfo(selector))
                     .isStabilizationSupported();
-            STABILIZATION_SUPPORT_CACHE.put(selector, supported);
-            return supported;
         } catch (Exception e) {
             FileLog.e(e);
             return false;

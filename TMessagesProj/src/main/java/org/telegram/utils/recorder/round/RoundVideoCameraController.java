@@ -42,6 +42,7 @@ import java.util.Set;
 
 import app.exteraless.camera.CameraLensStops;
 import app.exteraless.camera.CameraXSession;
+import app.exteraless.camera.RoundStabilization;
 import app.exteraless.chats.ChatsConfig;
 import org.telegram.ui.Stories.recorder.DualCameraView;
 
@@ -2053,26 +2054,26 @@ final class RoundVideoCameraController {
                 CaptureRequest.CONTROL_CAPTURE_INTENT_VIDEO_RECORD
         );
         setContinuousVideoAf(builder, selection.characteristics);
-        final int[] stabilizationModes = selection.characteristics.get(
+        final int[] videoModes = selection.characteristics.get(
                 CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES);
-        boolean stabilize = ChatsConfig.cameraStabilization.Bool();
-        if (stabilize && app.heartgram.HeartGramPrefs.prefs().getBoolean("camera_ois_only", false)) {
-            if (contains(stabilizationModes, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)) {
-                builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
-                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF);
-            }
-            boolean optical = contains(selection.characteristics.get(
-                    CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION),
-                    CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
-            if (optical) {
-                builder.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
-                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
-            }
-            if (logConfiguration) diagnostics.log("Optical-only stabilization supported=" + optical);
-        } else if (stabilize && contains(stabilizationModes, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)) {
-            builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
-                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
+        final int[] opticalModes = selection.characteristics.get(
+                CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION);
+        RoundStabilization mode = RoundStabilization.select(ChatsConfig.cameraStabilization.Bool(),
+                app.heartgram.HeartGramPrefs.prefs().getBoolean("camera_ois_only", false),
+                contains(videoModes, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON),
+                contains(opticalModes, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON));
+        // TEMPLATE_RECORD may default to OIS. Don't stack it with regular digital stabilization.
+        int videoMode = mode == RoundStabilization.VIDEO ? CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
+                : CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF;
+        int opticalMode = mode == RoundStabilization.OPTICAL ? CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON
+                : CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF;
+        if (contains(videoModes, videoMode)) {
+            builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, videoMode);
         }
+        if (contains(opticalModes, opticalMode)) {
+            builder.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, opticalMode);
+        }
+        if (logConfiguration) diagnostics.log("stabilization requested: cameraId=" + selection.id + ", mode=" + mode);
         if (selection.fpsRange != null) {
             builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, selection.fpsRange);
             if (logConfiguration) {

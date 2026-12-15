@@ -44,6 +44,8 @@ public final class ChatTiles {
 
     private static final Paint card = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path path = new Path();
+    // UI thread only. Path.addRoundRect copies the values synchronously.
+    private static final float[] cornerRadii = new float[8];
     private static final WeakHashMap<View, Shape> shapes = new WeakHashMap<>();
 
     private ChatTiles() {
@@ -113,7 +115,32 @@ public final class ChatTiles {
         return ColorUtils.blendARGB(surface, text, dark ? 0.06f : 0.035f);
     }
 
+    public static int rippleColor(int foreground, int selector) {
+        // A state layer over a tinted tile needs contrast even with a transparent list selector.
+        return ColorUtils.setAlphaComponent(foreground, Math.max(0x28, Math.min(0x44, Color.alpha(selector))));
+    }
+
+    /** Identifies only our inset ripple, not other custom menu backgrounds. */
+    public static final class MenuRipple extends InsetDrawable {
+        private final float topRadius, bottomRadius;
+
+        private MenuRipple(int color, int inset, boolean first, boolean last) {
+            super(Theme.createRadSelectorDrawable(color, first ? 16 : 6, last ? 16 : 6),
+                    inset, AndroidUtilities.dp(first ? 1.5f : 1f), inset, AndroidUtilities.dp(last ? 1.5f : 1f));
+            topRadius = first ? 16f : 6f;
+            bottomRadius = last ? 16f : 6f;
+        }
+
+        public void updateCorners(Theme.RippleRadMaskDrawable mask, float progress, float scale) {
+            // Morph to a single pill on press, then restore the exact grouped corners.
+            float t = Math.max(0f, Math.min(1f, progress));
+            mask.setRadius((topRadius + (16f - topRadius) * t) / scale,
+                    (bottomRadius + (16f - bottomRadius) * t) / scale);
+        }
+    }
+
     private static final class Shape extends ViewOutlineProvider {
+        private Path outlinePath;
         float upper, lower;
 
         @Override
@@ -121,9 +148,12 @@ public final class ChatTiles {
             outline.setAlpha(0f);
             float w = view.getWidth(), h = view.getHeight();
             if (android.os.Build.VERSION.SDK_INT >= 33) {
-                Path p = new Path();
-                roundPath(p, 0, 0, w, h, upper, lower);
-                outline.setPath(p);
+                if (outlinePath == null) {
+                    outlinePath = new Path();
+                }
+                outlinePath.rewind();
+                roundPath(outlinePath, 0, 0, w, h, upper, lower);
+                outline.setPath(outlinePath);
             } else {
                 outline.setRoundRect(0, 0, (int) w, (int) h, Math.min(upper, lower));
             }
@@ -134,7 +164,9 @@ public final class ChatTiles {
         float h = b - t;
         upper = Math.min(upper, h / 2f);
         lower = Math.min(lower, h / 2f);
-        p.addRoundRect(new RectF(l, t, r, b), new float[]{upper, upper, upper, upper, lower, lower, lower, lower}, Path.Direction.CW);
+        cornerRadii[0] = cornerRadii[1] = cornerRadii[2] = cornerRadii[3] = upper;
+        cornerRadii[4] = cornerRadii[5] = cornerRadii[6] = cornerRadii[7] = lower;
+        p.addRoundRect(l, t, r, b, cornerRadii, Path.Direction.CW);
     }
 
     /** 1 закреплённый чат, 0 обычный, -1 не чат (заголовок, подсказка): разрывает блок. */
@@ -158,7 +190,7 @@ public final class ChatTiles {
         }
         int n = container.getChildCount();
         int tile = tileColor();
-        int selector = Theme.getColor(Theme.key_listSelector);
+        int selector = rippleColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), Theme.getColor(Theme.key_listSelector));
         float big = AndroidUtilities.dp(radius()), small = AndroidUtilities.dp(Math.min(INNER_RADIUS_DP, radius()));
         for (int i = 0; i < n; i++) {
             View v = container.getChildAt(i);
@@ -328,7 +360,7 @@ public final class ChatTiles {
         if (group == null) {
             return;
         }
-        int selector = Theme.getColor(Theme.key_listSelector, rp);
+        int selector = rippleColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, rp), Theme.getColor(Theme.key_listSelector, rp));
         boolean noBacking = menuNoBacking();
         for (int a = 0, n = group.getChildCount(); a < n; a++) {
             View child = group.getChildAt(a);
@@ -366,16 +398,14 @@ public final class ChatTiles {
             }
             final boolean first = menuFirst(group, a), last = menuLast(group, a);
             final int effectiveInset = noBacking ? 0 : hInset;
-            final int state = 4 | (first ? 1 : 0) | (last ? 2 : 0) | (effectiveInset > 0 ? 8 : 0);
+            final int state = 31 * (31 * selector + effectiveInset) + (first ? 1 : 0) + (last ? 2 : 0);
             Object tag = child.getTag(R.id.parent_tag);
-            if (tag instanceof Integer && (Integer) tag == state && child.getBackground() instanceof InsetDrawable) {
+            if (tag instanceof Integer && (Integer) tag == state && child.getBackground() instanceof MenuRipple) {
                 continue;
             }
             child.setTag(R.id.parent_tag, state);
             final int pl = child.getPaddingLeft(), pt = child.getPaddingTop(), pr = child.getPaddingRight(), pb = child.getPaddingBottom();
-            child.setBackground(new InsetDrawable(
-                    Theme.createRadSelectorDrawable(selector, first ? 16 : 6, last ? 16 : 6),
-                    effectiveInset, AndroidUtilities.dp(first ? 1.5f : 1f), effectiveInset, AndroidUtilities.dp(last ? 1.5f : 1f)));
+            child.setBackground(new MenuRipple(selector, effectiveInset, first, last));
             child.setPadding(pl, pt, pr, pb);
         }
     }
@@ -400,7 +430,7 @@ public final class ChatTiles {
         final float big = Math.min(AndroidUtilities.dp(16), rect.height() * 0.36f), small = AndroidUtilities.dp(6);
         final float up = first ? big : small, low = last ? big : small;
         p.reset();
-        p.addRoundRect(rect, new float[]{up, up, up, up, low, low, low, low}, Path.Direction.CW);
+        roundPath(p, rect.left, rect.top, rect.right, rect.bottom, up, low);
         canvas.drawPath(p, paint);
     }
 

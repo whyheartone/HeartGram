@@ -6,8 +6,8 @@ import androidx.annotation.Nullable;
 import java.nio.ByteBuffer;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Owns one native RNNoise state. */
-final class AudioNoiseSuppressor {
+/** Owns one native RNNoise state. Process 48 kHz mono PCM16 on one worker, then recycle. */
+public final class AudioNoiseSuppressor {
 
     private long nativeHandle;
     private final AtomicBoolean released = new AtomicBoolean(false);
@@ -16,19 +16,19 @@ final class AudioNoiseSuppressor {
         this.nativeHandle = nativeHandle;
     }
 
-    static @Nullable AudioNoiseSuppressor create() {
+    public static @Nullable AudioNoiseSuppressor create() {
         long handle = nCreate();
         return handle == 0L ? null : new AudioNoiseSuppressor(handle);
     }
 
-    boolean process(@NonNull ByteBuffer pcm, int sampleCount) {
+    public boolean process(@NonNull ByteBuffer pcm, int sampleCount) {
         if (released.get()) {
             throw new IllegalStateException("Native noise suppressor is already released");
         }
         return nProcess(nativeHandle, pcm, sampleCount);
     }
 
-    void recycle() {
+    public void recycle() {
         if (!released.compareAndSet(false, true)) {
             return;
         }

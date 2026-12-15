@@ -71,7 +71,10 @@ public final class UIUtil {
                 : scale;
 
         final Consumer<Float> updateRipple = aFloat -> {
-            final Drawable bg = view.getBackground();
+            final Drawable background = view.getBackground();
+            final app.heartgram.tiles.ChatTiles.MenuRipple tile = background instanceof app.heartgram.tiles.ChatTiles.MenuRipple
+                    ? (app.heartgram.tiles.ChatTiles.MenuRipple) background : null;
+            final Drawable bg = tile == null ? background : tile.getDrawable();
             if (bg instanceof BaseCell.RippleDrawableSafe) {
                 final Drawable mask = ((BaseCell.RippleDrawableSafe) bg).mask;
                 if (mask instanceof Theme.RippleRadMaskDrawable) {
@@ -83,6 +86,10 @@ public final class UIUtil {
                     final float padH = Math.max(0f, (RIPPLE_PRESS_GAP - widthDp * effectiveScale / 2f) * aFloat / shrink);
                     final float padV = Math.max(0f, (RIPPLE_PRESS_GAP - heightDp * effectiveScale / 2f) * aFloat / shrink);
                     m.setPadding(padH, padV, padH, padV);
+                    if (tile != null) {
+                        tile.updateCorners(m, aFloat, shrink);
+                        return;
+                    }
 
                     final float outerRadius = (selectorRad - basePadding * aFloat) / shrink;
                     final float innerRadius = (selectorRad - basePadding) * aFloat / shrink;
