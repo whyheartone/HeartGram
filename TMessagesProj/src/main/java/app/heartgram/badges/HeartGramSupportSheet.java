@@ -34,6 +34,10 @@ import app.heartgram.HeartGramLabels;
  * обычный значок или крутой (своё эмодзи и подпись). Суммы, курс TON и адресат чека берутся из API.
  */
 public final class HeartGramSupportSheet {
+    // At 160dp the HeartGram mesh has the same ~98dp visible width as the
+    // exteraGram support model. No extra headroom for its surrounding particles.
+    private static final int SUPPORT_HEART_DP = 160;
+    private static final int SUPPORT_HEADER_DP = 168;
 
     private HeartGramSupportSheet() {
     }
@@ -73,14 +77,18 @@ public final class HeartGramSupportSheet {
         final FrameLayout art = new FrameLayout(context);
         final int accentColor = Theme.getColor(Theme.key_featuredStickers_addButton, fragment.getResourceProvider());
         long shown = previewDocument;
-        if (shown != 0 && !HeartGramBadges.isDefaultHeartDocument(shown)) {
+        boolean customBadge = shown != 0 && !HeartGramBadges.isDefaultHeartDocument(shown);
+        if (customBadge) {
             final HeartGramBadgeSheet.StarsView stars = HeartGramBadgeSheet.createStarsView(context, accentColor, 44, 108);
             art.addView(stars, new FrameLayout.LayoutParams(-1, -1));
             art.addView(HeartGramBadgeSheet.createEmojiView(context, shown, stars::setColor), new FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER));
         } else {
-            art.addView(new HeartGramSupportHeartView(context, fragment.getResourceProvider()), new FrameLayout.LayoutParams(dp(110), dp(110), Gravity.CENTER));
+            art.addView(new HeartGramSupportHeartView(context, fragment.getResourceProvider()), new FrameLayout.LayoutParams(
+                    dp(SUPPORT_HEART_DP), dp(SUPPORT_HEART_DP), Gravity.CENTER));
         }
-        LinearLayout.LayoutParams artLp = new LinearLayout.LayoutParams(dp(230), dp(106));
+        LinearLayout.LayoutParams artLp = new LinearLayout.LayoutParams(
+                customBadge ? dp(230) : LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(customBadge ? 106 : SUPPORT_HEADER_DP));
         art.setClipChildren(false);
         artLp.gravity = Gravity.CENTER_HORIZONTAL;
         root.addView(art, artLp);

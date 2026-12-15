@@ -226,20 +226,21 @@ def support_palettes(tmp_path_factory):
             public ContentObserver(android.os.Handler h){}
             public void onChange(boolean self){}
         }""",
-        "android.animation.ValueAnimator": """public class ValueAnimator {
-            public static ValueAnimator active;
-            public static boolean areAnimatorsEnabled(){return true;}
-            final float start,end; float value; java.util.function.Consumer<ValueAnimator> update;
-            public ValueAnimator(float s,float e){start=s;end=e;}
-            public static ValueAnimator ofFloat(float s,float e){return new ValueAnimator(s,e);}
-            public void setDuration(long value){}
-            public void setInterpolator(Object value){}
-            public void addUpdateListener(java.util.function.Consumer<ValueAnimator> cb){update=cb;}
-            public void removeAllUpdateListeners(){update=null;}
-            public void cancel(){if(active==this)active=null;}
-            public void start(){active=this; tick(0);}
-            public void tick(float t){value=start+(end-start)*t;if (update!=null)update.accept(this);if(t==1&&active==this)active=null;}
-            public Object getAnimatedValue(){return value;}
+        "android.animation.ValueAnimator": "public class ValueAnimator { public static boolean areAnimatorsEnabled(){return true;} }",
+        "android.view.animation.OvershootInterpolator": """public class OvershootInterpolator {
+            public float getInterpolation(float f){float x=f-1; return x*x*(3*x+2)+1;}
+        }""",
+        "org.telegram.ui.Components.CubicBezierInterpolator": """public class CubicBezierInterpolator {
+            public static final CubicBezierInterpolator DEFAULT=new CubicBezierInterpolator(0.25f,0.1f,0.25f,1);
+            public static final CubicBezierInterpolator EASE_OUT_QUINT=new CubicBezierInterpolator(.23f,1,.32f,1);
+            final float x1,y1,x2,y2;
+            private CubicBezierInterpolator(float x1,float y1,float x2,float y2){this.x1=x1;this.y1=y1;this.x2=x2;this.y2=y2;}
+            private float value(float t,float a,float b){return t*(3*a*(1-t)*(1-t)+3*b*(1-t)*t+t*t);}
+            public float getInterpolation(float t){
+                float lo=0,hi=1;
+                for(int i=0;i<20;i++){float mid=(lo+hi)/2;if(value(mid,x1,x2)<t)lo=mid;else hi=mid;}
+                return value((lo+hi)/2,y1,y2);
+            }
         }""",
         "android.os.Build": "public class Build {public static class VERSION {public static final int SDK_INT=28;} }",
         "android.os.Handler": "public class Handler {public Handler(Looper l){}}",
@@ -282,7 +283,6 @@ def support_palettes(tmp_path_factory):
             public float getX(int index){return x;} public float getY(int index){return y;}
             public float getX(){return x;} public float getY(){return y;}
         }""",
-        "android.view.animation.LinearInterpolator": "public class LinearInterpolator {}",
         "android.graphics.SurfaceTexture": "public class SurfaceTexture {}",
         "android.graphics.Color": "public class Color {public static final int WHITE=-1,BLACK=0xff000000;}",
         "android.graphics.Shader": "public class Shader {public enum TileMode { CLAMP }}",
@@ -415,7 +415,6 @@ def support_palettes(tmp_path_factory):
         import android.view.View;
         import android.view.MotionEvent;
         import android.os.SystemClock;
-        import android.animation.ValueAnimator;
         import android.provider.Settings;
         import org.telegram.ui.Components.Premium.GLIcon.*;
         import org.telegram.ui.ActionBar.Theme;
@@ -432,8 +431,8 @@ def support_palettes(tmp_path_factory):
                 }
             }
             static void touch(View v,int action,float x,float y,int n){
-                yes(v.onTouchEvent(new MotionEvent(action,x,y,n)));
                 SystemClock.now+=40;
+                yes(v.onTouchEvent(new MotionEvent(action,x,y,n)));
             }
             static int channel(int c,int shift){return (c>>>shift)&255;}
             static void snapshot(StringBuilder output,String name,LiveTheme theme,View fallback,GLIconTextureView mesh,int dominant){
@@ -495,23 +494,34 @@ def support_palettes(tmp_path_factory):
                 mesh.onSurfaceTextureUpdated(a);
                 yes(fallback.getVisibility()==View.INVISIBLE);
                 mesh.tree.draw.onPreDraw();
-                // The live support TextureView should turn on its own, not rock every 19s.
-                yes(mesh.pending!=null && mesh.delay>0 && mesh.delay<=500);
+                // Match the native pattern: repeat a full turn, and go idle between turns.
+                yes(mesh.pending!=null && mesh.delay==2000);
+                int initialFrames=mesh.frames;
+                SystemClock.now+=mesh.delay; mesh.runDelayed();
+                yes(mesh.frames==initialFrames && mesh.delay==33);
                 float travelled=0;
-                for(int frame=0;frame<390;frame++){
+                long roundStart=SystemClock.now;
+                float fastest=0, latest=0;
+                int steps=0;
+                while(mesh.delay<=33 && steps++<270){
                     float before=mesh.mRenderer.angleX;
                     SystemClock.now+=mesh.delay; mesh.runDelayed();
-                    float step=(before-mesh.mRenderer.angleX+360f)%360f;
-                    yes(step>0 && step<2.1f && mesh.delay>=30 && mesh.delay<=40);
-                    travelled+=step;
+                    latest=(mesh.mRenderer.angleX-before+360f)%360f;
+                    yes(latest>=0 && latest<6f);
+                    fastest=Math.max(latest,fastest);
+                    travelled+=latest;
                 }
-                yes(travelled>360 && travelled<420);
+                yes(Math.abs(travelled-360)<.02 && fastest>2f && latest<.1f);
+                yes(mesh.pending!=null && mesh.delay==2000 && SystemClock.now-roundStart==8000);
+                SystemClock.now+=mesh.delay; mesh.runDelayed();
+                SystemClock.now+=mesh.delay; mesh.runDelayed();
                 float frozen=mesh.mRenderer.angleX;
+                yes(frozen>0 && frozen<3); // the second turn started too
                 mesh.tree.scroll.onScrollChanged();
-                yes(mesh.mRenderer.angleX==frozen && ValueAnimator.active==null && mesh.pending!=null);
+                yes(mesh.mRenderer.angleX==frozen && mesh.pending!=null && mesh.delay>2000);
                 var idleDuringFling=mesh.pending;
                 mesh.winy+=7; mesh.tree.draw.onPreDraw();
-                yes(mesh.pending==idleDuringFling && ValueAnimator.active==null);
+                yes(mesh.pending==idleDuringFling);
                 int oldFrames=mesh.frames;
                 SystemClock.now+=33; mesh.runDelayed();
                 yes(mesh.pending!=null && mesh.frames==oldFrames); // quiet period, no GL draw
@@ -534,47 +544,63 @@ def support_palettes(tmp_path_factory):
                 touch(mesh,MotionEvent.ACTION_DOWN,0,0,1);
                 touch(mesh,MotionEvent.ACTION_MOVE,42,3,1);
                 float grabbed=mesh.mRenderer.angleX;
-                yes(grabbed<frozen-60);
+                yes(Math.abs(grabbed-(frozen-21))<.01);
                 touch(mesh,MotionEvent.ACTION_POINTER_DOWN,50,6,2);
                 touch(mesh,MotionEvent.ACTION_MOVE,59,6,1);
                 yes(mesh.mRenderer.angleX==grabbed);
                 touch(mesh,MotionEvent.ACTION_UP,59,6,1);
-                yes(ValueAnimator.active==null); // no tap or settle from stale pointer
+                yes(mesh.delay==2000); // no tap or settle from stale pointer
 
                 touch(mesh,MotionEvent.ACTION_DOWN,1,1,1);
                 yes(mesh.mRenderer.angleX==grabbed && mesh.pending==null); // no down-time snap
                 touch(mesh,MotionEvent.ACTION_MOVE,70,2,1);
                 float released=mesh.mRenderer.angleX;
                 // Front point is transformed by the renderer with a NEGATIVE Y rotation.
-                yes(released<grabbed-100 && Math.sin(Math.toRadians(grabbed-released))>0);
+                yes(Math.abs(released-(grabbed-34.5f))<.01 && Math.sin(Math.toRadians(grabbed-released))>0);
                 touch(mesh,MotionEvent.ACTION_UP,70,2,1);
-                yes(mesh.mRenderer.angleX==released && mesh.pending!=null);
+                yes(mesh.mRenderer.angleX==released && mesh.pending!=null && mesh.delay==33);
                 SystemClock.now+=mesh.delay; mesh.runDelayed();
-                yes(mesh.mRenderer.angleX<released && mesh.mRenderer.angleX>released-9);
-                float back=mesh.mRenderer.angleX;
+                yes(mesh.mRenderer.angleX>released && mesh.mRenderer.angleX<0);
+                boolean overshot=false;
+                long springStart=SystemClock.now-33;
+                while(mesh.delay<=33 && SystemClock.now-springStart<600){
+                    SystemClock.now+=mesh.delay; mesh.runDelayed();
+                    overshot|=mesh.mRenderer.angleX>0;
+                }
+                yes(overshot && SystemClock.now-springStart==600);
+                yes(mesh.mRenderer.angleX==0 && mesh.mRenderer.angleY==0 && mesh.delay==2000);
+
                 touch(mesh,MotionEvent.ACTION_DOWN,100,0,1);
                 touch(mesh,MotionEvent.ACTION_MOVE,34,2,1);
-                yes(mesh.mRenderer.angleX>back+90);
-                float left=mesh.mRenderer.angleX;
+                yes(mesh.mRenderer.angleX==33);
                 touch(mesh,MotionEvent.ACTION_UP,34,2,1);
+                yes(mesh.mRenderer.angleX==33);
                 SystemClock.now+=mesh.delay; mesh.runDelayed();
-                yes(mesh.mRenderer.angleX>left && mesh.mRenderer.angleX<left+9);
-                float beforeTap=mesh.mRenderer.angleX;
-                touch(mesh,MotionEvent.ACTION_DOWN,24,11,1);
-                touch(mesh,MotionEvent.ACTION_UP,24,11,1);
-                yes(ValueAnimator.active!=null && mesh.pending==null);
-                yes(mesh.mRenderer.angleX==beforeTap);
-                SystemClock.now+=300; ValueAnimator.active.tick(.25f);
-                yes(Math.abs(mesh.mRenderer.angleX-beforeTap-90)<.01f);
-                SystemClock.now+=750; ValueAnimator.active.tick(1);
-                yes(mesh.pending!=null && ValueAnimator.active==null);
-                yes(Math.abs(Math.IEEEremainder(mesh.mRenderer.angleX-beforeTap,360))<.01);
+                yes(mesh.mRenderer.angleX>0 && mesh.mRenderer.angleX<33);
+                while(mesh.delay<=33){SystemClock.now+=mesh.delay;mesh.runDelayed();}
+                yes(mesh.mRenderer.angleX==0);
+
+                touch(mesh,MotionEvent.ACTION_DOWN,84,11,1);
+                touch(mesh,MotionEvent.ACTION_UP,84,11,1);
+                yes(mesh.mRenderer.angleX==0 && mesh.pending!=null && mesh.delay==33);
+                long tapStart=SystemClock.now;
+                SystemClock.now+=mesh.delay; mesh.runDelayed();
+                yes(mesh.mRenderer.angleX<0 && mesh.mRenderer.angleY>0);
+                int count=0;
+                while(mesh.delay<=33 && count++<40){SystemClock.now+=mesh.delay;mesh.runDelayed();}
+                yes(SystemClock.now-tapStart==820 && mesh.delay==2000);
+                yes(mesh.mRenderer.angleX==0 && mesh.mRenderer.angleY==0);
+
+                // An in-flight render cannot skip a whole turn if the UI thread stalls.
+                SystemClock.now+=mesh.delay; mesh.runDelayed();
+                SystemClock.now+=1900; mesh.runDelayed();
+                yes(mesh.mRenderer.angleX>0 && mesh.mRenderer.angleX<4);
 
                 Settings.Global.SCALE=0;
                 heart.context.resolver.observer.onChange(false);
                 yes(mesh.pending==null);
                 mesh.performClick();
-                yes(mesh.mRenderer.angleX==0 && ValueAnimator.active==null);
+                yes(mesh.mRenderer.angleX==0 && mesh.pending==null);
                 Settings.Global.SCALE=1;
                 heart.context.resolver.observer.onChange(false);
                 yes(mesh.pending!=null);
@@ -624,6 +650,8 @@ def test_support_view_fallback_lifecycle(support_palettes):
     assert set(support_palettes) == {"dark-red", "monet-blue", "light-rose", "dark-rose", "transparent-rose"}
     sheet = (SUPPORT/"HeartGramSupportSheet.java").read_text()
     assert "new HeartGramSupportHeartView(context, fragment.getResourceProvider())" in sheet
+    assert "SUPPORT_HEART_DP = 160" in sheet and "SUPPORT_HEADER_DP = 168" in sheet
+    assert "dp(customBadge ? 106 : SUPPORT_HEADER_DP)" in sheet
     assert "HeartGramBadgeSheet.createEmojiView" in sheet
     assert "ThemeBind.backgroundColor(root, Theme.key_dialogBackground, fragment.getResourceProvider())" in sheet
     ui = JAVA / "org/telegram/ui"

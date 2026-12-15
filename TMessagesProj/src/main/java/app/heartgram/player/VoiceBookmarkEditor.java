@@ -2,6 +2,8 @@ package app.heartgram.player;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.InsetDrawable;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.text.SpannableString;
@@ -14,6 +16,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -38,10 +41,14 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Components.PlayPauseDrawable;
 
 /** Inline editor using the normal player. Opening and selecting never starts a download or playback. */
 final class VoiceBookmarkEditor {
+    private static final int ACTION_TARGET_DP = 48;
+    private static final int ACTION_CIRCLE_DP = 36;
+    private static final int TRANSPORT_GLYPH_DP = 24;
+    private static final int ACTION_GLYPH_DP = 22;
+    private static final int MARK_GLYPH_DP = 20;
     private final BaseFragment fragment;
     private final MessageObject message;
     private final VoiceBookmarkStore.Scope binding;
@@ -57,7 +64,6 @@ final class VoiceBookmarkEditor {
     private LinearLayout chips;
     private TextView cursorText, playbackText, error;
     private ImageButton play, remove, add;
-    private PlayPauseDrawable playPause;
     private Button atPlayback;
     private int playIcon, lastAction, shownSecond = -1;
     private String durationText;
@@ -119,18 +125,16 @@ final class VoiceBookmarkEditor {
         LinearLayout transport = new LinearLayout(context);
         transport.setOrientation(LinearLayout.VERTICAL);
         transport.setBackground(Theme.createRoundRectDrawable(dp(18), surface));
-        transport.setPadding(0, dp(10), 0, 0);
+        transport.setPadding(0, dp(8), 0, dp(2));
         content.addView(transport, fullWidth());
         LinearLayout controls = row(transport);
-        controls.setPaddingRelative(dp(12), 0, dp(4), 0);
-        play = icon(R.drawable.ic_play, label(R.string.HgVoiceEditorPlay), onFill, this::togglePlayback);
-        play.setBackground(Theme.createSimpleSelectorCircleDrawable(dp(48), fill, press));
-        playPause = new PlayPauseDrawable(26);
-        playPause.setColor(onFill);
-        playPause.setParent(play);
+        controls.setPaddingRelative(dp(8), 0, dp(4), 0);
+        playIcon = R.drawable.ic_play;
+        play = icon(playIcon, label(R.string.HgVoiceEditorPlay), onFill,
+                TRANSPORT_GLYPH_DP, fill, press, this::togglePlayback);
         controls.addView(play, square());
         LinearLayout info = new LinearLayout(context);
-        info.setPaddingRelative(dp(12), 0, dp(4), 0);
+        info.setPaddingRelative(dp(8), 0, dp(4), 0);
         info.setOrientation(LinearLayout.VERTICAL);
         controls.addView(info, flex());
         TextView title = text(label(R.string.HgVoiceEditorTitle), ink, 17);
@@ -141,7 +145,7 @@ final class VoiceBookmarkEditor {
         playbackText.setTextDirection(View.TEXT_DIRECTION_LTR);
         playbackText.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         info.addView(playbackText, fullWidth());
-        controls.addView(icon(R.drawable.msg_close, label(R.string.Close), secondary, () -> dialog.dismiss()), square());
+        controls.addView(icon(R.drawable.msg_cancel, label(R.string.Close), secondary, () -> dialog.dismiss()), square());
 
         wave = new VoiceMarkTimeline(context, accent, ColorUtils.blendARGB(secondary, surface, .35f), ink, surface);
         wave.setContentDescription(label(R.string.HgVoiceMarkPosition));
@@ -183,7 +187,7 @@ final class VoiceBookmarkEditor {
         });
 
         VoiceControlFlow adjustments = flow(content);
-        adjustments.setPadding(0, dp(8), 0, 0);
+        adjustments.setPadding(0, dp(6), 0, 0);
         Button back = button(R.string.HgVoiceEditorBackShort, accent, () -> nudge(-100));
         back.setContentDescription(label(R.string.HgVoiceEditorBack));
         adjustments.addView(back);
@@ -228,8 +232,8 @@ final class VoiceBookmarkEditor {
         field.setMarginEnd(dp(8));
         input.addView(name, field);
         cursorText.setLabelFor(name.getId());
-        ImageButton save = icon(R.drawable.ic_ab_done, label(R.string.Save), onFill, this::save);
-        save.setBackground(Theme.createSimpleSelectorCircleDrawable(dp(48), fill, press));
+        ImageButton save = icon(R.drawable.msg_select, label(R.string.Save), onFill,
+                TRANSPORT_GLYPH_DP, fill, press, this::save);
         input.addView(save, square());
         error = text("", red, 13);
         error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -257,7 +261,7 @@ final class VoiceBookmarkEditor {
     }
 
     private static LinearLayout.LayoutParams square() {
-        return new LinearLayout.LayoutParams(dp(48), dp(48));
+        return new LinearLayout.LayoutParams(dp(ACTION_TARGET_DP), dp(ACTION_TARGET_DP));
     }
 
     private static LinearLayout.LayoutParams flex() {
@@ -272,15 +276,40 @@ final class VoiceBookmarkEditor {
     }
 
     private ImageButton icon(int drawable, String description, int color, Runnable listener) {
+        return icon(drawable, description, color, ACTION_GLYPH_DP, 0,
+                ColorUtils.setAlphaComponent(color, 32), listener);
+    }
+
+    private ImageButton icon(int drawable, String description, int color, int glyphDp,
+                             int fill, int press, Runnable listener) {
         ImageButton view = new ImageButton(context, null, android.R.attr.borderlessButtonStyle);
-        view.setImageResource(drawable);
         view.setImageTintList(ColorStateList.valueOf(color));
-        view.setBackground(Theme.createSimpleSelectorCircleDrawable(dp(48), 0, ColorUtils.setAlphaComponent(color, 32)));
-        view.setPadding(0, 0, 0, 0);
+        int circleInset = iconInset(ACTION_CIRCLE_DP);
+        view.setBackground(new InsetDrawable(
+                Theme.createSimpleSelectorCircleDrawable(dp(ACTION_CIRCLE_DP), fill, press), circleInset));
+        // FIT_CENTER is applied inside the padding, so even a big replacement drawable
+        // cannot expand into the 48dp touch target. Insets use the same pixel rounding.
+        view.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int target = dp(ACTION_TARGET_DP), glyph = dp(glyphDp), inset = iconInset(glyphDp);
+        view.setPadding(inset, inset, target - glyph - inset, target - glyph - inset);
+        setGlyph(view, drawable);
         view.setContentDescription(description);
         if (android.os.Build.VERSION.SDK_INT >= 26) view.setTooltipText(description);
         view.setOnClickListener(v -> listener.run());
         return view;
+    }
+
+    private static int iconInset(int visualDp) {
+        return (dp(ACTION_TARGET_DP) - dp(visualDp)) / 2;
+    }
+
+    private void setGlyph(ImageButton target, int resId) {
+        // This is LaunchActivity's IconsResources: custom pack → selected built-in → stock.
+        // ApplicationLoader.applicationContext and android.R would skip these substitutions.
+        Drawable drawable = context.getDrawable(resId);
+        if (drawable != null) {
+            target.setImageDrawable(drawable.mutate());
+        }
     }
 
     private static LinearLayout.LayoutParams fullWidth() {
@@ -328,15 +357,9 @@ final class VoiceBookmarkEditor {
             boolean playing = same && !loading && !player.isMessagePaused();
             int progress = same && !loading ? (int) player.getProgressMs(message) : -1;
             wave.setPlaybackPosition(progress);
-            int icon = loading ? android.R.drawable.ic_popup_sync
-                    : playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play;
+            int icon = loading ? R.drawable.msg_retry : playing ? R.drawable.ic_pause : R.drawable.ic_play;
             if (icon != playIcon) {
-                if (!loading && Theme.playPauseAnimator != null) {
-                    playPause.setPause(playing, playIcon != 0 && play.getDrawable() == playPause);
-                    if (play.getDrawable() != playPause) play.setImageDrawable(playPause);
-                } else {
-                    play.setImageResource(icon);
-                }
+                setGlyph(play, icon);
                 playIcon = icon;
             }
             int action = loading ? R.string.HgVoiceEditorLoading : playing ? R.string.HgVoiceEditorPause
@@ -477,7 +500,8 @@ final class VoiceBookmarkEditor {
                     active ? ColorUtils.setAlphaComponent(accent, 24) : 0));
             String timestamp = time(mark.timeMs());
             chip.addView(icon(R.drawable.ic_play, label(R.string.HgVoiceMarkPlay) + " " + timestamp
-                    + " · " + mark.name(), accent, () -> playFrom(mark)), square());
+                    + " · " + mark.name(), accent, MARK_GLYPH_DP, 0,
+                    ColorUtils.setAlphaComponent(accent, 32), () -> playFrom(mark)), square());
             TextView detail = text("", ink, 15);
             SpannableString caption = new SpannableString(timestamp + "   " + mark.name());
             caption.setSpan(new ForegroundColorSpan(accent), 0, timestamp.length(), 0);

@@ -26,6 +26,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
+import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import androidx.core.graphics.ColorUtils;
 
@@ -34,6 +35,7 @@ import java.util.HashSet;
 import app.heartgram.HeartGramPrefs;
 
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.Premium.GLIcon.GLIconRenderer;
 import org.telegram.ui.Components.Premium.GLIcon.GLIconTextureView;
 import org.telegram.ui.Components.Premium.GLIcon.Icon3D;
@@ -170,11 +172,18 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
     }
 
     private static final class MeshView extends GLIconTextureView {
-        private static final long FIRST_IDLE_MS = 380;
+        // Match exteraGram's SupporterArrowView/GLIconTextureView (13.2.2):
+        // small tilt on tap, 600ms spring back, and an eased full turn after a 2s rest.
+        private static final long IDLE_DELAY_MS = 2000;
         private static final long SCROLL_QUIET_MS = 380;
         private static final long FRAME_MS = 33;
-        private static final float CRUISE_SPEED = 32f; // degrees/second, ~11s per turn
-        private static final float DRAG_ARC = 175f;
+        private static final long TAP_MS = 220;
+        private static final long RETURN_MS = 600;
+        private static final long TURN_MS = 8000;
+        private static final float YAW_PER_PX = .5f;
+        private static final float PITCH_PER_PX = .05f;
+        private enum Phase { REST, TURN, NUDGE, RETURN }
+
         private static final int NO_POINTER = -1;
         private final View fallback;
         private final int slop;
@@ -183,16 +192,17 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         private final ViewTreeObserver.OnScrollChangedListener scrollListener = this::onHostMotion;
         private final ViewTreeObserver.OnPreDrawListener preDrawListener = this::onHostPreDraw;
         private final Runnable idle = this::advanceRotation;
+        private final OvershootInterpolator spring = new OvershootInterpolator();
         private ViewTreeObserver observer;
         private SurfaceTexture currentSurface;
-        private ValueAnimator animation;
         private boolean failed, reduced, animatorEnabled, hasLocation, enoughVisible, aggregatelyVisible;
         private int lastX, lastY;
         private int pointer = NO_POINTER;
         private float startX, startY, startYaw, startPitch, yaw, pitch;
-        private float lastDragX, velocity, cruiseDirection = -1;
         private boolean dragging, yielded, idlePending;
-        private long lastDragAt, lastFrameAt, hostQuietAt;
+        private Phase phase = Phase.REST;
+        private float fromYaw, fromPitch, toYaw, toPitch;
+        private long duration, elapsed, lastFrameAt, hostQuietAt;
 
         MeshView(Context context, View fallback) {
             super(context, GLIconRenderer.DIALOG_STYLE, Icon3D.TYPE_SUPPORT_HEART);
@@ -216,7 +226,7 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
             // Policy changes are rare. Scrolling and idle intervals never recreate EGL.
             setVisibility(reduced ? GONE : VISIBLE);
             refreshRenderState();
-            scheduleIdle(FIRST_IDLE_MS);
+            scheduleIdle(IDLE_DELAY_MS);
         }
 
         // ThemeBind walks both the wrapper and this child. The wrapper owns the colors and
@@ -242,7 +252,7 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
             aggregatelyVisible = visible;
             if (!visible) stopMotion(false);
             refreshRenderState();
-            if (visible) scheduleIdle(FIRST_IDLE_MS);
+            if (visible) scheduleIdle(IDLE_DELAY_MS);
         }
 
         @Override
@@ -271,7 +281,7 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
             setAlpha(1f);
             refreshRenderState();
             super.onSurfaceTextureAvailable(surface, width, height);
-            scheduleIdle(FIRST_IDLE_MS);
+            scheduleIdle(IDLE_DELAY_MS);
         }
 
         @Override
@@ -315,7 +325,7 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
             if (enoughVisible != visible) {
                 enoughVisible = visible;
                 if (!visible) stopMotion(false);
-                else scheduleIdle(FIRST_IDLE_MS);
+                else scheduleIdle(IDLE_DELAY_MS);
             }
             getLocationInWindow(location);
             if (hasLocation && (lastX != location[0] || lastY != location[1])) onHostMotion();
@@ -329,10 +339,8 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
             hostQuietAt = SystemClock.uptimeMillis() + SCROLL_QUIET_MS;
             // Keep the actual pose, not a snap to the front. During a fling the outstanding
             // callback only checks the deadline; it never redraws or recreates the surface.
-            if (pointer != NO_POINTER || animation != null) stopMotion(false);
-            velocity = 0;
-            lastFrameAt = 0;
-            if (!idlePending && enoughVisible) scheduleIdle(SCROLL_QUIET_MS);
+            if (pointer != NO_POINTER || phase != Phase.REST) stopMotion(false);
+            if (!idlePending && enoughVisible) scheduleIdle(SCROLL_QUIET_MS + IDLE_DELAY_MS);
         }
 
         private boolean idleAllowed() {
@@ -342,7 +350,7 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
 
         private void scheduleIdle(long delay) {
             cancelIdle();
-            if (idleAllowed() && animation == null) idlePending = postDelayed(idle, delay);
+            if (idleAllowed()) idlePending = postDelayed(idle, delay);
         }
 
         private void cancelIdle() {
@@ -353,21 +361,59 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
 
         private void advanceRotation() {
             idlePending = false;
-            if (!idleAllowed() || animation != null) return;
+            if (!idleAllowed()) return;
             long now = SystemClock.uptimeMillis();
             if (hostQuietAt > now) {
-                scheduleIdle(hostQuietAt - now);
+                phase = Phase.REST;
+                scheduleIdle(hostQuietAt - now + IDLE_DELAY_MS);
                 return;
             }
-            // Advance in real time (not by a fixed angle per callback). Bound stalls so a
-            // delayed UI thread cannot teleport the model through the next half-turn.
-            float dt = lastFrameAt == 0 ? FRAME_MS : clamp(now - lastFrameAt, 0, 64);
+            if (phase == Phase.REST) {
+                // Begin at the actual visible angle. A scroll can interrupt the last turn.
+                animate(Phase.TURN, yaw + 360f, 0, TURN_MS);
+                return;
+            }
+            elapsed = Math.min(duration, elapsed + Math.min(64, Math.max(0L, now - lastFrameAt)));
             lastFrameAt = now;
-            float approach = 1f - (float) Math.exp(-dt / 175f);
-            velocity += (cruiseDirection * CRUISE_SPEED - velocity) * approach;
-            float level = pitch * (1f - approach);
-            applyPose(yaw + velocity * dt / 1000f, Math.abs(level) < .02f ? 0f : level);
+            if (elapsed < duration) {
+                float t = elapsed / (float) duration;
+                float eased = switch (phase) {
+                    case NUDGE -> CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(t);
+                    case RETURN -> spring.getInterpolation(t);
+                    default -> CubicBezierInterpolator.DEFAULT.getInterpolation(t);
+                };
+                applyPose(fromYaw + (toYaw - fromYaw) * eased, fromPitch + (toPitch - fromPitch) * eased);
+                scheduleIdle(Math.min(FRAME_MS, duration - elapsed));
+            } else {
+                applyPose(toYaw, toPitch);
+                if (phase == Phase.NUDGE) {
+                    settle();
+                } else {
+                    phase = Phase.REST;
+                    scheduleIdle(IDLE_DELAY_MS);
+                }
+            }
+        }
+
+        private void animate(Phase next, float targetYaw, float targetPitch, long millis) {
+            if (!idleAllowed()) return;
+            phase = next;
+            fromYaw = yaw;
+            fromPitch = pitch;
+            toYaw = targetYaw;
+            toPitch = targetPitch;
+            duration = millis;
+            elapsed = 0;
+            lastFrameAt = SystemClock.uptimeMillis();
             scheduleIdle(FRAME_MS);
+        }
+
+        private float frontYaw() {
+            return Math.round(yaw / 360f) * 360f;
+        }
+
+        private void settle() {
+            animate(Phase.RETURN, frontYaw(), 0, RETURN_MS);
         }
 
         @Override
@@ -380,11 +426,10 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
                     if (reduced || failed || currentSurface == null) return false;
                     stopMotion(false);
                     pointer = event.getPointerId(0);
-                    startX = lastDragX = event.getX();
+                    startX = event.getX();
                     startY = event.getY();
                     startYaw = yaw;
                     startPitch = pitch;
-                    lastDragAt = SystemClock.uptimeMillis();
                     yielded = dragging = false;
                     return true;
                 case MotionEvent.ACTION_POINTER_DOWN:
@@ -404,40 +449,30 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
                     if (choice < 0) {
                         abandonDrag();
                     } else if (choice > 0) {
-                        // GLIconRenderer applies -angleX. Subtract the finger displacement
-                        // here, as GestureDetector.distanceX does in the normal GL heart, so
-                        // a point on the front of the solid moves WITH the finger.
-                        float scale = DRAG_ARC / Math.max(1, getWidth());
-                        long now = SystemClock.uptimeMillis();
-                        float step = (lastDragX - x) * scale;
-                        if (Math.abs(step) > .25f) {
-                            float speed = step * 1000f / Math.max(8, now - lastDragAt);
-                            velocity = clamp(speed, -230f, 230f);
-                            cruiseDirection = Math.signum(step);
-                            lastDragAt = now;
-                            lastDragX = x;
-                        }
+                        // Since GLIconRenderer uses -angleX, subtract finger travel; the
+                        // model follows the finger. Same gain as the upstream non-diamond icon.
                         dragging = true;
-                        applyPose(startYaw - dx * scale,
-                                clamp(startPitch - dy * 45f / Math.max(1, getWidth()), -16, 16));
+                        applyPose(startYaw - dx * YAW_PER_PX,
+                                clamp(startPitch - dy * PITCH_PER_PX, -40f, 40f));
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
                     boolean tapped = pointer != NO_POINTER && !dragging && !yielded
                             && Math.hypot(event.getX() - startX, event.getY() - startY) < slop;
+                    boolean dragged = pointer != NO_POINTER && dragging && !yielded;
                     pointer = NO_POINTER;
                     yielded = dragging = false;
                     if (tapped) {
                         performClick();
+                    } else if (dragged) {
+                        settle();
                     } else {
-                        // A held still finger should not fling on release.
-                        if (SystemClock.uptimeMillis() - lastDragAt > 100) velocity = 0;
-                        scheduleIdle(FRAME_MS);
+                        scheduleIdle(IDLE_DELAY_MS);
                     }
                     return true;
                 case MotionEvent.ACTION_CANCEL:
                     stopMotion(false);
-                    scheduleIdle(FIRST_IDLE_MS);
+                    scheduleIdle(IDLE_DELAY_MS);
                     return true;
                 default:
                     return true;
@@ -448,28 +483,15 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         public boolean performClick() {
             super.performClick();
             if (!idleAllowed()) return true;
-            cancelIdle();
-            cancelAnimation();
-            // The same mesh responds to a tap with a turn; never restart from zero.
-            float from = yaw, tilt = pitch;
-            ValueAnimator flip = ValueAnimator.ofFloat(0f, 1f);
-            flip.setDuration(1050);
-            flip.addUpdateListener(value -> {
-                if (!idleAllowed()) {
-                    stopMotion(false);
-                    return;
-                }
-                float t = (float) value.getAnimatedValue();
-                applyPose(from + cruiseDirection * 360f * t, tilt * (1f - t));
-                if (t >= 1f) {
-                    animation = null;
-                    lastFrameAt = 0;
-                    velocity = 0;
-                    scheduleIdle(FRAME_MS);
-                }
-            });
-            animation = flip;
-            flip.start();
+            float front = frontYaw();
+            if (Math.abs(yaw - front) > 10 || Math.abs(pitch) > 10) {
+                settle();
+            } else {
+                // A tap on an edge pulls that edge toward the user, not a full forced flip.
+                float dx = clamp(1f - 2f * startX / Math.max(1, getWidth()), -1f, 1f);
+                float dy = clamp(1f - 2f * startY / Math.max(1, getHeight()), -1f, 1f);
+                animate(Phase.NUDGE, front + dx * 50f, dy * 42f, TAP_MS);
+            }
             return true;
         }
 
@@ -483,27 +505,14 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         private void abandonDrag() {
             yielded = true;
             dragging = false;
-            velocity = 0;
-            cancelAnimation();
-        }
-
-        private void cancelAnimation() {
-            if (animation != null) {
-                ValueAnimator previous = animation;
-                animation = null;
-                previous.removeAllUpdateListeners();
-                previous.cancel();
-            }
         }
 
         private void stopMotion(boolean resetPose) {
             cancelIdle();
-            cancelAnimation();
+            phase = Phase.REST;
             pointer = NO_POINTER;
             dragging = false;
             yielded = true;
-            velocity = 0;
-            lastFrameAt = 0;
             if (resetPose) applyPose(0, 0);
         }
 
