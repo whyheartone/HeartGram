@@ -13,6 +13,7 @@ import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.LiteModeSettingsActivity;
 import org.telegram.ui.PrivacySettingsActivity;
+import org.telegram.ui.ThemeActivity;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -99,6 +100,7 @@ public class SettingsHelper {
         SEARCH_TITLE_ALIASES.put("OEChats:videoMessagesCamera", "CameraInVideoMessages");
         SEARCH_TITLE_ALIASES.put("OEChats:voskModels", "VoskModelsShort");
         MOVED_ROWS.put("chats:translateInSheet", "general");
+        MOVED_ROWS.put("appearance:monetSeed", "chatstyle");
         MOVED_ROWS.put("other:unlimitedPinnedDialogs", "general");
         MOVED_ROWS.put("other:glyph", "general");
         moveRows("chats", "menus", "bottomButton", "adminShortcuts", "chatMenu", "messageMenu",
@@ -150,7 +152,7 @@ public class SettingsHelper {
     }
 
     private static final Set<String> EXTERALESS_SCREENS = new HashSet<>(Arrays.asList(
-            "settings", "general", "appearance", "md3", "chats", "tools", "ghost", "plugins", "pillstack", "other",
+            "settings", "general", "appearance", "md3", "chats", "chatstyle", "tools", "ghost", "plugins", "pillstack", "other",
             "ayumoments", "navigation", "menus", "media", "hiding", "bypass"));
 
     public static boolean isDeepLink(String path) {
@@ -180,6 +182,8 @@ public class SettingsHelper {
                 return HOST_EXTERALESS + "/general";
             case "exteraless_appearance":
                 return HOST_EXTERALESS + "/appearance";
+            case "chatstyle":
+                return HOST_EXTERALESS + "/chatstyle";
             case "exteraless_md3":
                 return HOST_EXTERALESS + "/md3";
             case "exteraless_chats":
@@ -290,6 +294,10 @@ public class SettingsHelper {
                 case "appearance":
                     fragment = neko_fragment = "useSystemEmoji".equals(row)
                             ? new NekoEmojiSettingsActivity() : new OpenExteraAppearanceActivity();
+                    break;
+                case "chatstyle":
+                    fragment = "monetSeed".equals(row) && android.os.Build.VERSION.SDK_INT >= 31
+                            ? ThemeActivity.forMonetColors() : new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC);
                     break;
                 case "md3":
                     fragment = neko_fragment = new app.heartgram.settings.HeartGramMd3Activity();
@@ -469,8 +477,6 @@ public class SettingsHelper {
         }
         if (fragment instanceof OpenExteraChatsActivity && "stabilizationMode".equals(key))
             return app.heartgram.HeartGramLabels.tr("Режим стабилизации", "Stabilization mode");
-        if (fragment instanceof OpenExteraAppearanceActivity && "monetSeed".equals(key))
-            return app.heartgram.HeartGramLabels.tr("Цвет тем Monet", "Monet theme color");
         String title = resolved(key);
         if (title != null && !title.isEmpty() && !title.equals(key)) {
             return title;
@@ -555,6 +561,11 @@ public class SettingsHelper {
             }
         }
 
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            items.add(new SettingsSearchResult(29420, ThemeActivity.monetColorsTitle(), e_title,
+                    getString(R.string.ChatSettings), R.drawable.msg_theme,
+                    () -> callback.presentFragment(ThemeActivity.forMonetColors())));
+        }
         items.add(new SettingsSearchResult(29000, getString(R.string.OEAppearanceUseSystemEmoji), e_title,
                 getString(R.string.EmojiSets), R.drawable.msg_emoji_smiles, () -> {
                     NekoEmojiSettingsActivity emoji = new NekoEmojiSettingsActivity();

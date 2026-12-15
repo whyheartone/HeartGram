@@ -190,11 +190,99 @@ def support_palettes(tmp_path_factory):
     android = {
         "app.heartgram.HeartGramPrefs": """public class HeartGramPrefs {
             public static boolean reduce;
+            public static final android.content.SharedPreferences store=new android.content.SharedPreferences();
+            public static android.content.SharedPreferences prefs(){return store;}
             public static boolean reduceHeavyEffects(){return reduce;}
+            public static boolean weakDeviceMode(){return false;}
         }""",
-        "android.content.Context": "public class Context {}",
-        "android.animation.ValueAnimator": "public class ValueAnimator {public static boolean areAnimatorsEnabled(){return true;} }",
+        "android.content.SharedPreferences": """public class SharedPreferences {
+            public interface OnSharedPreferenceChangeListener {void onSharedPreferenceChanged(SharedPreferences prefs,String key);}
+            public OnSharedPreferenceChangeListener listener;
+            public void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l){listener=l;}
+            public void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l){if (l==listener) listener=null;}
+            public void changed(String key){listener.onSharedPreferenceChanged(this,key);}
+        }""",
+        "android.content.Context": """public class Context {
+            public static final int RECEIVER_NOT_EXPORTED=4;
+            public final ContentResolver resolver=new ContentResolver();
+            public BroadcastReceiver receiver;
+            public ContentResolver getContentResolver(){return resolver;}
+            public Intent registerReceiver(BroadcastReceiver r,IntentFilter f){receiver=r;return null;}
+            public Intent registerReceiver(BroadcastReceiver r,IntentFilter f,int flags){return registerReceiver(r,f);}
+            public void unregisterReceiver(BroadcastReceiver r){if (r==receiver) receiver=null;}
+        }""",
+        "android.content.ContentResolver": """public class ContentResolver {
+            public android.database.ContentObserver observer;
+            public void registerContentObserver(android.net.Uri u,boolean descendants,android.database.ContentObserver o){observer=o;}
+            public void unregisterContentObserver(android.database.ContentObserver o){if (o==observer) observer=null;}
+        }""",
+        "android.content.BroadcastReceiver": """public abstract class BroadcastReceiver {
+            public abstract void onReceive(Context c,Intent i);
+        }""",
+        "android.content.Intent": "public class Intent {}",
+        "android.content.IntentFilter": "public class IntentFilter {public IntentFilter(String action){}}",
+        "android.net.Uri": "public class Uri {}",
+        "android.database.ContentObserver": """public class ContentObserver {
+            public ContentObserver(android.os.Handler h){}
+            public void onChange(boolean self){}
+        }""",
+        "android.animation.ValueAnimator": """public class ValueAnimator {
+            public static ValueAnimator active;
+            public static boolean areAnimatorsEnabled(){return true;}
+            final float start,end; float value; java.util.function.Consumer<ValueAnimator> update;
+            public ValueAnimator(float s,float e){start=s;end=e;}
+            public static ValueAnimator ofFloat(float s,float e){return new ValueAnimator(s,e);}
+            public void setDuration(long value){}
+            public void setInterpolator(Object value){}
+            public void addUpdateListener(java.util.function.Consumer<ValueAnimator> cb){update=cb;}
+            public void removeAllUpdateListeners(){update=null;}
+            public void cancel(){if(active==this)active=null;}
+            public void start(){active=this; tick(0);}
+            public void tick(float t){value=start+(end-start)*t;if (update!=null)update.accept(this);if(t==1&&active==this)active=null;}
+            public Object getAnimatedValue(){return value;}
+        }""",
         "android.os.Build": "public class Build {public static class VERSION {public static final int SDK_INT=28;} }",
+        "android.os.Handler": "public class Handler {public Handler(Looper l){}}",
+        "android.os.Looper": "public class Looper {public static Looper getMainLooper(){return new Looper();}}",
+        "android.os.PowerManager": """public class PowerManager {public static final String ACTION_POWER_SAVE_MODE_CHANGED="powersave";}""",
+        "android.os.SystemClock": "public class SystemClock {public static long now=100;public static long uptimeMillis(){return now;}}",
+        "android.provider.Settings": """public class Settings {
+            public static class Global {
+                public static float SCALE=1;
+                public static final String ANIMATOR_DURATION_SCALE="scale";
+                public static float getFloat(android.content.ContentResolver c,String key,float def){return SCALE;}
+                public static android.net.Uri getUriFor(String k){return new android.net.Uri();}
+            }
+        }""",
+        "android.graphics.Rect": """public class Rect {
+            public int right=110,bottom=110;
+            public int width(){return right;} public int height(){return bottom;}
+        }""",
+        "android.view.ViewConfiguration": """public class ViewConfiguration {
+            public static ViewConfiguration get(android.content.Context c){return new ViewConfiguration();}
+            public int getScaledTouchSlop(){return 8;}
+        }""",
+        "android.view.ViewTreeObserver": """public class ViewTreeObserver {
+            public interface OnScrollChangedListener {void onScrollChanged();}
+            public interface OnPreDrawListener {boolean onPreDraw();}
+            public OnScrollChangedListener scroll; public OnPreDrawListener draw;
+            public boolean isAlive(){return true;}
+            public void addOnScrollChangedListener(OnScrollChangedListener listener){scroll=listener;}
+            public void removeOnScrollChangedListener(OnScrollChangedListener listener){scroll=null;}
+            public void addOnPreDrawListener(OnPreDrawListener listener){draw=listener;}
+            public void removeOnPreDrawListener(OnPreDrawListener listener){draw=null;}
+        }""",
+        "android.view.ViewParent": "public interface ViewParent { ViewParent getParent(); }",
+        "android.view.MotionEvent": """public record MotionEvent(int action,float x,float y,int count) {
+            public static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3,ACTION_POINTER_DOWN=5,ACTION_POINTER_UP=6;
+            public int getActionMasked(){return action;}
+            public int getPointerId(int index){return 9;}
+            public int findPointerIndex(int id){return id==9?0:-1;}
+            public int getPointerCount(){return count;}
+            public float getX(int index){return x;} public float getY(int index){return y;}
+            public float getX(){return x;} public float getY(){return y;}
+        }""",
+        "android.view.animation.LinearInterpolator": "public class LinearInterpolator {}",
         "android.graphics.SurfaceTexture": "public class SurfaceTexture {}",
         "android.graphics.Color": "public class Color {public static final int WHITE=-1,BLACK=0xff000000;}",
         "android.graphics.Shader": "public class Shader {public enum TileMode { CLAMP }}",
@@ -237,13 +325,29 @@ def support_palettes(tmp_path_factory):
                 return c;
             }
         }""",
-        "android.view.View": """public class View {
-            public static final int VISIBLE=0, INVISIBLE=4, IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS=4;
+        "android.view.View": """public class View implements ViewParent {
+            public static final int VISIBLE=0, INVISIBLE=4, GONE=8, IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS=4;
             int visibility; public float alpha=1; boolean attached;
-            public int redraws; public void invalidate(){redraws++;}
-            public View(android.content.Context c){}
+            public int redraws,winy; public boolean canX;
+            public ViewParent parent;
+            public final ViewTreeObserver tree = new ViewTreeObserver();
+            public final android.content.Context context;
+            public Runnable pending; public long delay;
+            public void invalidate(){redraws++;}
+            public View(android.content.Context c){context=c;}
+            public android.content.Context getContext(){return context;}
             public void setImportantForAccessibility(int v){}
-            public void setOnClickListener(java.util.function.Consumer<View> click){}
+            public void setClickable(boolean v){}
+            public boolean performClick(){return false;}
+            public boolean onTouchEvent(MotionEvent event){return false;}
+            public boolean canScrollHorizontally(int dir){return canX;}
+            public ViewParent getParent(){return parent;}
+            public ViewTreeObserver getViewTreeObserver(){return tree;}
+            public boolean getGlobalVisibleRect(android.graphics.Rect r){return isShown();}
+            public void getLocationInWindow(int[] xy){xy[1]=winy;}
+            public boolean postDelayed(Runnable r,long d){pending=r;delay=d;return true;}
+            public boolean removeCallbacks(Runnable r){if(pending==r)pending=null;return true;}
+            public void runDelayed(){Runnable r=pending;pending=null;r.run();}
             public void setVisibility(int v){visibility=v;}
             public int getVisibility(){return visibility;}
             public void setAlpha(float a){alpha=a;}
@@ -265,7 +369,7 @@ def support_palettes(tmp_path_factory):
             }
             public java.util.List<android.view.View> children=new java.util.ArrayList<>();
             public FrameLayout(android.content.Context c){super(c);}
-            public void addView(android.view.View v,LayoutParams l){children.add(v);}
+            public void addView(android.view.View v,LayoutParams l){children.add(v);v.parent=this;}
         }""",
         "org.telegram.ui.ActionBar.Theme": """public class Theme {
             public static final int key_dialogBackground=0,key_featuredStickers_addButton=1;
@@ -307,6 +411,10 @@ def support_palettes(tmp_path_factory):
         import android.content.Context;
         import android.graphics.*;
         import android.view.View;
+        import android.view.MotionEvent;
+        import android.os.SystemClock;
+        import android.animation.ValueAnimator;
+        import android.provider.Settings;
         import org.telegram.ui.Components.Premium.GLIcon.*;
         import org.telegram.ui.ActionBar.Theme;
         import androidx.core.graphics.ColorUtils;
@@ -320,6 +428,10 @@ def support_palettes(tmp_path_factory):
                     if(key==Theme.key_dialogBackground){backgroundReads++; return surface;}
                     throw new AssertionError("wrong theme token");
                 }
+            }
+            static void touch(View v,int action,float x,float y,int n){
+                yes(v.onTouchEvent(new MotionEvent(action,x,y,n)));
+                SystemClock.now+=40;
             }
             static int channel(int c,int shift){return (c>>>shift)&255;}
             static void snapshot(StringBuilder output,String name,LiveTheme theme,View fallback,GLIconTextureView mesh,int dominant){
@@ -380,22 +492,87 @@ def support_palettes(tmp_path_factory):
                 yes(fallback.getVisibility()==View.VISIBLE && !mesh.paused);
                 mesh.onSurfaceTextureUpdated(a);
                 yes(fallback.getVisibility()==View.INVISIBLE);
+                mesh.tree.draw.onPreDraw();
+                yes(mesh.pending!=null && mesh.delay>=2000);
+                mesh.runDelayed();
+                var sway=ValueAnimator.active;
+                SystemClock.now+=40; sway.tick(.25f);
+                yes(mesh.mRenderer.angleX>2 && mesh.mRenderer.angleY>0);
+                mesh.tree.scroll.onScrollChanged();
+                yes(mesh.mRenderer.angleX==0 && ValueAnimator.active==null && mesh.pending!=null);
+                var idleDuringFling=mesh.pending;
+                mesh.winy+=7; mesh.tree.draw.onPreDraw();
+                yes(mesh.pending==idleDuringFling && ValueAnimator.active==null);
+
+                touch(mesh,MotionEvent.ACTION_DOWN,0,0,1);
+                touch(mesh,MotionEvent.ACTION_MOVE,4,0,1);
+                yes(mesh.mRenderer.angleX==0 && mesh.pending==null);
+                touch(mesh,MotionEvent.ACTION_MOVE,12,25,1);
+                touch(mesh,MotionEvent.ACTION_MOVE,49,26,1);
+                yes(mesh.mRenderer.angleX==0); // yielded vertical never rotates later
+                touch(mesh,MotionEvent.ACTION_CANCEL,50,27,1);
+
+                heart.canX=true;
+                touch(mesh,MotionEvent.ACTION_DOWN,0,0,1);
+                touch(mesh,MotionEvent.ACTION_MOVE,45,2,1);
+                yes(mesh.mRenderer.angleX==0); // horizontal parent owns that direction
+                touch(mesh,MotionEvent.ACTION_CANCEL,45,2,1);
+                heart.canX=false;
+
+                touch(mesh,MotionEvent.ACTION_DOWN,0,0,1);
+                touch(mesh,MotionEvent.ACTION_MOVE,42,3,1);
+                yes(mesh.mRenderer.angleX>30);
+                touch(mesh,MotionEvent.ACTION_POINTER_DOWN,50,6,2);
+                touch(mesh,MotionEvent.ACTION_MOVE,59,6,1);
+                yes(mesh.mRenderer.angleX==0);
+                touch(mesh,MotionEvent.ACTION_UP,59,6,1);
+                yes(ValueAnimator.active==null); // no tap or settle from stale pointer
+
+                touch(mesh,MotionEvent.ACTION_DOWN,1,1,1);
+                touch(mesh,MotionEvent.ACTION_MOVE,70,2,1);
+                yes(mesh.mRenderer.angleX==62);
+                touch(mesh,MotionEvent.ACTION_UP,75,3,1);
+                yes(ValueAnimator.active!=null);
+                SystemClock.now+=40; ValueAnimator.active.tick(1);
+                yes(mesh.mRenderer.angleX==0 && ValueAnimator.active==null);
+
+                Settings.Global.SCALE=0;
+                heart.context.resolver.observer.onChange(false);
+                yes(mesh.pending==null);
+                mesh.performClick();
+                yes(mesh.mRenderer.angleX==0 && ValueAnimator.active==null);
+                Settings.Global.SCALE=1;
+                heart.context.resolver.observer.onChange(false);
+                yes(mesh.pending!=null);
+                app.heartgram.HeartGramPrefs.reduce=true;
+                heart.context.receiver.onReceive(heart.context,new android.content.Intent());
+                yes(mesh.paused && mesh.pending==null && mesh.getVisibility()==View.GONE &&
+                    fallback.getVisibility()==View.VISIBLE);
+                app.heartgram.HeartGramPrefs.reduce=false;
+                app.heartgram.HeartGramPrefs.store.changed("battery_saver_effects");
+                yes(mesh.getVisibility()==View.VISIBLE && !mesh.paused);
                 mesh.onVisibilityAggregated(false);
                 yes(mesh.paused);
                 mesh.fail();
                 mesh.onSurfaceTextureUpdated(a);
                 yes(fallback.getVisibility()==View.VISIBLE && mesh.alpha==0);
+                mesh.onVisibilityAggregated(true);
                 mesh.onSurfaceTextureAvailable(b,110,110);
                 mesh.onSurfaceTextureUpdated(b);
                 yes(fallback.getVisibility()==View.INVISIBLE && mesh.alpha==1);
                 mesh.onSurfaceTextureDestroyed(b);
                 yes(fallback.getVisibility()==View.VISIBLE);
                 mesh.detach();
-                yes(mesh.paused && mesh.stops==1);
+                yes(mesh.paused && mesh.stops==1 && mesh.pending==null &&
+                    mesh.tree.scroll==null && mesh.tree.draw==null);
+                heart.detach();
+                yes(heart.context.resolver.observer==null && heart.context.receiver==null &&
+                    app.heartgram.HeartGramPrefs.store.listener==null);
                 app.heartgram.HeartGramPrefs.reduce=true;
                 var light=new HeartGramSupportHeartView(new Context(),theme);
                 var staticFallback=light.children.get(0);
-                yes(light.children.size()==1 && staticFallback.getVisibility()==View.VISIBLE);
+                yes(light.children.size()==2 && light.children.get(1).getVisibility()==View.GONE &&
+                    staticFallback.getVisibility()==View.VISIBLE);
                 staticFallback.draw(c);
                 int initial=c.light;
                 theme.accent=0xff344cef;

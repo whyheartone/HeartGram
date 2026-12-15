@@ -441,10 +441,11 @@ public class SeekBarWaveform {
         if (positions.length == 0 || waveformBytes == null || width <= dp(4) || height <= dp(4)
                 || alpha <= 0 || exploding || explosionRate > 0) return;
         if (chapterPaint == null) chapterPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float halo = AndroidUtilities.dpf2(1.55f);
-        float tick = AndroidUtilities.dpf2(0.65f);
-        float top = Math.max(0, height / 2f - AndroidUtilities.dpf2(9.5f));
-        float bottom = Math.min(height, height / 2f + AndroidUtilities.dpf2(9.5f));
+        float halo = AndroidUtilities.dpf2(1.5f);
+        float tick = AndroidUtilities.dpf2(0.7f);
+        float top = Math.max(0, height / 2f - AndroidUtilities.dpf2(9f));
+        float bottom = Math.min(height, height / 2f + AndroidUtilities.dpf2(9f));
+        float inset = AndroidUtilities.dpf2(1.25f);
         // Choose the contrasting center independent of played/unplayed fill. The bubble-color
         // halo interrupts the waveform underneath, making ticks legible even over tall bars.
         int rgb = bubbleColor & 0x00ffffff;
@@ -462,9 +463,11 @@ public class SeekBarWaveform {
             float x = Math.max(halo, Math.min(width - halo, position * width));
             if (x - last < AndroidUtilities.dpf2(3.35f)) continue;
             chapterPaint.setColor(outline);
-            canvas.drawRect(x - halo, top, x + halo, bottom, chapterPaint);
+            canvas.drawRoundRect(x - halo, top, x + halo, bottom, halo, halo, chapterPaint);
             chapterPaint.setColor(center);
-            canvas.drawRect(x - tick, top, x + tick, bottom, chapterPaint);
+            if (bottom - top > inset * 2) {
+                canvas.drawRoundRect(x - tick, top + inset, x + tick, bottom - inset, tick, tick, chapterPaint);
+            }
             last = x;
         }
     }

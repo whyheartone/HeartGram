@@ -6,9 +6,6 @@ import static org.telegram.messenger.LocaleController.getString;
 import static org.telegram.messenger.LocaleController.formatString;
 
 import android.app.Activity;
-import tw.nekomimi.nekogram.helpers.MonetHelper;
-import org.telegram.ui.Components.ColorPicker;
-import app.heartgram.HeartGramLabels;
 import android.content.Context;
 import android.content.Intent;
 import android.text.InputType;
@@ -145,36 +142,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     private int tilesGapRow = -1;
     private int tilesBrightRow = -1;
     private int tilesTintRow = -1;
-    private int monetSeedRow = -1;
-    private static String monetTitle() {
-        return HeartGramLabels.tr("Цвет тем Monet", "Monet theme color");
-    }
-
-    private void showMonetPicker() {
-        if (getParentActivity() == null) return;
-        ColorPicker picker = new ColorPicker(getParentActivity(), false, (color, num, applyNow) -> {}) {
-            @Override
-            protected void onMeasure(int width, int height) {
-                super.onMeasure(width, MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(300), MeasureSpec.EXACTLY));
-            }
-        };
-        int seed = MonetHelper.customSeed();
-        picker.setColor(seed == 0 ? MonetHelper.getColor("a1_500") : seed, 0);
-        picker.setType(-1, true, 1, 1, false, 0, false);
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
-        builder.setTitle(monetTitle());
-        builder.setView(picker);
-        builder.setPositiveButton(getString(R.string.Done), (d, w) -> setMonetSeed(picker.getColor() | 0xff000000));
-        builder.setNeutralButton(HeartGramLabels.tr("Системный", "System"), (d, w) -> setMonetSeed(0));
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
-    }
-
-    private void setMonetSeed(int color) {
-        MonetHelper.applyCustomSeed(color);
-        if (listAdapter != null && monetSeedRow >= 0) listAdapter.notifyItemChanged(monetSeedRow);
-    }
-
     private int titleTextRow;
     private int chatListDividerRow;
 
@@ -241,8 +208,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         tilesRow = -1;
         // плитки настраиваются на экране «Material Design 3» (с живым предпросмотром), отдельных строк здесь нет
         tilesRadiusRow = tilesGapRow = tilesBrightRow = tilesTintRow = -1;
-        monetSeedRow = android.os.Build.VERSION.SDK_INT >= 31 ? addRow("monetSeed") : -1;
-        if (monetSeedRow >= 0) {
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
             addRow("monet_panels");
             addRow("monet_bubbles");
             addRow("monet_accents");
@@ -940,9 +906,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             }
             rebuildAll();
             return;
-        } else if (position == monetSeedRow) {
-            showMonetPicker();
-            return;
         } else if (position == titleTextRow) {
             Runnable onTitleTextChanged = () -> {
                 if (chatListPreviewCell != null) {
@@ -1323,10 +1286,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                                 getString(R.string.OEAppearanceTabCounterUnmuted),
                                 getString(R.string.OEAppearanceTabCounterOff)};
                         cell.setTextAndValue(getString(R.string.OEAppearanceTabCounter), v[clamp(NaConfig.INSTANCE.getIgnoreUnreadCount().Int(), v.length)], false);
-                    } else if (position == monetSeedRow) {
-                        int color = MonetHelper.customSeed();
-                        cell.setTextAndValue(monetTitle(), color == 0 ? HeartGramLabels.tr("Системный", "System")
-                                : String.format(java.util.Locale.US, "#%06X", color & 0xffffff), true);
                     } else if (position == titleTextRow) {
                         CharSequence[] v = titleTextOptions();
                         int titleText = clamp(AppearanceConfig.titleText.Int(), v.length);
@@ -1438,7 +1397,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             } else if (position == folderPillHeightRow || position == tilesRadiusRow || position == tilesGapRow || position == tilesBrightRow || position == tilesTintRow || position == dividerStyleRow || position == glassOutlineRow || position == headerBlurStyleRow
                     || position == tabTitleStyleRow
                     || position == startupFolderRow
-                    || position == tabCounterRow || position == monetSeedRow || position == titleTextRow) {
+                    || position == tabCounterRow || position == titleTextRow) {
                 return TYPE_SETTINGS;
             }
             return TYPE_CHECK;

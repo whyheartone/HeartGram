@@ -21,7 +21,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
-import android.graphics.Rect;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
@@ -94,7 +93,6 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     private Integer storiesForceState;
     private int avatarSizeInDp = 42;
     public BackupImageView avatarImageView;
-    private ActionBarMenuItem avatarOptionsMenuItem;
     private boolean avatarImageIsHidden;
     private SimpleTextView titleTextView;
     private AtomicReference<SimpleTextView> titleTextLargerCopyView = new AtomicReference<>();
@@ -131,9 +129,6 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     private int lastSubtitleColorKey = -1;
     private Integer overrideSubtitleColor;
 
-    private final Rect avatarOptionsMenuRect = new Rect();
-    private final int[] avatarOptionsMenuLocation = new int[2];
-    private View avatarOptionsSelectedView;
 
     private SharedMediaLayout.SharedMediaPreloader sharedMediaPreloader;
     private Theme.ResourcesProvider resourcesProvider;
@@ -303,76 +298,6 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
 
             @Override
             public boolean onTouchEvent(MotionEvent event) {
-                if (isCentered() && avatarOptionsMenuItem != null && avatarOptionsMenuItem.hasSubMenu()) {
-                    final int action = event.getActionMasked();
-                    if (action == MotionEvent.ACTION_MOVE) {
-                        if (!avatarOptionsMenuItem.isSubMenuShowing()) {
-                            if (event.getY() > getHeight()) {
-                                final ActionBar actionBar = parentFragment != null ? parentFragment.getActionBar() : null;
-                                if (actionBar != null && actionBar.actionBarMenuOnItemClick != null && !actionBar.actionBarMenuOnItemClick.canOpenMenu()) {
-                                    return false;
-                                }
-                                if (getParent() != null) {
-                                    getParent().requestDisallowInterceptTouchEvent(true);
-                                }
-                                avatarOptionsMenuItem.toggleSubMenu();
-                                setPressed(false);
-                                cancelLongPress();
-                                return true;
-                            }
-                        } else {
-                            final ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout = avatarOptionsMenuItem.getPopupLayout();
-                            final float x = event.getRawX();
-                            final float y = event.getRawY();
-
-                            popupLayout.getLocationOnScreen(avatarOptionsMenuLocation);
-                            float localX = x - avatarOptionsMenuLocation[0];
-                            float localY = y - avatarOptionsMenuLocation[1];
-
-                            avatarOptionsSelectedView = null;
-                            for (int a = 0; a < popupLayout.getItemsCount(); a++) {
-                                View child = popupLayout.getItemAt(a);
-                                child.getHitRect(avatarOptionsMenuRect);
-                                Object tag = child.getTag();
-                                if (tag instanceof Integer && (Integer) tag < 3000) {
-                                    if (!avatarOptionsMenuRect.contains((int) localX, (int) localY)) {
-                                        child.setPressed(false);
-                                        child.setSelected(false);
-                                    } else {
-                                        child.setPressed(true);
-                                        child.setSelected(true);
-                                        child.drawableHotspotChanged(localX, localY - child.getTop());
-                                        avatarOptionsSelectedView = child;
-                                    }
-                                }
-                            }
-                            setPressed(false);
-                            return true;
-                        }
-                    } else if (action == MotionEvent.ACTION_UP) {
-                        if (avatarOptionsMenuItem.isSubMenuShowing()) {
-                            if (avatarOptionsSelectedView != null) {
-                                avatarOptionsSelectedView.setSelected(false);
-                                avatarOptionsSelectedView.performClick();
-                            }
-                            if (avatarOptionsSelectedView == null || avatarOptionsMenuItem.isSubMenuShowing()) {
-                                avatarOptionsMenuItem.closeSubMenu();
-                            }
-                            avatarOptionsSelectedView = null;
-                            setPressed(false);
-                            return true;
-                        }
-                    } else if (action == MotionEvent.ACTION_CANCEL) {
-                        if (avatarOptionsMenuItem.isSubMenuShowing()) {
-                            avatarOptionsMenuItem.closeSubMenu();
-                        }
-                        if (avatarOptionsSelectedView != null) {
-                            avatarOptionsSelectedView.setSelected(false);
-                            avatarOptionsSelectedView = null;
-                        }
-                        setPressed(false);
-                    }
-                }
                 if (allowDrawStories && !isCentered()) {
                     if (params.checkOnTouchEvent(event, this)) {
                         return true;
@@ -520,10 +445,6 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         hgExtraDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(titleTextView, dp(24));
         hgComposite = new HgBadgeMutedDrawable();
         botVerificationDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(titleTextView, dp(17));
-    }
-
-    public void setAvatarOptionsMenuItem(ActionBarMenuItem menuItem) {
-        avatarOptionsMenuItem = menuItem;
     }
 
     public ButtonBounce bounce = new ButtonBounce(this);
@@ -906,6 +827,10 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         subtitleTextView.setTag(subtitle);
     }
 
+    private static int titleRoom(int width, int menuWidth, int padding, int avatarSpace) {
+        return Math.max(0, width - menuWidth - padding - avatarSpace);
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int padding = isCentered() ? dp(isPreviewMode() ? 35 : 10) : 0;
@@ -919,14 +844,17 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         // Ширина под текст считается от размера аватарки,
         // сама аватарка меряется с отступом ChatHeaderUiHelper.getAvatarInsetPx (при 42dp — как было)
         final int extraSide = (glassMode && !isCentered()) ? 6 : 16;
-        final int availableWidth = width - dp(((avatarImageView.getVisibility() == VISIBLE || isCentered()) ? avatarSizeInDp + 12 : 0) + extraSide);
+        // The centered avatar and overflow are now separate controls on the menu's physical side.
+        final int reservedMenu = isCentered() ? getActionBarMenuWidth() : 0;
+        final int titleMaxWidth = titleRoom(width, reservedMenu, padding,
+                dp(((avatarImageView.getVisibility() == VISIBLE || isCentered()) ? avatarSizeInDp + 12 : 0) + extraSide));
         final int avatarSizePx = ChatHeaderUiHelper.getAvatarSizePx(avatarSizeInDp);
         avatarImageView.measure(MeasureSpec.makeMeasureSpec(avatarSizePx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(avatarSizePx, MeasureSpec.EXACTLY));
-        titleTextView.measure(MeasureSpec.makeMeasureSpec(availableWidth - padding, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(24 + 8), MeasureSpec.AT_MOST));
+        titleTextView.measure(MeasureSpec.makeMeasureSpec(titleMaxWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(24 + 8), MeasureSpec.AT_MOST));
         if (subtitleTextView != null) {
-            subtitleTextView.measure(MeasureSpec.makeMeasureSpec(availableWidth - padding, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.AT_MOST));
+            subtitleTextView.measure(MeasureSpec.makeMeasureSpec(titleMaxWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.AT_MOST));
         } else if (animatedSubtitleTextView != null) {
-            animatedSubtitleTextView.measure(MeasureSpec.makeMeasureSpec(availableWidth - padding, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.AT_MOST));
+            animatedSubtitleTextView.measure(MeasureSpec.makeMeasureSpec(titleMaxWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.AT_MOST));
         }
         if (communityItem != null) {
             communityItem.measure(MeasureSpec.makeMeasureSpec(dp(14), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(14), MeasureSpec.EXACTLY));
@@ -946,7 +874,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         }
         SimpleTextView titleTextLargerCopyView = this.titleTextLargerCopyView.get();
         if (titleTextLargerCopyView != null) {
-            int largerAvailableWidth = largerWidth - dp((avatarImageView.getVisibility() == VISIBLE ? avatarSizeInDp + 12 : 0) + 16);
+            int largerAvailableWidth = Math.max(0, largerWidth - reservedMenu - dp((avatarImageView.getVisibility() == VISIBLE ? avatarSizeInDp + 12 : 0) + 16));
             titleTextLargerCopyView.measure(MeasureSpec.makeMeasureSpec(largerAvailableWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(24), MeasureSpec.AT_MOST));
         }
         lastWidth = width;

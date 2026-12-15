@@ -382,10 +382,17 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
     }
 
+    private ActionBarMenuItem independentMenuAnchor;
+
+    /** This menu grows from its button, not from shared glass around adjacent controls. */
+    public void setIndependentMenuAnchor(ActionBarMenuItem item) {
+        independentMenuAnchor = item;
+    }
+
     @Override
     public boolean getMenuItemGlassRect(ActionBarMenuItem item, RectF out) {
         final int p = dp(6);
-        if (item.getParent() == menu && glassDrawableMenu != null && !doNotDrawGlassMenu && !glassOnlyBack
+        if (item != independentMenuAnchor && item.getParent() == menu && glassDrawableMenu != null && !doNotDrawGlassMenu && !glassOnlyBack
                 && searchFactor == 0 && getActionModeFactor() == 0 && !glassDrawableMenu.getBounds().isEmpty()) {
             out.set(glassDrawableMenu.getBounds());
             out.inset(p, p);

@@ -118,6 +118,7 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
     // Serialize the Safe Mode preference transition with publishing a completed plugin load.
     // Never call Python or plugin callbacks while holding this lock.
     private final Object safeModeTransition = new Object();
+    private boolean launcherSafeModeOnInit;
 
     private volatile boolean initialized;
 
@@ -136,7 +137,15 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
         }
         initialized = true;
         appContext = context.getApplicationContext();
-        preferences = appContext.getSharedPreferences(PluginsConstants.PREFS_NAME, Context.MODE_PRIVATE);
+        final boolean verifiedColdSafeMode;
+        synchronized (safeModeTransition) {
+            preferences = appContext.getSharedPreferences(PluginsConstants.PREFS_NAME, Context.MODE_PRIVATE);
+            verifiedColdSafeMode = launcherSafeModeOnInit;
+            if (verifiedColdSafeMode) {
+                preferences.edit().putBoolean(PluginsConstants.KEY_SAFE_MODE, true).apply();
+                launcherSafeModeOnInit = false;
+            }
+        }
         PluginGrantStore.get();
         watchdog = new PluginsWatchdog(preferences);
         getPluginsDir().mkdirs();
@@ -161,6 +170,9 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
         watchdog.scheduleEarlyCrashReset();
         // Планировщик детекта зависаний живёт столько же, сколько движок.
         watchdog.start();
+        // Only the verified cold shortcut changes startup semantics. Leaving Safe Mode later
+        // follows the usual restart(false) path, which starts Python on demand.
+        if (verifiedColdSafeMode) return;
         PythonPluginsEngine.getInstance().ensureStarted(appContext, ok -> {
             if (ok) {
                 PluginGrantStore.warmUp();
@@ -235,6 +247,18 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
         synchronized (safeModeTransition) {
             preferences.edit().putBoolean(PluginsConstants.KEY_SAFE_MODE, safeMode).apply();
         }
+    }
+
+    /** A verified, unlocked shortcut may arrive before postInitApplication starts Python. */
+    public void enterSafeModeFromLauncher() {
+        if (PluginSinkGate.refuseFromPlugin("enterSafeModeFromLauncher", true)) return;
+        synchronized (safeModeTransition) {
+            if (preferences == null) {
+                launcherSafeModeOnInit = true;
+                return;
+            }
+        }
+        if (!isSafeMode()) restart(true);
     }
 
     public boolean isUnsafeMode() {

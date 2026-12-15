@@ -375,6 +375,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     private final QuickToggleRequest quickToggleRequest = new QuickToggleRequest();
     private android.app.AlertDialog quickToggleDialog;
+    private QuickToggleRequest.Mode earlyShortcutFeedback;
     private Intent passcodeSaveIntent;
     private boolean passcodeSaveIntentIsNew;
     private boolean passcodeSaveIntentIsRestore;
@@ -457,6 +458,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
 
         instance = this;
+        applyUnlockedLauncherShortcutBeforeStartup();
         ApplicationLoader.postInitApplication();
         AndroidUtilities.checkDisplaySize(this, getResources().getConfiguration());
         currentAccount = UserConfig.selectedAccount;
@@ -1631,6 +1633,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         SharedConfig.isWaitingForPasscodeEnter = true;
         PasscodeView.PasscodeViewDelegate delegate = view -> {
             SharedConfig.isWaitingForPasscodeEnter = false;
+            applyPendingLauncherShortcut();
             if (passcodeSaveIntent != null) {
                 handleIntent(passcodeSaveIntent, passcodeSaveIntentIsNew, passcodeSaveIntentIsRestore, true, null, false, true);
                 passcodeSaveIntent = null;
@@ -1684,11 +1687,19 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     private boolean handleIntent(Intent intent, boolean isNew, boolean restore, boolean fromPassword, Browser.Progress progress, boolean rebuildFragments, boolean openedTelegram) {
         QuickToggleRequest.Mode shortcut = QuickToggleRequest.fromAction(intent == null ? null : intent.getAction());
         if (shortcut != null) {
-            if (quickToggleDialog == null) {
-                final long now = SystemClock.elapsedRealtime();
-                final String ticket = intent.getStringExtra(QuickToggleRequest.EXTRA_TICKET);
-                // Old cached direct targets still work, but only on fresh deliveries and with confirmation.
-                final boolean history = (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+            final long now = SystemClock.elapsedRealtime();
+            final String ticket = getShortcutTicket(intent);
+            final boolean history = (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+            if (!fromPassword && !history && QuickToggleRequest.claimLauncher(ticket, shortcut, now)) {
+                if (quickToggleDialog != null) {
+                    final android.app.AlertDialog legacyDialog = quickToggleDialog;
+                    quickToggleDialog = null;
+                    legacyDialog.dismiss();
+                }
+                quickToggleRequest.receive(shortcut, QuickToggleRequest.Origin.LAUNCHER, now);
+                if (SharedConfig.passcodeHash.isEmpty() && shortcutAuthReady()) applyPendingLauncherShortcut();
+            } else if (quickToggleDialog == null) {
+                // Older direct/forwarded intents may only ask for confirmation, never auto-enable.
                 final boolean fresh = !fromPassword && !history && (ticket != null
                         ? QuickToggleRequest.claim(ticket, shortcut, now) : !restore);
                 quickToggleRequest.receive(shortcut, fresh, now);
@@ -1696,6 +1707,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             final Intent mainIntent = new Intent(Intent.ACTION_MAIN);
             // Do not retain the shortcut action or any caller-supplied extras through unlock/recreation.
             intent.setAction(Intent.ACTION_MAIN);
+            intent.replaceExtras((Bundle) null);
             if (intent == getIntent()) {
                 setIntent(mainIntent);
             }
@@ -1721,24 +1733,110 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         return handleIntentInternal(intent, isNew, restore, fromPassword, progress, rebuildFragments, openedTelegram);
     }
 
-    private boolean quickToggleUnlocked() {
+    private static String getShortcutTicket(Intent intent) {
+        try {
+            return intent.getStringExtra(QuickToggleRequest.EXTRA_TICKET);
+        } catch (RuntimeException e) {
+            // Exported compatibility intents may contain invalid parcels. They cannot auto-enable.
+            return null;
+        }
+    }
+
+    private boolean shortcutAuthReady() {
         final KeyguardManager keyguard = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
-        return isResumed && !isFinishing() && !isDestroyed() && !SharedConfig.appLocked
+        return !isFinishing() && !isDestroyed() && !SharedConfig.appLocked
                 && !SharedConfig.isWaitingForPasscodeEnter && !AndroidUtilities.needShowPasscode()
-                && keyguard != null && !keyguard.isKeyguardLocked();
+                && keyguard != null && !keyguard.isKeyguardLocked() && !keyguard.isDeviceLocked();
+    }
+
+    private boolean quickToggleUnlocked() {
+        return isResumed && shortcutAuthReady();
+    }
+
+    private void applyUnlockedLauncherShortcutBeforeStartup() {
+        final Intent intent = getIntent();
+        if (intent == null || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        final QuickToggleRequest.Mode mode = QuickToggleRequest.fromAction(intent.getAction());
+        if (mode == null) return;
+        SharedConfig.loadConfig();
+        // Let normal LaunchActivity PIN/biometric lifecycle own authentication if a PIN exists.
+        if (!SharedConfig.passcodeHash.isEmpty() || !shortcutAuthReady()
+                || !QuickToggleRequest.claimLauncher(getShortcutTicket(intent),
+                        mode, SystemClock.elapsedRealtime())) return;
+        setIntent(new Intent(Intent.ACTION_MAIN));
+        try {
+            if (mode == QuickToggleRequest.Mode.GHOST) {
+                tw.nekomimi.nekogram.NekoConfig.init();
+                // Set packet policy before account/network setup; no status packet here.
+                if (!tw.nekomimi.nekogram.NekoConfig.isGhostModeActive()) {
+                    tw.nekomimi.nekogram.NekoConfig.setGhostMode(true);
+                }
+            } else {
+                app.exteraless.plugins.PluginsController.getInstance().enterSafeModeFromLauncher();
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        earlyShortcutFeedback = mode;
+    }
+
+    private void applyPendingLauncherShortcut() {
+        final QuickToggleRequest.Pending pending = quickToggleRequest.takeLauncherIfReady(
+                shortcutAuthReady(), SystemClock.elapsedRealtime());
+        if (pending != null) {
+            enableShortcutMode(pending.mode());
+        }
+    }
+
+    private void reportShortcutMode(QuickToggleRequest.Mode mode) {
+        final boolean ghost = mode == QuickToggleRequest.Mode.GHOST;
+        final boolean enabled = ghost ? tw.nekomimi.nekogram.NekoConfig.isGhostModeActive()
+                : app.exteraless.plugins.PluginsController.getInstance().isSafeMode();
+        if (ghost && enabled) {
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainUserInfoChanged);
+            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.mainUserInfoChanged);
+        }
+        Toast.makeText(this, LocaleController.getString(enabled
+                ? (ghost ? R.string.GhostModeEnabled : R.string.PluginsSafeModeEnabledNow)
+                : R.string.HgShortcutEnableFailed), Toast.LENGTH_SHORT).show();
+    }
+
+    private void enableShortcutMode(QuickToggleRequest.Mode mode) {
+        try {
+            if (mode == QuickToggleRequest.Mode.GHOST) {
+                tw.nekomimi.nekogram.NekoConfig.init();
+                if (!tw.nekomimi.nekogram.NekoConfig.isGhostModeActive()) {
+                    tw.nekomimi.nekogram.NekoConfig.toggleGhostMode();
+                }
+            } else {
+                app.exteraless.plugins.PluginsController.getInstance().enterSafeModeFromLauncher();
+            }
+            reportShortcutMode(mode);
+        } catch (Exception e) {
+            FileLog.e(e);
+            Toast.makeText(this, LocaleController.getString(R.string.HgShortcutEnableFailed), Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void showPendingQuickToggle() {
-        if (quickToggleDialog != null || !isResumed || !hasWindowFocus()) return;
+        if (quickToggleDialog != null || !hasWindowFocus() || !quickToggleUnlocked()) return;
+        if (earlyShortcutFeedback != null) {
+            final QuickToggleRequest.Mode mode = earlyShortcutFeedback;
+            earlyShortcutFeedback = null;
+            reportShortcutMode(mode);
+        }
         final long now = SystemClock.elapsedRealtime();
-        final QuickToggleRequest.Mode mode = quickToggleRequest.takeIfReady(quickToggleUnlocked(), now);
-        if (mode == null) return;
+        final QuickToggleRequest.Pending pending = quickToggleRequest.takeIfReady(true, now);
+        if (pending == null) return;
+        final QuickToggleRequest.Mode mode = pending.mode();
+        if (pending.origin() == QuickToggleRequest.Origin.LAUNCHER) {
+            enableShortcutMode(mode);
+            return;
+        }
         final boolean ghost = mode == QuickToggleRequest.Mode.GHOST;
-        final app.exteraless.plugins.PluginsController plugins = app.exteraless.plugins.PluginsController.getInstance();
-        if (ghost) tw.nekomimi.nekogram.NekoConfig.init();
-        if (ghost ? tw.nekomimi.nekogram.NekoConfig.isGhostModeActive() : plugins.isSafeMode()) {
-            Toast.makeText(this, LocaleController.getString(ghost ? R.string.GhostModeEnabled : R.string.PluginsSafeModeEnabledNow),
-                    Toast.LENGTH_SHORT).show();
+        if (ghost ? tw.nekomimi.nekogram.NekoConfig.isGhostModeActive()
+                : app.exteraless.plugins.PluginsController.getInstance().isSafeMode()) {
+            reportShortcutMode(mode);
             return;
         }
         quickToggleDialog = new android.app.AlertDialog.Builder(this, Theme.isCurrentThemeDark()
@@ -1747,24 +1845,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 .setMessage(LocaleController.getString(ghost ? R.string.HgShortcutGhostConfirm : R.string.HgShortcutSafeConfirm))
                 .setPositiveButton(LocaleController.getString(R.string.Enable), (dialog, which) -> {
                     if (!quickToggleUnlocked() || !QuickToggleRequest.isWithinWindow(now, SystemClock.elapsedRealtime())) return;
-                    try {
-                        if (ghost) {
-                            if (!tw.nekomimi.nekogram.NekoConfig.isGhostModeActive()) {
-                                tw.nekomimi.nekogram.NekoConfig.toggleGhostMode();
-                            }
-                            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainUserInfoChanged);
-                            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.mainUserInfoChanged);
-                        } else if (!plugins.isSafeMode()) {
-                            plugins.restart(true);
-                        }
-                        boolean enabled = ghost ? tw.nekomimi.nekogram.NekoConfig.isGhostModeActive() : plugins.isSafeMode();
-                        Toast.makeText(this, LocaleController.getString(enabled
-                                ? (ghost ? R.string.GhostModeEnabled : R.string.PluginsSafeModeEnabledNow)
-                                : R.string.HgShortcutEnableFailed), Toast.LENGTH_SHORT).show();
-                    } catch (Exception e) {
-                        FileLog.e(e);
-                        Toast.makeText(this, LocaleController.getString(R.string.HgShortcutEnableFailed), Toast.LENGTH_SHORT).show();
-                    }
+                    enableShortcutMode(mode);
                 })
                 .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                 .setOnDismissListener(dialog -> {
@@ -7383,7 +7464,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onStop() {
         super.onStop();
-        quickToggleRequest.clear();
+        // An external biometric UI may briefly stop this Activity during the real unlock flow.
+        quickToggleRequest.clearForStop(!isFinishing() && SharedConfig.isWaitingForPasscodeEnter);
+        earlyShortcutFeedback = null;
         if (quickToggleDialog != null) {
             quickToggleDialog.dismiss();
             quickToggleDialog = null;

@@ -175,7 +175,9 @@ def test_bookmark_store_and_voice_seek_entry(tmp_path):
     source = MC.read_text()
     voice = (PLAYER / "VoiceBookmarks.java").read_text()
     assert "VoiceBookmarks.canOpen(message)" in source
-    assert "playVoiceBookmark(message, mark.second() * 1000L)" in voice
+    editor = (PLAYER / "VoiceBookmarkEditor.java").read_text()
+    assert "new VoiceBookmarkEditor(fragment, message, binding).show();" in voice
+    assert "player.playVoiceBookmark(message, cursorMs)" in editor
     assert "audioPlayer.seekTo(bookmarkMs);" in source.split("audioPlayer.setStreamType", 1)[1]
     assert "downloadingVoiceBookmarkMs = bookmarkMs;" in source
     assert "playMessage(pending, false, bookmark);" in source
@@ -251,8 +253,10 @@ class StoreTest {
         assert list(reused).isEmpty();
         assert !change(s, "stale", 1, "stale");
         var mark = list(s).get(1);
-        assert change(s, mark.id(), mark.second(), "Renamed");
-        assert list(s).get(1).second() == 13 && list(s).get(1).name().equals("Renamed");
+        assert mark.timeMs() == 13000;
+        assert changeAtMs(s, mark.id(), 13250, "Renamed");
+        assert list(s).get(1).timeMs() == 13250 && list(s).get(1).second() == 13
+                && list(s).get(1).name().equals("Renamed");
         assert list(s) != firstBind && firstBind.get(1).name().equals("Здесь");
         assert change(s, mark.id(), mark.second(), null);
         assert list(s).size() == 1;

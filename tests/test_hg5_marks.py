@@ -31,7 +31,7 @@ class WaveformTest {
     record Rect(float left, float top, float right, float bottom, int color) {}
     static class Canvas {
         final ArrayList<Rect> rects = new ArrayList<>();
-        void drawRect(float l, float t, float r, float b, Paint paint) {
+        void drawRoundRect(float l, float t, float r, float b, float rx, float ry, Paint paint) {
             rects.add(new Rect(l, t, r, b, paint.color));
         }
     }

@@ -1610,6 +1610,12 @@ public class ChatActivity extends BaseFragment implements
     }
 
     public void showHeaderItem(boolean show) {
+        if (isTitleCentered()) {
+            if (headerItem != null) headerItem.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (attachItem != null) attachItem.setVisibility(View.GONE);
+            if (avatarContainer != null) avatarContainer.ignoreTouches = !show;
+            return;
+        }
         if (show) {
             if (chatActivityEnterView.hasText() && TextUtils.isEmpty(chatActivityEnterView.getSlowModeTimer()) && !isSidebarAttach()) {
                 if (attachItem != null) {
@@ -1930,6 +1936,7 @@ public class ChatActivity extends BaseFragment implements
     private final static int charge_fee = 72;
 
     private final static int chat_menu_topic_create = 73;
+    private final static int chat_menu_centered_attach = 74;
     private final static int chat_menu_topics_panel = 75;
     private final static int export_image = 97;
     private final static int export_history = 98;
@@ -4643,6 +4650,11 @@ public class ChatActivity extends BaseFragment implements
                         quickReplyShortcut = name;
                         avatarContainer.setTitle(name);
                     });
+                } else if (id == chat_menu_centered_attach) {
+                    if (showCenteredHeaderAttachment()) {
+                        if (chatAttachAlert != null) chatAttachAlert.setEditingMessageObject(0, null);
+                        openAttachMenu();
+                    }
                 } else if (id == chat_menu_attach) {
                     ActionBarMenuSubItem attach = new ActionBarMenuSubItem(context, false, true, true, getResourceProvider());
                     attach.setTextAndIcon(LocaleController.getString(R.string.AttachMenu), R.drawable.input_attach);
@@ -4804,14 +4816,8 @@ public class ChatActivity extends BaseFragment implements
             @Override
             protected boolean onAvatarClick() {
                 if (isTitleCentered()) {
-                    if (headerItem != null) {
-                        if (attachItem != null && chatActivityEnterView.hasText() && TextUtils.isEmpty(chatActivityEnterView.getSlowModeTimer()) && (currentChat == null || ChatObject.canSendPlain(currentChat))) {
-                            attachItem.createView().performClick();
-                            return true;
-                        }
-                        headerItem.performClick();
-                        return true;
-                    }
+                    // The centered header has its own real overflow; the avatar opens the profile.
+                    return false;
                 }
                 if (currentUser != null && currentUser.linked_community_id != 0) {
                     showDialog(new CommunitySheet(ChatActivity.this, currentUser.linked_community_id));
@@ -4972,11 +4978,31 @@ public class ChatActivity extends BaseFragment implements
                 userFull = getMessagesController().getUserFull(currentUser.id);
             }
             createTopicsPanelItem(menu);
-            headerItem = menu.addItem(chat_menu_options, otherIcon);
+            final boolean centeredHeader = isTitleCentered();
+            headerItem = centeredHeader
+                    ? menu.addItem(chat_menu_options, R.drawable.ic_ab_other, themeDelegate)
+                    : menu.addItem(chat_menu_options, otherIcon);
+            if (centeredHeader) {
+                // ActionBarMenu starts items hidden in this layout. Only the overflow opts back in.
+                headerItem.setVisibility(View.VISIBLE);
+                headerItem.setAlpha(1f);
+                headerItem.setClickable(true);
+                headerItem.setEnabled(true);
+                actionBar.setIndependentMenuAnchor(headerItem);
+            } else {
+                otherIcon.addView(headerItem.getIconView());
+            }
+            final var centeredAttach = centeredHeader && chatMode == MODE_DEFAULT
+                    ? headerItem.lazilyAddSubItem(chat_menu_centered_attach, R.drawable.input_attach, LocaleController.getString(R.string.AttachMenu))
+                    : null;
+            if (centeredAttach != null) centeredAttach.setVisibility(View.GONE);
             updateTopicsPanelItem();
             headerItem.setSubMenuDelegate(new ActionBarMenuItem.ActionBarSubMenuItemDelegate() {
                 @Override
                 public void onShowSubMenu() {
+                    if (centeredAttach != null) {
+                        centeredAttach.setVisibility(showCenteredHeaderAttachment() ? View.VISIBLE : View.GONE);
+                    }
                     updateScrimSourceBitmap();
                 }
 
@@ -4985,12 +5011,7 @@ public class ChatActivity extends BaseFragment implements
 
                 }
             });
-            otherIcon.addView(headerItem.getIconView());
             headerItem.setContentDescription(LocaleController.getString(R.string.AccDescrMoreOptions));
-            if (avatarContainer != null) {
-                avatarContainer.setAvatarOptionsMenuItem(headerItem);
-            }
-            headerItem.setForceHidden(isTitleCentered());
 
             if (currentUser != null && currentUser.self && chatMode != MODE_SAVED) {
                 savedChatsItem = headerItem.lazilyAddSubItem(view_as_topics, R.drawable.msg_topics, LocaleController.getString(R.string.SavedViewAsChats));
@@ -53051,6 +53072,13 @@ public class ChatActivity extends BaseFragment implements
 
     private boolean showWelcomeMessageRevertOption(MessageObject messageObject) {
         return chatMode == MODE_DEFAULT && messageObject != null && messageObject.isWelcomeAnchored();
+    }
+
+    private boolean showCenteredHeaderAttachment() {
+        return isTitleCentered() && attachItem != null && !isSidebarAttach()
+                && chatActivityEnterView != null && chatActivityEnterView.hasText()
+                && TextUtils.isEmpty(chatActivityEnterView.getSlowModeTimer())
+                && (currentChat == null || ChatObject.canSendPlain(currentChat));
     }
 
     private boolean isTitleCentered() {

@@ -27,7 +27,8 @@ final class VoiceBookmarkStore {
     static final int MAX_NAME = 80;
 
     record Scope(int account, long user, long dialog, long channel, int message, long document) {}
-    record Mark(String id, long dialog, long channel, int message, long document, int second, String name) {
+    record Mark(String id, long dialog, long channel, int message, long document, long timeMs, String name) {
+        int second() { return (int) (timeMs / 1000); }
         boolean matches(Scope scope) {
             return dialog == scope.dialog && channel == scope.channel && message == scope.message && document == scope.document;
         }
@@ -53,7 +54,7 @@ final class VoiceBookmarkStore {
                 byVoice.computeIfAbsent(key, ignored -> new ArrayList<>()).add(m);
             }
             for (var entry : byVoice.entrySet()) {
-                entry.getValue().sort(Comparator.comparingInt(Mark::second));
+                entry.getValue().sort(Comparator.comparingLong(Mark::timeMs));
                 entry.setValue(Collections.unmodifiableList(entry.getValue()));
             }
         }
@@ -84,7 +85,7 @@ final class VoiceBookmarkStore {
         for (int i = 0; i < Math.min(array.length(), MAX_PER_ACCOUNT); i++) {
             JSONObject item = array.getJSONObject(i);
             result.add(new Mark(item.getString("id"), item.getLong("dialog"), item.getLong("channel"),
-                    item.getInt("message"), item.getLong("document"), item.getInt("second"), item.getString("name")));
+                    item.getInt("message"), item.getLong("document"), item.optLong("ms", item.optLong("second", 0) * 1000L), item.getString("name")));
         }
         return result;
     }
@@ -99,7 +100,7 @@ final class VoiceBookmarkStore {
         JSONArray array = new JSONArray();
         for (Mark mark : marks) {
             array.put(new JSONObject().put("id", mark.id).put("dialog", mark.dialog).put("channel", mark.channel)
-                    .put("message", mark.message).put("document", mark.document).put("second", mark.second).put("name", mark.name));
+                    .put("message", mark.message).put("document", mark.document).put("second", mark.second()).put("ms", mark.timeMs).put("name", mark.name));
         }
         byte[] bytes = new JSONObject().put("user", user).put("marks", array).toString().getBytes(StandardCharsets.UTF_8);
         FileOutputStream stream = file.startWrite();
@@ -119,6 +120,10 @@ final class VoiceBookmarkStore {
 
     /** Returns false for a full store or a stale rename/delete. */
     static synchronized boolean change(Scope scope, String id, int second, String name) throws IOException, JSONException {
+        return changeAtMs(scope, id, second * 1000L, name);
+    }
+
+    static synchronized boolean changeAtMs(Scope scope, String id, long timeMs, String name) throws IOException, JSONException {
         List<Mark> marks = new ArrayList<>(snapshot(scope.account, scope.user).marks);
         boolean found = false;
         int count = 0;
@@ -138,10 +143,10 @@ final class VoiceBookmarkStore {
         if (id != null && !found) return false;
         if (name != null) {
             name = name.trim();
-            if (name.isEmpty() || name.length() > MAX_NAME || second < 0
+            if (name.isEmpty() || name.length() > MAX_NAME || timeMs < 0
                     || marks.size() >= MAX_PER_ACCOUNT || count >= MAX_PER_MESSAGE) return false;
             marks.add(new Mark(id == null ? UUID.randomUUID().toString() : id, scope.dialog,
-                    scope.channel, scope.message, scope.document, second, name));
+                    scope.channel, scope.message, scope.document, timeMs, name));
         }
         write(scope.account, scope.user, marks);
         return true;

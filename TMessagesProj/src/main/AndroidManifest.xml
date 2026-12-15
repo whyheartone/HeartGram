@@ -661,6 +661,13 @@
             </intent-filter>
         </activity-alias>
         <activity
+            android:name="app.exteraless.shortcuts.LauncherModeShortcutActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay"/>
+        <activity
             android:name="app.exteraless.shortcuts.QuickToggleActivity"
             android:exported="true"
             android:excludeFromRecents="true"

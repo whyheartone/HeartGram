@@ -89,6 +89,10 @@ import org.telegram.ui.Cells.HeaderCell;
 import org.telegram.ui.Components.ItemOptions;
 import app.exteraless.appicons.AppIconEntryCell;
 import app.exteraless.appearance.AppearanceConfig;
+import app.exteraless.settings.utils.SettingsRowMenu;
+import app.heartgram.HeartGramLabels;
+import tw.nekomimi.nekogram.helpers.MonetHelper;
+import tw.nekomimi.nekogram.helpers.SettingsHelper;
 import org.telegram.ui.Cells.NotificationsCheckCell;
 import org.telegram.ui.Cells.RadioButtonCell;
 import org.telegram.ui.Cells.RadioColorCell;
@@ -102,6 +106,7 @@ import org.telegram.ui.Cells.ThemeTypeCell;
 import org.telegram.ui.Cells.ThemesHorizontalListCell;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.ColorPicker;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.PermissionRequest;
@@ -211,6 +216,48 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     @Keep
     private int bubbleRadiusRow;
     private int monetStyleRow;
+    private boolean highlightMonetSeed;
+
+    /** Deep links reveal the new row without applying or opening the color picker. */
+    public static ThemeActivity forMonetColors() {
+        ThemeActivity fragment = new ThemeActivity(THEME_TYPE_BASIC);
+        fragment.highlightMonetSeed = true;
+        return fragment;
+    }
+
+    private int monetSeedRow = -1;
+    public static String monetColorsTitle() {
+        return HeartGramLabels.tr("Цвета Monet", "Monet colors");
+    }
+
+    private void showMonetPicker() {
+        if (getParentActivity() == null || monetSeedRow < 0) return;
+        ColorPicker picker = new ColorPicker(getParentActivity(), false, (color, num, applyNow) -> {}) {
+            @Override
+            protected void onMeasure(int width, int height) {
+                super.onMeasure(width, MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(300), MeasureSpec.EXACTLY));
+            }
+        };
+        int seed = MonetHelper.customSeed();
+        picker.setColor(seed == 0 ? MonetHelper.getColor("a1_500") : seed, 0);
+        picker.setType(-1, true, 1, 1, false, 0, false);
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+        builder.setTitle(monetColorsTitle());
+        builder.setView(picker);
+        builder.setPositiveButton(getString(R.string.Done), (d, w) -> setMonetSeed(picker.getColor() | 0xff000000));
+        builder.setNeutralButton(HeartGramLabels.tr("Из системы", "System colors"), (d, w) -> setMonetSeed(0));
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+        showDialog(builder.create());
+    }
+
+    private void setMonetSeed(int color) {
+        MonetHelper.applyCustomSeed(color);
+        if (listAdapter != null && monetSeedRow >= 0) {
+            listAdapter.notifyItemChanged(monetSeedRow);
+            if (themeListRow2 >= 0) listAdapter.notifyItemChanged(themeListRow2);
+        }
+    }
+
 
     private void showMonetStyleOptions(View anchor) {
         int current = AppearanceConfig.monetStyle.Int();
@@ -719,6 +766,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         bubbleRadiusHeaderRow = -1;
         bubbleRadiusRow = -1;
         monetStyleRow = -1;
+        monetSeedRow = -1;
         bubbleRadiusInfoRow = -1;
         chatListHeaderRow = -1;
         chatListRow = -1;
@@ -822,6 +870,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             themeHeaderRow = rowCount++;
 
             themeListRow2 = rowCount++;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                monetSeedRow = rowCount++;
+            }
             themeInfoRow = rowCount++;
 
             bubbleRadiusHeaderRow = rowCount++;
@@ -1273,8 +1324,23 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         listView.setAdapter(listAdapter);
         ((DefaultItemAnimator) listView.getItemAnimator()).setDelayAnimations(false);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        listView.setOnItemLongClickListener((view, position, x, y) -> {
+            if (position != monetSeedRow || monetSeedRow < 0) return false;
+            SettingsRowMenu.show(this, view, "https://" + getMessagesController().linkPrefix + "/"
+                    + SettingsHelper.linkPathFor("chatstyle") + "?r=monetSeed");
+            return true;
+        });
+        if (highlightMonetSeed && monetSeedRow >= 0) {
+            highlightMonetSeed = false;
+            listView.highlightRow(() -> {
+                layoutManager.scrollToPositionWithOffset(monetSeedRow, dp(60));
+                return monetSeedRow;
+            });
+        }
         listView.setOnItemClickListener((view, position, x, y) -> {
-            if (position == monetStyleRow) {
+            if (position == monetSeedRow) {
+                showMonetPicker();
+            } else if (position == monetStyleRow) {
                 showMonetStyleOptions(view);
             } else if (position == enableAnimationsRow) {
                 SharedPreferences preferences = MessagesController.getGlobalMainSettings();
@@ -2831,7 +2897,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 case TYPE_TEXT_PREFERENCE: {
                     TextCell cell = (TextCell) holder.itemView;
                     cell.heightDp = 48;
-                    if (position == monetStyleRow) {
+                    if (position == monetSeedRow) {
+                        cell.setSubtitle(null);
+                        cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon,
+                                Theme.key_windowBackgroundWhiteBlackText);
+                        int color = MonetHelper.customSeed();
+                        cell.setTextAndValue(monetColorsTitle(), color == 0
+                                ? HeartGramLabels.tr("Из системы", "System colors")
+                                : String.format(Locale.US, "#%06X", color & 0xFFFFFF), false);
+                    } else if (position == monetStyleRow) {
                         cell.setSubtitle(null);
                         cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon,
                                 Theme.key_windowBackgroundWhiteBlackText);
@@ -2945,7 +3019,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             } else if (position == bubbleRadiusRow) {
                 return TYPE_BUBBLE_RADIUS;
             } else if (position == backgroundRow || position == editThemeRow || position == createNewThemeRow ||
-                        position == liteModeRow || position == stickersRow || position == speechRow || position == monetStyleRow) {
+                        position == liteModeRow || position == stickersRow || position == speechRow || position == monetStyleRow
+                        || position == monetSeedRow) {
                 return TYPE_TEXT_PREFERENCE;
             } else if (position == swipeGestureRow) {
                 return TYPE_SWIPE_GESTURE;

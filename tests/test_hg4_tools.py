@@ -44,7 +44,7 @@ def test_tools_match_portable_schema_and_search():
         if screen in {"media", "chats"}:
             method = "updateMediaRows" if screen == "media" else "updateChatRows"
             assert f'addRow("{key}")' in host.split(f"private void {method}()")[1].split("\n    }")[0]
-    assert 'if (monetSeedRow >= 0) {\n            addRow("monet_panels");' in hosts["appearance"]
+    assert 'if (android.os.Build.VERSION.SDK_INT >= 31) {\n            addRow("monet_panels");' in hosts["appearance"]
     assert 'blockAdsRow = addRow("blockAds"' in hosts["general"]
     ghost = GHOST.read_text()
     assert 'storyPrivacyAlwaysRow = addRow("storyPrivacyAlways")' in ghost
@@ -55,6 +55,25 @@ def test_tools_match_portable_schema_and_search():
     assert 'if (option != null) return option.title();' in links
     assert 'finalNeko_fragment.scrollToRow(rowFinal, unknown)' in links
     assert 'HeartGramToolsActivity' not in links
+
+
+def test_monet_color_moves_next_to_native_theme_picker_without_moving_preferences():
+    appearance = (HOST / "OpenExteraAppearanceActivity.java").read_text()
+    theme = (JAVA / "org/telegram/ui/ThemeActivity.java").read_text()
+    native_entry = (JAVA / "org/telegram/ui/SettingsActivity.java").read_text()
+    assert "presentSettingFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC))" in native_entry
+    assert "showMonetPicker" not in appearance and "monetSeed" not in appearance
+    assert theme.count("monetSeedRow = rowCount++;") == 1
+    section = theme.split("} else if (currentType == THEME_TYPE_BASIC) {", 1)[1]
+    assert section.index("themeListRow2 = rowCount++;") < section.index("monetSeedRow = rowCount++;") < section.index("themeInfoRow = rowCount++;")
+    assert "if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)" in section[:section.index("monetSeedRow = rowCount++;")]
+    assert "SettingsHelper.linkPathFor(\"chatstyle\") + \"?r=monetSeed\"" in theme
+    assert "builder.setNeutralButton" in theme and "(d, w) -> setMonetSeed(0)" in theme
+    assert theme.count("MonetHelper.applyCustomSeed(color);") == 1
+    assert "listAdapter.notifyItemChanged(themeListRow2);" in theme[theme.index("private void setMonetSeed"):][:550]
+    assert "layoutManager.scrollToPositionWithOffset(monetSeedRow, dp(60));" in theme
+    assert '"monet_seed"' in PREFS.read_text()
+    assert "callback.presentFragment(ThemeActivity.forMonetColors())" in LINKS.read_text()
 
 
 def test_runtime_rows_routes_and_round_trip(tmp_path):
@@ -101,7 +120,7 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(f"package {key.rpartition('.')[0]};\n" + body)
         files.append(dest)
-    classes = sorted(set(re.findall(r'new (\w+Activity)\(', route)) - {"OpenExteraChatsActivity", "NekoTranslatorSettingsActivity"})
+    classes = sorted(set(re.findall(r'new (\w+Activity)\(', route)) - {"OpenExteraChatsActivity", "NekoTranslatorSettingsActivity", "ThemeActivity"})
     fragments = "\n".join(f"static class {name} extends BaseNekoSettingsActivity {{}}" for name in classes)
     destinations = {"media": "OpenExteraChatsActivity:media", "chats": "OpenExteraChatsActivity:chats",
                     "appearance": "OpenExteraAppearanceActivity", "general": "OpenExteraGeneralActivity",
@@ -138,6 +157,13 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
             static final int SCREEN_MEDIA=1, SCREEN_MENUS=2, SCREEN_HIDING=3;
             int mode; OpenExteraChatsActivity(){} OpenExteraChatsActivity(int n){mode=n;}
           }
+          static class ThemeActivity extends BaseFragment {
+            static final int THEME_TYPE_BASIC=0;
+            final boolean highlight;
+            ThemeActivity(int type){assert type==THEME_TYPE_BASIC; highlight=false;}
+            private ThemeActivity(){highlight=true;}
+            static ThemeActivity forMonetColors(){return new ThemeActivity();}
+          }
           FRAGMENTS
           interface Callback {void presentFragment(BaseFragment f);}
           static String focused,opened;
@@ -147,6 +173,7 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
             processDeepLink(null,new Uri(path,key), f->{
               opened=f.getClass().getSimpleName();
               if(f instanceof OpenExteraChatsActivity c)opened+=":"+(c.mode==1?"media":"chats");
+              if(f instanceof ThemeActivity a && a.highlight)focused="monetSeed";
             },()->{throw new AssertionError(path+"?r="+key);});
             assert expected.equals(opened)&&Objects.equals(focus,focused):path+"?r="+key+" => "+opened+" / "+focused;
           }
@@ -186,9 +213,17 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
             open("HeartGramSettings/settings","tools","OpenExteraSettingsActivity",null);
             assert !HeartGramOption.bind(null,new TextCheckCell());
             assert !HeartGramOption.toggle("unknown",new TextCheckCell())&&values.isEmpty();
+            String newMonet=linkPathFor("chatstyle");
+            assert newMonet.equals("HeartGramSettings/chatstyle")&&isDeepLink(newMonet);
+            for(String path: List.of(newMonet,"HeartGramSettings/appearance","exteraless/appearance","nasettings/exteraless_appearance"))
+                open(path,"monetSeed","ThemeActivity","monetSeed");
+            open(newMonet,null,"ThemeActivity",null);
+            assert values.isEmpty();
             CASES
             assert values.size()==13&&tw.nekomimi.nekogram.helpers.MonetHelper.refreshed==6;
             android.os.Build.VERSION.SDK_INT=24;
+            open(newMonet,"monetSeed","ThemeActivity",null);
+            open("HeartGramSettings/appearance","monetSeed","ThemeActivity",null);
             open(legacy,"monet_panels","OpenExteraAppearanceActivity",null);
             open("HeartGramSettings/appearance","monet_bubbles","OpenExteraAppearanceActivity",null);
           }

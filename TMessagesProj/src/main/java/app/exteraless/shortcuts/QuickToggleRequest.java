@@ -12,11 +12,14 @@ public final class QuickToggleRequest {
 
     public enum Mode { GHOST, SAFE }
 
-    private static String issuedTicket;
-    private static Mode issuedMode;
-    private static long issuedUntil;
+    public enum Origin { LEGACY, LAUNCHER }
+    public record Pending(Mode mode, Origin origin) {}
+    private record Claim(String ticket, Mode mode, long until) {}
 
-    private Mode pending;
+    private static Claim legacyClaim;
+    private static Claim launcherClaim;
+
+    private Pending pending;
     private long pendingUntil;
 
     public static Mode fromAction(String action) {
@@ -26,15 +29,29 @@ public final class QuickToggleRequest {
     }
 
     public static synchronized String issue(Mode mode, long now) {
-        issuedMode = mode;
-        issuedUntil = now + EXPIRY_MS;
-        return issuedTicket = UUID.randomUUID().toString();
+        legacyClaim = new Claim(UUID.randomUUID().toString(), mode, now + EXPIRY_MS);
+        return legacyClaim.ticket();
+    }
+
+    // Only the non-exported trampoline calls this. Never accept an Intent extra as the origin.
+    static synchronized String issueForLauncher(Mode mode, long now) {
+        launcherClaim = new Claim(UUID.randomUUID().toString(), mode, now + EXPIRY_MS);
+        return launcherClaim.ticket();
+    }
+
+    private static boolean matches(Claim claim, String ticket, Mode mode, long now) {
+        return claim != null && claim.ticket().equals(ticket) && mode == claim.mode() && now < claim.until();
     }
 
     public static synchronized boolean claim(String ticket, Mode mode, long now) {
-        if (ticket == null || !ticket.equals(issuedTicket) || mode != issuedMode || now >= issuedUntil) return false;
-        issuedTicket = null;
-        issuedMode = null;
+        if (!matches(legacyClaim, ticket, mode, now)) return false;
+        legacyClaim = null;
+        return true;
+    }
+
+    public static synchronized boolean claimLauncher(String ticket, Mode mode, long now) {
+        if (!matches(launcherClaim, ticket, mode, now)) return false;
+        launcherClaim = null;
         return true;
     }
 
@@ -43,18 +60,33 @@ public final class QuickToggleRequest {
     }
 
     public void receive(Mode mode, boolean fresh, long now) {
-        if (fresh) {
-            pending = mode;
+        receive(mode, fresh ? Origin.LEGACY : null, now);
+    }
+
+    public void receive(Mode mode, Origin origin, long now) {
+        if (origin != null && (pending == null || origin == Origin.LAUNCHER
+                || pending.origin() != Origin.LAUNCHER || now >= pendingUntil)) {
+            pending = new Pending(mode, origin);
             pendingUntil = now + EXPIRY_MS;
         }
     }
 
-    public Mode takeIfReady(boolean unlockedAndResumed, long now) {
+    public Pending takeIfReady(boolean unlockedAndResumed, long now) {
         if (now >= pendingUntil) clear();
         if (!unlockedAndResumed) return null;
-        Mode request = pending;
+        Pending request = pending;
         clear();
         return request;
+    }
+
+    public Pending takeLauncherIfReady(boolean unlocked, long now) {
+        if (pending == null || pending.origin() != Origin.LAUNCHER) return null;
+        return takeIfReady(unlocked, now);
+    }
+
+    public void clearForStop(boolean appUnlockInProgress) {
+        if (appUnlockInProgress && pending != null && pending.origin() == Origin.LAUNCHER) return;
+        clear();
     }
 
     public void clear() {
