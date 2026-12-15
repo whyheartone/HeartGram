@@ -19739,6 +19739,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             pipSession = null;
             session.dismiss();
         }
+        if (this == Instance) app.heartgram.animations.MediaGlow.onViewerClosed();
         removeObservers();
         releasePlayer(false);
         try {
@@ -19774,6 +19775,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void onPhotoClosed(PlaceProviderObject object) {
+        if (this == Instance) app.heartgram.animations.MediaGlow.onViewerClosed();
         if (doneButtonPressed) {
             releasePlayer(true);
         }

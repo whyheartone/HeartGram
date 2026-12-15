@@ -3662,7 +3662,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     public void updateConfig(final TLRPC.TL_config config) {
         AndroidUtilities.runOnUIThread(() -> {
-            getDownloadController().loadAutoDownloadConfig(false);
+            if (getUserConfig().isClientActivated()) getDownloadController().loadAutoDownloadConfig(false);
             loadAppConfig(true);
             checkPeerColors(true);
             remoteConfigLoaded = true;
@@ -4435,6 +4435,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     public void cleanup() {
         getContactsController().cleanup();
+        DownloadController.onAccountCleanup(currentAccount);
         MediaController.getInstance().cleanup();
         getNotificationsController().cleanup();
         getSendMessagesHelper().cleanup();

@@ -8,13 +8,7 @@
 
 package org.telegram.messenger;
 
-import android.content.BroadcastReceiver;
-import android.content.Context;
-import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.SharedPreferences;
-import android.net.ConnectivityManager;
-import android.os.Build;
 import android.text.TextUtils;
 import android.util.Pair;
 import android.util.SparseArray;
@@ -81,7 +75,8 @@ public class DownloadController extends BaseController implements NotificationCe
     private final ArrayList<Runnable> deferredObserverOperations = new ArrayList<>();
     private int lastTag = 0;
 
-    private boolean loadingAutoDownloadConfig;
+    private long loadingAutoDownloadFor;
+    private TL_account.getAutoDownloadSettings loadingAutoDownloadRequest;
 
     private ConcurrentHashMap<Long, Long> typingTimes = new ConcurrentHashMap<>();
 
@@ -279,7 +274,7 @@ public class DownloadController extends BaseController implements NotificationCe
             currentWifiPreset = preferences.getInt("currentWifiPreset", 3);
             currentRoamingPreset = preferences.getInt("currentRoamingPreset", 3);
             if (!newConfig) {
-                preferences.edit().putBoolean("newConfig", true).commit();
+                preferences.edit().putBoolean("newConfig", true).apply();
             }
         } else {
             int[] mobileDataDownloadMask = new int[4];
@@ -335,32 +330,24 @@ public class DownloadController extends BaseController implements NotificationCe
             loadAutoDownloadConfig(false);
         });
 
-        BroadcastReceiver networkStateReceiver = new BroadcastReceiver() {
-            @Override
-            public void onReceive(Context context, Intent intent) {
-                checkAutodownloadSettings();
-            }
-        };
-        IntentFilter filter = new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION);
-        if (Build.VERSION.SDK_INT >= 33) {
-            ApplicationLoader.applicationContext.registerReceiver(networkStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        } else {
-            ApplicationLoader.applicationContext.registerReceiver(networkStateReceiver, filter);
-        }
-
         if (getUserConfig().isClientActivated()) {
             checkAutodownloadSettings();
         }
     }
 
     public void loadAutoDownloadConfig(boolean force) {
-        if (loadingAutoDownloadConfig || !force && Math.abs(System.currentTimeMillis() - getUserConfig().autoDownloadConfigLoadTime) < 24 * 60 * 60 * 1000) {
+        final long user = getUserConfig().getClientUserId();
+        if (user <= 0 || loadingAutoDownloadFor == user || !force && Math.abs(System.currentTimeMillis() - getUserConfig().autoDownloadConfigLoadTime) < 24 * 60 * 60 * 1000) {
             return;
         }
-        loadingAutoDownloadConfig = true;
+        loadingAutoDownloadFor = user;
         TL_account.getAutoDownloadSettings req = new TL_account.getAutoDownloadSettings();
+        loadingAutoDownloadRequest = req;
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            loadingAutoDownloadConfig = false;
+            if (loadingAutoDownloadRequest != req) return;
+            loadingAutoDownloadRequest = null;
+            loadingAutoDownloadFor = 0;
+            if (getUserConfig().getClientUserId() != user) return;
             getUserConfig().autoDownloadConfigLoadTime = System.currentTimeMillis();
             getUserConfig().saveConfig(false);
             if (response != null) {
@@ -395,10 +382,7 @@ public class DownloadController extends BaseController implements NotificationCe
                 editor.putString("preset0", lowPreset.toString());
                 editor.putString("preset1", mediumPreset.toString());
                 editor.putString("preset2", highPreset.toString());
-                editor.commit();
-                String str1 = lowPreset.toString();
-                String str2 = mediumPreset.toString();
-                String str3 = highPreset.toString();
+                editor.apply();
                 checkAutodownloadSettings();
             }
         }));
@@ -451,6 +435,28 @@ public class DownloadController extends BaseController implements NotificationCe
             return PRESET_SIZE_NUM_DOCUMENT;
         }
         return PRESET_SIZE_NUM_PHOTO;
+    }
+
+    // Distinct from general player cleanup: invalidate only the account being
+    // logged out, even when the very same user logs in again in this slot.
+    static void onAccountCleanup(int account) {
+        DownloadController controller;
+        synchronized (DownloadController.class) {
+            controller = Instance[account];
+        }
+        if (controller != null) {
+            controller.loadingAutoDownloadRequest = null;
+            controller.loadingAutoDownloadFor = 0;
+            controller.lastCheckMask = 0;
+        }
+    }
+
+    static void cleanupIfLoaded(int account) {
+        DownloadController controller;
+        synchronized (DownloadController.class) {
+            controller = Instance[account];
+        }
+        if (controller != null) controller.cleanup();
     }
 
     public void cleanup() {

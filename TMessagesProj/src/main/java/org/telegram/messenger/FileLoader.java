@@ -392,6 +392,16 @@ public class FileLoader extends BaseController {
         });
     }
 
+    // An uninitialized slot cannot have uploads to notify. Don't open its
+    // file database and allocate per-DC queues just to report connectivity.
+    static void onNetworkChangedIfLoaded(int account, boolean slow) {
+        FileLoader loader;
+        synchronized (FileLoader.class) {
+            loader = Instance[account];
+        }
+        if (loader != null) loader.onNetworkChanged(slow);
+    }
+
     public void onNetworkChanged(final boolean slow) {
         fileLoaderQueue.postRunnable(() -> {
             for (ConcurrentHashMap.Entry<String, FileUploadOperation> entry : uploadOperationPaths.entrySet()) {

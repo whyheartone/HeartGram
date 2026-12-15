@@ -89,9 +89,10 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
 
     private static ConnectivityManager connectivityManager;
     private static volatile boolean applicationInited = false;
-    private static volatile  ConnectivityManager.NetworkCallback networkCallback;
-    private static long lastNetworkCheckTypeTime;
-    private static int lastKnownNetworkType = -1;
+    private static volatile ConnectivityManager.NetworkCallback networkCallback;
+    private static final Object networkCallbackLock = new Object();
+    private static volatile long lastNetworkCheckTypeTime;
+    private static volatile int lastKnownNetworkType = -1;
 
     public static long startTime;
 
@@ -331,10 +332,7 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
         FileLog.d("app initied");
 
         MediaController.getInstance();
-        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) { //TODO improve account
-            ContactsController.getInstance(a).checkAppAccount();
-            DownloadController.getInstance(a);
-        }
+        initAccountServices();
         BillingController.getInstance().startConnection();
         // HTML widgets: the isolated engine's process up front, after the app's own start, so that a widget's first
         // frame does not wait for it.
@@ -342,6 +340,19 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
             org.telegram.utils.twidget.WidgetSandboxSession.prewarmEngine(applicationContext);
             org.telegram.ui.Dictation.DictationLid.ensureOnStartup(applicationContext);
         }), 3000);
+    }
+
+    // Keep login/transport initialization for every slot above. Contact cleanup
+    // scans all slots itself, so one pass is sufficient on a logged-out install.
+    private static void initAccountServices() {
+        boolean checked = false;
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (!UserConfig.getInstance(a).isClientActivated()) continue;
+            ContactsController.getInstance(a).checkAppAccount();
+            DownloadController.getInstance(a);
+            checked = true;
+        }
+        if (!checked) ContactsController.getInstance(0).checkAppAccount();
     }
 
     public ApplicationLoader() {
@@ -697,11 +708,17 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
 
     private static final Runnable refreshNetwork = () -> {
         ensureCurrentNetworkGet(true);
+        lastKnownNetworkType = -1;
         final boolean slow = isConnectionSlow();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             ConnectionsManager manager = ConnectionsManager.getInstance(a);
             manager.checkConnection();
-            FileLoader.getInstance(a).onNetworkChanged(slow);
+            FileLoader.onNetworkChangedIfLoaded(a, slow);
+            // Share the process-wide, debounced connectivity signal instead of
+            // one BroadcastReceiver for each (including empty) account slot.
+            if (UserConfig.getInstance(a).isClientActivated()) {
+                DownloadController.getInstance(a).checkAutodownloadSettings();
+            }
         }
         if (!shouldRunPushService() && !hasBackgroundPushAccount()) {
             return;
@@ -783,8 +800,10 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
 
     private static void scheduleNetworkRefresh() {
         // A VPN handoff can deliver the broadcast and several callbacks for the same change.
-        AndroidUtilities.cancelRunOnUIThread(refreshNetwork);
-        AndroidUtilities.runOnUIThread(refreshNetwork, 250);
+        synchronized (refreshNetwork) {
+            AndroidUtilities.cancelRunOnUIThread(refreshNetwork);
+            AndroidUtilities.runOnUIThread(refreshNetwork, 250);
+        }
     }
 
     private static long lastNetworkCheck = -1;
@@ -801,10 +820,13 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
                     connectivityManager = (ConnectivityManager) ApplicationLoader.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE);
                 }
                 currentNetworkInfo = connectivityManager.getActiveNetworkInfo();
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    if (networkCallback == null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && networkCallback == null) {
+                    synchronized (networkCallbackLock) {
+                        if (networkCallback != null) return;
                         ConnectivityManager.NetworkCallback callback = new ConnectivityManager.NetworkCallback() {
                             private Network validatedNetwork;
+                            private Network meteringNetwork;
+                            private boolean unmetered;
 
                             @Override
                             public void onAvailable(@NonNull Network network) {
@@ -817,13 +839,20 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
                             public void onLost(@NonNull Network network) {
                                 PushDiagnostics.record("Default network lost");
                                 if (network.equals(validatedNetwork)) validatedNetwork = null;
+                                if (network.equals(meteringNetwork)) meteringNetwork = null;
                                 lastKnownNetworkType = -1;
                                 scheduleNetworkRefresh();
                             }
 
                             @Override
                             public void onCapabilitiesChanged(@NonNull Network network, @NonNull NetworkCapabilities networkCapabilities) {
-                                lastKnownNetworkType = -1;
+                                boolean nextUnmetered = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
+                                if (!network.equals(meteringNetwork) || unmetered != nextUnmetered) {
+                                    meteringNetwork = network;
+                                    unmetered = nextUnmetered;
+                                    lastKnownNetworkType = -1;
+                                    scheduleNetworkRefresh();
+                                }
                                 if (networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
                                     if (!network.equals(validatedNetwork)) {
                                         validatedNetwork = network;
@@ -908,16 +937,15 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
                 return StatsController.TYPE_MOBILE;
             }
             if (currentNetworkInfo.getType() == ConnectivityManager.TYPE_WIFI || currentNetworkInfo.getType() == ConnectivityManager.TYPE_ETHERNET) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && (lastKnownNetworkType == StatsController.TYPE_MOBILE || lastKnownNetworkType == StatsController.TYPE_WIFI) && System.currentTimeMillis() - lastNetworkCheckTypeTime < 5000) {
-                    return lastKnownNetworkType;
+                int cached = lastKnownNetworkType;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && (cached == StatsController.TYPE_MOBILE || cached == StatsController.TYPE_WIFI)
+                        && SystemClock.elapsedRealtime() - lastNetworkCheckTypeTime < 5000) {
+                    return cached;
                 }
-                if (connectivityManager.isActiveNetworkMetered()) {
-                    lastKnownNetworkType = StatsController.TYPE_MOBILE;
-                } else {
-                    lastKnownNetworkType = StatsController.TYPE_WIFI;
-                }
-                lastNetworkCheckTypeTime = System.currentTimeMillis();
-                return lastKnownNetworkType;
+                int measured = connectivityManager.isActiveNetworkMetered() ? StatsController.TYPE_MOBILE : StatsController.TYPE_WIFI;
+                lastNetworkCheckTypeTime = SystemClock.elapsedRealtime();
+                lastKnownNetworkType = measured;
+                return measured;
             }
             if (currentNetworkInfo.isRoaming()) {
                 return StatsController.TYPE_ROAMING;

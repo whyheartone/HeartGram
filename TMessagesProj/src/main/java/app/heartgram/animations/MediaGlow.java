@@ -13,8 +13,11 @@ import android.view.View;
 import android.view.ViewGroup;
 
 import java.lang.ref.WeakReference;
+import java.util.Arrays;
 import org.telegram.messenger.ImageReceiver;
+import org.telegram.ui.Components.AnimatedFileDrawable;
 import org.telegram.ui.Components.ClippingImageView;
+import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.PhotoViewer;
 
 import app.heartgram.HeartGramPrefs;
@@ -41,6 +44,7 @@ public final class MediaGlow {
 
     private static final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
     private static final RectF rect = new RectF();
+    private static final RectF frameRect = new RectF();
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static ExecutorService worker;
 
@@ -75,6 +79,9 @@ public final class MediaGlow {
     private static long dynStepAt, dynLastSample;
     private static boolean dynBusy, dynSettled = true, pausedSampled;
     private static WeakReference<Object> dynOwner = new WeakReference<>(null);
+    private static WeakReference<Object> motionContent = new WeakReference<>(null);
+    private static int motionVersion;
+    private static Bitmap copyingFrame;
     private static WeakReference<View> videoHost = new WeakReference<>(null);
     private static boolean tickerOn;
 
@@ -84,15 +91,12 @@ public final class MediaGlow {
     private static volatile int enabledCache = -1;
 
     public static boolean enabled() {
-        if (HeartGramPrefs.weakDeviceMode()) {
-            return false;
-        }
         int c = enabledCache;
         if (c < 0) {
             c = HeartGramPrefs.prefs().getBoolean("media_glow", false) ? 1 : 0;
             enabledCache = c;
         }
-        return c == 1;
+        return c == 1 && !HeartGramPrefs.weakDeviceMode();
     }
 
     /** Вызывается из настроек при переключении. */
@@ -128,18 +132,17 @@ public final class MediaGlow {
             Bitmap b = still(self);
             if (b != null) {
                 // соседняя картинка при листании не должна заходить ореолом на центральную
-                boolean clipped = false;
-                if (self != c && c != null && android.os.Build.VERSION.SDK_INT >= 26) {
-                    RectF cr = c.getDrawRegion();
-                    if (cr != null && cr.width() > 0) {
-                        canvas.save();
+                RectF cr = self != c && c != null && android.os.Build.VERSION.SDK_INT >= 26 ? c.getDrawRegion() : null;
+                if (cr != null && cr.width() > 0) {
+                    canvas.save();
+                    try {
                         canvas.clipOutRect(cr);
-                        clipped = true;
+                        drawStill(canvas, b, reg, a, self, null);
+                    } finally {
+                        canvas.restore();
                     }
-                }
-                drawStill(canvas, b, reg, a, self, null);
-                if (clipped) {
-                    canvas.restore();
+                } else {
+                    drawStill(canvas, b, reg, a, self, null);
                 }
             } else {
                 android.graphics.drawable.Drawable d = self.getDrawable(); // GIF, превью видео и т.п.
@@ -185,8 +188,8 @@ public final class MediaGlow {
             return;
         }
         try {
-            rect.set(left, top, left + w, top + h);
-            drawStill(canvas, b, new RectF(left, top, left + w, top + h), alpha, owner instanceof ImageReceiver ? (ImageReceiver) owner : null, null);
+            frameRect.set(left, top, left + w, top + h);
+            drawStill(canvas, b, frameRect, alpha, owner instanceof ImageReceiver ? (ImageReceiver) owner : null, null);
         } catch (Throwable t) {
             android.util.Log.w("HeartGramGlow", "свечение кадра видео: " + t);
         }
@@ -197,6 +200,10 @@ public final class MediaGlow {
         if (receiver == null) {
             return null;
         }
+        // ImageReceiver.getBitmap() can be a reused decoder buffer, not a
+        // still image. Never put that mutable frame into the photo cache.
+        android.graphics.drawable.Drawable drawable = receiver.getDrawable();
+        if (drawable instanceof AnimatedFileDrawable || drawable instanceof RLottieDrawable) return null;
         Bitmap b = receiver.getBitmap();
         if (b == null || b.isRecycled()) {
             b = receiver.getThumbBitmap();
@@ -214,6 +221,12 @@ public final class MediaGlow {
         }
     }
 
+    // UI thread only. Hold at most the visible picture, its two neighbours and
+    // an opening frame until the result is actually published, not just computed.
+    private static final int MAX_PENDING = 4;
+    private static int generation;
+    private static boolean retryViewer;
+    private static WeakReference<View> retryClip;
     private static final java.util.Set<Bitmap> pending = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private static final Object[] cacheRecv = new Object[CACHE]; // WeakReference<ImageReceiver>
 
@@ -237,79 +250,88 @@ public final class MediaGlow {
                 fallback = cacheGlow[i];
             }
         }
-        synchronized (pending) {
-            if (!pending.add(b)) {
-                return fallback;
-            }
-        }
-        // миниатюры (маленькие картинки) считаем сразу: это единицы миллисекунд, зато ореол есть с первого кадра,
-        // а не появляется через время; крупные фото считаются в фоне
+        // A thumbnail should still be available in the first frame when all
+        // full-resolution slots are occupied by previous swipes.
         if ((long) b.getWidth() * b.getHeight() <= 150_000L) {
-            try {
-                final Bitmap smallNow = shrink(b);
-                final int[] dimsNow = new int[2];
-                final int[] pxNow = smallNow == null ? null : blurSmall(smallNow, pad, dimsNow);
-                synchronized (pending) {
-                    pending.remove(b);
-                }
-                if (pxNow != null) {
-                    Bitmap g = Bitmap.createBitmap(pxNow, dimsNow[0], dimsNow[1], Bitmap.Config.ARGB_8888);
-                    int i = cacheNext;
-                    cacheNext = (cacheNext + 1) % CACHE;
-                    cacheKey[i] = new WeakReference<Object>(b);
-                    cacheRecv[i] = new WeakReference<Object>(receiver);
-                    cacheGlow[i] = g;
-                    cachePad[i] = pad;
-                    return g;
-                }
-                return fallback;
-            } catch (Throwable t) {
-                synchronized (pending) {
-                    pending.remove(b);
-                }
-                return fallback;
-            }
+            Bitmap glow = blurred(b, pad);
+            if (glow == null) return fallback;
+            cache(b, pad, receiver, glow);
+            return glow;
         }
-        final WeakReference<View> viewRef = invalidateView != null ? new WeakReference<>(invalidateView) : null;
-        ensureWorker();
-        worker.execute(() -> {
-            int[] dimsTmp = new int[2];
-            int[] pxTmp = null;
-            try {
-                // и уменьшение, и размытие считаются в фоне: на главном потоке (копия аппаратной картинки и масштабирование
-                // полноразмерного фото) это давало подлаг при входе в просмотр
-                final Bitmap small = shrink(b);
-                pxTmp = small == null ? null : blurSmall(small, pad, dimsTmp);
-            } catch (Throwable t) {
-                android.util.Log.w("HeartGramGlow", "фоновое свечение: " + t);
-            } finally {
-                synchronized (pending) {
-                    pending.remove(b);
-                }
+        if (pending.size() >= MAX_PENDING || !pending.add(b)) {
+            retryViewer = true;
+            if (invalidateView != null && (retryClip == null || retryClip.get() != invalidateView)) {
+                retryClip = new WeakReference<>(invalidateView);
             }
-            final int[] dims = dimsTmp;
-            final int[] px = pxTmp;
-            main.post(() -> {
-                if (px != null) {
-                    Bitmap g = Bitmap.createBitmap(px, dims[0], dims[1], Bitmap.Config.ARGB_8888);
-                    int i = cacheNext;
-                    cacheNext = (cacheNext + 1) % CACHE;
-                    cacheKey[i] = new WeakReference<Object>(b);
-                    cacheRecv[i] = new WeakReference<Object>(receiver);
-                    cacheGlow[i] = g;
-                    cachePad[i] = pad;
-                }
-                View iv = viewRef == null ? null : viewRef.get();
-                if (iv != null) {
-                    iv.invalidate();
-                }
-                PhotoViewer v = viewer();
-                if (v != null) {
-                    v.hgInvalidate();
-                }
+            return fallback;
+        }
+        final int requestGeneration = generation;
+        final WeakReference<View> viewRef = new WeakReference<>(invalidateView);
+        final WeakReference<ImageReceiver> receiverRef = new WeakReference<>(receiver);
+        try {
+            ensureWorker();
+            worker.execute(() -> {
+                // Both the scale and the final allocation happen off the UI thread.
+                final Bitmap glow = blurred(b, pad);
+                main.post(() -> {
+                    boolean publish = requestGeneration == generation && !b.isRecycled() && glow != null;
+                    try {
+                        if (publish) cache(b, pad, receiverRef.get(), glow);
+                    } finally {
+                        pending.remove(b);
+                    }
+                    // Dropped requests retry via the current UI, never by queuing
+                    // stale image references. This also covers a failed old job.
+                    boolean redraw = retryViewer || publish;
+                    retryViewer = false;
+                    View retry = retryClip == null ? null : retryClip.get();
+                    retryClip = null;
+                    View iv = publish ? viewRef.get() : null;
+                    if (iv != null) iv.invalidate();
+                    if (retry != null && retry != iv) retry.invalidate();
+                    PhotoViewer v = redraw ? viewer() : null;
+                    if (v != null) v.hgInvalidate();
+                });
             });
-        });
+        } catch (RuntimeException e) {
+            pending.remove(b);
+            throw e;
+        }
         return fallback;
+    }
+
+    private static void cache(Bitmap source, int pad, ImageReceiver receiver, Bitmap glow) {
+        int i = cacheNext;
+        cacheNext = (cacheNext + 1) % CACHE;
+        cacheKey[i] = new WeakReference<>(source);
+        cacheRecv[i] = new WeakReference<>(receiver);
+        cacheGlow[i] = glow;
+        cachePad[i] = pad;
+    }
+
+    // Drop references, never recycle bitmaps owned by a receiver or a display
+    // list. Pending slots drain normally, even through a fast close/reopen.
+    public static void onViewerClosed() {
+        generation++;
+        Arrays.fill(cacheKey, null);
+        Arrays.fill(cacheRecv, null);
+        Arrays.fill(cacheGlow, null);
+        Arrays.fill(fadeOwner, null);
+        transitions.clear();
+        retryViewer = false;
+        retryClip = null;
+        lastAnyDrawMs = lastClipStartMs = lastClipAtMs = lastClipGlowDrawnMs = 0;
+        videoHost.clear();
+        motionContent.clear();
+        motionVersion++;
+        copyingFrame = null; // PixelCopy owns it until its callback
+        dynOwner.clear();
+        dynBmp = null;
+        dynShown = dynTarget = null;
+        dynSettled = true;
+        pausedSampled = false;
+        main.removeCallbacks(ticker);
+        tickerOn = false;
     }
 
     @SuppressWarnings("unchecked")
@@ -489,20 +511,38 @@ public final class MediaGlow {
         }
     }
 
+    private static void selectMotion(Object content) {
+        if (motionContent.get() == content) return;
+        motionContent = new WeakReference<>(content);
+        motionVersion++;
+        dynOwner.clear();
+    }
+
     /** Новый кадр: размываем в фоне, результат становится целью, к которой плавно идёт показанный ореол. */
     private static void push(final Object owner, final Bitmap frame, final View toInvalidate) {
-        if (frame == null || dynBusy) {
+        // Callers pass a private snapshot, never the source/decoder bitmap.
+        if (frame == null) return;
+        if (dynBusy) {
+            frame.recycle();
             return;
         }
         dynBusy = true;
         final int pad = PADS[size()];
+        final int requestVersion = motionVersion;
         ensureWorker();
         worker.execute(() -> {
             final int[] dims = new int[2];
-            final int[] px = blurredPixels(frame, pad, dims);
+            final int[] px;
+            try {
+                px = blurredPixels(frame, pad, dims);
+            } finally {
+                frame.recycle();
+            }
             main.post(() -> {
                 dynBusy = false;
-                if (px != null) {
+                if (px != null && requestVersion == motionVersion
+                        && (!(owner instanceof ImageReceiver)
+                        || ((ImageReceiver) owner).getDrawable() == motionContent.get())) {
                     accept(owner, px, dims[0], dims[1], pad);
                     if (toInvalidate != null) {
                         toInvalidate.invalidate();
@@ -539,7 +579,7 @@ public final class MediaGlow {
         float dt = Math.max(1, Math.min(100, now - dynStepAt));
         dynStepAt = now;
         int k = Math.max(1, Math.min(256, Math.round(256f * (1f - (float) Math.exp(-dt / FLOW_MS)))));
-        int far = 0;
+        boolean moving = false;
         for (int i = 0; i < dynShown.length; i++) {
             int s = dynShown[i], t = dynTarget[i];
             if (s == t) {
@@ -553,17 +593,20 @@ public final class MediaGlow {
                 dynShown[i] = t;
                 continue;
             }
-            if (m > far) {
-                far = m;
-            }
-            dynShown[i] = ((sa + ((da * k) >> 8)) << 24) | ((sr + ((dr * k) >> 8)) << 16)
-                    | ((sg + ((dg * k) >> 8)) << 8) | (sb + ((db * k) >> 8));
+            // Signed >> rounds negative velocities down but used to truncate
+            // small positive velocities to zero forever on a paused frame.
+            int next = (toward(sa, da, k) << 24) | (toward(sr, dr, k) << 16)
+                    | (toward(sg, dg, k) << 8) | toward(sb, db, k);
+            dynShown[i] = next;
+            moving |= next != t;
         }
         dynBmp.setPixels(dynShown, 0, dynW, 0, 0, dynW, dynH);
-        if (far == 0) {
-            dynSettled = true;
-        }
+        dynSettled = !moving;
         return !dynSettled;
+    }
+
+    private static int toward(int from, int delta, int k) {
+        return from + ((delta * k + (delta > 0 ? 255 : 0)) >> 8);
     }
 
     private static boolean hasVisiblePixels(int[] px) {
@@ -596,19 +639,25 @@ public final class MediaGlow {
     }
 
     /** GIF и видео, которые рисует сам ImageReceiver. */
-    private static void drawMoving(Canvas canvas, Object owner, android.graphics.drawable.Drawable d, RectF r, float alpha) {
+    private static void drawMoving(Canvas canvas, ImageReceiver owner, android.graphics.drawable.Drawable d, RectF r, float alpha) {
         long now = SystemClock.uptimeMillis();
-        // владелец ореола — приёмник картинки, а не сам Drawable: у GIF он меняется между кадрами, и ореол «моргал»
+        // Keep the receiver's fade, but reject work after it switches to a new GIF.
+        selectMotion(d);
         boolean first = dynOwner.get() != owner || dynBmp == null;
-        if (first || (videoEnabled() && now - dynLastSample >= SAMPLE_MS)) {
+        if (first || (!dynBusy && videoEnabled() && now - dynLastSample >= SAMPLE_MS)) {
             dynLastSample = now;
-            Bitmap frame = frameOf(d);
-            if (first && frame != null) { // первый кадр — сразу, без ожидания фона
-                int pad = PADS[size()];
-                int[] dims = new int[2];
-                int[] px = blurredPixels(frame, pad, dims);
-                if (hasVisiblePixels(px)) {
-                    accept(owner, px, dims[0], dims[1], pad);
+            Bitmap source = owner.getBitmap();
+            Bitmap frame = source == null || source.isRecycled() ? frameOf(d) : shrink(source);
+            // createScaledBitmap may return an input of exactly the desired size.
+            if (frame != null && frame == source) frame = source.copy(Bitmap.Config.ARGB_8888, false);
+            if (first && frame != null) {
+                try {
+                    int pad = PADS[size()];
+                    int[] dims = new int[2];
+                    int[] px = blurredPixels(frame, pad, dims);
+                    if (hasVisiblePixels(px)) accept(owner, px, dims[0], dims[1], pad);
+                } finally {
+                    frame.recycle();
                 }
             } else {
                 push(owner, frame, null);
@@ -627,25 +676,29 @@ public final class MediaGlow {
         }
         if (videoHost.get() != host) {
             videoHost = new WeakReference<>(host);
+            copyingFrame = null;
             pausedSampled = false;
         }
+        selectMotion(host);
         startTicker();
-        RectF r = new RectF(0, 0, host.getWidth(), host.getHeight());
+        frameRect.set(0, 0, host.getWidth(), host.getHeight());
         View parent = host.getParent() instanceof View ? (View) host.getParent() : null;
-        drawDynamic(canvas, host, r, 1f, parent);
+        drawDynamic(canvas, host, frameRect, 1f, parent);
     }
+
+    private static final Runnable ticker = MediaGlow::tick;
 
     private static void startTicker() {
         if (tickerOn) {
             return;
         }
         tickerOn = true;
-        main.post(MediaGlow::tick);
+        main.post(ticker);
     }
 
     private static void tick() {
         View host = videoHost.get();
-        if (host == null || !host.isAttachedToWindow() || !host.isShown() || !enabled() || !videoEnabled()) {
+        if (host == null || motionContent.get() != host || !host.isAttachedToWindow() || !host.isShown() || !enabled() || !videoEnabled()) {
             tickerOn = false;
             return;
         }
@@ -668,7 +721,7 @@ public final class MediaGlow {
         } catch (Throwable t) {
             android.util.Log.w("HeartGramGlow", "свечение видео: " + t);
         }
-        main.postDelayed(MediaGlow::tick, playing ? SAMPLE_MS : IDLE_MS);
+        main.postDelayed(ticker, playing ? SAMPLE_MS : IDLE_MS);
     }
 
     private static View find(View v, Class<?> type) {
@@ -689,7 +742,7 @@ public final class MediaGlow {
 
     /** Маленький кадр видео: TextureView отдаёт его сразу, SurfaceView — через PixelCopy. */
     private static void sample(final View host) {
-        if (dynBusy || host.getWidth() <= 0 || host.getHeight() <= 0) {
+        if (dynBusy || copyingFrame != null || host.getWidth() <= 0 || host.getHeight() <= 0) {
             return;
         }
         int w = 64, h = Math.max(8, Math.min(128, Math.round(64f * host.getHeight() / host.getWidth())));
@@ -712,11 +765,22 @@ public final class MediaGlow {
             return;
         }
         final Bitmap frame = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        android.view.PixelCopy.request((SurfaceView) sv, frame, result -> {
-            if (result == android.view.PixelCopy.SUCCESS) {
-                push(host, frame, invalidate);
-            }
-        }, main);
+        copyingFrame = frame;
+        final int requestVersion = motionVersion;
+        try {
+            android.view.PixelCopy.request((SurfaceView) sv, frame, result -> {
+                if (copyingFrame == frame) copyingFrame = null;
+                if (result == android.view.PixelCopy.SUCCESS && requestVersion == motionVersion && videoHost.get() == host) {
+                    push(host, frame, invalidate);
+                } else {
+                    frame.recycle();
+                }
+            }, main);
+        } catch (RuntimeException error) {
+            copyingFrame = null;
+            frame.recycle();
+            throw error;
+        }
     }
 
     /** Текущий кадр Drawable в маленький битмап (границы Drawable возвращаются как были). */
@@ -731,11 +795,18 @@ public final class MediaGlow {
                 return null;
             }
             int w = 96, h = Math.max(8, Math.round(96f * ih / iw));
+            if (h > 192) {
+                w = Math.max(8, Math.round(192f * iw / ih));
+                h = 192;
+            }
             Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             android.graphics.Rect old = new android.graphics.Rect(d.getBounds());
-            d.setBounds(0, 0, w, h);
-            d.draw(new Canvas(out));
-            d.setBounds(old);
+            try {
+                d.setBounds(0, 0, w, h);
+                d.draw(new Canvas(out));
+            } finally {
+                d.setBounds(old);
+            }
             return out;
         } catch (Throwable t) {
             return null;
@@ -744,9 +815,14 @@ public final class MediaGlow {
 
     /** Маленькая сильно размытая копия с прозрачными полями pad по краям. */
     private static Bitmap blurred(Bitmap src, int pad) {
-        int[] dims = new int[2];
-        int[] px = blurredPixels(src, pad, dims);
-        return px == null ? null : Bitmap.createBitmap(px, dims[0], dims[1], Bitmap.Config.ARGB_8888);
+        try {
+            int[] dims = new int[2];
+            int[] px = blurredPixels(src, pad, dims);
+            return px == null ? null : Bitmap.createBitmap(px, dims[0], dims[1], Bitmap.Config.ARGB_8888);
+        } catch (RuntimeException | OutOfMemoryError error) {
+            android.util.Log.w("HeartGramGlow", "bitmap allocation: " + error);
+            return null;
+        }
     }
 
     /** Уменьшенная копия исходной картинки (быстро, на главном потоке): дальше размытие считается в фоне. */
@@ -757,11 +833,17 @@ public final class MediaGlow {
                 h = CORE * 2;
                 w = Math.max(8, Math.round(CORE * 2f * src.getWidth() / Math.max(1, src.getHeight())));
             }
-            Bitmap s = src.getConfig() == Bitmap.Config.HARDWARE ? src.copy(Bitmap.Config.ARGB_8888, false) : src;
+            Bitmap s = android.os.Build.VERSION.SDK_INT >= 26 && src.getConfig() == Bitmap.Config.HARDWARE ? src.copy(Bitmap.Config.ARGB_8888, false) : src;
             if (s == null || s.isRecycled()) {
                 return null;
             }
-            return Bitmap.createScaledBitmap(s, w, h, true);
+            Bitmap scaled = null;
+            try {
+                scaled = Bitmap.createScaledBitmap(s, w, h, true);
+                return scaled;
+            } finally {
+                if (s != src && s != scaled) s.recycle();
+            }
         } catch (Throwable t) {
             android.util.Log.w("HeartGramGlow", "уменьшение для свечения: " + t);
             return null;
@@ -770,7 +852,12 @@ public final class MediaGlow {
 
     private static int[] blurredPixels(Bitmap src, int pad, int[] dims) {
         Bitmap small = shrink(src);
-        return small == null ? null : blurSmall(small, pad, dims);
+        if (small == null) return null;
+        try {
+            return blurSmall(small, pad, dims);
+        } finally {
+            if (small != src) small.recycle();
+        }
     }
 
     /**
@@ -791,8 +878,12 @@ public final class MediaGlow {
                 }
             }
             int radius = Math.max(2, pad / 3);
+            // Horizontal and vertical passes alternate between the same two
+            // arrays. No shared scratch state between workers and thumbnails.
+            int[] tmp = new int[px.length];
             for (int pass = 0; pass < 3; pass++) {
-                px = boxBlur(px, W, H, radius);
+                blurLine(px, tmp, W, H, radius, true);
+                blurLine(tmp, px, W, H, radius, false);
             }
             int seed = 0x2545F491;
             for (int i = 0; i < px.length; i++) {
@@ -818,14 +909,6 @@ public final class MediaGlow {
             android.util.Log.w("HeartGramGlow", "размытие для свечения: " + t);
             return null;
         }
-    }
-
-    private static int[] boxBlur(int[] src, int w, int h, int r) {
-        int[] tmp = new int[src.length];
-        int[] dst = new int[src.length];
-        blurLine(src, tmp, w, h, r, true);
-        blurLine(tmp, dst, w, h, r, false);
-        return dst;
     }
 
     /** Размытие скользящим окном: время не зависит от радиуса. За краем картинки прозрачно. */

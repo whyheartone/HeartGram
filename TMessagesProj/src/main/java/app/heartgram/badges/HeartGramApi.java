@@ -66,7 +66,21 @@ final class HeartGramApi {
         }
     }
 
-    private HeartGramApi() {
+    // Bind every stage of one editor session to the same slot AND Telegram
+    // user. The selected tab can change, or a slot can be reused after logout.
+    final int account;
+    final long userId;
+    private final Context app;
+
+    HeartGramApi(Context context, int account) {
+        this.app = context.getApplicationContext();
+        this.account = account;
+        this.userId = UserConfig.getInstance(account).getClientUserId();
+    }
+
+    boolean isCurrent() {
+        return userId > 0 && UserConfig.selectedAccount == account
+                && UserConfig.getInstance(account).getClientUserId() == userId;
     }
 
     static boolean configured() {
@@ -82,7 +96,8 @@ final class HeartGramApi {
         }
     }
 
-    static Response call(String method, String path, String token, JSONObject body) {
+    Response call(String method, String path, String token, JSONObject body) {
+        if (!isCurrent()) return new Response(0, "");
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(base() + path).openConnection();
@@ -114,8 +129,8 @@ final class HeartGramApi {
                     }
                 }
             }
-            android.util.Log.d("HeartGramApi", method + " " + path + " -> " + code + " (" + buf.size() + " байт)"
-                    + (code >= 400 ? ": " + buf.toString("UTF-8") : ""));
+            if (!isCurrent()) return new Response(0, "");
+            android.util.Log.d("HeartGramApi", method + " " + path + " -> " + code + " (" + buf.size() + " байт)");
             return new Response(code, buf.toString("UTF-8"));
         } catch (Throwable t) {
             android.util.Log.w("HeartGramApi", method + " " + path + " не удалось: " + t);
@@ -133,20 +148,17 @@ final class HeartGramApi {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    static long me() {
-        return UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
+    String token() {
+        return isCurrent() ? prefs(app).getString("token_" + userId, null) : null;
     }
 
-    static String token(Context c) {
-        return prefs(c).getString("token_" + me(), null);
+    void saveToken(String token) {
+        if (isCurrent()) prefs(app).edit().putString("token_" + userId, token).apply();
     }
 
-    static void saveToken(Context c, String token) {
-        prefs(c).edit().putString("token_" + me(), token).apply();
-    }
-
-    static void clearToken(Context c) {
-        prefs(c).edit().remove("token_" + me()).apply();
+    void clearToken(String expected) {
+        // A late 401 must not remove a newer session for this user.
+        if (expected != null && expected.equals(token())) prefs(app).edit().remove("token_" + userId).apply();
     }
 
     /** Случайный секрет устройства: по нему сервер привязывает телефон. */
@@ -165,13 +177,15 @@ final class HeartGramApi {
     // ── вход по подписи Telegram (мини-приложение бота без показа окна) ─────────
 
     /** Последняя ошибка Telegram и причина, по которой не сработал автовход (для экрана ключа). */
-    static volatile String lastTlError = "";
-    static volatile String initError = "";
+    private volatile String lastTlError = "";
+    volatile String initError = "";
 
-    private static TLObject ask(TLObject request) throws Exception {
+    private TLObject ask(TLObject request) throws Exception {
+        if (!isCurrent()) return null;
         final TLObject[] out = new TLObject[1];
         final CountDownLatch latch = new CountDownLatch(1);
-        ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(request, (response, error) -> {
+        ConnectionsManager manager = ConnectionsManager.getInstance(account);
+        int requestId = manager.sendRequest(request, (response, error) -> {
             if (error != null) {
                 lastTlError = error.code + " " + error.text;
             }
@@ -179,13 +193,14 @@ final class HeartGramApi {
             latch.countDown();
         });
         if (!latch.await(20, TimeUnit.SECONDS)) {
+            manager.cancelRequest(requestId, true);
             throw new RuntimeException("Telegram не ответил");
         }
-        return out[0];
+        return isCurrent() ? out[0] : null;
     }
 
     /** initData мини-приложения бота или null. */
-    static String initData() {
+    String initData() {
         initError = "";
         lastTlError = "";
         try {
@@ -207,10 +222,10 @@ final class HeartGramApi {
             if (resolved.users == null || resolved.users.isEmpty()) {
                 return null;
             }
-            TLRPC.InputUser botUser = MessagesController.getInstance(UserConfig.selectedAccount).getInputUser(resolved.users.get(0));
+            TLRPC.InputUser botUser = MessagesController.getInstance(account).getInputUser(resolved.users.get(0));
             // 1) главное мини-приложение бота (BotFather: Configure Mini App): адрес задаётся у бота
             TLRPC.TL_messages_requestMainWebView main = new TLRPC.TL_messages_requestMainWebView();
-            main.peer = MessagesController.getInstance(UserConfig.selectedAccount).getInputPeer(resolved.users.get(0).id);
+            main.peer = MessagesController.getInstance(account).getInputPeer(resolved.users.get(0).id);
             main.bot = botUser;
             main.platform = "android";
             TLObject res = ask(main);

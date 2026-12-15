@@ -533,6 +533,7 @@ public class ExternalActionActivity extends Activity implements INavigationLayou
             layersActionBarLayout.onResume();
         }
         ApplicationLoader.externalInterfacePaused = false;
+        org.telegram.messenger.MediaController.resumeProgressUpdates();
         onPasscodeResume();
         if (passcodeView.getVisibility() != View.VISIBLE) {
             actionBarLayout.onResume();

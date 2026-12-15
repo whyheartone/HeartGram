@@ -42,6 +42,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -75,8 +77,12 @@ public final class HeartGramBadges {
     private static volatile String etag = "";
     private static volatile Snapshot snapshot = Snapshot.EMPTY;
     private static volatile Set<Long> lastIds = new HashSet<>();
-    /** «набор/номер» -> id документа; 0 — не нашли, -1 — загрузка идёт. */
+    /** «набор/номер» -> id документа; 0 — не нашли, отрицательный номер — запрос в полёте. */
     private static final Map<String, Long> packDocuments = new ConcurrentHashMap<>();
+    private static final AtomicLong packRequest = new AtomicLong();
+    private static final AtomicBoolean rebuildQueued = new AtomicBoolean();
+    private static boolean retryMissingPacks; // executor only
+    private static final Set<String> unresolvedPacks = new HashSet<>(); // current snapshot, executor only
 
     private HeartGramBadges() {
     }
@@ -233,7 +239,7 @@ public final class HeartGramBadges {
         return snapshot.supportContact;
     }
 
-    public static void start() {
+    public static synchronized void start() {
         if (started || TextUtils.isEmpty(BuildConfig.HG_LIST_URL)) {
             return;
         }
@@ -518,6 +524,8 @@ public final class HeartGramBadges {
             }
             int code = c.getResponseCode();
             if (code == 304) {
+                // A failed Telegram pack request is independent of the HTTP ETag.
+                if (retryMissingPacks) rebuild();
                 return;
             }
             if (code != 200) {
@@ -759,7 +767,8 @@ public final class HeartGramBadges {
         Snapshot s = snapshot;
         ApiBadgeSource source = BadgesController.INSTANCE.getApiBadgeSource();
         Map<Long, BadgeInfo> next = new HashMap<>();
-        boolean waiting = false;
+        retryMissingPacks = false;
+        unresolvedPacks.clear();
 
         Set<Long> all = new HashSet<>();
         all.addAll(s.clients);
@@ -775,7 +784,7 @@ public final class HeartGramBadges {
             }
             long doc = documentId(ref);
             if (doc == 0) {
-                waiting = waiting || packDocuments.get(ref) != null && packDocuments.get(ref) == -1L;
+                if (ref.indexOf('/') >= 0) unresolvedPacks.add(ref);
                 continue;
             }
             String text = s.customText.get(id);
@@ -795,10 +804,6 @@ public final class HeartGramBadges {
         }
         lastIds = new HashSet<>(next.keySet());
         redraw();
-        if (waiting) {
-            // эмодзи из наборов ещё приходят: пересоберём, когда придут
-            executor.schedule(HeartGramBadges::rebuild, 3, TimeUnit.SECONDS);
-        }
     }
 
     /** Старший значок важнее: создатель и разработчик, затем официальный ресурс, поддержавший, клиент. */
@@ -831,15 +836,21 @@ public final class HeartGramBadges {
         return v == null ? "" : v.trim();
     }
 
+    static long numericDocument(String ref) {
+        return ref != null && DOCUMENT_REF.matcher(ref).matches() ? parseNumericDocument(ref) : 0;
+    }
+
+    private static long parseNumericDocument(String ref) {
+        try {
+            return Long.parseLong(ref);
+        } catch (NumberFormatException ignored) {
+            return 0; // A document id outside long must not abort the sheet or a list refresh.
+        }
+    }
+
     /** Цифры — id документа, «набор/номер» — документ из набора (грузится один раз). 0 — пока неизвестно. */
     private static long documentId(String ref) {
-        if (DOCUMENT_REF.matcher(ref).matches()) {
-            try {
-                return Long.parseLong(ref);
-            } catch (NumberFormatException ignored) {
-                return 0; // Один id вне диапазона long не должен прерывать обновление всего списка.
-            }
-        }
+        if (DOCUMENT_REF.matcher(ref).matches()) return parseNumericDocument(ref);
         Long cached = packDocuments.get(ref);
         if (cached != null) {
             return Math.max(cached, 0L);
@@ -849,22 +860,39 @@ public final class HeartGramBadges {
             packDocuments.put(ref, 0L);
             return 0;
         }
-        packDocuments.put(ref, -1L);
+        final long ticket = packRequest.decrementAndGet();
+        Long existing = packDocuments.putIfAbsent(ref, ticket);
+        if (existing != null) return Math.max(existing, 0L);
+        // Never poll/reload the entire dialog list while offline. A missing
+        // reply becomes eligible for retry at the next normal refresh.
+        executor.schedule(() -> {
+            if (packDocuments.remove(ref, ticket) && unresolvedPacks.contains(ref)) retryMissingPacks = true;
+        }, 90, TimeUnit.SECONDS);
         final int number = Integer.parseInt(m.group(2));
         TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
         TLRPC.TL_inputStickerSetShortName shortName = new TLRPC.TL_inputStickerSetShortName();
         shortName.short_name = m.group(1);
         req.stickerset = shortName;
         req.hash = 0;
-        ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req, (response, error) -> {
-            long found = 0;
-            if (response instanceof TLRPC.messages_StickerSet) {
-                List<TLRPC.Document> docs = ((TLRPC.messages_StickerSet) response).documents;
-                if (docs != null && number >= 1 && number <= docs.size()) {
-                    found = docs.get(number - 1).id;
-                }
+        final int account = UserConfig.selectedAccount;
+        ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
+            if (!(response instanceof TLRPC.messages_StickerSet)) return;
+            List<TLRPC.Document> docs = ((TLRPC.messages_StickerSet) response).documents;
+            long found = docs != null && number >= 1 && number <= docs.size() ? docs.get(number - 1).id : 0L;
+            if (packDocuments.replace(ref, ticket, found) && found > 0 && rebuildQueued.compareAndSet(false, true)) {
+                // Pack documents are public and shared by all accounts. Combine a
+                // burst of replies into one list rebuild on the existing worker.
+                executor.schedule(() -> {
+                    rebuildQueued.set(false);
+                    for (String needed : unresolvedPacks) {
+                        Long ready = packDocuments.get(needed);
+                        if (ready != null && ready > 0) {
+                            rebuild();
+                            break;
+                        }
+                    }
+                }, 100, TimeUnit.MILLISECONDS);
             }
-            packDocuments.put(ref, found);
         });
         return 0;
     }
@@ -872,10 +900,10 @@ public final class HeartGramBadges {
     private static void redraw() {
         AndroidUtilities.runOnUIThread(() -> {
             try {
-                NotificationCenter.getInstance(UserConfig.selectedAccount)
-                        .postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL);
+                NotificationCenter center = NotificationCenter.getInstance(UserConfig.selectedAccount);
+                center.postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_ALL);
                 // список чатов пересобирает ячейки только по этому событию: без него значок появлялся после входа в чат
-                NotificationCenter.getInstance(UserConfig.selectedAccount).postNotificationName(NotificationCenter.dialogsNeedReload, true);
+                center.postNotificationName(NotificationCenter.dialogsNeedReload, true);
                 Log.d(TAG, "перерисовка: clients=" + snapshot.clients.size() + " dev=" + snapshot.developers.size()
                         + " official=" + snapshot.official.size() + " supporters=" + snapshot.supporters.size());
             } catch (Throwable t) {

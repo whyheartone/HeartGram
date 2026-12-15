@@ -36,7 +36,9 @@ import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.SelectAnimatedEmojiDialog;
 
+import java.lang.ref.WeakReference;
 import java.util.Random;
+import java.util.function.Consumer;
 
 /**
  * Редактор своего значка: эмодзи из пикера Telegram, подпись с форматированием, «Сохранить» и «Сбросить».
@@ -45,17 +47,32 @@ import java.util.Random;
 public final class HeartGramEditor {
 
     /** Один повторный вход после 401, чтобы не зациклиться. */
-    private static boolean retried;
+    private boolean retried;
+    private final HeartGramApi api;
+    private final WeakReference<BaseFragment> owner;
 
-    private HeartGramEditor() {
+    private HeartGramEditor(BaseFragment fragment, Activity activity) {
+        owner = new WeakReference<>(fragment);
+        api = new HeartGramApi(activity, fragment.getCurrentAccount());
+    }
+
+    private void ui(Consumer<BaseFragment> action) {
+        AndroidUtilities.runOnUIThread(() -> {
+            BaseFragment fragment = owner.get();
+            if (fragment == null || fragment.isRemovingFromStack()
+                    || fragment.getCurrentAccount() != api.account || !api.isCurrent()) return;
+            Activity activity = fragment.getParentActivity();
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+            action.accept(fragment);
+        });
     }
 
     private static String tr(String ru, String en) {
         return "ru".equals(LocaleController.getInstance().getCurrentLocale().getLanguage()) ? ru : en;
     }
 
-    private static void toast(final Context context, final String text) {
-        AndroidUtilities.runOnUIThread(() -> Toast.makeText(context, text, Toast.LENGTH_LONG).show());
+    private void toast(final String text) {
+        ui(f -> Toast.makeText(f.getParentActivity(), text, Toast.LENGTH_LONG).show());
     }
 
     // ── вход ────────────────────────────────────────────────────────────────────
@@ -66,11 +83,16 @@ public final class HeartGramEditor {
         if (activity == null) {
             return;
         }
+        new HeartGramEditor(fragment, activity).start(fragment);
+    }
+
+    private void start(BaseFragment fragment) {
+        if (!api.isCurrent()) return;
         if (!HeartGramApi.configured()) {
-            toast(activity, tr("Редактор значка недоступен в этой сборке", "Badge editor is not available in this build"));
+            toast(tr("Редактор значка недоступен в этой сборке", "Badge editor is not available in this build"));
             return;
         }
-        final String token = HeartGramApi.token(activity);
+        final String token = api.token();
         if (token != null) {
             load(fragment, token);
         } else {
@@ -78,47 +100,49 @@ public final class HeartGramEditor {
         }
     }
 
-    private static void authenticate(final BaseFragment fragment) {
+    private void authenticate(final BaseFragment fragment) {
         final Activity activity = fragment.getParentActivity();
         final JSONObject device = new JSONObject();
         try {
-            device.put("id", String.valueOf(HeartGramApi.me()));
+            device.put("id", String.valueOf(api.userId));
             device.put("hwid", HeartGramApi.hwid(activity));
             device.put("label", Build.MODEL);
         } catch (Throwable ignored) {
         }
         HeartGramApi.io.execute(() -> {
-            String data = HeartGramApi.initData();
+            String data = api.initData();
+            if (!api.isCurrent()) return;
             if (data != null) {
                 JSONObject web = new JSONObject();
                 try {
                     web.put("initData", data);
                 } catch (Throwable ignored) {
                 }
-                HeartGramApi.Response w = HeartGramApi.call("POST", "/api/ext/auth/webapp", null, web);
+                HeartGramApi.Response w = api.call("POST", "/api/ext/auth/webapp", null, web);
                 String token = w.json().optString("token");
                 if (w.ok() && !token.isEmpty()) {
-                    HeartGramApi.saveToken(activity, token);
-                    AndroidUtilities.runOnUIThread(() -> load(fragment, token));
+                    api.saveToken(token);
+                    ui(f -> load(f, token));
                     return;
                 }
                 if (w.code == 403) {
-                    toast(activity, tr("Правка значка вам недоступна", "Badge editing is not available to you"));
+                    toast(tr("Правка значка вам недоступна", "Badge editing is not available to you"));
                     return;
                 }
             }
-            HeartGramApi.Response r = HeartGramApi.call("POST", "/api/ext/auth/device", null, device);
-            String token = r.json().optString("token");
-            String error = r.json().optString("error");
+            HeartGramApi.Response r = api.call("POST", "/api/ext/auth/device", null, device);
+            JSONObject result = r.json();
+            String token = result.optString("token");
+            String error = result.optString("error");
             if (r.ok() && !token.isEmpty()) {
-                HeartGramApi.saveToken(activity, token);
-                AndroidUtilities.runOnUIThread(() -> load(fragment, token));
+                api.saveToken(token);
+                ui(f -> load(f, token));
             } else if (r.code == 403 && "forbidden".equals(error)) {
-                toast(activity, tr("Правка значка вам недоступна", "Badge editing is not available to you"));
+                toast(tr("Правка значка вам недоступна", "Badge editing is not available to you"));
             } else if (r.code == 403 && "not_bound".equals(error)) {
-                AndroidUtilities.runOnUIThread(() -> codeDialog(fragment, device));
+                ui(f -> codeDialog(f, device));
             } else {
-                AndroidUtilities.runOnUIThread(() -> keyDialog(fragment));
+                ui(this::keyDialog);
             }
         });
     }
@@ -133,7 +157,7 @@ public final class HeartGramEditor {
         return field;
     }
 
-    private static void codeDialog(final BaseFragment fragment, final JSONObject device) {
+    private void codeDialog(final BaseFragment fragment, final JSONObject device) {
         final Activity activity = fragment.getParentActivity();
         if (activity == null) {
             return;
@@ -159,22 +183,22 @@ public final class HeartGramEditor {
                     } catch (Throwable ignored) {
                     }
                     HeartGramApi.io.execute(() -> {
-                        HeartGramApi.Response r = HeartGramApi.call("POST", "/api/ext/auth/device", null, body);
+                        HeartGramApi.Response r = api.call("POST", "/api/ext/auth/device", null, body);
                         String token = r.json().optString("token");
                         if (r.ok() && !token.isEmpty()) {
-                            HeartGramApi.saveToken(activity, token);
-                            AndroidUtilities.runOnUIThread(() -> load(fragment, token));
+                            api.saveToken(token);
+                            ui(f -> load(f, token));
                         } else if (r.code == 403 && "device_limit".equals(r.json().optString("error"))) {
-                            toast(activity, tr("Уже привязано 3 устройства", "Already 3 devices linked"));
+                            toast(tr("Уже привязано 3 устройства", "Already 3 devices linked"));
                         } else {
-                            toast(activity, tr("Код не подошёл или устарел", "The code is wrong or expired"));
+                            toast(tr("Код не подошёл или устарел", "The code is wrong or expired"));
                         }
                     });
                 })
                 .show();
     }
 
-    private static void keyDialog(final BaseFragment fragment) {
+    private void keyDialog(final BaseFragment fragment) {
         final Activity activity = fragment.getParentActivity();
         if (activity == null) {
             return;
@@ -186,7 +210,7 @@ public final class HeartGramEditor {
         box.addView(key);
         new AlertDialog.Builder(activity)
                 .setTitle(tr("Ключ правки", "Edit key"))
-                .setMessage(tr("Автовход через бота не удался (", "Auto sign-in via the bot failed (") + HeartGramApi.initError + ")\n\n"
+                .setMessage(tr("Автовход через бота не удался (", "Auto sign-in via the bot failed (") + api.initError + ")\n\n"
                         + tr("Ключ выдаёт админ HeartGram. Вводится один раз, дальше вход запоминается на 30 дней.",
                         "The key is issued by a HeartGram admin. Enter it once, the login is remembered for 30 days."))
                 .setView(box)
@@ -198,22 +222,22 @@ public final class HeartGramEditor {
                     }
                     JSONObject body = new JSONObject();
                     try {
-                        body.put("id", String.valueOf(HeartGramApi.me()));
+                        body.put("id", String.valueOf(api.userId));
                         body.put("key", k);
                     } catch (Throwable ignored) {
                     }
                     HeartGramApi.io.execute(() -> {
-                        HeartGramApi.Response r = HeartGramApi.call("POST", "/api/ext/auth/code", null, body);
+                        HeartGramApi.Response r = api.call("POST", "/api/ext/auth/code", null, body);
                         String token = r.json().optString("token");
                         if (r.ok() && !token.isEmpty()) {
-                            HeartGramApi.saveToken(activity, token);
-                            AndroidUtilities.runOnUIThread(() -> load(fragment, token));
+                            api.saveToken(token);
+                            ui(f -> load(f, token));
                         } else if (r.code == 403) {
-                            toast(activity, tr("Ключ не подошёл", "The key was rejected"));
+                            toast(tr("Ключ не подошёл", "The key was rejected"));
                         } else if (r.code == 429) {
-                            toast(activity, tr("Слишком много попыток, подождите", "Too many attempts, please wait"));
+                            toast(tr("Слишком много попыток, подождите", "Too many attempts, please wait"));
                         } else {
-                            toast(activity, tr("Не удалось войти", "Sign-in failed") + " (" + r.code + ")");
+                            toast(tr("Не удалось войти", "Sign-in failed") + " (" + r.code + ")");
                         }
                     });
                 })
@@ -222,34 +246,34 @@ public final class HeartGramEditor {
 
     // ── данные и окно ───────────────────────────────────────────────────────────
 
-    private static void load(final BaseFragment fragment, final String token) {
+    private void load(final BaseFragment fragment, final String token) {
         final Activity activity = fragment.getParentActivity();
         if (activity == null) {
             return;
         }
         HeartGramApi.io.execute(() -> {
-            HeartGramApi.Response r = HeartGramApi.call("GET", "/api/ext/self", token, null);
+            HeartGramApi.Response r = api.call("GET", "/api/ext/self", token, null);
             if (r.code == 401 && !retried) {
                 retried = true;
-                HeartGramApi.clearToken(activity);
-                AndroidUtilities.runOnUIThread(() -> authenticate(fragment));
+                api.clearToken(token);
+                ui(this::authenticate);
                 return;
             }
             retried = false;
             if (r.code == 403) {
-                toast(activity, tr("Правка значка вам пока недоступна", "Badge editing is not available to you yet"));
+                toast(tr("Правка значка вам пока недоступна", "Badge editing is not available to you yet"));
                 return;
             }
             if (!r.ok()) {
-                toast(activity, tr("Не удалось загрузить значок", "Could not load the badge") + " (" + r.code + ")");
+                toast(tr("Не удалось загрузить значок", "Could not load the badge") + " (" + r.code + ")");
                 return;
             }
             final JSONObject self = r.json();
-            AndroidUtilities.runOnUIThread(() -> showSheet(fragment, token, self));
+            ui(f -> showSheet(f, token, self));
         });
     }
 
-    private static void showSheet(final BaseFragment fragment, final String token, JSONObject self) {
+    private void showSheet(final BaseFragment fragment, final String token, JSONObject self) {
         final Activity activity = fragment.getParentActivity();
         if (activity == null) {
             return;
@@ -262,12 +286,12 @@ public final class HeartGramEditor {
         // стёр подпись - снова текст уровня. Текст по умолчанию показывается только подсказкой.
         String caption = edit != null ? edit.optString("caption") : "";
         final String defaultCaption = def != null ? def.optString("caption") : "";
-        final long me = HeartGramApi.me();
+        final long me = api.userId;
         final long defaultDocument = HeartGramBadges.defaultDocument(me);
         String emojiRef = edit != null ? edit.optString("emoji") : "";
-        long start = emojiRef.matches("\\d{5,20}") ? Long.parseLong(emojiRef) : 0;
-        final long[] selected = {start != 0 ? start : (HeartGramBadges.documentFor(currentUser(me)) != 0
-                ? HeartGramBadges.documentFor(currentUser(me)) : defaultDocument)};
+        long start = HeartGramBadges.numericDocument(emojiRef);
+        if (start == 0) start = HeartGramBadges.documentFor(UserConfig.getInstance(api.account).getCurrentUser());
+        final long[] selected = {start != 0 ? start : defaultDocument};
 
         final BottomSheet sheet = new BottomSheet(activity, true, fragment.getResourceProvider());
         LinearLayout root = new LinearLayout(activity);
@@ -275,7 +299,7 @@ public final class HeartGramEditor {
         root.setPadding(dp(20), dp(8), dp(20), dp(16));
         root.setBackgroundColor(Theme.getColor(Theme.key_dialogBackground));
 
-        final Preview preview = new Preview(activity, selected[0]);
+        final Preview preview = new Preview(activity, api.account, selected[0]);
         root.addView(preview, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(170)));
 
         TextView hint = label(activity, tr("Нажмите на значок, чтобы выбрать любое эмодзи", "Tap the badge to choose any emoji"), 13);
@@ -344,11 +368,11 @@ public final class HeartGramEditor {
             preview.set(selected[0]);
         }));
 
-        reset.setOnClickListener(v -> send(activity, token, "DELETE", null, sheet));
+        reset.setOnClickListener(v -> send(token, "DELETE", null, sheet));
         save.setOnClickListener(v -> {
             String text = field.getText().toString().trim();
             if (text.isEmpty() && selected[0] == defaultDocument) {
-                send(activity, token, "DELETE", null, sheet);
+                send(token, "DELETE", null, sheet);
                 return;
             }
             JSONObject body = new JSONObject();
@@ -357,42 +381,38 @@ public final class HeartGramEditor {
                 body.put("emoji", selected[0] == defaultDocument ? "" : String.valueOf(selected[0]));
             } catch (Throwable ignored) {
             }
-            send(activity, token, "PUT", body, sheet);
+            send(token, "PUT", body, sheet);
         });
 
         sheet.setCustomView(root);
         fragment.showDialog(sheet);
     }
 
-    private static TLRPC.User currentUser(long id) {
-        return UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
-    }
-
-    private static void send(final Activity activity, final String token, final String method, final JSONObject body, final BottomSheet sheet) {
+    private void send(final String token, final String method, final JSONObject body, final BottomSheet sheet) {
         HeartGramApi.io.execute(() -> {
-            HeartGramApi.Response r = HeartGramApi.call(method, "/api/ext/self", token, body);
+            HeartGramApi.Response r = api.call(method, "/api/ext/self", token, body);
             if (r.ok()) {
                 HeartGramBadges.refreshNow();
-                AndroidUtilities.runOnUIThread(sheet::dismiss);
-                toast(activity, "DELETE".equals(method) ? tr("Сброшено к умолчанию", "Reset to default") : tr("Сохранено", "Saved"));
+                ui(f -> sheet.dismiss());
+                toast("DELETE".equals(method) ? tr("Сброшено к умолчанию", "Reset to default") : tr("Сохранено", "Saved"));
             } else if (r.code == 401) {
-                HeartGramApi.clearToken(activity);
-                toast(activity, tr("Вход устарел, откройте редактор снова", "Session expired, open the editor again"));
+                api.clearToken(token);
+                toast(tr("Вход устарел, откройте редактор снова", "Session expired, open the editor again"));
             } else {
-                toast(activity, tr("Не удалось сохранить", "Could not save") + " (" + r.code + ")");
+                toast(tr("Не удалось сохранить", "Could not save") + " (" + r.code + ")");
             }
         });
     }
 
-    private static void issueCode(final Activity activity, final String token) {
+    private void issueCode(final Activity activity, final String token) {
         HeartGramApi.io.execute(() -> {
-            HeartGramApi.Response r = HeartGramApi.call("POST", "/api/ext/device/link", token, null);
+            HeartGramApi.Response r = api.call("POST", "/api/ext/device/link", token, null);
             final String code = r.json().optString("code");
             if (!r.ok() || code.isEmpty()) {
-                toast(activity, tr("Не удалось получить код", "Could not get a code") + " (" + r.code + ")");
+                toast(tr("Не удалось получить код", "Could not get a code") + " (" + r.code + ")");
                 return;
             }
-            AndroidUtilities.runOnUIThread(() -> new AlertDialog.Builder(activity)
+            ui(f -> new AlertDialog.Builder(f.getParentActivity())
                     .setTitle(tr("Код для нового телефона", "Code for a new phone"))
                     .setMessage(code + "\n\n" + tr("Введите на новом телефоне в течение 5 минут. Код одноразовый.",
                             "Enter it on the new phone within 5 minutes. The code works once."))
@@ -513,10 +533,10 @@ public final class HeartGramEditor {
         private final Stars stars;
         private final Emoji emoji;
 
-        Preview(Context context, long documentId) {
+        Preview(Context context, int account, long documentId) {
             super(context);
             stars = new Stars(context);
-            emoji = new Emoji(context, documentId);
+            emoji = new Emoji(context, account, documentId);
             addView(stars, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
             addView(emoji, new LayoutParams(dp(104), dp(104), Gravity.CENTER));
         }
@@ -530,8 +550,11 @@ public final class HeartGramEditor {
         private AnimatedEmojiDrawable drawable;
         private boolean attached;
 
-        Emoji(Context context, long documentId) {
+        private final int account;
+
+        Emoji(Context context, int account, long documentId) {
             super(context);
+            this.account = account;
             set(documentId);
         }
 
@@ -539,7 +562,7 @@ public final class HeartGramEditor {
             if (drawable != null && attached) {
                 drawable.removeView(this);
             }
-            drawable = AnimatedEmojiDrawable.make(UserConfig.selectedAccount, AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_LARGE_140, documentId);
+            drawable = AnimatedEmojiDrawable.make(account, AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_LARGE_140, documentId);
             if (attached) {
                 drawable.addView(this);
             }
