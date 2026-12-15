@@ -13,6 +13,10 @@
     <string name="HgVoiceMarkName">Название метки</string>
     <string name="HgVoiceMarkPosition">Позиция в записи</string>
     <string name="HgVoiceMarkFailed">Не удалось выполнить действие. Можно сохранить до 12 меток на сообщение и до 256 на аккаунт.</string>
+    <string name="HgVoiceEditorTitle">Метки</string>
+    <string name="HgVoiceEditorResume">Продолжить</string>
+    <string name="HgVoiceEditorBackShort">−0,1 с</string>
+    <string name="HgVoiceEditorForwardShort">+0,1 с</string>
     <string name="HgVoiceEditorPlay">Играть с курсора</string>
     <string name="HgVoiceEditorPause">Пауза</string>
     <string name="HgVoiceEditorLoading">Загрузка аудио…</string>

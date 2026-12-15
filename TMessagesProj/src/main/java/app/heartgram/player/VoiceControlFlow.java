@@ -19,7 +19,7 @@ final class VoiceControlFlow extends ViewGroup {
     }
 
     private int arrange(int width, boolean measuring) {
-        int x = 0, y = 0, rowHeight = 0;
+        int x = 0, y = 0, rowHeight = 0, columns = 0, widest = 0;
         boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
         int available = Math.max(0, width - getPaddingLeft() - getPaddingRight());
         for (int i = 0; i < getChildCount(); i++) {
@@ -28,6 +28,8 @@ final class VoiceControlFlow extends ViewGroup {
             if (measuring) {
                 view.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST),
                         MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                columns++;
+                widest = Math.max(widest, view.getMeasuredWidth());
             }
             int measuredWidth = Math.min(available, view.getMeasuredWidth());
             int measuredHeight = view.getMeasuredHeight();
@@ -43,6 +45,20 @@ final class VoiceControlFlow extends ViewGroup {
             }
             x += measuredWidth + gap;
             rowHeight = Math.max(rowHeight, measuredHeight);
+        }
+        // Fill a single row evenly when every translated label fits. Otherwise retain the
+        // natural-width wrapping above; large fonts must not be squeezed into fixed columns.
+        if (measuring && y == 0 && columns > 0) {
+            int cell = (available - (columns - 1) * gap) / columns;
+            if (cell >= widest) {
+                for (int i = 0; i < getChildCount(); i++) {
+                    View view = getChildAt(i);
+                    if (view.getVisibility() == GONE) continue;
+                    view.measure(MeasureSpec.makeMeasureSpec(cell, MeasureSpec.EXACTLY),
+                            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                    rowHeight = Math.max(rowHeight, view.getMeasuredHeight());
+                }
+            }
         }
         return getPaddingTop() + getPaddingBottom() + y + rowHeight;
     }

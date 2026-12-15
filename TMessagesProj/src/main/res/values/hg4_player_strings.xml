@@ -13,6 +13,10 @@
     <string name="HgVoiceMarkName">Bookmark name</string>
     <string name="HgVoiceMarkPosition">Timestamp position</string>
     <string name="HgVoiceMarkFailed">Could not complete the action. Up to 12 bookmarks per voice message and 256 per account can be stored.</string>
+    <string name="HgVoiceEditorTitle">Voice bookmarks</string>
+    <string name="HgVoiceEditorResume">Resume</string>
+    <string name="HgVoiceEditorBackShort">−0.1 s</string>
+    <string name="HgVoiceEditorForwardShort">+0.1 s</string>
     <string name="HgVoiceEditorPlay">Play from cursor</string>
     <string name="HgVoiceEditorPause">Pause</string>
     <string name="HgVoiceEditorLoading">Loading audio…</string>

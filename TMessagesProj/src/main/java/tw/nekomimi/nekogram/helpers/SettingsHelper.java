@@ -281,7 +281,20 @@ public class SettingsHelper {
         if (screen != null) {
             switch (screen) {
                 case "settings":
-                    fragment = neko_fragment = new OpenExteraSettingsActivity();
+                    // Desktop emits bare IDs. Also accept already-shared prefixed links.
+                    // Uri decoded r once; never apply/reset a theme on receipt.
+                    String id = row == null ? "" : row;
+                    if (id.startsWith("extera/")) id = id.substring("extera/".length());
+                    else if (id.startsWith("heartgram/")) id = id.substring("heartgram/".length());
+                    if ("monet_seed".equals(id) || "monetSeed".equals(id)) {
+                        fragment = android.os.Build.VERSION.SDK_INT >= 31 ? ThemeActivity.forMonetColors()
+                                : new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC);
+                    } else if ("monet".equals(id) || "monet_mode".equals(id)) {
+                        fragment = new ThemeActivity(android.os.Build.VERSION.SDK_INT >= 31
+                                ? ThemeActivity.THEME_TYPE_THEMES_BROWSER : ThemeActivity.THEME_TYPE_BASIC);
+                    } else {
+                        fragment = neko_fragment = new OpenExteraSettingsActivity();
+                    }
                     break;
                 case "general":
                     if (TRANSLATOR_ROWS.containsKey(row)) {

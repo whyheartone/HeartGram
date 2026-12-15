@@ -158,10 +158,13 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
             int mode; OpenExteraChatsActivity(){} OpenExteraChatsActivity(int n){mode=n;}
           }
           static class ThemeActivity extends BaseFragment {
-            static final int THEME_TYPE_BASIC=0;
-            final boolean highlight;
-            ThemeActivity(int type){assert type==THEME_TYPE_BASIC; highlight=false;}
-            private ThemeActivity(){highlight=true;}
+            static final int THEME_TYPE_BASIC=0, THEME_TYPE_THEMES_BROWSER=1;
+            final String highlight;
+            ThemeActivity(int type){
+              assert type==THEME_TYPE_BASIC || type==THEME_TYPE_THEMES_BROWSER;
+              highlight=type==THEME_TYPE_THEMES_BROWSER ? "themes" : null;
+            }
+            private ThemeActivity(){highlight="monetSeed";}
             static ThemeActivity forMonetColors(){return new ThemeActivity();}
           }
           FRAGMENTS
@@ -173,7 +176,7 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
             processDeepLink(null,new Uri(path,key), f->{
               opened=f.getClass().getSimpleName();
               if(f instanceof OpenExteraChatsActivity c)opened+=":"+(c.mode==1?"media":"chats");
-              if(f instanceof ThemeActivity a && a.highlight)focused="monetSeed";
+              if(f instanceof ThemeActivity a)focused=a.highlight;
             },()->{throw new AssertionError(path+"?r="+key);});
             assert expected.equals(opened)&&Objects.equals(focus,focused):path+"?r="+key+" => "+opened+" / "+focused;
           }
@@ -218,10 +221,26 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
             for(String path: List.of(newMonet,"HeartGramSettings/appearance","exteraless/appearance","nasettings/exteraless_appearance"))
                 open(path,"monetSeed","ThemeActivity","monetSeed");
             open(newMonet,null,"ThemeActivity",null);
+            String settings = "HeartGramSettings/settings";
+            for(String prefix: List.of("", "heartgram/", "extera/")) {
+              open(settings,prefix+"monet_seed","ThemeActivity","monetSeed");
+              open(settings,prefix+"monet_mode","ThemeActivity","themes");
+              open(settings,prefix+"monet","ThemeActivity","themes");
+            }
+            // Our Uri stub returns the already decoded parameter, just like Android.
+            String copied = "https://t.me/HeartGramSettings/settings?r=extera%2Fmonet_mode";
+            var uri = java.net.URI.create(copied);
+            open(uri.getPath().substring(1),uri.getQuery().substring(2),"ThemeActivity","themes");
+            for (String other:List.of("extera%2Fmonet_mode","extra/monet_mode","heartgram/extera/monet_mode",
+                    "extera/monet_reset","monet_apply","other")) {
+              open(settings,other,"OpenExteraSettingsActivity",other);
+            }
             assert values.isEmpty();
             CASES
             assert values.size()==13&&tw.nekomimi.nekogram.helpers.MonetHelper.refreshed==6;
             android.os.Build.VERSION.SDK_INT=24;
+            open(settings,"extera/monet_mode","ThemeActivity",null);
+            open(settings,"monet_seed","ThemeActivity",null);
             open(newMonet,"monetSeed","ThemeActivity",null);
             open("HeartGramSettings/appearance","monetSeed","ThemeActivity",null);
             open(legacy,"monet_panels","OpenExteraAppearanceActivity",null);

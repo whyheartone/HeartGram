@@ -4,6 +4,8 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.drawable.GradientDrawable;
+import android.text.TextPaint;
 import android.text.TextUtils;
 import android.widget.SeekBar;
 import android.view.MotionEvent;
@@ -16,10 +18,12 @@ import org.telegram.messenger.AndroidUtilities;
 
 /** Standard accessible seek slider, with the original 5-bit Telegram voice waveform drawn in its track. */
 final class VoiceMarkTimeline extends SeekBar {
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final int playedColor;
     private final int pendingColor;
     private final int labelColor;
+    private final int surfaceColor;
+    private final float fontBottom;
     private byte[] packed;
     private float[] bars = new float[0];
     private List<Label> labels = new ArrayList<>();
@@ -33,19 +37,27 @@ final class VoiceMarkTimeline extends SeekBar {
 
     private record Label(String id, int ms, String text, float width) {}
 
-    VoiceMarkTimeline(Context context, int played, int pending, int label) {
+    VoiceMarkTimeline(Context context, int played, int pending, int label, int surface) {
         super(context);
         playedColor = played;
         pendingColor = pending;
         labelColor = label;
+        surfaceColor = surface;
         setPadding(dp(13), 0, dp(13), 0);
-        // Keep native touch, thumb, keyboard and TalkBack semantics. Only replace its track drawing.
+        // Keep native seeking, keyboard and TalkBack semantics. A narrow thumb exposes nearby marks.
         setProgressTintList(ColorStateList.valueOf(0));
         setProgressBackgroundTintList(ColorStateList.valueOf(0));
         setSecondaryProgressTintList(ColorStateList.valueOf(0));
         setSplitTrack(false);
-        setThumbTintList(ColorStateList.valueOf(playedColor));
-        paint.setTextSize(sp(11));
+        GradientDrawable cursor = new GradientDrawable();
+        cursor.setSize(dp(7), dp(32));
+        cursor.setColor(playedColor);
+        cursor.setStroke(dp(1), surfaceColor);
+        cursor.setCornerRadius(dp(4));
+        setThumbTintList(null);
+        setThumb(cursor);
+        paint.setTextSize(sp(12));
+        fontBottom = paint.getFontMetrics().bottom;
     }
 
     private float sp(float size) {
@@ -56,12 +68,14 @@ final class VoiceMarkTimeline extends SeekBar {
 
     // Keep an actual text-metrics margin above tall glyphs when the user scales system fonts.
     int preferredHeight() {
-        return heightForLabels(paint.getFontMetrics().top);
+        return heightForLabels(paint.getFontMetrics().top, fontBottom);
     }
 
-    static int heightForLabels(float fontTop) {
-        return Math.max(dp(60), (int) Math.ceil(2 * (dp(17) - fontTop)));
+    static int heightForLabels(float fontTop, float fontBottom) {
+        return Math.max(dp(74), (int) Math.ceil(2 * (dp(20) + fontBottom - fontTop)));
     }
+
+    boolean needsWaveform() { return packed == null || packed.length == 0; }
 
     void setWaveform(byte[] waveform) {
         if (packed == waveform) return;
@@ -74,7 +88,7 @@ final class VoiceMarkTimeline extends SeekBar {
         selectedId = selected;
         ArrayList<Label> result = new ArrayList<>(marks.size());
         for (VoiceBookmarkStore.Mark mark : marks) {
-            String title = TextUtils.ellipsize(mark.name(), new android.text.TextPaint(paint), dp(92),
+            String title = TextUtils.ellipsize(mark.name(), paint, dp(96),
                     TextUtils.TruncateAt.END).toString();
             result.add(new Label(mark.id(), (int) mark.timeMs(), title, paint.measureText(title)));
         }
@@ -178,7 +192,11 @@ final class VoiceMarkTimeline extends SeekBar {
         paint.setColor(pendingColor);
         if (bars.length == 0) {
             // Metadata can omit amplitude bytes; keep a truthful seek track, not invented audio.
-            canvas.drawLine(left, center, right, center, paint);
+            canvas.drawRoundRect(left, center - dp(1), right, center + dp(1), dp(1), dp(1), paint);
+            if (playbackMs >= 0) {
+                paint.setColor(playedColor);
+                canvas.drawRect(rtl ? playX : left, center - dp(1), rtl ? right : playX, center + dp(1), paint);
+            }
         } else {
             for (int i = 0; i < bars.length; i++) {
                 float offset = (i + .5f) * (right - left) / bars.length;
@@ -188,17 +206,27 @@ final class VoiceMarkTimeline extends SeekBar {
                 canvas.drawRoundRect(px - dp(1), center - half, px + dp(1), center + half, dp(1), dp(1), paint);
             }
         }
-        super.onDraw(canvas);
-        float labelY = center - dp(14);
+        if (playbackMs >= 0) {
+            paint.setColor(playedColor);
+            canvas.drawRoundRect(playX - dp(1), center - dp(12), playX + dp(1), center + dp(12), dp(1), dp(1), paint);
+        }
+        float labelY = center - dp(16) - fontBottom;
         visibleLabels.clear();
+        // Keep the selected draft legible while it moves. Otherwise, follow the chapter being heard.
         Label selected = null;
         for (Label label : labels) {
-            float px = x(label.ms);
-            boolean active = label.id.equals(selectedId);
-            paint.setColor(active ? playedColor : labelColor);
-            canvas.drawRect(px - dp(1), center + dp(12), px + dp(1), center + dp(16), paint);
-            if (active) selected = label;
+            if (label.id.equals(selectedId) || selectedId == null && label.ms <= playbackMs) selected = label;
         }
+        for (Label label : labels) {
+            float px = x(label.id.equals(selectedId) ? getProgress() : label.ms);
+            // Knock out the waveform under each pin so even a short chapter survives a bright waveform.
+            paint.setColor(surfaceColor);
+            canvas.drawRoundRect(px - dp(2), center - dp(13), px + dp(2), center + dp(16), dp(2), dp(2), paint);
+            paint.setColor(label == selected ? playedColor : labelColor);
+            canvas.drawRect(px - dp(1), center - dp(12), px + dp(1), center + dp(16), paint);
+            canvas.drawRoundRect(px - dp(3), center + dp(14), px + dp(3), center + dp(20), dp(3), dp(3), paint);
+        }
+        super.onDraw(canvas);
         float activeLeft = selected == null ? -10000 : labelLeft(selected, left, right);
         float activeRight = activeLeft + (selected == null ? 0 : selected.width);
         float priorRight = -10000;
@@ -220,6 +248,7 @@ final class VoiceMarkTimeline extends SeekBar {
     }
 
     private float labelLeft(Label label, float left, float right) {
-        return Math.max(left, Math.min(right - label.width, x(label.ms) - label.width / 2));
+        int position = label.id.equals(selectedId) ? getProgress() : label.ms;
+        return Math.max(left, Math.min(right - label.width, x(position) - label.width / 2));
     }
 }

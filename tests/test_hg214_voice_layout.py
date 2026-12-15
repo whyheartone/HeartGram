@@ -10,7 +10,12 @@ def test_native_editor_uses_icon_short_action_and_vertical_marks():
     assert "HgVoiceEditorNow" in editor and "setContentDescription(label(R.string.HgVoiceEditorAtPlayback))" in editor
     assert "wave.preferredHeight()" in editor
     assert "chips.addView(chip, fullWidth())" in editor
-    assert "name.setMinHeight" in editor and "content.addView(name, fullWidth())" in editor
+    assert "name.setMinHeight" in editor and "input.addView(name, field)" in editor
+    assert "new PlayPauseDrawable(" in editor and "playPause.setPause(playing," in editor
+    assert "setOnEditorActionListener" in editor and "EditorInfo.IME_ACTION_DONE" in editor
+    assert "HgVoiceEditorForwardShort" in editor and "HgVoiceEditorBackShort" in editor
+    assert "name.requestRectangleOnScreen" in editor and "chip.addView(detail, flex())" in editor
+    assert "playFrom(mark)" in editor
 
 
 def test_wrapping_measurements_narrow_large_font_and_rtl(tmp_path):
@@ -24,7 +29,7 @@ class FlowTest {
         static final int GONE=8, LAYOUT_DIRECTION_RTL=1;
         int w,h,l,t,r,b,vis,dir,desired;
         View(int desire){desired=desire;}
-        void measure(int ws,int hs){w=Math.min(desired,ws);h=desired>ws?64:44;}
+        void measure(int ws,int hs){w=ws<0?-ws:Math.min(desired,ws);h=desired>w?64:44;}
         int getVisibility(){return vis;}
         int getMeasuredWidth(){return w;}
         int getMeasuredHeight(){return h;}
@@ -42,8 +47,8 @@ class FlowTest {
         int getPaddingLeft(){return 0;}
         int getPaddingRight(){return 0;}
         static class MeasureSpec {
-            static final int AT_MOST=1,UNSPECIFIED=0;
-            static int makeMeasureSpec(int size,int type){return size;}
+            static final int AT_MOST=1,UNSPECIFIED=0,EXACTLY=2;
+            static int makeMeasureSpec(int size,int type){return type==EXACTLY?-size:size;}
             static int getSize(int spec){return spec;}
         }
         static class LayoutParams {
@@ -60,6 +65,14 @@ class FlowTest {
     public static void main(String[] args) {
         for (int width: new int[]{252, 278, 352}) {
             for (int direction: new int[]{0, 1}) {
+                VoiceControlFlow standard = new VoiceControlFlow(new Context());
+                standard.dir = direction;
+                for (int size : new int[]{65,72,48}) standard.addView(new View(size));
+                standard.onMeasure(width,0);
+                standard.onLayout(true,0,0,width,standard.h);
+                int cell = (width-8)/3;
+                for(View v:standard.children) assert v.w==cell && v.t==0 && v.r<=width;
+                assert standard.h==44;
                 VoiceControlFlow flow = new VoiceControlFlow(new Context());
                 flow.dir = direction;
                 View first=new View(104), second=new View(130), longLabel=new View(380), last=new View(81);
@@ -88,10 +101,12 @@ class HeightTest {
     static int heightForLabels(HEIGHT_RULE
     }
     public static void main(String[] args) {
-        assert heightForLabels(-12) == 60;
+        assert heightForLabels(-12, 3) == 74;
         for (float top : new float[]{-12, -16, -24, -31.5f}) {
-            float baseline = heightForLabels(top) / 2f - 14;
-            assert baseline + top >= 3 : "tall chapter name clips";
+            float bottom = -top * .3f;
+            float baseline = heightForLabels(top, bottom) / 2f - 16 - bottom;
+            assert baseline + top >= 4 : "tall chapter name clips";
+            assert baseline + bottom <= heightForLabels(top, bottom) / 2f - 16;
         }
     }
 }

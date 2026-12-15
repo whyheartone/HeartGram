@@ -495,48 +495,80 @@ def support_palettes(tmp_path_factory):
                 mesh.onSurfaceTextureUpdated(a);
                 yes(fallback.getVisibility()==View.INVISIBLE);
                 mesh.tree.draw.onPreDraw();
-                yes(mesh.pending!=null && mesh.delay>=2000);
-                mesh.runDelayed();
-                var sway=ValueAnimator.active;
-                SystemClock.now+=40; sway.tick(.25f);
-                yes(mesh.mRenderer.angleX>2 && mesh.mRenderer.angleY>0);
+                // The live support TextureView should turn on its own, not rock every 19s.
+                yes(mesh.pending!=null && mesh.delay>0 && mesh.delay<=500);
+                float travelled=0;
+                for(int frame=0;frame<390;frame++){
+                    float before=mesh.mRenderer.angleX;
+                    SystemClock.now+=mesh.delay; mesh.runDelayed();
+                    float step=(before-mesh.mRenderer.angleX+360f)%360f;
+                    yes(step>0 && step<2.1f && mesh.delay>=30 && mesh.delay<=40);
+                    travelled+=step;
+                }
+                yes(travelled>360 && travelled<420);
+                float frozen=mesh.mRenderer.angleX;
                 mesh.tree.scroll.onScrollChanged();
-                yes(mesh.mRenderer.angleX==0 && ValueAnimator.active==null && mesh.pending!=null);
+                yes(mesh.mRenderer.angleX==frozen && ValueAnimator.active==null && mesh.pending!=null);
                 var idleDuringFling=mesh.pending;
                 mesh.winy+=7; mesh.tree.draw.onPreDraw();
                 yes(mesh.pending==idleDuringFling && ValueAnimator.active==null);
+                int oldFrames=mesh.frames;
+                SystemClock.now+=33; mesh.runDelayed();
+                yes(mesh.pending!=null && mesh.frames==oldFrames); // quiet period, no GL draw
 
                 touch(mesh,MotionEvent.ACTION_DOWN,0,0,1);
                 touch(mesh,MotionEvent.ACTION_MOVE,4,0,1);
-                yes(mesh.mRenderer.angleX==0 && mesh.pending==null);
+                yes(mesh.mRenderer.angleX==frozen && mesh.pending==null);
                 touch(mesh,MotionEvent.ACTION_MOVE,12,25,1);
                 touch(mesh,MotionEvent.ACTION_MOVE,49,26,1);
-                yes(mesh.mRenderer.angleX==0); // yielded vertical never rotates later
+                yes(mesh.mRenderer.angleX==frozen); // yielded vertical never rotates later
                 touch(mesh,MotionEvent.ACTION_CANCEL,50,27,1);
 
                 heart.canX=true;
                 touch(mesh,MotionEvent.ACTION_DOWN,0,0,1);
                 touch(mesh,MotionEvent.ACTION_MOVE,45,2,1);
-                yes(mesh.mRenderer.angleX==0); // horizontal parent owns that direction
+                yes(mesh.mRenderer.angleX==frozen); // horizontal parent owns that direction
                 touch(mesh,MotionEvent.ACTION_CANCEL,45,2,1);
                 heart.canX=false;
 
                 touch(mesh,MotionEvent.ACTION_DOWN,0,0,1);
                 touch(mesh,MotionEvent.ACTION_MOVE,42,3,1);
-                yes(mesh.mRenderer.angleX>30);
+                float grabbed=mesh.mRenderer.angleX;
+                yes(grabbed<frozen-60);
                 touch(mesh,MotionEvent.ACTION_POINTER_DOWN,50,6,2);
                 touch(mesh,MotionEvent.ACTION_MOVE,59,6,1);
-                yes(mesh.mRenderer.angleX==0);
+                yes(mesh.mRenderer.angleX==grabbed);
                 touch(mesh,MotionEvent.ACTION_UP,59,6,1);
                 yes(ValueAnimator.active==null); // no tap or settle from stale pointer
 
                 touch(mesh,MotionEvent.ACTION_DOWN,1,1,1);
+                yes(mesh.mRenderer.angleX==grabbed && mesh.pending==null); // no down-time snap
                 touch(mesh,MotionEvent.ACTION_MOVE,70,2,1);
-                yes(mesh.mRenderer.angleX==62);
-                touch(mesh,MotionEvent.ACTION_UP,75,3,1);
-                yes(ValueAnimator.active!=null);
-                SystemClock.now+=40; ValueAnimator.active.tick(1);
-                yes(mesh.mRenderer.angleX==0 && ValueAnimator.active==null);
+                float released=mesh.mRenderer.angleX;
+                // Front point is transformed by the renderer with a NEGATIVE Y rotation.
+                yes(released<grabbed-100 && Math.sin(Math.toRadians(grabbed-released))>0);
+                touch(mesh,MotionEvent.ACTION_UP,70,2,1);
+                yes(mesh.mRenderer.angleX==released && mesh.pending!=null);
+                SystemClock.now+=mesh.delay; mesh.runDelayed();
+                yes(mesh.mRenderer.angleX<released && mesh.mRenderer.angleX>released-9);
+                float back=mesh.mRenderer.angleX;
+                touch(mesh,MotionEvent.ACTION_DOWN,100,0,1);
+                touch(mesh,MotionEvent.ACTION_MOVE,34,2,1);
+                yes(mesh.mRenderer.angleX>back+90);
+                float left=mesh.mRenderer.angleX;
+                touch(mesh,MotionEvent.ACTION_UP,34,2,1);
+                SystemClock.now+=mesh.delay; mesh.runDelayed();
+                yes(mesh.mRenderer.angleX>left && mesh.mRenderer.angleX<left+9);
+                float beforeTap=mesh.mRenderer.angleX;
+                touch(mesh,MotionEvent.ACTION_DOWN,24,11,1);
+                touch(mesh,MotionEvent.ACTION_UP,24,11,1);
+                yes(ValueAnimator.active!=null && mesh.pending==null);
+                yes(mesh.mRenderer.angleX==beforeTap);
+                SystemClock.now+=300; ValueAnimator.active.tick(.25f);
+                yes(Math.abs(mesh.mRenderer.angleX-beforeTap-90)<.01f);
+                SystemClock.now+=750; ValueAnimator.active.tick(1);
+                yes(mesh.pending!=null && ValueAnimator.active==null);
+                yes(Math.abs(Math.IEEEremainder(mesh.mRenderer.angleX-beforeTap,360))<.01);
 
                 Settings.Global.SCALE=0;
                 heart.context.resolver.observer.onChange(false);
@@ -598,6 +630,7 @@ def test_support_view_fallback_lifecycle(support_palettes):
     assert "((Theme.Colorable) view).updateColors();" in (ui / "ActionBar/ThemeBind.java").read_text()
     assert "id == NotificationCenter.didSetNewTheme" in (ui / "LaunchActivity.java").read_text()
     render = (ui / "Components/Premium/GLIcon/GLIconRenderer.java").read_text()
+    assert "Matrix.rotateM(mRotationMatrix, 0, -angleX - angleX3, 0, 1.0f, 0)" in render
     assert "private volatile SupportMaterial supportMaterial;" in render
     assert render.count("final SupportMaterial material = supportMaterial;") == 1
     assert "material.light()" in render and "material.shade()" in render
@@ -818,6 +851,18 @@ def test_support_shader_draws_real_mesh_on_host_gles(support_palettes):
                 assert pixel[2] > pixel[0] if theme == "monet-blue" else pixel[0] > pixel[1]
                 assert jumps(pixels) < .02, (theme, yaw, jumps(pixels))
                 preview(pixels, theme, yaw)
+
+        # The idle animation now visits the back and both sides of the actual indexed mesh.
+        # A flat billboard would vanish edge-on, a one-sided shell would vanish on the back.
+        areas = {}
+        for yaw in range(0, 360, 15):
+            frame = render(replacement, yaw, support_palettes["monet-blue"], indexed=True)
+            assert frame[3] == 0 and frame[4 * (size * (size // 2) + size // 2) + 3] == 255, yaw
+            areas[yaw] = len(mask(frame))
+            assert areas[yaw] > size * size * .04, yaw
+        assert .98 < areas[180] / areas[0] < 1.02
+        assert .2 < areas[90] / areas[0] < .8
+        assert .98 < areas[270] / areas[90] < 1.02
     finally:
         make_current(display, None, None, None)
         if context:
