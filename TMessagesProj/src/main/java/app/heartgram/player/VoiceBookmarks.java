@@ -81,10 +81,12 @@ public final class VoiceBookmarks {
     public static final class WaveformMarks {
         private final VoiceBookmarkStore.Scope binding;
         public final float[] positions;
+        public final String[] names;
 
-        private WaveformMarks(VoiceBookmarkStore.Scope binding, float[] positions) {
+        private WaveformMarks(VoiceBookmarkStore.Scope binding, float[] positions, String[] names) {
             this.binding = binding;
             this.positions = positions;
+            this.names = names;
         }
 
         public boolean matches(MessageObject message) {
@@ -114,12 +116,17 @@ public final class VoiceBookmarks {
             if (marks.isEmpty()) return null;
             double durationMs = message.getDuration() * 1000.0;
             float[] positions = new float[marks.size()];
+            String[] names = new String[marks.size()];
             int count = 0;
             for (VoiceBookmarkStore.Mark mark : marks) {
-                if (mark.timeMs() >= 0 && mark.timeMs() < durationMs) positions[count++] = (float) (mark.timeMs() / durationMs);
+                if (mark.timeMs() >= 0 && mark.timeMs() < durationMs) {
+                    positions[count] = (float) (mark.timeMs() / durationMs);
+                    names[count++] = mark.name();
+                }
             }
             return count == 0 ? null : new WaveformMarks(binding,
-                    count == positions.length ? positions : java.util.Arrays.copyOf(positions, count));
+                    count == positions.length ? positions : java.util.Arrays.copyOf(positions, count),
+                    count == names.length ? names : java.util.Arrays.copyOf(names, count));
         } catch (Exception e) {
             FileLog.e(e);
             return null;

@@ -172,7 +172,7 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
 
     private static final class MeshView extends GLIconTextureView {
         private static final long FIRST_IDLE_MS = 2300;
-        private static final long BETWEEN_SWAYS_MS = 13000;
+        private static final long BETWEEN_SWAYS_MS = 19000;
         private static final long SCROLL_QUIET_MS = 700;
         private static final int NO_POINTER = -1;
         private final View fallback;
@@ -221,6 +221,8 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         // resolves the same palette for the mesh and Canvas fallback.
         @Override public void updateColors() {}
         @Override protected int getMaxFrameRate() { return 30; }
+        @Override protected int getMaxRenderSize() { return 224; }
+        @Override protected int getMsaaSamples() { return 2; }
 
         @Override
         protected void onAttachedToWindow() {
@@ -355,7 +357,7 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
             }
             cancelAnimation();
             ValueAnimator sway = ValueAnimator.ofFloat(0f, 1f);
-            sway.setDuration(3000);
+            sway.setDuration(2300);
             sway.setInterpolator(new LinearInterpolator());
             sway.addUpdateListener(value -> {
                 if (!idleAllowed()) {
@@ -409,9 +411,11 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
                         abandonDrag();
                     } else if (choice > 0) {
                         dragging = true;
+                        // Keep the latest pointer pose; the GL worker already coalesces
+                        // requests and caps presentation, so don't double-throttle touch.
                         float width = Math.max(1, getWidth());
                         applyPose(clamp(dx * 120f / width, -62, 62),
-                                clamp(-dy * 60f / width, -14, 14), false);
+                                clamp(-dy * 60f / width, -14, 14), true);
                     }
                     return true;
                 case MotionEvent.ACTION_UP:

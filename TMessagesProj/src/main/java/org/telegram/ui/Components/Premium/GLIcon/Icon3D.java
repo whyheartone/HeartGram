@@ -104,9 +104,8 @@ public class Icon3D {
     private static final String[] heartModel = new String[] {
         "models/heart.binobj"
     };
-    private static final String[] supportHeartModel = new String[] {
-        "models/support_heart.binobj"
-    };
+    private static final String SUPPORT_HEART_ASSET = "models/support_heart.binobj";
+    private SupportHeartMesh supportHeartMesh;
     private static final String[] coinModel = new String[] {
         "models/coin_outer.binobj",
         "models/coin_inner.binobj",
@@ -136,8 +135,8 @@ public class Icon3D {
             modelPaths = coinModel;
         } else if (type == TYPE_DEAL) {
             modelPaths = dealModel;
-        } else if (type == TYPE_HEART || type == TYPE_SUPPORT_HEART) {
-            modelPaths = type == TYPE_SUPPORT_HEART ? supportHeartModel : heartModel;
+        } else if (type == TYPE_HEART) {
+            modelPaths = heartModel;
             diffuse = 0.52f;
             spec1 = 0.65f;
             spec2 = 0.08f;
@@ -245,6 +244,11 @@ public class Icon3D {
         nightHandle = GLES20.glGetUniformLocation(mProgramObject, "night");
         timeHandle = GLES20.glGetUniformLocation(mProgramObject, "time");
 
+        if (type == TYPE_SUPPORT_HEART) {
+            supportHeartMesh = new SupportHeartMesh(context, SUPPORT_HEART_ASSET, mVerticesHandle, mNormalCoordinateHandle);
+            return;
+        }
+
         buffers = new int[3 * N];
         GLES20.glGenBuffers(3 * N, buffers, 0);
 
@@ -268,9 +272,6 @@ public class Icon3D {
             mVertices[i].clear();
         }
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
-
-        // The support mesh renders with only positions, normals and theme colors.
-        if (type == TYPE_SUPPORT_HEART) return;
 
         final int[] textureDatHandle = new int[1];
         GLES20.glGenTextures(1, textureDatHandle, 0);
@@ -384,7 +385,7 @@ public class Icon3D {
             GLES20.glUniformMatrix4fv(mWorldMatrixHandle, 1, false, worldMatrix, 0);
             GLES20.glUniform3f(gradientColor1Handle, Color.red(gradientColor1) / 255f, Color.green(gradientColor1) / 255f, Color.blue(gradientColor1) / 255f);
             GLES20.glUniform3f(gradientColor2Handle, Color.red(gradientColor2) / 255f, Color.green(gradientColor2) / 255f, Color.blue(gradientColor2) / 255f);
-            for (int i = 0; i < N; ++i) drawModel(i);
+            supportHeartMesh.draw();
             return;
         }
         if (backgroundBitmap != null) {
@@ -508,8 +509,9 @@ public class Icon3D {
             diamondRenderer.destroy();
             diamondRenderer = null;
         } else {
-            if (type == TYPE_SUPPORT_HEART && buffers != null) {
-                GLES20.glDeleteBuffers(buffers.length, buffers, 0);
+            if (supportHeartMesh != null) {
+                supportHeartMesh.destroy();
+                supportHeartMesh = null;
             }
             GLES20.glDeleteProgram(mProgramObject);
         }

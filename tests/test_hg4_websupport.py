@@ -400,6 +400,8 @@ def support_palettes(tmp_path_factory):
             public void setPaused(boolean p){paused=p;}
             public void stopThread(){stops++;}
             protected int getMaxFrameRate(){return 60;}
+            protected int getMaxRenderSize(){return Integer.MAX_VALUE;}
+            protected int getMsaaSamples(){return 4;}
             public void onSurfaceTextureAvailable(android.graphics.SurfaceTexture s,int w,int h){}
             public void onSurfaceTextureUpdated(android.graphics.SurfaceTexture s){}
             public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture s){return true;}
@@ -677,7 +679,8 @@ def test_support_shader_draws_real_mesh_on_host_gles(support_palettes):
 
         # Check the combined Android path selects the same mesh being drawn here.
         icon = (JAVA/"org/telegram/ui/Components/Premium/GLIcon/Icon3D.java").read_text()
-        assert 'modelPaths = type == TYPE_SUPPORT_HEART ? supportHeartModel : heartModel;' in icon
+        assert "new SupportHeartMesh(context, SUPPORT_HEART_ASSET, mVerticesHandle, mNormalCoordinateHandle)" in icon
+        assert "supportHeartMesh.draw()" in icon
         assert '"models/support_heart.binobj"' in icon
         buffers = (uint * 2)()
         bind(gl, "glGenBuffers", None, integer, c.POINTER(uint))(2, buffers)
@@ -693,24 +696,41 @@ def test_support_shader_draws_real_mesh_on_host_gles(support_palettes):
 
                 positions, _, normals, faces = read_floats(), read_floats(), read_floats(), read_int()
                 assert faces > 0 and faces % 3 == 0
-                values = [[], []]
                 refs = list(struct.iter_unpack(">iii", model.read()))
-                for i, _, n in refs:
-                    assert 0 <= i < len(positions) // 3 and 0 <= n < len(normals) // 3
-                    assert not welded or i == n
-                    values[0].extend(positions[i*3:i*3+3])
-                    values[1].extend(normals[n*3:n*3+3])
-                assert len(values[0]) == len(values[1]) == faces * 3
-
-            for field, data, buffer in zip((b"vPosition", b"a_Normal"), values, buffers):
-                points = (floating * len(data))(*data)
-                bind(gl, "glBindBuffer", None, uint, uint)(0x8892, buffer)
-                bind(gl, "glBufferData", None, uint, c.c_ssize_t, ptr, uint)(0x8892, c.sizeof(points), points, 0x88E4)
-                loc = bind(gl, "glGetAttribLocation", integer, uint, c.c_char_p)(program, field)
-                assert loc >= 0
-                bind(gl, "glEnableVertexAttribArray", None, uint)(loc)
-                bind(gl, "glVertexAttribPointer", None, uint, integer, uint, c.c_ubyte, integer, ptr)(
-                    loc, 3, 0x1406, 0, 0, None)
+                gl_bind = bind(gl, "glBindBuffer", None, uint, uint)
+                gl_data = bind(gl, "glBufferData", None, uint, c.c_ssize_t, ptr, uint)
+                location = bind(gl, "glGetAttribLocation", integer, uint, c.c_char_p)
+                gl_enable = bind(gl, "glEnableVertexAttribArray", None, uint)
+                gl_attrib = bind(gl, "glVertexAttribPointer", None, uint, integer, uint, c.c_ubyte, integer, ptr)
+                if welded:
+                    assert len(positions) == len(normals)
+                    assert all(p == n and uv == 0 for p, uv, n in refs)
+                    interleaved = (floating * (len(positions)*2))(
+                        *(v for i in range(0,len(positions),3) for v in positions[i:i+3]+normals[i:i+3]))
+                    indices = (c.c_uint16 * faces)(*(p for p, _, _ in refs))
+                    gl_bind(0x8892, buffers[0])
+                    gl_data(0x8892, c.sizeof(interleaved), interleaved, 0x88E4)
+                    gl_bind(0x8893, buffers[1])
+                    gl_data(0x8893, c.sizeof(indices), indices, 0x88E4)
+                    for field, offset in ((b"vPosition",0),(b"a_Normal",12)):
+                        loc = location(program, field)
+                        assert loc >= 0
+                        gl_enable(loc)
+                        gl_attrib(loc, 3, 0x1406, 0, 24, offset)
+                else:
+                    values = [[], []]
+                    for i, _, n in refs:
+                        assert 0 <= i < len(positions) // 3 and 0 <= n < len(normals) // 3
+                        values[0].extend(positions[i*3:i*3+3])
+                        values[1].extend(normals[n*3:n*3+3])
+                    for field, data, buffer in zip((b"vPosition", b"a_Normal"), values, buffers):
+                        points = (floating * len(data))(*data)
+                        gl_bind(0x8892, buffer)
+                        gl_data(0x8892, c.sizeof(points), points, 0x88E4)
+                        loc = location(program, field)
+                        assert loc >= 0
+                        gl_enable(loc)
+                        gl_attrib(loc, 3, 0x1406, 0, 0, None)
             return faces
 
         uniform = bind(gl, "glGetUniformLocation", integer, uint, c.c_char_p)
@@ -719,13 +739,14 @@ def test_support_shader_draws_real_mesh_on_host_gles(support_palettes):
         uplight, downlight = (uniform(program, name) for name in (b"gradientColor1", b"gradientColor2"))
         color = bind(gl, "glUniform3f", None, integer, floating, floating, floating)
         draw = bind(gl, "glDrawArrays", None, uint, integer, integer)
+        indexed_draw = bind(gl, "glDrawElements", None, uint, integer, uint, ptr)
         clear = bind(gl, "glClear", None, uint)
         read = bind(gl, "glReadPixels", None, integer, integer, integer, integer, uint, uint, ptr)
         bind(gl, "glViewport", None, integer, integer, integer, integer)(0, 0, size, size)
         bind(gl, "glEnable", None, uint)(0x0B71)
         bind(gl, "glClearColor", None, floating, floating, floating, floating)(0, 0, 0, 0)
 
-        def render(faces, yaw, theme):
+        def render(faces, yaw, theme, indexed=False):
             # Real Android GLIconRenderer: 53.13° vertical FOV, eye at z=100, near/far=1/200.
             angle = math.radians(yaw)
             sn, cs = math.sin(angle), math.cos(angle)
@@ -742,7 +763,10 @@ def test_support_shader_draws_real_mesh_on_host_gles(support_palettes):
             color(uplight, *rgb(light))
             color(downlight, *rgb(shade))
             clear(0x4000 | 0x0100)
-            draw(4, 0, faces)
+            if indexed:
+                indexed_draw(4, faces, 0x1403, None)
+            else:
+                draw(4, 0, faces)
             pixels = (c.c_uint8 * (size * size * 4))()
             read(0, 0, size, size, 0x1908, 0x1401, pixels)
             assert bind(gl, "glGetError", uint)() == 0
@@ -785,7 +809,7 @@ def test_support_shader_draws_real_mesh_on_host_gles(support_palettes):
             assert jumps(before) > .10  # Quantitatively reproduce the visible fan.
             preview(before, "legacy", yaw)
             for theme, pair in support_palettes.items():
-                pixels = render(replacement, yaw, pair)
+                pixels = render(replacement, yaw, pair, indexed=True)
                 old_mask, new_mask = mask(before), mask(pixels)
                 assert len(old_mask & new_mask) / len(old_mask | new_mask) > .97
                 assert pixels[3] == 0
@@ -808,7 +832,8 @@ def test_support_gpu_waits_without_swapping_and_coalesces_wakes(tmp_path):
     source = file.read_text()
     start = source.index("        private boolean frameRequested = true;")
     end = source.index("        RenderThread(SurfaceTexture surface)", start)
-    assert "if (type == Icon3D.TYPE_SUPPORT_HEART && !awaitSupportFrame()) return;" in source
+    assert "if (support && !awaitSupportFrame()) return;" in source
+    assert "if (!firstFrame && support && !awaitSupportFrame()) return;" in source
     assert "if (type == Icon3D.TYPE_SUPPORT_HEART) return super.onTouchEvent(event);" in source
     run_java(tmp_path, [], {}, """
         import java.util.concurrent.*;

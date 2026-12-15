@@ -48,8 +48,9 @@ def build():
     # shape details toward the interior so they cannot make radial ridges.
     harmonics = [(2/samples)*sum(r*math.cos(math.tau*k*j/samples) for j,r in enumerate(radii))
                  * math.exp(-.5*(.057*k)**2) for k in range(1, 25)]
-    width, rings = 128, 28
-    depth = 10.1
+    # Smooth indexed normals need fewer faces than the original dense OBJ.
+    width, rings = 96, 22
+    depth = 14.1
     positions = [(0, 0, -depth)]
     table = []
     for j in range(width):

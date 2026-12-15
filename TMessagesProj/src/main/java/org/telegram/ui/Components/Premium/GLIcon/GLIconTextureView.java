@@ -278,11 +278,16 @@ public class GLIconTextureView extends TextureView implements TextureView.Surfac
         return 1f;
     }
 
+    protected int getMaxRenderSize() {
+        return Integer.MAX_VALUE;
+    }
+
     private volatile boolean scaledBuffer;
     private final int[] bufferWidth = new int[1], bufferHeight = new int[1];
 
     private void setScaledDimensions(SurfaceTexture surface, int width, int height) {
-        final float scale = getRenderScale();
+        final float scale = Math.min(getRenderScale(),
+                (float) getMaxRenderSize() / Math.max(1, Math.max(width, height)));
         scaledBuffer = scale < 1f;
         if (scale < 1f && width > 0 && height > 0) {
             width = Math.max(1, Math.round(width * scale));
@@ -430,11 +435,16 @@ public class GLIconTextureView extends TextureView implements TextureView.Surfac
         }
 
         private void render() throws Exception {
+            final boolean support = type == Icon3D.TYPE_SUPPORT_HEART;
+            // Do not initialize EGL for a support art surface that never becomes visible.
+            if (support && !awaitSupportFrame()) return;
             initGL();
             checkGlError();
             long lastFrameTime = System.nanoTime();
+            boolean firstFrame = true;
             while (!cancelled) {
-                if (type == Icon3D.TYPE_SUPPORT_HEART && !awaitSupportFrame()) return;
+                if (!firstFrame && support && !awaitSupportFrame()) return;
+                firstFrame = false;
                 synchronized (GLIconTextureView.this) {
                     if (rendererChanged && mRenderer != null) {
                         initializeRenderer(mRenderer);

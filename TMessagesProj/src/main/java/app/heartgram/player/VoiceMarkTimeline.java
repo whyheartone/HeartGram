@@ -54,6 +54,15 @@ final class VoiceMarkTimeline extends SeekBar {
 
     private static int dp(float size) { return AndroidUtilities.dp(size); }
 
+    // Keep an actual text-metrics margin above tall glyphs when the user scales system fonts.
+    int preferredHeight() {
+        return heightForLabels(paint.getFontMetrics().top);
+    }
+
+    static int heightForLabels(float fontTop) {
+        return Math.max(dp(60), (int) Math.ceil(2 * (dp(17) - fontTop)));
+    }
+
     void setWaveform(byte[] waveform) {
         if (packed == waveform) return;
         packed = waveform;
@@ -88,7 +97,7 @@ final class VoiceMarkTimeline extends SeekBar {
         if (action == MotionEvent.ACTION_DOWN) {
             labelGesture = false;
             pendingTap = null;
-            if (labelClick != null && event.getY() < getHeight() / 2f - dp(15)) {
+            if (labelClick != null && event.getY() < getHeight() / 2f - dp(11)) {
                 float left = getPaddingLeft(), right = getWidth() - getPaddingRight();
                 for (Label label : visibleLabels) {
                     float lx = labelLeft(label, left, right);
@@ -174,20 +183,20 @@ final class VoiceMarkTimeline extends SeekBar {
             for (int i = 0; i < bars.length; i++) {
                 float offset = (i + .5f) * (right - left) / bars.length;
                 float px = rtl ? right - offset : left + offset;
-                float half = dp(1) + bars[i] * dp(13);
+                float half = dp(1) + bars[i] * dp(9);
                 paint.setColor(playbackMs >= 0 && (rtl ? px >= playX : px <= playX) ? playedColor : pendingColor);
                 canvas.drawRoundRect(px - dp(1), center - half, px + dp(1), center + half, dp(1), dp(1), paint);
             }
         }
         super.onDraw(canvas);
-        float labelY = center - dp(19);
+        float labelY = center - dp(14);
         visibleLabels.clear();
         Label selected = null;
         for (Label label : labels) {
             float px = x(label.ms);
             boolean active = label.id.equals(selectedId);
             paint.setColor(active ? playedColor : labelColor);
-            canvas.drawRect(px - dp(1), center + dp(16), px + dp(1), center + dp(21), paint);
+            canvas.drawRect(px - dp(1), center + dp(12), px + dp(1), center + dp(16), paint);
             if (active) selected = label;
         }
         float activeLeft = selected == null ? -10000 : labelLeft(selected, left, right);

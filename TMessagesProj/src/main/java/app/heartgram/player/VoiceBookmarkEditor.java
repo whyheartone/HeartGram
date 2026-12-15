@@ -10,7 +10,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.HorizontalScrollView;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -31,7 +31,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 
@@ -46,11 +46,13 @@ final class VoiceBookmarkEditor {
     private final int endMs;
     private final HashMap<String, String> drafts = new HashMap<>();
 
-    private AlertDialog dialog;
+    private BottomSheet dialog;
     private VoiceMarkTimeline wave;
     private LinearLayout chips;
     private TextView cursorText, playbackText, error;
-    private Button play, save, remove;
+    private ImageButton play;
+    private Button save, remove, atPlayback;
+    private int playIcon;
     private EditText name;
     private List<VoiceBookmarkStore.Mark> marks = new ArrayList<>();
     private VoiceBookmarkStore.Mark selected;
@@ -90,19 +92,23 @@ final class VoiceBookmarkEditor {
 
         ScrollView scroll = new ScrollView(context);
         scroll.setFillViewport(false);
+        scroll.setNestedScrollingEnabled(true);
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(6), dp(20), dp(8));
+        content.setPadding(dp(16), 0, dp(16), dp(8));
         content.setFocusableInTouchMode(true);
         scroll.addView(content);
-        content.addView(text(label(R.string.HgVoiceMarksLocal), secondary, 13));
-
-        LinearLayout controls = row(content);
-        play = button(R.string.HgVoiceEditorPlay, accent, this::togglePlayback);
-        controls.addView(play);
+        LinearLayout controls = new LinearLayout(context);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        content.addView(controls, fullWidth());
+        play = new ImageButton(context, null, android.R.attr.borderlessButtonStyle);
+        play.setImageTintList(ColorStateList.valueOf(accent));
+        play.setContentDescription(label(R.string.HgVoiceEditorPlay));
+        play.setOnClickListener(v -> togglePlayback());
+        controls.addView(play, new LinearLayout.LayoutParams(dp(48), dp(48)));
         playbackText = text("", secondary, 13);
-        playbackText.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        controls.addView(playbackText, new LinearLayout.LayoutParams(0, dp(48), 1));
+        playbackText.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        controls.addView(playbackText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         wave = new VoiceMarkTimeline(context, accent,
                 ColorUtils.blendARGB(secondary, Theme.getColor(Theme.key_dialogBackground, resources), .20f), ink);
@@ -111,7 +117,7 @@ final class VoiceBookmarkEditor {
         wave.setMax(endMs);
         wave.setProgress(cursorMs);
         wave.setWaveform(waveformBytes());
-        content.addView(wave, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(94)));
+        content.addView(wave, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wave.preferredHeight()));
         wave.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int ms, boolean fromUser) {
                 if (!fromUser) return;
@@ -144,26 +150,18 @@ final class VoiceBookmarkEditor {
             }
         });
 
-        HorizontalScrollView list = new HorizontalScrollView(context);
-        list.setHorizontalScrollBarEnabled(false);
-        chips = new LinearLayout(context);
-        chips.setOrientation(LinearLayout.HORIZONTAL);
-        chips.setGravity(Gravity.CENTER_VERTICAL);
-        list.addView(chips);
-        content.addView(list);
-
         cursorText = text("", ink, 15);
         content.addView(cursorText);
-        LinearLayout adjustments = row(content);
+        VoiceControlFlow adjustments = flow(content);
         Button back = button(R.string.HgVoiceEditorBack, accent, () -> nudge(-100));
         back.setContentDescription(back.getText());
         back.setText("−0.1 s");
-        adjustments.addView(back, new LinearLayout.LayoutParams(0, dp(48), 1));
+        adjustments.addView(back);
         Button forward = button(R.string.HgVoiceEditorForward, accent, () -> nudge(100));
         forward.setContentDescription(forward.getText());
         forward.setText("+0.1 s");
-        adjustments.addView(forward, new LinearLayout.LayoutParams(0, dp(48), 1));
-        Button atPlayback = button(R.string.HgVoiceEditorAtPlayback, accent, () -> {
+        adjustments.addView(forward);
+        atPlayback = button(R.string.HgVoiceEditorNow, accent, () -> {
             if (!valid() || !samePlayingVoice()) return;
             long actual = player.getProgressMs(message);
             if (actual < 0) return;
@@ -171,7 +169,8 @@ final class VoiceBookmarkEditor {
             wave.setProgress(cursorMs);
             choose(null, false);
         });
-        adjustments.addView(atPlayback, new LinearLayout.LayoutParams(0, dp(48), 2));
+        atPlayback.setContentDescription(label(R.string.HgVoiceEditorAtPlayback));
+        adjustments.addView(atPlayback);
         name = new EditText(context);
         name.setSingleLine(true);
         name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
@@ -180,23 +179,34 @@ final class VoiceBookmarkEditor {
         name.setTextColor(ink);
         name.setHintTextColor(secondary);
         name.setBackgroundTintList(ColorStateList.valueOf(accent));
-        content.addView(name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+        name.setMinHeight(dp(44));
+        content.addView(name, fullWidth());
         cursorText.setLabelFor(name.getId() == View.NO_ID ? assignId(name) : name.getId());
 
-        LinearLayout actions = row(content);
+        VoiceControlFlow actions = flow(content);
         save = button(R.string.Save, accent, this::save);
-        actions.addView(save, new LinearLayout.LayoutParams(0, dp(48), 1));
+        actions.addView(save);
         remove = button(R.string.Delete, Theme.getColor(Theme.key_text_RedRegular, resources), this::remove);
-        actions.addView(remove, new LinearLayout.LayoutParams(0, dp(48), 1));
+        actions.addView(remove);
+        actions.addView(button(R.string.Close, secondary, () -> dialog.dismiss()));
         error = text("", Theme.getColor(Theme.key_text_RedRegular, resources), 13);
         error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         error.setVisibility(View.GONE);
         content.addView(error);
 
-        dialog = new AlertDialog.Builder(context, resources)
+        chips = new LinearLayout(context);
+        chips.setOrientation(LinearLayout.VERTICAL);
+        content.addView(chips, fullWidth());
+        TextView local = text(label(R.string.HgVoiceMarksLocal), secondary, 12);
+        local.setPadding(0, dp(4), 0, 0);
+        content.addView(local, fullWidth());
+
+        dialog = new BottomSheet.Builder(context, true, resources)
                 .setTitle(VoiceBookmarks.menuLabel())
-                .setView(scroll)
-                .setNegativeButton(label(R.string.Close), null)
+                .setTitleMultipleLines(true)
+                .setApplyTopPadding(false)
+                .setApplyBottomPadding(false)
+                .setCustomView(scroll)
                 .create();
         reload();
         updateTime();
@@ -210,10 +220,13 @@ final class VoiceBookmarkEditor {
         return id;
     }
 
-    private LinearLayout row(LinearLayout parent) {
-        LinearLayout row = new LinearLayout(context);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        parent.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    private static LinearLayout.LayoutParams fullWidth() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    private VoiceControlFlow flow(LinearLayout parent) {
+        VoiceControlFlow row = new VoiceControlFlow(context);
+        parent.addView(row, fullWidth());
         return row;
     }
 
@@ -228,7 +241,10 @@ final class VoiceBookmarkEditor {
     private Button button(int title, int color, Runnable listener) {
         Button view = new Button(context, null, android.R.attr.borderlessButtonStyle);
         view.setAllCaps(false);
-        view.setMinHeight(dp(48));
+        view.setMinHeight(dp(44));
+        view.setMinWidth(0);
+        view.setMinimumWidth(0);
+        view.setPaddingRelative(dp(8), dp(4), dp(8), dp(4));
         view.setText(label(title));
         view.setTextColor(color);
         view.setOnClickListener(v -> listener.run());
@@ -248,8 +264,15 @@ final class VoiceBookmarkEditor {
             int progress = same && !loading ? (int) player.getProgressMs(message) : -1;
             wave.setPlaybackPosition(progress);
             String control = label(loading ? R.string.HgVoiceEditorLoading : playing ? R.string.HgVoiceEditorPause : R.string.HgVoiceEditorPlay);
-            if (!TextUtils.equals(control, play.getText())) play.setText(control);
+            int icon = loading ? android.R.drawable.ic_popup_sync
+                    : playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play;
+            if (icon != playIcon) {
+                playIcon = icon;
+                play.setImageResource(icon);
+                play.setContentDescription(control);
+            }
             play.setEnabled(!loading);
+            atPlayback.setEnabled(progress >= 0);
             String position = (progress < 0 ? "—" : time(progress)) + " / " + time(endMs + 1L);
             if (!TextUtils.equals(position, playbackText.getText())) playbackText.setText(position);
             if (wave.getWidth() > 0) wave.setWaveform(waveformBytes());
@@ -319,16 +342,21 @@ final class VoiceBookmarkEditor {
         chips.removeAllViews();
         int accent = Theme.getColor(Theme.key_dialogTextBlue2, resources);
         int ink = Theme.getColor(Theme.key_dialogTextBlack, resources);
-        if (!marks.isEmpty()) chips.addView(button(R.string.HgVoiceMarkAdd, accent, () -> choose(null, false)));
+        if (selected != null) {
+            Button add = button(R.string.HgVoiceMarkAdd, accent, () -> choose(null, false));
+            add.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            chips.addView(add, fullWidth());
+        }
         for (VoiceBookmarkStore.Mark mark : marks) {
             boolean active = selected != null && selected.id().equals(mark.id());
             Button chip = button(R.string.HgVoiceMarkName, active ? accent : ink, () -> choose(mark, true));
             chip.setText(time(mark.timeMs()) + " · " + mark.name());
-            chip.setMaxLines(1);
-            chip.setMaxWidth(dp(205));
+            chip.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            chip.setMaxLines(2);
             chip.setEllipsize(TextUtils.TruncateAt.END);
             chip.setSelected(active);
-            chips.addView(chip);
+            if (active) chip.setBackgroundTintList(ColorStateList.valueOf(accent));
+            chips.addView(chip, fullWidth());
         }
         remove.setVisibility(selected == null ? View.GONE : View.VISIBLE);
     }

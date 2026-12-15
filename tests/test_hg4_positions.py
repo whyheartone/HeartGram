@@ -9,6 +9,18 @@ CHAT = JAVA / "org/telegram/ui/ChatActivity.java"
 STATE = JAVA / "app/heartgram/chat/ReadingPositions.java"
 
 
+def test_bookmark_actions_have_distinct_native_icons():
+    source = CHAT.read_text()
+    reading = source.split('boolean saved = readingPositions.second(readingScope()) != null;', 1)[1]
+    reading = reading.split("options.add(index, OPTION_HG_SECOND_PLACE);", 1)[0]
+    assert "Перейти к закладке" in reading and "Запомнить место" in reading
+    assert "saved ? R.drawable.ic_round_swap_horiz_24 : R.drawable.menu_browser_bookmarks" in reading
+    voice = source.split("items.add(index, app.heartgram.player.VoiceBookmarks.menuLabel());", 1)[1]
+    voice = voice.split("options.add(index, OPTION_HG_VOICE_MARKS);", 1)[0]
+    assert "icons.add(index, R.drawable.menu_browser_bookmarks);" in voice
+    assert "msg_fave" not in reading and "msg_fave" not in voice
+
+
 def test_reading_position_integration():
     source = CHAT.read_text()
     assert "startReadingJump(previousPlace, firstReadingRequest);" in source

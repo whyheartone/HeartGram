@@ -13942,6 +13942,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                 ? selected ? Theme.key_chat_outBubbleSelected : Theme.key_chat_outBubble
                                 : selected ? Theme.key_chat_inBubbleSelected : Theme.key_chat_inBubble);
                         seekBarWaveform.drawChapterMarks(canvas, voiceChapterMarks.positions, bubbleColor);
+                        seekBarWaveform.drawChapterLabel(canvas, voiceChapterMarks.positions, voiceChapterMarks.names, bubbleColor);
                     }
                 } else {
                     canvas.translate(seekBarX, seekBarY + yoffset);

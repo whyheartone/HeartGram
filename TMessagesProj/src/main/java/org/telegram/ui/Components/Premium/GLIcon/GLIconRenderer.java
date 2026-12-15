@@ -119,6 +119,9 @@ public class GLIconRenderer implements GLSurfaceView.Renderer {
 
     public void onSurfaceCreated(GL10 glUnused, EGLConfig config) {
         GLES20.glClearColor(0f, 0f, 0f, 0f);
+        if (type == Icon3D.TYPE_SUPPORT_HEART) {
+            Matrix.setLookAtM(mViewMatrix, 0, 0, 0, 100, 0f, 0f, 0f, 0f, 1f, 0f);
+        }
         if (model != null) {
             model.destroy();
         }
@@ -132,6 +135,8 @@ public class GLIconRenderer implements GLSurfaceView.Renderer {
         }
     }
 
+    private final float[] supportModelView = new float[16];
+
     private float dt;
     public void setDeltaTime(float dt) {
         this.dt = dt;
@@ -141,7 +146,9 @@ public class GLIconRenderer implements GLSurfaceView.Renderer {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
 
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);
-        Matrix.setLookAtM(mViewMatrix, 0, 0, type == TYPE_DIAMOND ? 40 : 0, 100, 0f, 0f, 0f, 0f, 1.0f, 0.0f);
+        if (type != Icon3D.TYPE_SUPPORT_HEART) {
+            Matrix.setLookAtM(mViewMatrix, 0, 0, type == TYPE_DIAMOND ? 40 : 0, 100, 0f, 0f, 0f, 0f, 1.0f, 0.0f);
+        }
         Matrix.setIdentityM(mRotationMatrix, 0);
 
         Matrix.translateM(mRotationMatrix, 0, 0, angleX2, 0);
@@ -149,8 +156,14 @@ public class GLIconRenderer implements GLSurfaceView.Renderer {
         Matrix.rotateM(mRotationMatrix, 0, -angleY - headerTilt, 1f, 0, 0f);
         Matrix.rotateM(mRotationMatrix, 0, -angleX - angleX3, 0, 1.0f, 0);
 
-        Matrix.multiplyMM(mMVPMatrix, 0, mViewMatrix, 0, mRotationMatrix, 0);
-        Matrix.multiplyMM(mMVPMatrix, 0, mProjectionMatrix, 0, mMVPMatrix, 0);
+        if (type == Icon3D.TYPE_SUPPORT_HEART) {
+            // Some Android 7 implementations don't promise in-place multiplication.
+            Matrix.multiplyMM(supportModelView, 0, mViewMatrix, 0, mRotationMatrix, 0);
+            Matrix.multiplyMM(mMVPMatrix, 0, mProjectionMatrix, 0, supportModelView, 0);
+        } else {
+            Matrix.multiplyMM(mMVPMatrix, 0, mViewMatrix, 0, mRotationMatrix, 0);
+            Matrix.multiplyMM(mMVPMatrix, 0, mProjectionMatrix, 0, mMVPMatrix, 0);
+        }
 
         if (model != null) {
             model.diamondYaw = (float) Math.toRadians(angleX + angleX3);

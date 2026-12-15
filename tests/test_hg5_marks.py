@@ -7,6 +7,7 @@ def test_waveform_chapters_draw_at_native_waveform_coordinates(tmp_path):
     cell = (JAVA / "org/telegram/ui/Cells/ChatMessageCell.java").read_text()
     assert "seekBarWaveform.drawChapterMarks(canvas, voiceChapterMarks.positions, bubbleColor)" in cell
     assert "voiceChapterMarks.matches(currentMessageObject)" in cell
+    assert "seekBarWaveform.drawChapterLabel(canvas, voiceChapterMarks.positions, voiceChapterMarks.names, bubbleColor)" in cell
     assert "observeWaveform(voiceChapterListener)" in cell
     assert "forgetVoiceChapters();\n        detachHeartGramReplyThread();" in cell
     assert "refreshVoiceChapters();\n        useTranscribeButton" in cell
@@ -19,8 +20,9 @@ class WaveformTest {
     static class AndroidUtilities { static float dpf2(float d) { return d; } }
     static class ColorUtils {
         static double calculateLuminance(int color) {
-            return color == 0xff000000 ? 0 : 1;
+            return (color & 0x00ffffff) < 0x777777 ? 0 : 1;
         }
+        static int compositeColors(int foreground, int background) { return foreground; }
     }
     static class Paint {
         static final int ANTI_ALIAS_FLAG = 1;
@@ -28,17 +30,31 @@ class WaveformTest {
         Paint(int flags) {}
         void setColor(int color) { this.color = color; }
     }
+    static class TextPaint extends Paint {
+        TextPaint(int flags) { super(flags); }
+        void setTextSize(int size) {}
+        float measureText(String text) { return text.length() * 5; }
+    }
+    static class TextUtils {
+        enum TruncateAt { END }
+        static CharSequence ellipsize(String s, TextPaint p, int width, TruncateAt where) {
+            return p.measureText(s) <= width ? s : s.substring(0, width / 5 - 1) + "…";
+        }
+    }
     record Rect(float left, float top, float right, float bottom, int color) {}
     static class Canvas {
         final ArrayList<Rect> rects = new ArrayList<>();
+        String text;
+        void drawText(String value, float x, float y, TextPaint paint) { text = value; }
         void drawRoundRect(float l, float t, float r, float b, float rx, float ry, Paint paint) {
             rects.add(new Rect(l, t, r, b, paint.color));
         }
     }
     byte[] waveformBytes = {1};
     int width = 100, height = 30;
-    boolean exploding;
-    float alpha = 1, explosionRate;
+    boolean exploding, isUnread, selected;
+    int outerColor = 0xff222222, innerColor = 0xff555555, selectedColor = 0xffbbbbbb;
+    float alpha = 1, explosionRate, progress;
     PAINT
     public static void main(String[] args) {
         WaveformTest waveform = new WaveformTest();
@@ -46,11 +62,17 @@ class WaveformTest {
         waveform.drawChapterMarks(canvas, new float[] {Float.NaN, 0, .001f, .5f, .99f, 1}, 0xffffffff);
         assert canvas.rects.size() == 6;
         Rect midpoint = canvas.rects.get(3);
-        assert (midpoint.left + midpoint.right) / 2 == 50 && midpoint.color == 0xff080808;
+        assert (midpoint.left + midpoint.right) / 2 == 50 && midpoint.color == 0xffffffff;
+        assert canvas.rects.get(2).color == 0xff101722;
+        waveform.drawChapterLabel(canvas, new float[] { .1f, .5f }, new String[] {"Intro", "Very long selected bookmark title"}, 0xffffffff);
+        assert canvas.text.equals("Intro");
+        waveform.progress = .7f;
+        waveform.drawChapterLabel(canvas, new float[] { .1f, .5f }, new String[] {"Intro", "Very long selected bookmark title"}, 0xffffffff);
+        assert canvas.text.startsWith("Very long") && canvas.text.endsWith("…");
         assert canvas.rects.get(0).left >= 0 && canvas.rects.get(4).right <= 100;
         assert midpoint.top < 10 && midpoint.bottom > 20;
         canvas.rects.clear();
-        waveform.width = 8;
+        waveform.width = 10;
         waveform.alpha = .5f;
         waveform.drawChapterMarks(canvas, new float[] {0, .48f, .50f, .99f}, 0xff000000);
         assert canvas.rects.size() == 4 && canvas.rects.get(1).color == 0x7fffffff;
@@ -111,7 +133,7 @@ class BindingTest {
     }
     MARKS
     public static void main(String[] args) {
-        var marks = new WaveformMarks(new VoiceBookmarkStore.Scope(1, 123, -5, 5, 17, 332), new float[]{.5f});
+        var marks = new WaveformMarks(new VoiceBookmarkStore.Scope(1, 123, -5, 5, 17, 332), new float[]{.5f}, new String[]{"Cue"});
         var voice = new MessageObject();
         assert marks.matches(voice) && marks.positions[0] == .5f;
         voice.id++;

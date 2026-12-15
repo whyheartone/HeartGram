@@ -8,6 +8,8 @@
 
 package org.telegram.ui.Components;
 
+import android.text.TextPaint;
+import android.text.TextUtils;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.content.Context;
@@ -435,34 +437,54 @@ public class SeekBarWaveform {
     private Paint chapterPaint;
     private int chapterBubbleRgb = -1;
     private int chapterContrastRgb;
+    private int chapterPlayedRgb = -1, chapterRestRgb = -1;
+    private int chapterPlayedContrast, chapterRestContrast;
+    private TextPaint chapterLabelPaint;
+    private String lastChapterTitle;
+    private String chapterTitleDisplay;
+    private int chapterTitleWidth;
+    private float chapterTitleMeasured;
+
+    private static int contrastingRgb(int color) {
+        return ColorUtils.calculateLuminance(color | 0xff000000) >= .179 ? 0x080808 : 0xffffff;
+    }
 
     /** Visual chapter separators only: the existing press/drag and progress coordinates stay intact. */
     public void drawChapterMarks(Canvas canvas, float[] positions, int bubbleColor) {
         if (positions.length == 0 || waveformBytes == null || width <= dp(4) || height <= dp(4)
                 || alpha <= 0 || exploding || explosionRate > 0) return;
         if (chapterPaint == null) chapterPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float halo = AndroidUtilities.dpf2(1.5f);
-        float tick = AndroidUtilities.dpf2(0.7f);
+        float halo = AndroidUtilities.dpf2(2.15f);
+        float tick = AndroidUtilities.dpf2(1.1f);
         float top = Math.max(0, height / 2f - AndroidUtilities.dpf2(9f));
         float bottom = Math.min(height, height / 2f + AndroidUtilities.dpf2(9f));
         float inset = AndroidUtilities.dpf2(1.25f);
-        // Choose the contrasting center independent of played/unplayed fill. The bubble-color
-        // halo interrupts the waveform underneath, making ticks legible even over tall bars.
+        // Use the opposite tone of the *actual* played/unplayed bar, not of the bubble alone.
+        // The inverse rim keeps the peg legible at the edge of a waveform bar and against the bubble.
         int rgb = bubbleColor & 0x00ffffff;
         if (chapterBubbleRgb != rgb) {
             chapterBubbleRgb = rgb;
-            chapterContrastRgb = ColorUtils.calculateLuminance(rgb | 0xff000000) >= .179
-                    ? 0x080808 : 0xffffff;
+            chapterContrastRgb = contrastingRgb(rgb);
+        }
+        int underPlayed = ColorUtils.compositeColors(outerColor, bubbleColor | 0xff000000) & 0x00ffffff;
+        int underRest = ColorUtils.compositeColors(selected ? selectedColor : innerColor, bubbleColor | 0xff000000) & 0x00ffffff;
+        if (chapterPlayedRgb != underPlayed) {
+            chapterPlayedRgb = underPlayed;
+            chapterPlayedContrast = contrastingRgb(underPlayed);
+        }
+        if (chapterRestRgb != underRest) {
+            chapterRestRgb = underRest;
+            chapterRestContrast = contrastingRgb(underRest);
         }
         int opacity = (int) (255 * alpha);
-        int outline = rgb | opacity << 24;
-        int center = chapterContrastRgb | opacity << 24;
         float last = -Float.MAX_VALUE;
         for (float position : positions) {
             if (!Float.isFinite(position) || position < 0 || position >= 1) continue;
             float x = Math.max(halo, Math.min(width - halo, position * width));
-            if (x - last < AndroidUtilities.dpf2(3.35f)) continue;
-            chapterPaint.setColor(outline);
+            if (x - last < AndroidUtilities.dpf2(4.5f)) continue;
+            int center = (isUnread || position <= progress ? chapterPlayedContrast : chapterRestContrast) | opacity << 24;
+            int outline = (center & 0x00ffffff) == 0xffffff ? 0x101722 : 0xf3f6fa;
+            chapterPaint.setColor(outline | opacity << 24);
             canvas.drawRoundRect(x - halo, top, x + halo, bottom, halo, halo, chapterPaint);
             chapterPaint.setColor(center);
             if (bottom - top > inset * 2) {
@@ -470,6 +492,41 @@ public class SeekBarWaveform {
             }
             last = x;
         }
+    }
+
+    static int chapterIndex(float[] positions, float progress) {
+        int active = 0;
+        for (int i = 1; i < positions.length && positions[i] <= progress; i++) active = i;
+        return active;
+    }
+
+    /** One readable chapter caption, above the track and outside the seek hit-handling path. */
+    public void drawChapterLabel(Canvas canvas, float[] positions, String[] names, int bubbleColor) {
+        if (names.length == 0 || names.length != positions.length || width < dp(50)
+                || waveformBytes == null || alpha <= 0 || exploding || explosionRate > 0) return;
+        int index = chapterIndex(positions, progress);
+        String title = names[index];
+        if (title == null || title.isEmpty()) return;
+        if (chapterLabelPaint == null) {
+            chapterLabelPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            chapterLabelPaint.setTextSize(dp(10));
+        }
+        int available = width - dp(14);
+        if (!title.equals(lastChapterTitle) || chapterTitleWidth != available) {
+            lastChapterTitle = title;
+            chapterTitleWidth = available;
+            chapterTitleDisplay = TextUtils.ellipsize(title, chapterLabelPaint, available, TextUtils.TruncateAt.END).toString();
+            chapterTitleMeasured = chapterLabelPaint.measureText(chapterTitleDisplay);
+        }
+        if (chapterTitleDisplay.isEmpty()) return;
+        float badgeWidth = chapterTitleMeasured + dp(8);
+        float x = Math.max(0, Math.min(width - badgeWidth, positions[index] * width - badgeWidth / 2));
+        int opacity = (int) (255 * alpha) << 24;
+        // A solid pill keeps the name readable over very tall peaks and Monet/gradient bubbles.
+        chapterPaint.setColor(chapterContrastRgb | opacity);
+        canvas.drawRoundRect(x, -dp(5), x + badgeWidth, dp(7), dp(4), dp(4), chapterPaint);
+        chapterLabelPaint.setColor((chapterContrastRgb == 0xffffff ? 0x101722 : 0xf3f6fa) | opacity);
+        canvas.drawText(chapterTitleDisplay, x + dp(4), dp(4), chapterLabelPaint);
     }
 
     private void drawFill(Canvas canvas, float alpha) {

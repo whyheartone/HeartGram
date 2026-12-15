@@ -35273,9 +35273,9 @@ public class ChatActivity extends BaseFragment implements
                     && readableAnchor(message) && readingScope() != null) {
                 int index = Math.max(0, options.size() - 1);
                 boolean saved = readingPositions.second(readingScope()) != null;
-                items.add(index, saved ? app.heartgram.HeartGramLabels.tr("Ко второму месту", "Swap reading positions")
+                items.add(index, saved ? app.heartgram.HeartGramLabels.tr("Перейти к закладке", "Go to reading bookmark")
                         : app.heartgram.HeartGramLabels.tr("Запомнить место", "Remember position"));
-                icons.add(index, R.drawable.msg_fave);
+                icons.add(index, saved ? R.drawable.ic_round_swap_horiz_24 : R.drawable.menu_browser_bookmarks);
                 options.add(index, OPTION_HG_SECOND_PLACE);
             }
             if (!suggestEdit && !isAyuDeleted && !isSecretChat() && !isInScheduleMode() && !isInPreviewMode()
@@ -35283,7 +35283,7 @@ public class ChatActivity extends BaseFragment implements
                     && app.heartgram.player.VoiceBookmarks.canOpen(message)) {
                 int index = Math.max(0, options.size() - 1);
                 items.add(index, app.heartgram.player.VoiceBookmarks.menuLabel());
-                icons.add(index, R.drawable.msg_fave);
+                icons.add(index, R.drawable.menu_browser_bookmarks);
                 options.add(index, OPTION_HG_VOICE_MARKS);
             }
 

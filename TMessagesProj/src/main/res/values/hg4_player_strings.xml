@@ -21,4 +21,5 @@
     <string name="HgVoiceEditorAtPlayback">Use playback position</string>
     <string name="HgVoiceEditorBack">Shift back 0.1 seconds</string>
     <string name="HgVoiceEditorForward">Shift forward 0.1 seconds</string>
+    <string name="HgVoiceEditorNow">Now</string>
 </resources>
