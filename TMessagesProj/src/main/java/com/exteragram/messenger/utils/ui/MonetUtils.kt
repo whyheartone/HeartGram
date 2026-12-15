@@ -14,7 +14,7 @@ object MonetUtils {
     fun getSecondaryContainerColor(isDark: Boolean): Int {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0
         // Resolve through the same custom seed and OEM role checks as .attheme.
-        return MonetHelper.getColorOrNull(if (isDark) "secondary_container_dark" else "secondary_container_light")
+        return MonetHelper.getUiAccentColorOrNull(if (isDark) "secondary_container_dark" else "secondary_container_light")
             ?: if (isDark) 0xff4a4458.toInt() else 0xffe8def8.toInt()
     }
 
@@ -22,7 +22,7 @@ object MonetUtils {
     @ColorInt
     fun getOnSecondaryContainerColor(isDark: Boolean): Int {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0
-        return MonetHelper.getColorOrNull(if (isDark) "on_secondary_container_dark" else "on_secondary_container_light")
+        return MonetHelper.getUiAccentColorOrNull(if (isDark) "on_secondary_container_dark" else "on_secondary_container_light")
             ?: if (isDark) 0xffe8def8.toInt() else 0xff1d192b.toInt()
     }
 }

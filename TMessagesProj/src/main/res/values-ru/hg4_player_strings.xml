@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="HgMusicSleepTimer">Таймер сна</string>
+    <string name="HgTimerMinutes">%1$d мин</string>
+    <string name="HgTimerRemaining">Музыка остановится через %1$s. Выберите другое время, чтобы перезапустить таймер.</string>
+    <string name="HgTimerChoose">Поставить музыку на паузу через:</string>
+    <string name="HgTimerCancel">Отменить таймер</string>
+    <string name="HgVoiceMarks">Метки голосового сообщения</string>
+    <string name="HgVoiceMarksLocal">Метки сохраняются только на этом устройстве.</string>
+    <string name="HgVoiceMarkAdd">Добавить метку</string>
+    <string name="HgVoiceMarkPlay">Воспроизвести с метки</string>
+    <string name="HgVoiceMarkRename">Переименовать метку</string>
+    <string name="HgVoiceMarkName">Название метки</string>
+    <string name="HgVoiceMarkPosition">Позиция в записи</string>
+    <string name="HgVoiceMarkFailed">Не удалось выполнить действие. Можно сохранить до 12 меток на сообщение и до 256 на аккаунт.</string>
+</resources>

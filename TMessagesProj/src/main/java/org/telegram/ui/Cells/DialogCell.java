@@ -8,6 +8,9 @@
 
 package org.telegram.ui.Cells;
 
+import app.heartgram.search.FolderPreview;
+import app.heartgram.search.FolderPreviewSettings;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.LocaleController.getString;
@@ -878,7 +881,15 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
     }
 
+    private boolean detailedAttachmentPreview;
+    private boolean lastPreviewContentUnread;
+
     public void setDialog(TLRPC.Dialog dialog, int type, int folder) {
+        setDialog(dialog, type, folder, false);
+    }
+
+    public void setDialog(TLRPC.Dialog dialog, int type, int folder, boolean detailedAttachmentPreview) {
+        this.detailedAttachmentPreview = detailedAttachmentPreview;
         if (currentDialogId != dialog.id) {
             if (statusDrawableAnimator != null) {
                 statusDrawableAnimator.removeAllListeners();
@@ -931,6 +942,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     public void setDialog(CustomDialog dialog) {
+        detailedAttachmentPreview = false;
         customDialog = dialog;
         messageId = 0;
         update(0);
@@ -990,6 +1002,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     public void setDialog(long dialog_id, MessageObject messageObject, int date, boolean useMe, boolean animated) {
+        detailedAttachmentPreview = false;
         if (currentDialogId != dialog_id) {
             lastStatusDrawableParams = -1;
         }
@@ -1014,6 +1027,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     public void setDialog(long dialog_id, MessageObject messageObject, ArrayList<MessageObject> groupMessageObject, int date, boolean useMe, boolean animated) {
+        detailedAttachmentPreview = false;
         if (currentDialogId != dialog_id) {
             lastStatusDrawableParams = -1;
         }
@@ -2056,8 +2070,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                                     }
                                 }
                             } else {
+                                CharSequence detail = TextUtils.isEmpty(restrictionReason) ? getDetailedAttachmentPreview() : null;
                                 if (!TextUtils.isEmpty(restrictionReason)) {
                                     messageString = restrictionReason;
+                                } else if (detail != null) {
+                                    messageString = detail;
                                 } else if (MessageObject.isTopicActionMessage(message)) {
                                     if (message.messageTextShort != null && (!(message.messageOwner.action instanceof TLRPC.TL_messageActionTopicCreate) || !isTopic)) {
                                         messageString = message.messageTextShort;
@@ -3729,6 +3746,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         }
                     }
                 }
+                if (!continueUpdate && detailedAttachmentPreview && message != null && message.isVoice()
+                        && lastPreviewContentUnread != message.isContentUnread()) {
+                    continueUpdate = true;
+                }
                 if (!continueUpdate && (mask & MessagesController.UPDATE_MASK_MESSAGE_TEXT) != 0) {
                     if (message != null && message.messageText != lastMessageString) {
                         continueUpdate = true;
@@ -4035,6 +4056,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             avatarImage.setAvatarCornersApplied(!drawMonoforumAvatar);
             avatarImage.setRoundRadius(avatarRadius);
         }
+        lastPreviewContentUnread = detailedAttachmentPreview && message != null && message.isVoice() && message.isContentUnread();
         if (!isTopic && (getMeasuredWidth() != 0 || getMeasuredHeight() != 0)) {
             rebuildLayout = true;
         }
@@ -5996,8 +6018,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
         if (encryptedChat == null) {
             StringBuilder messageString = new StringBuilder();
-            messageString.append(message.messageText);
-            if (!message.isMediaEmpty()) {
+            CharSequence detail = getDetailedAttachmentPreview(true);
+            messageString.append(detail == null ? message.messageText : detail);
+            if (detail == null && !message.isMediaEmpty()) {
                 MessageObject captionMessage = getCaptionMessage();
                 if (captionMessage != null && !TextUtils.isEmpty(captionMessage.caption)) {
                     if (messageString.length() > 0) {
@@ -6280,13 +6303,46 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
     }
 
+    private CharSequence getDetailedAttachmentPreview() {
+        return getDetailedAttachmentPreview(false);
+    }
+
+    private CharSequence getDetailedAttachmentPreview(boolean accessibility) {
+        if (!detailedAttachmentPreview || !FolderPreviewSettings.enabled() || message == null
+                || message.messageOwner == null || encryptedChat != null || message.messageOwner.noforwards
+                || MessagesController.getInstance(currentAccount).isPeerNoForwards(message.getDialogId())
+                || message.isEphemeral() || message.isSecretMedia() || message.hasMediaSpoilers()
+                || !TextUtils.isEmpty(MessagesController.getInstance(currentAccount).getRestrictionReason(message.messageOwner.restriction_reason))
+                || message.messageOwner.ttl_period != 0 || message.messageOwner.media == null
+                || message.messageOwner.media.ttl_seconds != 0 || message.isAyuDeleted()
+                || getCaptionMessage() != null || groupMessages != null && groupMessages.size() > 1) {
+            return null;
+        }
+        if (message.isVoice()) {
+            double duration = message.getDuration();
+            if (!(duration > 0) || duration > Integer.MAX_VALUE) return null;
+            boolean unread = message.isContentUnread();
+            return LocaleController.formatString(
+                    accessibility ? (unread ? R.string.HG4VoiceUnplayedDescription : R.string.HG4VoicePlayedDescription)
+                            : (unread ? R.string.HG4VoiceUnplayedPreview : R.string.HG4VoicePlayedPreview),
+                    getString(R.string.AttachAudio), AndroidUtilities.formatShortDuration(Math.max(1, (int) duration)));
+        }
+        if (message.type == MessageObject.TYPE_FILE) {
+            return FolderPreview.documentName(FileLoader.getDocumentFileName(message.getDocumentFast()));
+        }
+        return null;
+    }
+
     public SpannableStringBuilder getMessageStringFormatted(int messageFormatType, String restrictionReason, CharSequence messageNameString, boolean applyThumbs) {
         SpannableStringBuilder stringBuilder;
         MessageObject captionMessage = getCaptionMessage();
         CharSequence msgText = message != null ? message.messageText : null;
         applyName = true;
+        CharSequence detail = TextUtils.isEmpty(restrictionReason) ? getDetailedAttachmentPreview() : null;
         if (!TextUtils.isEmpty(restrictionReason)) {
             stringBuilder = formatInternal(messageFormatType, restrictionReason, messageNameString);
+        } else if (detail != null) {
+            stringBuilder = formatInternal(messageFormatType, detail, messageNameString);
         } else if (message.messageOwner instanceof TLRPC.TL_messageService) {
             CharSequence mess;
             if (message.messageTextShort != null && (!(message.messageOwner.action instanceof TLRPC.TL_messageActionTopicCreate) || !isTopic)) {

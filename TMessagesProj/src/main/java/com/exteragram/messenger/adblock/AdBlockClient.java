@@ -45,11 +45,6 @@ public class AdBlockClient {
         return createHideCss(AdBlock.getHiddenSelectors(classes, ids, cosmeticHide.getExceptions()));
     }
 
-    public static BlockResult isAdRequest(WebResourceRequest request, String currentUrl) {
-        var type = getRequestType(request, currentUrl);
-        return AdBlock.getBlockResult(request.getUrl().toString(), currentUrl, type);
-    }
-
     public static WebResourceResponse createBlockedResponse(String requestType, BlockResult blockResult) {
         var redirect = blockResult.getRedirect();
         if (redirect != null && redirect.startsWith("data:")) {
@@ -86,88 +81,85 @@ public class AdBlockClient {
         return new WebResourceResponse("text/plain", "utf-8", 204, "No Content", headers, new ByteArrayInputStream(EMPTY_BYTES));
     }
 
-    public static String getRequestType(WebResourceRequest request, String currentUrl) {
-        if ("OPTIONS".equals(request.getMethod())) {
-            return "beacon";
-        }
+    public static String getRequestType(WebResourceRequest request) {
+        if (request.isForMainFrame()) return "main_frame";
 
-        var requestUrl = request.getUrl().toString();
         var headers = request.getRequestHeaders();
-
-        if (request.isForMainFrame() && requestUrl.equals(currentUrl)) {
-            return "main_frame";
-        }
-
-        if (requestUrl.startsWith("ws")) {
-            return "websocket";
-        }
-
-        if (headers != null && "XMLHttpRequest".equals(headers.get("X-Requested-With"))) {
-            return "xhr";
-        }
-
-        var accept = headers != null ? headers.get("Accept") : null;
-        if (!request.isForMainFrame() && accept != null && accept.startsWith("text/html")) {
-            return "sub_frame";
-        }
-
-        var ext = getRequestExtension(requestUrl);
-        if ("js".equals(ext)) {
-            return "script";
-        }
-        if ("css".equals(ext)) {
-            return "stylesheet";
-        }
-        if ("otf".equals(ext) || "ttf".equals(ext) || "ttc".equals(ext) || "woff".equals(ext) || "woff2".equals(ext)) {
-            return "font";
-        }
-        if (!"php".equals(ext)) {
-            var mime = getRequestMime(ext);
-            if (!"application/octet-stream".equals(mime)) {
-                return getRequestTypeFromMime(mime);
+        String destination = header(headers, "Sec-Fetch-Dest");
+        if (destination != null) {
+            switch (destination.toLowerCase(Locale.ROOT)) {
+                case "iframe": case "frame": return "sub_frame";
+                case "script": case "worker": case "sharedworker": case "serviceworker": return "script";
+                case "style": return "stylesheet";
+                case "image": return "image";
+                case "font": return "font";
+                case "audio": case "video": case "track": return "media";
+                case "object": case "embed": return "object";
+                case "empty":
+                    String mode = header(headers, "Sec-Fetch-Mode");
+                    if ("cors".equalsIgnoreCase(mode) || "same-origin".equalsIgnoreCase(mode)) {
+                        return "xhr";
+                    }
+                    break;
+                default: return null;
             }
         }
+        if ("XMLHttpRequest".equalsIgnoreCase(header(headers, "X-Requested-With"))) return "xhr";
 
-        if (TextUtils.isEmpty(accept) || "*/*".equals(accept)) {
-            return "other";
+        // A meaningful Accept can disambiguate URLs without file extensions, but
+        // text/html is also used by ordinary data fetches; it is not proof of a frame.
+        String accept = header(headers, "Accept");
+        if (accept != null) {
+            int end = accept.indexOf(',');
+            int parameter = accept.indexOf(';');
+            if (parameter >= 0 && (end < 0 || parameter < end)) end = parameter;
+            String primary = (end < 0 ? accept : accept.substring(0, end)).trim().toLowerCase(Locale.ROOT);
+            if ("application/json".equals(primary) || primary.endsWith("+json")) return "xhr";
+            String type = getRequestTypeFromMime(primary);
+            if (type != null) return type;
+            if ("text/html".equals(primary)) return null;
         }
-
-        int indexOf = accept.indexOf(',');
-        if (indexOf > 0) {
-            accept = accept.substring(0, indexOf).trim();
-        }
-
-        return getRequestTypeFromMime(accept);
+        String path = request.getUrl().getPath();
+        String ext = getRequestExtension(path);
+        if (ext == null) return null;
+        if ("js".equals(ext) || "mjs".equals(ext)) return "script";
+        if ("css".equals(ext)) return "stylesheet";
+        if ("otf".equals(ext) || "ttf".equals(ext) || "ttc".equals(ext)
+                || "woff".equals(ext) || "woff2".equals(ext)) return "font";
+        return getRequestTypeFromMime(MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext));
     }
 
-    private static String getRequestExtension(String url) {
-        if (url == null || url.isEmpty()) {
-            return null;
+    private static String header(java.util.Map<String, String> headers, String name) {
+        if (headers == null) return null;
+        String direct = headers.get(name);
+        if (direct != null) return direct;
+        for (var entry : headers.entrySet()) {
+            if (name.equalsIgnoreCase(entry.getKey())) return entry.getValue();
         }
-        int indexOf = url.indexOf('?');
-        if (indexOf > 0) {
-            url = url.substring(0, indexOf);
-        }
-        int lastIndexOf = url.lastIndexOf('/');
-        if (lastIndexOf > 0) {
-            url = url.substring(lastIndexOf + 1);
-        }
-        int indexOf2 = url.lastIndexOf('.');
-        if (indexOf2 <= 0 || indexOf2 == url.length() - 1) {
-            if (url.endsWith("js")) {
-                return "js";
-            }
-            return null;
-        }
-        String lowerCase = url.substring(indexOf2 + 1).toLowerCase(Locale.ROOT);
-        if (lowerCase.isEmpty()) {
-            return null;
-        }
-        if (lowerCase.length() > 8) {
-            return null;
-        }
-        return lowerCase;
+        return null;
     }
+
+    private static String getRequestExtension(String path) {
+        if (path == null) return null;
+        int dot = path.lastIndexOf('.');
+        if (dot <= path.lastIndexOf('/') + 1 || dot == path.length() - 1
+                || path.length() - dot > 9) return null;
+        return path.substring(dot + 1).toLowerCase(Locale.ROOT);
+    }
+
+    static boolean isStarterAdHost(String host) {
+        if (host == null) return false;
+        host = host.toLowerCase(Locale.ROOT);
+        if (host.endsWith(".")) host = host.substring(0, host.length() - 1);
+        for (String domain : STARTER_AD_DOMAINS) {
+            if (host.equals(domain) || host.endsWith("." + domain)) return true;
+        }
+        return false;
+    }
+
+    private static final String[] STARTER_AD_DOMAINS = {
+            "doubleclick.net", "googlesyndication.com", "adservice.google.com"
+    };
 
     /*
 
@@ -194,37 +186,15 @@ public class AdBlockClient {
 
      */
 
-    private static String getRequestMime(String extension) {
-        if ("mhtml".equals(extension) || "mht".equals(extension)) {
-            return "multipart/related";
-        }
-        if ("json".equals(extension)) {
-            return "application/json";
-        }
-        String mimeTypeFromExtension = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
-        return (mimeTypeFromExtension == null || mimeTypeFromExtension.isEmpty()) ? "application/octet-stream" : mimeTypeFromExtension;
-    }
-
     private static String getRequestTypeFromMime(String mime) {
-        if (TextUtils.isEmpty(mime)) {
-            return "other";
-        }
-        if ("application/javascript".equals(mime) || "application/x-javascript".equals(mime) || "text/javascript".equals(mime) || "application/json".equals(mime)) {
-            return "script";
-        }
-        if ("text/css".equals(mime)) {
-            return "stylesheet";
-        }
-        if (mime.startsWith("image/")) {
-            return "image";
-        }
-        if (mime.startsWith("video/") || mime.startsWith("audio/")) {
-            return "media";
-        }
-        if (mime.startsWith("font/")) {
-            return "font";
-        }
-        return "other";
+        if (TextUtils.isEmpty(mime)) return null;
+        if ("application/javascript".equals(mime) || "application/x-javascript".equals(mime)
+                || "text/javascript".equals(mime)) return "script";
+        if ("text/css".equals(mime)) return "stylesheet";
+        if (mime.startsWith("image/")) return "image";
+        if (mime.startsWith("video/") || mime.startsWith("audio/")) return "media";
+        if (mime.startsWith("font/")) return "font";
+        return null;
     }
 
     private static String createHideCss(String[] selectors) {

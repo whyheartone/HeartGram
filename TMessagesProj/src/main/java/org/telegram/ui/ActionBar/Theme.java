@@ -5593,9 +5593,18 @@ public class Theme {
     private static void updateMonetPreview(String name, String background, String incoming, String outgoing) {
         ThemeInfo info = themesDict.get(name);
         if (info == null) return;
-        info.previewBackgroundColor = MonetHelper.getColor(background);
-        info.previewInColor = MonetHelper.getColor(incoming);
-        info.previewOutColor = MonetHelper.getColor(outgoing);
+        info.previewBackgroundColor = MonetHelper.getThemePreviewColor(background, "chat_wallpaper");
+        info.previewInColor = MonetHelper.getThemePreviewColor(incoming, "chat_inBubble");
+        info.previewOutColor = MonetHelper.getThemePreviewColor(outgoing, "chat_outBubble");
+    }
+
+    /** Re-resolve the current asset without saving a theme selection or changing wallpaper overrides. */
+    public static void refreshActiveMonetColors() {
+        ThemeInfo active = currentTheme;
+        if (active == null || !active.isMonet() || active.assetName == null) return;
+        applyThemeGeneration++;
+        currentColorsNoAccent = getThemeFileValues(null, active.assetName, null);
+        refreshThemeColors();
     }
 
     public static void reloadMonetThemes() {
@@ -7525,6 +7534,7 @@ public class Theme {
     public static SparseIntArray getThemeFileValues(File file, String assetName, String[] wallpaperLink) {
         FileInputStream stream = null;
         SparseIntArray stringMap = new SparseIntArray();
+        boolean scopedMonet = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MonetHelper.isBuiltInAsset(assetName);
         try {
             byte[] bytes = new byte[1024];
             int currentPosition = 0;
@@ -7564,7 +7574,7 @@ public class Theme {
                                     }
                                 } else {
                                     Integer monetValue = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                                            ? MonetHelper.getColorOrNull(param, key)
+                                            ? (scopedMonet ? MonetHelper.getThemeColorOrNull(param, key) : MonetHelper.getColorOrNull(param, key))
                                             : null;
                                     value = monetValue != null ? monetValue : Utilities.parseInt(param);
                                 }

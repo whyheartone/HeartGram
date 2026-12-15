@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="HgMusicSleepTimer">Sleep timer</string>
+    <string name="HgTimerMinutes">%1$d min</string>
+    <string name="HgTimerRemaining">Music pauses in %1$s. Choose another duration to restart the timer.</string>
+    <string name="HgTimerChoose">Pause music after:</string>
+    <string name="HgTimerCancel">Cancel timer</string>
+    <string name="HgVoiceMarks">Voice timestamps</string>
+    <string name="HgVoiceMarksLocal">Bookmarks are stored only on this device.</string>
+    <string name="HgVoiceMarkAdd">Add timestamp</string>
+    <string name="HgVoiceMarkPlay">Play from timestamp</string>
+    <string name="HgVoiceMarkRename">Rename timestamp</string>
+    <string name="HgVoiceMarkName">Bookmark name</string>
+    <string name="HgVoiceMarkPosition">Timestamp position</string>
+    <string name="HgVoiceMarkFailed">Could not complete the action. Up to 12 bookmarks per voice message and 256 per account can be stored.</string>
+</resources>

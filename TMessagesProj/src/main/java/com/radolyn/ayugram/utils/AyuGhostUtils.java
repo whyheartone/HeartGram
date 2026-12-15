@@ -24,7 +24,6 @@ public class AyuGhostUtils {
 
     private static final int OFFLINE_DELAY_MS = 1000;
 
-    public static volatile boolean storyGhostSession;
 
     private static final Set<TLObject> bypassed = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
@@ -185,11 +184,9 @@ public class AyuGhostUtils {
                 return InterceptResult.Blocked(onCompleteOrig);
             }
         }
-        if ((!NekoConfig.sendReadStoriesPackets.Bool() || storyGhostSession) && isReadStoriesRequest(object)) {
-            if (storyGhostSession || !readExcluded) {
-                FileLog.d("GhostMode: Blocking story read request.");
-                return InterceptResult.Blocked(onCompleteOrig);
-            }
+        if (!NekoConfig.sendReadStoriesPackets.Bool() && isReadStoriesRequest(object) && !readExcluded) {
+            FileLog.d("GhostMode: Blocking story read request.");
+            return InterceptResult.Blocked(onCompleteOrig);
         }
 
         // Force offline if online status sending disabled

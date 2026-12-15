@@ -1525,8 +1525,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 iconBackground.setMonetColor(app.exteraless.appearance.M3ListItems.tonalBackground(iconColorTop, iconColorBottom));
                 iconView.setColorFilter(app.exteraless.appearance.M3ListItems.tonalForeground(iconColorTop, iconColorBottom), PorterDuff.Mode.SRC_IN);
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Theme.getActiveTheme().isMonet()) {
-                iconBackground.setMonetColor(MonetHelper.getColor(dark ? "a1_200" : "a1_600"));
-                iconView.setColorFilter(MonetHelper.getColor(dark ? "a1_800" : "a1_100"), PorterDuff.Mode.SRC_IN);
+                iconBackground.setMonetColor(MonetHelper.getUiAccentColor(dark ? "a1_200" : "a1_600"));
+                iconView.setColorFilter(MonetHelper.getUiAccentColor(dark ? "a1_800" : "a1_100"), PorterDuff.Mode.SRC_IN);
             } else {
                 iconBackground.setColor(iconColorTop, iconColorBottom);
                 iconView.clearColorFilter();

@@ -8,6 +8,12 @@
 
 package org.telegram.ui.Cells;
 
+import app.heartgram.HeartGramPrefs;
+import app.heartgram.chat.ReplyThreadHighlight;
+
+import java.lang.ref.WeakReference;
+import java.util.WeakHashMap;
+
 import com.exteragram.messenger.icons.SvgDocumentPreview;
 import com.radolyn.ayugram.proprietary.AyuMessageUtils;
 import com.radolyn.ayugram.messages.AyuSavePreferences;
@@ -4424,6 +4430,248 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return compactPressedRow != null;
     }
 
+    private final ReplyThreadHighlight.Gesture replyThreadGesture = new ReplyThreadHighlight.Gesture();
+    private WeakReference<ViewGroup> replyThreadHost;
+    private static final WeakHashMap<ViewGroup, ReplyThreadOverlay> replyThreadOverlays = new WeakHashMap<>();
+
+    private static final class ReplyThreadRowView {
+        final WeakReference<ChatMessageCell> cell;
+        final MessageObject message;
+        final boolean related;
+
+        ReplyThreadRowView(ChatMessageCell cell, boolean related) {
+            this.cell = new WeakReference<>(cell);
+            this.message = cell.currentMessageObject;
+            this.related = related;
+        }
+
+        ChatMessageCell attachedTo(ViewGroup host) {
+            ChatMessageCell value = cell.get();
+            return value != null && value.getParent() == host && value.currentMessageObject == message
+                    && value.getVisibility() == VISIBLE && message != null && !message.deleted ? value : null;
+        }
+    }
+
+    private static final class ReplyThreadOverlay {
+        final WeakReference<ChatMessageCell> source;
+        final ArrayList<ReplyThreadRowView> rows;
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        ReplyThreadOverlay(ChatMessageCell source, ArrayList<ReplyThreadRowView> rows) {
+            this.source = new WeakReference<>(source);
+            this.rows = rows;
+        }
+    }
+
+    private boolean replyThreadEnabled() {
+        return HeartGramPrefs.prefs().getBoolean("reply_thread_highlight", true)
+                && !AndroidUtilities.isAccessibilityScreenReaderEnabled();
+    }
+
+    private static ReplyThreadHighlight.Row replyThreadRow(MessageObject message) {
+        if (message == null || !(message.messageOwner instanceof TLRPC.TL_message)
+                || message.getId() <= 0 || message.messageOwner.fwd_from != null || message.messageOwner.noforwards
+                || message.preview || message.scheduled || message.deleted || message.isAyuDeleted()
+                || message.isEphemeral() || message.isSecretMedia() || message.isStory() || message.isReplyToStory()
+                || message.messageOwner.ttl_period != 0
+                || message.messageOwner.media != null && message.messageOwner.media.ttl_seconds != 0) {
+            return null;
+        }
+        long dialog = message.getDialogId();
+        if (dialog == 0 || DialogObject.isEncryptedDialog(dialog)) return null;
+        TLRPC.MessageReplyHeader header = message.messageOwner.reply_to;
+        if (header != null && (!(header instanceof TLRPC.TL_messageReplyHeader)
+                || header.reply_from != null || header.reply_to_scheduled || header.reply_to_ephemeral
+                || header.reply_to_peer_id != null && DialogObject.getPeerDialogId(header.reply_to_peer_id) != dialog)) {
+            return null;
+        }
+        // Topic-routing metadata alone is not a reply to the topic's creation message.
+        int replyId = header == null || header.forum_topic && header.reply_to_msg_id == header.reply_to_top_id
+                ? 0 : header.reply_to_msg_id;
+        return new ReplyThreadHighlight.Row(
+                new ReplyThreadHighlight.Scope(message.currentAccount, dialog, message.getTopicId()),
+                message.getId(), replyId);
+    }
+
+    private boolean isHeartGramReplyStripe(float x, float y) {
+        if (!needDrawReplyBackground || replyLine == null || replySelectorRect.isEmpty()
+                || replyPanelIsForward || drawCompactForward || drawCompactReply || drawForwardedName
+                || !replyThreadEnabled() || !(getParent() instanceof ViewGroup)
+                || !replyThreadOverlays.containsKey((ViewGroup) getParent())) return false;
+        // The visible line itself is 3dp; allow a small touch margin, not the quote body.
+        if (x < replySelectorRect.left - dp(2) || x > replySelectorRect.left + dp(6)
+                || y < replySelectorRect.top || y > replySelectorRect.bottom) return false;
+        ReplyThreadHighlight.Row row = replyThreadRow(currentMessageObject);
+        return row != null && row.replyId() > 0;
+    }
+
+    private boolean startHeartGramReplyThread() {
+        if (!replyPressed || !replyThreadGesture.isCandidate() || !replyThreadEnabled()
+                || !(getParent() instanceof ViewGroup)) return false;
+        ViewGroup host = (ViewGroup) getParent();
+        if (!replyThreadOverlays.containsKey(host) || host.getChildCount() > ReplyThreadHighlight.MAX_ROWS) return false;
+        ReplyThreadHighlight.Row anchor = replyThreadRow(currentMessageObject);
+        if (anchor == null || MessagesController.getInstance(currentAccount).isPeerNoForwards(anchor.scope().dialog())) return false;
+        ArrayList<ReplyThreadHighlight.Row> models = new ArrayList<>();
+        ArrayList<ChatMessageCell> cells = new ArrayList<>();
+        Rect visible = new Rect();
+        for (int i = 0; i < host.getChildCount(); ++i) {
+            View child = host.getChildAt(i);
+            if (!(child instanceof ChatMessageCell) || child.getVisibility() != VISIBLE || !child.getLocalVisibleRect(visible)) continue;
+            ChatMessageCell cell = (ChatMessageCell) child;
+            ReplyThreadHighlight.Row model = replyThreadRow(cell.currentMessageObject);
+            if (model == null || !anchor.scope().equals(model.scope())) continue;
+            models.add(model);
+            cells.add(cell);
+        }
+        var related = ReplyThreadHighlight.connected(anchor, models);
+        if (related.isEmpty() || !replyThreadGesture.activate()) return false;
+        ReplyThreadOverlay previous = replyThreadOverlays.get(host);
+        ChatMessageCell previousSource = previous == null ? null : previous.source.get();
+        if (previousSource != null && previousSource != this) {
+            previousSource.replyThreadGesture.interrupt();
+            previousSource.replyThreadHost = null;
+        }
+        ArrayList<ReplyThreadRowView> rowViews = new ArrayList<>(cells.size());
+        for (int i = 0; i < cells.size(); ++i) {
+            rowViews.add(new ReplyThreadRowView(cells.get(i), related.contains(models.get(i).id())));
+        }
+        replyThreadHost = new WeakReference<>(host);
+        replyThreadOverlays.put(host, new ReplyThreadOverlay(this, rowViews));
+        replyPressed = false;
+        replySelectorPressed = false;
+        replySelectorCanBePressed = false;
+        if (replySelector != null) replySelector.setState(StateSet.NOTHING);
+        if (replyBounce != null) replyBounce.setPressed(false);
+        invalidate();
+        host.invalidate();
+        return true;
+    }
+
+    private void clearHeartGramReplyOverlay() {
+        ViewGroup host = replyThreadHost == null ? null : replyThreadHost.get();
+        replyThreadHost = null;
+        if (host == null) return;
+        ReplyThreadOverlay overlay = replyThreadOverlays.get(host);
+        if (overlay != null && overlay.source.get() == this) {
+            replyThreadOverlays.put(host, null);
+            host.invalidate();
+        }
+    }
+
+    private void resetHeartGramReplyThread() {
+        if (replyThreadGesture.isCandidate()) cancelCheckLongPress();
+        replyThreadGesture.reset();
+        clearHeartGramReplyOverlay();
+    }
+
+    private void detachHeartGramReplyThread() {
+        if (replyThreadGesture.isCandidate() || replyThreadGesture.consumesTouch()) {
+            replyPressed = false;
+            replySelectorPressed = false;
+            replySelectorCanBePressed = false;
+            if (replySelector != null) replySelector.setState(StateSet.NOTHING);
+            if (replyBounce != null) replyBounce.setPressed(false);
+        }
+        resetHeartGramReplyThread();
+        if (!(getParent() instanceof ViewGroup)) return;
+        ViewGroup host = (ViewGroup) getParent();
+        ReplyThreadOverlay overlay = replyThreadOverlays.get(host);
+        if (overlay == null) return;
+        for (ReplyThreadRowView row : overlay.rows) {
+            if (row.related && row.cell.get() == this) {
+                ChatMessageCell source = overlay.source.get();
+                if (source != null) {
+                    source.replyThreadGesture.interrupt();
+                    source.clearHeartGramReplyOverlay();
+                }
+                return;
+            }
+        }
+    }
+
+    /** Called once by the conversation list after it has painted its message rows. */
+    public static void drawHeartGramReplyThread(ViewGroup host, Canvas canvas) {
+        if (!replyThreadOverlays.containsKey(host)) replyThreadOverlays.put(host, null);
+        ReplyThreadOverlay overlay = replyThreadOverlays.get(host);
+        if (overlay == null) return;
+        ChatMessageCell source = overlay.source.get();
+        if (source == null || source.getParent() != host || source.currentMessageObject == null
+                || !source.replyThreadGesture.isActive() || !source.replyThreadEnabled()) {
+            if (source != null) {
+                source.replyThreadGesture.interrupt();
+                source.replyThreadHost = null;
+            }
+            replyThreadOverlays.put(host, null);
+            return;
+        }
+
+        boolean clipToPadding = host.getClipToPadding();
+        float top = clipToPadding ? host.getPaddingTop() : 0;
+        float bottom = host.getHeight() - (clipToPadding ? host.getPaddingBottom() : 0);
+        float left = clipToPadding ? host.getPaddingLeft() : 0;
+        float right = host.getWidth() - (clipToPadding ? host.getPaddingRight() : 0);
+        if (right <= left || bottom <= top) return;
+        float laneX = right, startY = bottom, endY = top;
+        int visibleRelated = 0;
+        for (ReplyThreadRowView row : overlay.rows) {
+            if (!row.related) continue;
+            ChatMessageCell cell = row.attachedTo(host);
+            if (cell == null) continue;
+            float y = replyThreadCenterY(cell, top, bottom);
+            if (Float.isNaN(y)) continue;
+            laneX = Math.min(laneX, cell.getX() + cell.getBackgroundDrawableLeft() - dp(5));
+            startY = Math.min(startY, y);
+            endY = Math.max(endY, y);
+            visibleRelated++;
+        }
+        if (visibleRelated < 2) return;
+        laneX = Math.max(left + dp(3), laneX);
+        int save = canvas.save();
+        canvas.clipRect(left, top, right, bottom);
+        Paint paint = overlay.paint;
+        if (!HeartGramPrefs.reduceHeavyEffects()) {
+            paint.setColor(source.getThemedColor(Theme.key_windowBackgroundWhite));
+            paint.setAlpha(43);
+            float radius = dp(Math.min(12, SharedConfig.bubbleRadius));
+            for (ReplyThreadRowView row : overlay.rows) {
+                if (row.related) continue;
+                ChatMessageCell cell = row.attachedTo(host);
+                if (cell == null || cell.currentMessagesGroup != null || row.message.shouldDrawWithoutBackground()) continue;
+                canvas.drawRoundRect(cell.getX() + cell.getBackgroundDrawableLeft(),
+                        cell.getY() + cell.getPaddingTop() + cell.getBackgroundDrawableTop(),
+                        cell.getX() + cell.getBackgroundDrawableRight(),
+                        cell.getY() + cell.getPaddingTop() + cell.getBackgroundDrawableBottom(),
+                        radius, radius, paint);
+            }
+        }
+        paint.setColor(source.getThemedColor(source.currentMessageObject.isOutOwner()
+                ? Theme.key_chat_outReplyLine : Theme.key_chat_inReplyLine));
+        paint.setStrokeWidth(Math.max(1, dp(1)));
+        canvas.drawLine(laneX, startY, laneX, endY, paint);
+        for (ReplyThreadRowView row : overlay.rows) {
+            if (!row.related) continue;
+            ChatMessageCell cell = row.attachedTo(host);
+            if (cell == null) continue;
+            float y = replyThreadCenterY(cell, top, bottom);
+            if (Float.isNaN(y)) continue;
+            float x = Math.max(laneX, cell.getX() + cell.getBackgroundDrawableLeft() + dp(2));
+            canvas.drawLine(laneX, y, x, y, paint);
+            canvas.drawCircle(x, y, dp(2), paint);
+        }
+        canvas.restoreToCount(save);
+    }
+
+    private static float replyThreadCenterY(ChatMessageCell cell, float top, float bottom) {
+        float origin = cell.getY() + cell.getPaddingTop();
+        float bubbleTop = origin + cell.getBackgroundDrawableTop();
+        float bubbleBottom = origin + cell.getBackgroundDrawableBottom();
+        float visibleTop = Math.max(top, bubbleTop);
+        float visibleBottom = Math.min(bottom, bubbleBottom);
+        if (visibleBottom <= visibleTop) return Float.NaN;
+        return (visibleTop + visibleBottom) / 2f;
+    }
+
     private boolean checkReplyTouchEvent(MotionEvent event) {
         if (drawCompactForward || drawCompactReply) {
             return checkCompactHeaderTouchEvent(event);
@@ -4438,7 +4686,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             replyEnd = replyStartX + backgroundDrawableRight;
         }
         if (event.getAction() == MotionEvent.ACTION_DOWN) {
-            if (x >= replyStartX && x <= replyEnd && y >= replyStartY && y <= replyStartY + replyHeight) {
+            final boolean stripe = isHeartGramReplyStripe(x, y);
+            if (stripe || x >= replyStartX && x <= replyEnd && y >= replyStartY && y <= replyStartY + replyHeight) {
+                if (stripe) replyThreadGesture.arm(event.getX(), event.getY(), ViewConfiguration.get(getContext()).getScaledTouchSlop());
                 replyPressed = true;
                 getParent().requestDisallowInterceptTouchEvent(false);
                 replyTouchX = x;
@@ -4513,8 +4763,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 replyBounce.setPressed(false);
             }
         } else if (event.getAction() == MotionEvent.ACTION_MOVE) {
-            if (!(x >= replyStartX && x <= replyEnd && y >= replyStartY && y <= replyStartY + replyHeight)) {
+            if (!(x >= replyStartX && x <= replyEnd && y >= replyStartY && y <= replyStartY + replyHeight)
+                    && !(replyThreadGesture.isCandidate() && isHeartGramReplyStripe(x, y))) {
                 replyPressed = false;
+                if (replyThreadGesture.isCandidate()) {
+                    replyThreadGesture.reset();
+                    cancelCheckLongPress();
+                }
                 replySelectorPressed = false;
                 replySelectorCanBePressed = false;
                 if (replySelector != null) {
@@ -4533,7 +4788,24 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) lastTouchDownTime = event.getDownTime();
+        final int replyAction = event.getActionMasked();
+        if (replyAction == MotionEvent.ACTION_DOWN) {
+            resetHeartGramReplyThread();
+            lastTouchDownTime = event.getDownTime();
+        } else if (replyAction == MotionEvent.ACTION_MOVE) {
+            if (replyThreadGesture.move(event.getX(), event.getY())) clearHeartGramReplyOverlay();
+            if (replyThreadGesture.consumesTouch()) return true;
+            if (replyThreadGesture.isCandidate() && !isHeartGramReplyStripe(getEventX(event), getEventY(event))) {
+                replyThreadGesture.interrupt();
+            }
+        } else if (replyAction == MotionEvent.ACTION_POINTER_DOWN || replyAction == MotionEvent.ACTION_POINTER_UP) {
+            if (replyThreadGesture.interrupt()) clearHeartGramReplyOverlay();
+            if (replyThreadGesture.consumesTouch()) return true;
+        } else if (replyAction == MotionEvent.ACTION_UP || replyAction == MotionEvent.ACTION_CANCEL) {
+            boolean consumed = replyThreadGesture.consumesTouch();
+            resetHeartGramReplyThread();
+            if (consumed) return true;
+        }
         if (currentMessageObject == null || delegate != null && !delegate.canPerformActions() || animationRunning) {
             if (currentMessageObject != null && currentMessageObject.richLayout != null
                     && (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL)) {
@@ -6006,6 +6278,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     @Override
     protected void onDetachedFromWindow() {
+        detachHeartGramReplyThread();
         super.onDetachedFromWindow();
         app.heartgram.animations.MessageAnimations.onDetach(this);
         if (botKeyboard != null) {
@@ -6442,6 +6715,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     public MultiLayoutTypingAnimator botDraftTypingAnimator;
 
     private void setMessageContent(MessageObject messageObject, MessageObject.GroupedMessages groupedMessages, boolean bottomNear, boolean topNear, boolean firstInChat, boolean lastInChatList) {
+        if (currentMessageObject != messageObject) detachHeartGramReplyThread();
         if (groupedMessages != null) {
             int groupedMediaViewportWidth = WideChannelPostLayout.groupedMediaViewportWidth(
                     getGroupPhotosBaseWidth(messageObject), getWideChannelPostLeadingInset(messageObject));
@@ -11022,6 +11296,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     @Override
     protected boolean onLongPress() {
+        // false prevents BaseCell synthesizing CANCEL for this native-timed hold.
+        if (startHeartGramReplyThread()) return false;
+        replyThreadGesture.reset();
         if (currentMessageObject != null && currentMessageObject.richLayout != null && currentMessageObject.richLayout.isHorizontallyDragging()) {
             // The widget claimed holds (touch-action: none) or has a drag of this press: no message menu (sdk-v1 §5.5).
             return false;
@@ -12311,6 +12588,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                  boolean topNear,
                                  boolean firstInChat,
                                  boolean lastInChatList) {
+        if (currentMessageObject != messageObject) detachHeartGramReplyThread();
         ayuDeleted = messageObject.isAyuDeleted();
         if (attachedToWindow && !frozen) {
             setMessageContent(messageObject, groupedMessages, bottomNear, topNear, firstInChat, lastInChatList);

@@ -330,6 +330,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
     private PaidReactionButton.PaidReactionButtonEffectsView starsButtonEffectsView;
     private PaidReactionButton starsButton;
     private MuteButton muteButton;
+    private final ImageView storyPrivacyIndicator;
     ChatActivityEnterView chatActivityEnterView;
     ChatActivitySideControlsButtonsLayout sideControlsButtonsLayout;
     HintView2 highlightMessageHintView;
@@ -800,8 +801,12 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             }
 
             private void drawLines(Canvas canvas) {
+                final boolean privateFrame = isActive && !isSelf && currentStory.storyItem != null
+                        && !currentStory.isLive && storyViewer.suppressesStoryFrame(dialogId, currentStory.storyItem.id);
+                storyPrivacyIndicator.setVisibility(privateFrame ? View.VISIBLE : View.GONE);
+                storyPrivacyIndicator.setAlpha(getHideInterfaceAlpha());
                 if (imageReceiver.hasNotThumb() || (currentStory.isVideo && playerSharedScope.firstFrameRendered || currentStory.isLive && playerSharedScope.firstFrameRendered)) {
-                    currentStory.checkSendView();
+                    currentStory.checkSendView(privateFrame);
                 }
 
                 float timeProgress = 0;
@@ -1317,6 +1322,16 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             }
         });
         storyContainer.addView(headerView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 17, 0, 0));
+
+        storyPrivacyIndicator = new ImageView(context);
+        storyPrivacyIndicator.setImageResource(R.drawable.ayu_ghost);
+        storyPrivacyIndicator.setColorFilter(Color.WHITE);
+        storyPrivacyIndicator.setBackground(Theme.createRoundRectDrawable(dp(12), 0xA0000000));
+        storyPrivacyIndicator.setPadding(dp(4), dp(4), dp(4), dp(4));
+        storyPrivacyIndicator.setContentDescription(getString(R.string.HgStoryPrivacyIndicator));
+        storyPrivacyIndicator.setVisibility(View.GONE);
+        storyContainer.addView(storyPrivacyIndicator,
+                LayoutHelper.createFrame(24, 24, Gravity.TOP | Gravity.RIGHT, 0, 60, 12, 0));
 
         topBulletinContainer = new FrameLayout(context);
 
@@ -7122,7 +7137,11 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             return false;
         }
 
-        public void checkSendView() {
+        public void checkSendView(boolean privateFrame) {
+            // Do not mutate local unread/cache state or enqueue network writes for private views.
+            if (privateFrame || !isActive || !storyViewer.canReportStoryFrame()) {
+                return;
+            }
             TL_stories.PeerStories userStories = PeerStoriesView.this.userStories;
             if (userStories == null) {
                 userStories = storiesController.getStories(dialogId);

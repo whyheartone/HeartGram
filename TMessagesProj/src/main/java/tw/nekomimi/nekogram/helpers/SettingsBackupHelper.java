@@ -36,6 +36,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
 
+import app.heartgram.settings.PortablePreferences;
 import kotlin.text.StringsKt;
 import tw.nekomimi.nekogram.DialogConfig;
 import tw.nekomimi.nekogram.NekoConfig;
@@ -120,7 +121,6 @@ public final class SettingsBackupHelper {
         mainconfig.add("round_video_frame_rate");
         mainconfig.add("round_video_video_bitrate");
         mainconfig.add("round_video_composition");
-        mainconfig.add("rounddual_available");
 
         if (!isCloud) mainconfig.add("theme");
         mainconfig.add("selectedAutoNightType");
@@ -151,7 +151,8 @@ public final class SettingsBackupHelper {
         if (!isCloud) {
             spToJSON("nekox_config", configJson, key -> includeApiKeys || (!key.contains("AppId") && !key.contains("AppHash")), includeApiKeys);
         }
-        spToJSON("heartgram_ui", configJson, SettingsBackupHelper::isExportableHeartGramKey, includeApiKeys);
+        var portable = PortablePreferences.exportValues(app.heartgram.HeartGramPrefs.prefs().getAll());
+        configJson.put(PortablePreferences.SECTION, new JSONObject(portable));
         spToJSON("aiConfig", configJson, key -> !"history".equals(key) && (includeApiKeys || (!key.contains("Secret") && !key.contains("Key"))), includeApiKeys);
         if (!isCloud) {
             JSONObject faveStickers = app.exteraless.utils.FaveStickersBackup.export();
@@ -163,15 +164,13 @@ public final class SettingsBackupHelper {
         return configJson.toString(indentSpaces);
     }
 
-    private static boolean isExportableHeartGramKey(String key) {
-        if (key == null) return false;
-        if (key.startsWith("wsproxy_")
-                || "badge_list_cache".equals(key) || "badge_list_etag".equals(key)
-                || "hwid".equals(key) || "rounddual_available".equals(key)) {
-            return false;
-        }
-        return !key.startsWith("token_");
-    }
+    // Existing settings-format sections only. Never let a user-supplied JSON
+    // object name pick an account, player history, auth or other private store.
+    private static final java.util.Set<String> IMPORTABLE_SECTIONS = java.util.Set.of(
+            "userconfing", "mainconfig", "themeconfig", "nkmrcfg", "exteraconfig",
+            "exteraless_notifications", "exteraless_badges", "exteraless_updater",
+            "exteraless_plugin_grants", "systemConfig", "nekox_config", "aiConfig"
+    );
 
     private static void spToJSON(String sp, JSONObject object, Function<String, Boolean> filter) throws JSONException {
         spToJSON(sp, object, filter, true);
@@ -281,7 +280,7 @@ public final class SettingsBackupHelper {
 
         for (Map.Entry<String, JsonElement> element : configJson.entrySet()) {
             String spName = element.getKey();
-            if (app.exteraless.utils.FaveStickersBackup.KEY.equals(spName) || !element.getValue().isJsonObject()) {
+            if (!IMPORTABLE_SECTIONS.contains(spName) || !element.getValue().isJsonObject()) {
                 continue;
             }
             SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences(spName, Activity.MODE_PRIVATE);
@@ -291,7 +290,8 @@ public final class SettingsBackupHelper {
                 if ("nkmrcfg".equals(spName) && isDeviceSpecificPushKey(key)) {
                     continue;
                 }
-                if ("heartgram_ui".equals(spName) && !isExportableHeartGramKey(key)) {
+                if ("mainconfig".equals(spName) && ("rounddual_available".equals(key)
+                        || "rounddual_available_long".equals(key) || "rounddual_available_float".equals(key))) {
                     continue;
                 }
                 if (config.getValue().isJsonArray()) {
@@ -356,7 +356,10 @@ public final class SettingsBackupHelper {
             editor.commit();
         }
         app.exteraless.utils.FaveStickersBackup.restore(configJson.get(app.exteraless.utils.FaveStickersBackup.KEY));
+        int portableRestored = PortablePreferences.apply(
+                app.heartgram.HeartGramPrefs.prefs(), configJson.get(PortablePreferences.SECTION));
         reloadAllConfigs();
+        if (portableRestored > 0) AndroidUtilities.runOnUIThread(MonetHelper::refreshPalette);
         PushListenerController.reconcilePushRegistration();
     }
 

@@ -4,6 +4,8 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.annotation.SuppressLint;
+
+import app.heartgram.chat.RevisionSheet;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -81,6 +83,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
     private static final int OPTION_SAVE_TO_GALLERY = 6;
     private static final int OPTION_SAVE_TO_DOWNLOADS = 7;
     private static final int OPTION_TRANSLATE = 8;
+    private static final int OPTION_COMPARE = 9;
     private final MessageObject messageObject;
     private List<EditedMessage> messages;
     private final ArrayList<MessageObject> messageObjects = new ArrayList<>();
@@ -133,7 +136,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
     public View createView(Context context) {
         long dialogId = messageObject.messageOwner.dialog_id;
         var peer = getMessagesController().getUserOrChat(dialogId);
-        int currentAccount = UserConfig.selectedAccount;
+        int currentAccount = getCurrentAccount();
 
         String name = switch (peer) {
             case null -> getString(R.string.EditsHistoryMenuText);
@@ -316,8 +319,8 @@ public class AyuMessageHistory extends NekoDelegateFragment {
     public boolean onFragmentCreate() {
         super.onFragmentCreate();
 
-        NotificationCenter.getInstance(UserConfig.selectedAccount).addObserver(this, AyuConstants.MESSAGE_EDITED_NOTIFICATION);
-        NotificationCenter.getInstance(UserConfig.selectedAccount).addObserver(this, NotificationCenter.voiceTranscriptionUpdate);
+        NotificationCenter.getInstance(getCurrentAccount()).addObserver(this, AyuConstants.MESSAGE_EDITED_NOTIFICATION);
+        NotificationCenter.getInstance(getCurrentAccount()).addObserver(this, NotificationCenter.voiceTranscriptionUpdate);
 
         return true;
     }
@@ -326,8 +329,8 @@ public class AyuMessageHistory extends NekoDelegateFragment {
     public void onFragmentDestroy() {
         super.onFragmentDestroy();
 
-        NotificationCenter.getInstance(UserConfig.selectedAccount).removeObserver(this, AyuConstants.MESSAGE_EDITED_NOTIFICATION);
-        NotificationCenter.getInstance(UserConfig.selectedAccount).removeObserver(this, NotificationCenter.voiceTranscriptionUpdate);
+        NotificationCenter.getInstance(getCurrentAccount()).removeObserver(this, AyuConstants.MESSAGE_EDITED_NOTIFICATION);
+        NotificationCenter.getInstance(getCurrentAccount()).removeObserver(this, NotificationCenter.voiceTranscriptionUpdate);
         if (scrimPopupWindow != null) {
             scrimPopupWindow.dismiss();
             scrimPopupWindow = null;
@@ -393,13 +396,20 @@ public class AyuMessageHistory extends NekoDelegateFragment {
 
     private void createMenu(View v, float x, float y, int position) {
         final MessageObject msg = (v instanceof ChatMessageCell) ? ((ChatMessageCell) v).getMessageObject() : null;
-        if (msg == null || getParentActivity() == null) {
+        if (msg == null || getParentActivity() == null || position < 0 || position >= filteredMessages.size()) {
             return;
         }
 
         ArrayList<CharSequence> items = new ArrayList<>();
         ArrayList<Integer> options = new ArrayList<>();
         ArrayList<Integer> icons = new ArrayList<>();
+
+        final EditedMessage revision = filteredMessages.get(position);
+        if (RevisionSheet.canCompare(messageObject)) {
+            items.add(RevisionSheet.label());
+            icons.add(R.drawable.msg_edit);
+            options.add(OPTION_COMPARE);
+        }
 
         String textToCopy = msg.messageOwner != null ? msg.messageOwner.message : null;
         if (textToCopy != null && !textToCopy.isEmpty()) {
@@ -465,7 +475,23 @@ public class AyuMessageHistory extends NekoDelegateFragment {
             popupLayout.addView(cell);
             final int pos = position;
             cell.setOnClickListener(v1 -> {
-                if (option == OPTION_DELETE) {
+                if (pos >= filteredMessages.size() || filteredMessages.get(pos) != revision) {
+                    if (scrimPopupWindow != null) scrimPopupWindow.dismiss();
+                    return; // result set changed while the menu was open
+                }
+                if (option == OPTION_COMPARE) {
+                    // The search result may skip edits, so use the unfiltered chronological history.
+                    int index = messages.indexOf(revision);
+                    if (index >= 0 && RevisionSheet.canCompare(messageObject)) {
+                        boolean latest = index + 1 >= messages.size();
+                        TLRPC.Message next = messageObject.messageOwner;
+                        if (!latest) {
+                            next = new TLRPC.TL_message();
+                            AyuMessageUtils.map(messages.get(index + 1), next, getCurrentAccount());
+                        }
+                        RevisionSheet.show(this, messageObject, msg.messageOwner, next, latest);
+                    }
+                } else if (option == OPTION_DELETE) {
                     EditedMessage edited = filteredMessages.get(pos);
                     Utilities.globalQueue.postRunnable(() -> AyuMessagesController.getInstance().deleteRevision(edited.fakeId));
                     if (pos >= 0 && pos < filteredMessages.size()) {
@@ -946,7 +972,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
     private void rebuildMessageObjects() {
         messageObjects.clear();
         for (int i = 0; i < filteredMessages.size(); i++) {
-            messageObjects.add(createMessageObject(filteredMessages.get(i)));
+            messageObjects.add(null); // bind visible revisions lazily; avoid media work on every search keystroke
         }
     }
 
@@ -959,7 +985,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
         MessageObject updated = args != null && args.length > 0 && args[0] instanceof MessageObject ? (MessageObject) args[0] : null;
         long transcriptionId = 0;
         String transcriptionText = null;
-        if (args != null && args.length > 1 && args[1] != null) {
+        if (args != null && args.length > 2 && args[1] instanceof Long && args[2] instanceof String) {
             transcriptionId = (Long) args[1];
             transcriptionText = (String) args[2];
         }

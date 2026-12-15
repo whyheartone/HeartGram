@@ -135,7 +135,7 @@ public final class PlayerColors {
     public static int noCoverSeed(Theme.ResourcesProvider resourcesProvider) {
         Theme.ThemeInfo theme = Theme.getActiveTheme();
         if (Build.VERSION.SDK_INT >= 31 && theme != null && theme.isMonet()) {
-            Integer monet = MonetHelper.getColorOrNull("a1_500");
+            Integer monet = MonetHelper.getUiAccentColorOrNull("a1_500");
             if (monet != null && Color.alpha(monet) != 0) {
                 return monet | 0xff000000;
             }

@@ -98,7 +98,7 @@ public class GLIconTextureView extends TextureView implements TextureView.Surfac
         super(context);
 
         this.type = type;
-        animationsCount = type == Icon3D.TYPE_COIN || type == Icon3D.TYPE_DIAMOND || type == Icon3D.TYPE_DEAL || type == Icon3D.TYPE_HEART ? 1 : 5;
+        animationsCount = type == Icon3D.TYPE_COIN || type == Icon3D.TYPE_DIAMOND || type == Icon3D.TYPE_DEAL || isHeart() ? 1 : 5;
         idleDelay = type == Icon3D.TYPE_DIAMOND ? 0 : 2000;
         setOpaque(false);
         setRenderer(new GLIconRenderer(context, style, type));
@@ -241,6 +241,14 @@ public class GLIconTextureView extends TextureView implements TextureView.Surfac
     @Override
     public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) {
         startThread(surface, width, height);
+    }
+
+    private boolean isHeart() {
+        return type == Icon3D.TYPE_HEART || type == Icon3D.TYPE_SUPPORT_HEART;
+    }
+
+    private boolean failOnRenderError() {
+        return type == Icon3D.TYPE_DIAMOND || type == Icon3D.TYPE_SUPPORT_HEART;
     }
 
     protected boolean preferGles3() {
@@ -507,8 +515,8 @@ public class GLIconTextureView extends TextureView implements TextureView.Surfac
         }
         checkGlError();
         boolean swapped = mEgl.eglSwapBuffers(mEglDisplay, mEglSurface);
-        if (!swapped && type == Icon3D.TYPE_DIAMOND) {
-            throw new IllegalStateException("Diamond buffer swap failed: " + mEgl.eglGetError());
+        if (!swapped && failOnRenderError()) {
+            throw new IllegalStateException("3D icon buffer swap failed: " + mEgl.eglGetError());
         }
     }
 
@@ -544,8 +552,8 @@ public class GLIconTextureView extends TextureView implements TextureView.Surfac
     private void checkGlError() {
         final int error = mGl.glGetError();
         if (error != GL11.GL_NO_ERROR) {
-            if (type == Icon3D.TYPE_DIAMOND) {
-                throw new IllegalStateException("Diamond GL error: 0x" + Integer.toHexString(error));
+            if (failOnRenderError()) {
+                throw new IllegalStateException("3D icon GL error: 0x" + Integer.toHexString(error));
             }
         }
     }
@@ -828,7 +836,7 @@ public class GLIconTextureView extends TextureView implements TextureView.Surfac
             v1.setDuration(12000);
             v1.setInterpolator(new LinearInterpolator());
             animatorSet.playTogether(v1);
-        } else if (i == 0 && type != Icon3D.TYPE_COIN && type != Icon3D.TYPE_DEAL && type != Icon3D.TYPE_HEART) {
+        } else if (i == 0 && type != Icon3D.TYPE_COIN && type != Icon3D.TYPE_DEAL && !isHeart()) {
             int a = 48;
 
             ValueAnimator v1 = ValueAnimator.ofFloat(mRenderer.angleY, a);
@@ -845,7 +853,7 @@ public class GLIconTextureView extends TextureView implements TextureView.Surfac
             animatorSet.playTogether(v1, v2);
         } else {
             int dg = 485;
-            if (type == Icon3D.TYPE_COIN || type == Icon3D.TYPE_DEAL || type == Icon3D.TYPE_HEART) {
+            if (type == Icon3D.TYPE_COIN || type == Icon3D.TYPE_DEAL || isHeart()) {
                 dg = 360;
             }
             int a = dg;

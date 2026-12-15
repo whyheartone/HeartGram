@@ -297,6 +297,65 @@ public class MonetHelper {
         put("on_tertiary_fixed_variant", "a3:30");
     }};
 
+    private static final HashMap<Integer, Integer> fixedTones = new HashMap<>();
+    static {
+        // Legacy Android palette shade IDs encode a tone, not the current wallpaper color.
+        for (String palette : tonalPalettes.values()) {
+            for (Integer tone : toneToShade.keySet()) {
+                Integer id = ids.get(palette + "_" + toneToShade.get(tone));
+                if (id != null) fixedTones.put(id, tone);
+            }
+        }
+    }
+
+    private static String themeScope(String key, String token) {
+        if (key.startsWith("chat_out") || key.equals("chat_messageTextOut") || key.equals("chat_messageLinkOut")) {
+            return "monet_bubbles";
+        }
+        if (key.startsWith("chat_wallpaper") || key.startsWith("chat_inBubble")
+                || key.equals("dialogBackground") || key.equals("dialogBackgroundGray")
+                || key.equals("windowBackgroundWhite") || key.equals("windowBackgroundGray")
+                || key.equals("actionBarDefault") || key.equals("actionBarDefaultSubmenuBackground")
+                || token.startsWith("n1_") || token.startsWith("n2_") || token.startsWith("neutral")
+                || token.startsWith("surface_") || token.startsWith("on_surface_")
+                || token.startsWith("background_") || token.startsWith("on_background_")
+                || token.startsWith("outline")) {
+            return "monet_panels";
+        }
+        return "monet_accents";
+    }
+
+    public static boolean isBuiltInAsset(String assetName) {
+        return "monet_light.attheme".equals(assetName) || "monet_dark.attheme".equals(assetName)
+                || "monet_amoled.attheme".equals(assetName) || "monet_light_gram.attheme".equals(assetName)
+                || "monet_dark_gram.attheme".equals(assetName) || "monet_amoled_gram.attheme".equals(assetName);
+    }
+
+    private static boolean scopeEnabled(String scope) {
+        return ApplicationLoader.applicationContext == null
+                || app.heartgram.HeartGramPrefs.prefs().getBoolean(scope, true);
+    }
+
+    public static Integer getThemeColorOrNull(String token, String key) {
+        return getColorOrNull(token, key, scopeEnabled(themeScope(key, token)));
+    }
+
+    public static int getThemePreviewColor(String token, String key) {
+        Integer value = getThemeColorOrNull(token, key);
+        return value != null ? value : 0;
+    }
+
+    public static int getUiAccentColor(String token) {
+        Integer value = getUiAccentColorOrNull(token);
+        return value != null ? value : 0;
+    }
+
+    public static Integer getUiAccentColorOrNull(String token) {
+        Theme.ThemeInfo active = Theme.getActiveTheme();
+        return getColorOrNull(token, null,
+                active == null || !active.isMonet() || scopeEnabled("monet_accents"));
+    }
+
     private static final Pattern MODIFIER_PATTERN = Pattern.compile("^([^(]+)\\(([^)]+)\\)?$");
     private static final String ACTION_OVERLAY_CHANGED = "android.intent.action.OVERLAY_CHANGED";
     private static final HashMap<String, Integer> tokenCache = new HashMap<>();
@@ -319,6 +378,10 @@ public class MonetHelper {
     }
 
     public static Integer getColorOrNull(String color, String key) {
+        return getColorOrNull(color, key, true);
+    }
+
+    private static Integer getColorOrNull(String color, String key, boolean dynamic) {
         try {
             String rawColor = color == null ? "" : color.trim();
             if (rawColor.isEmpty()) {
@@ -370,7 +433,7 @@ public class MonetHelper {
                 }
             }
 
-            Integer resolved = resolveToken(rawColor);
+            Integer resolved = resolveToken(rawColor, dynamic);
             if (resolved == null) {
                 return null;
             }
@@ -389,7 +452,7 @@ public class MonetHelper {
             if (alpha != 100) {
                 value = ColorUtils.setAlphaComponent(value, (int) (alpha * 2.55f));
             }
-            if (key != null && LINK_TEXT_KEYS.contains(key) && isAccentToken(rawColor) && isAccentPaletteNeutral()) {
+            if (dynamic && key != null && LINK_TEXT_KEYS.contains(key) && isAccentToken(rawColor) && isAccentPaletteNeutral()) {
                 return makeChromaticLink(value);
             }
             return value;
@@ -407,21 +470,22 @@ public class MonetHelper {
         }
     }
 
-    private static Integer resolveToken(String token) {
+    private static Integer resolveToken(String token, boolean dynamic) {
+        String cacheKey = dynamic ? token : "fixed:" + token;
         final int generation;
         synchronized (tokenCache) {
             generation = cacheGeneration;
-            Integer cached = tokenCache.get(token);
+            Integer cached = tokenCache.get(cacheKey);
             if (cached != null) {
                 return cached;
             }
         }
-        Integer resolved = computeToken(token);
+        Integer resolved = computeToken(token, dynamic);
         if (resolved != null) {
             synchronized (tokenCache) {
                 // A background .attheme parse can finish after a seed or overlay change.
                 if (generation == cacheGeneration) {
-                    tokenCache.put(token, resolved);
+                    tokenCache.put(cacheKey, resolved);
                 }
             }
         }
@@ -466,18 +530,39 @@ public class MonetHelper {
         refreshPalette();
     }
 
-    private static void refreshPalette() {
+    public static void refreshPalette() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
         invalidateCache();
         Theme.refreshMonetPreviews();
         Theme.ThemeInfo active = Theme.getActiveTheme();
         if (active == null || !active.isMonet()) return;
         boolean night = Theme.isCurrentThemeNight();
-        Theme.applyTheme(active, night);
+        Theme.refreshActiveMonetColors();
+        // Rebind existing fragments; null means do not re-save/reselect the theme.
         NotificationCenter.getGlobalInstance().postNotificationName(
-                NotificationCenter.needSetDayNightTheme, active, night, null, -1);
+                NotificationCenter.needSetDayNightTheme, null, night, null, -1);
     }
 
     private static int paletteColor(String palette, int id) {
+        return paletteColor(palette, id, true);
+    }
+
+    private static int paletteColor(String palette, int id, boolean dynamic) {
+        if (!dynamic) {
+            Integer tone = fixedTones.get(id);
+            if (tone != null) {
+                // Wallpaper-independent, muted blue reference. Keep each role's tone to
+                // preserve the contrast pairs and the classic/dark/AMOLED distinctions.
+                double chroma = switch (palette) {
+                    case "a1" -> 45;
+                    case "a2" -> 14;
+                    case "a3" -> 26;
+                    case "n1", "n2" -> 0;
+                    default -> 0;
+                };
+                return Hct.from("a3".equals(palette) ? 312 : 252, chroma, tone).toInt();
+            }
+        }
         int system = ApplicationLoader.applicationContext.getColor(id);
         int seed = customSeed();
         if (seed == 0) return system;
@@ -495,13 +580,13 @@ public class MonetHelper {
         return Hct.from(hue, chroma, Hct.fromInt(system).getTone()).toInt();
     }
 
-    private static Integer computeToken(String token) {
+    private static Integer computeToken(String token, boolean dynamic) {
         if (token.startsWith("monet_")) {
-            return resolveToken(token.substring(6));
+            return resolveToken(token.substring(6), dynamic);
         }
         Integer harmonized = harmonizedColors.get(token);
         if (harmonized != null) {
-            return harmonizeColor(harmonized);
+            return harmonizeColor(harmonized, dynamic);
         }
         Integer constant = constantColors.get(token);
         if (constant != null) {
@@ -510,14 +595,14 @@ public class MonetHelper {
 
         Integer id = ids.get(token);
         if (id != null) {
-            return paletteColor(token.split("_", 2)[0], id);
+            return paletteColor(token.split("_", 2)[0], id, dynamic);
         }
 
         Integer avatarBaseColor = avatarBaseColors.get(token);
         if (avatarBaseColor != null) {
-            int harmonizedColor = getHarmonizedAvatarColor(avatarBaseColor);
+            int harmonizedColor = harmonizeColor(avatarBaseColor, dynamic);
             if (token.startsWith("monetAvatarNameDark")) {
-                return softenColorForDarkText(harmonizedColor);
+                return softenColorForDarkText(harmonizedColor, dynamic);
             }
             return harmonizedColor;
         }
@@ -525,12 +610,12 @@ public class MonetHelper {
         Integer materialColor = materialColors.get(token);
         if (materialColor != null) {
             if (token.startsWith("mRed") || token.startsWith("mGreen")) {
-                return harmonizeColor(materialColor);
+                return harmonizeColor(materialColor, dynamic);
             }
             return materialColor;
         }
 
-        Integer role = resolveRole(token);
+        Integer role = resolveRole(token, dynamic);
         if (role != null) {
             return role;
         }
@@ -556,22 +641,22 @@ public class MonetHelper {
             if (shadeId == null) {
                 return null;
             }
-            return paletteColor(tonalPalette, shadeId);
+            return paletteColor(tonalPalette, shadeId, dynamic);
         }
 
         Integer seed = paletteSeeds.get(prefix);
         if (seed != null && number >= 0 && number <= 100) {
-            return getCustomPaletteColor(seed, number);
+            return getCustomPaletteColor(seed, number, dynamic);
         }
 
-        Integer base = resolveToken(prefix);
+        Integer base = resolveToken(prefix, dynamic);
         if (base != null) {
             return darkenByPercent(base, number);
         }
         return null;
     }
 
-    private static Integer resolveRole(String token) {
+    private static Integer resolveRole(String token, boolean dynamic) {
         String mode;
         if (token.endsWith("_light")) {
             mode = "light";
@@ -579,7 +664,7 @@ public class MonetHelper {
             mode = "dark";
         } else {
             String fixed = fixedRoles.get(token);
-            return fixed == null ? null : resolveRoleTone(fixed);
+            return fixed == null ? null : resolveRoleTone(fixed, dynamic);
         }
 
         String role = token.substring(0, token.length() - mode.length() - 1);
@@ -588,11 +673,11 @@ public class MonetHelper {
             return null;
         }
 
-        Integer framework = customSeed() == 0 ? resolveFrameworkRole(role, mode) : null;
+        Integer framework = dynamic && customSeed() == 0 ? resolveFrameworkRole(role, mode) : null;
         if (framework != null) {
             return framework;
         }
-        return resolveRoleTone(tone);
+        return resolveRoleTone(tone, dynamic);
     }
 
     private static Boolean frameworkRolesTrusted;
@@ -623,7 +708,7 @@ public class MonetHelper {
                 continue;
             }
             Integer framework = readFrameworkRole(probe[0], probe[1]);
-            Integer computed = resolveRoleTone(descriptor);
+            Integer computed = resolveRoleTone(descriptor, true);
             if (framework == null || computed == null) {
                 continue;
             }
@@ -681,7 +766,7 @@ public class MonetHelper {
         }
     }
 
-    private static Integer resolveRoleTone(String descriptor) {
+    private static Integer resolveRoleTone(String descriptor, boolean dynamic) {
         int separator = descriptor.indexOf(':');
         String palette = descriptor.substring(0, separator);
         int tone = Integer.parseInt(descriptor.substring(separator + 1));
@@ -692,14 +777,14 @@ public class MonetHelper {
             if (shadeId == null) {
                 return null;
             }
-            return paletteColor(palette, shadeId);
+            return paletteColor(palette, shadeId, dynamic);
         }
 
         Integer keyId = ids.get(palette + "_600");
         if (keyId == null) {
             return null;
         }
-        return setLuminance(paletteColor(palette, keyId), tone);
+        return setLuminance(paletteColor(palette, keyId, dynamic), tone);
     }
 
     private static int setLuminance(int color, double luminance) {
@@ -710,8 +795,8 @@ public class MonetHelper {
         return Hct.from(source.getHue(), source.getChroma(), luminance).toInt();
     }
 
-    private static int getCustomPaletteColor(int seed, int tone) {
-        int accentColor = paletteColor("a1", android.R.color.system_accent1_500);
+    private static int getCustomPaletteColor(int seed, int tone, boolean dynamic) {
+        int accentColor = paletteColor("a1", android.R.color.system_accent1_500, dynamic);
         Hct source = Hct.fromInt(Blend.harmonize(seed, accentColor));
         Hct target = Hct.fromInt(accentColor);
         Hct matched = Hct.fromInt(
@@ -719,18 +804,21 @@ public class MonetHelper {
         return Hct.from(matched.getHue(), matched.getChroma(), tone).toInt();
     }
 
-    private static int getHarmonizedAvatarColor(int baseColor) {
-        return harmonizeColor(baseColor);
+    public static int harmonizeColor(int baseColor) {
+        Theme.ThemeInfo active = Theme.getActiveTheme();
+        boolean dynamic = active == null || !active.isMonet() || scopeEnabled("monet_accents");
+        return harmonizeColor(baseColor, dynamic);
     }
 
-    public static int harmonizeColor(int baseColor) {
-        int accentColor = paletteColor("a1", android.R.color.system_accent1_600);
+    private static int harmonizeColor(int baseColor, boolean dynamic) {
+        int accentColor = paletteColor("a1", android.R.color.system_accent1_600, dynamic);
         return Blend.harmonize(baseColor, accentColor);
     }
 
-    private static int softenColorForDarkText(int color) {
-        int neutralTextColor = ApplicationLoader.applicationContext.getColor(
-                android.R.color.system_neutral1_50);
+    private static int softenColorForDarkText(int color, boolean dynamic) {
+        int neutralTextColor = dynamic
+                ? ApplicationLoader.applicationContext.getColor(android.R.color.system_neutral1_50)
+                : paletteColor("n1", android.R.color.system_neutral1_50, false);
         return ColorUtils.blendARGB(color, neutralTextColor, DARK_NAME_SOFTEN_RATIO);
     }
 

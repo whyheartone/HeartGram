@@ -8,6 +8,8 @@
 
 package org.telegram.ui.Adapters;
 
+import app.heartgram.search.FolderPreviewSettings;
+
 import static org.telegram.messenger.LocaleController.formatPluralString;
 import static org.telegram.messenger.LocaleController.getString;
 
@@ -1066,7 +1068,12 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                     } else {
                         cell.setCustomMessage(null);
                     }
-                    cell.setDialog(dialog, dialogsType, folderId);
+                    MessagesController.DialogFilter previewFilter = getCurrentFilter();
+                    boolean detailedPreview = parentFragment != null && parentFragment.isMainFolderList()
+                            && (dialogsType == DialogsActivity.DIALOGS_TYPE_DEFAULT || previewFilter != null)
+                            && !(dialog instanceof TLRPC.TL_dialogFolder || dialog instanceof TLRPC.TL_dialogCommunity)
+                            && FolderPreviewSettings.isDetailed(currentAccount, previewFilter == null ? 0 : previewFilter.id);
+                    cell.setDialog(dialog, dialogsType, folderId, detailedPreview);
                     cell.checkHeight();
                     if (cell.collapsed != collapsedView) {
                         cell.collapsed = collapsedView;

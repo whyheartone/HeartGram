@@ -94,8 +94,6 @@ if (nativeTarget == 'SKIP') {
 
 android {
     defaultConfig.applicationId = APP_PACKAGE
-    // имя пакета для ярлыков рабочего стола (в xml нельзя подставлять applicationId напрямую)
-    defaultConfig.resValue 'string', 'hg_app_package', APP_PACKAGE
 
     // IWidgetEngine: the widget engine's isolated process (WidgetEngineService).
     buildFeatures {
@@ -312,8 +310,35 @@ android {
     namespace = 'org.telegram.messenger'
 }
 
+// System-server parses static shortcut intents outside the app's resource context.
+// Materialize literal component packages for each APK, including side-by-side test IDs.
+abstract class GenerateHeartGramShortcuts extends DefaultTask {
+    @InputFile
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract RegularFileProperty getShortcutTemplate()
+
+    @Input
+    abstract Property<String> getTargetPackage()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @TaskAction
+    void generate() {
+        def out = outputDirectory.file('xml/shortcuts.xml').get().asFile
+        out.parentFile.mkdirs()
+        out.setText(shortcutTemplate.get().asFile.getText('UTF-8')
+                .replace('@APP_PACKAGE@', targetPackage.get()), 'UTF-8')
+    }
+}
+
 androidComponents {
     onVariants(selector().all()) { variant ->
+        def generateShortcuts = tasks.register("generate${variant.name.capitalize()}HeartGramShortcuts", GenerateHeartGramShortcuts) {
+            shortcutTemplate.set(layout.projectDirectory.file('src/main/shortcutTemplate/shortcuts.xml'))
+            targetPackage.set(variant.applicationId)
+        }
+        variant.sources.res.addGeneratedSourceDirectory(generateShortcuts) { it.outputDirectory }
         variant.outputs.forEach { output ->
             String gramName = 'HeartGram'
             String first = String.format('%s-v%s(%s)', gramName, verName, verCode)

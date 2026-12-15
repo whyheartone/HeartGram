@@ -103,7 +103,7 @@ def test_palette_resume_and_switch_cache(tmp_path):
         public static class ThemeInfo { public boolean isMonet(){return monet;} }
         public static ThemeInfo getActiveTheme(){return new ThemeInfo();}
         public static boolean isCurrentThemeNight(){return false;}
-        public static void applyTheme(ThemeInfo info,boolean night){applies++;}
+        public static void refreshActiveMonetColors(){applies++;}
         public static void refreshMonetPreviews(){previews++;}
         public static int getColor(int k, ResourcesProvider p){return k==1?surface:k;}
         public static boolean isCurrentThemeMonet(ResourcesProvider p){return monet;}''')
@@ -113,6 +113,8 @@ def test_palette_resume_and_switch_cache(tmp_path):
         static int value;
         public static HeartGramPrefs prefs(){return new HeartGramPrefs();}
         public int getInt(String k,int d){return value;}
+        public static final java.util.Map<String, Boolean> scopes = new java.util.HashMap<>();
+        public boolean getBoolean(String k,boolean d){return scopes.getOrDefault(k,d);}
         public HeartGramPrefs edit(){return this;}
         public HeartGramPrefs putInt(String k,int v){value=v;return this;} public void apply(){}''')
     (tmp_path / 'PaletteCheck.java').write_text('''
@@ -156,7 +158,40 @@ def test_palette_resume_and_switch_cache(tmp_path):
             assert getColor("secondary_container_dark")==80 : "old cache write after invalidation";
             assert (getColor("n1_800_75")&255)==75;
             assert (getColor("a2_700(a=60)")>>>24)==153;
+            var scopes=app.heartgram.HeartGramPrefs.scopes;
+            String token="secondary_container_dark";
+            assert getThemeColorOrNull(token, "dialogBackground")==80;
+            assert getThemeColorOrNull(token, "chat_outBubble")==80;
+            assert getThemeColorOrNull(token, "actionBarTabActiveText")==80;
+            assert getThemeColorOrNull(token, "chat_messageTextOut")==80;
+            scopes.put("monet_bubbles",false);
+            refreshPalette();
+            int fixed=getThemeColorOrNull(token, "chat_outBubble");
+            assert fixed!=80;
+            assert getThemeColorOrNull(token, "chat_messageTextOut")==fixed;
+            assert getThemeColorOrNull(token, "dialogBackground")==80;
+            assert getThemeColorOrNull(token, "actionBarTabActiveText")==80;
+            assert getColorOrNull(token,"chat_outBubble")==80 : "external themes are unaffected";
+            scopes.put("monet_panels",false);
+            refreshPalette();
+            assert getThemeColorOrNull(token, "dialogBackground")==fixed;
+            assert getThemeColorOrNull(token, "chat_inBubble")==fixed;
+            assert getThemeColorOrNull(token, "actionBarTabActiveText")==80;
+            scopes.put("monet_accents",false);
+            refreshPalette();
+            assert getThemeColorOrNull(token, "actionBarTabActiveText")==fixed;
+            assert getUiAccentColor(token)==fixed;
+            ctx.colors[id]=25;
+            refreshMonetThemeIfChanged();
+            assert getThemeColorOrNull(token, "chat_outBubble")==fixed;
+            assert getColorOrNull(token,"chat_outBubble")==25;
+            scopes.clear();
+            refreshPalette();
+            assert getThemeColorOrNull(token, "chat_outBubble")==25;
+            int applied = Theme.applies;
             android.os.Build.VERSION.SDK_INT=24;
+            refreshPalette();
+            assert Theme.applies == applied;
             assert selectedThumbColor(3,null)==3;
             for(int i=0;i<100;i++){
                 assert unselectedTrackColor(4,null)==90;

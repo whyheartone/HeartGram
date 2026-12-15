@@ -83,6 +83,12 @@ class Regression {
     static class MessagesController { static SharedPreferences getGlobalMainSettings(){return new SharedPreferences();} }
     static class MediaController {
         static MediaController Instance;
+        static class InactiveSleepTimer {
+            int account() { return -1; }
+            long remaining() { return 0; }
+            boolean checkExpired() { return false; }
+        }
+        final InactiveSleepTimer musicSleepTimer = new InactiveSleepTimer();
         VideoPlayer audioPlayer, videoPlayer;
         Runnable progressTimer;
         final Object progressTimerSync = new Object();

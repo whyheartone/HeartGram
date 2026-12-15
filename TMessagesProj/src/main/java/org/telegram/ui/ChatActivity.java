@@ -17,6 +17,7 @@ import com.exteragram.messenger.messageexport.MessageExport;
 import com.exteragram.messenger.messageexport.ui.MessageExportSheet;
 import com.exteragram.messenger.utils.system.SystemUtils;
 
+import app.heartgram.chat.ReadingPositions;
 import app.exteraless.chats.DeletedReplyQuote;
 import app.exteraless.chats.LinkedCustomEmoji;
 import app.exteraless.OpenExteraConfig;
@@ -842,6 +843,7 @@ public class ChatActivity extends BaseFragment implements
     private String searchingHashtag;
     private int hashtagSearchSelectedIndex;
     private int searchLastCount;
+    private boolean showingSearchAlternative;
     private int searchLastIndex;
     private UndoView undoView;
     private UndoView topUndoView;
@@ -1158,6 +1160,8 @@ public class ChatActivity extends BaseFragment implements
     private boolean needSelectFromMessageId;
     private int returnToMessageId;
     private final Stack<Integer> returnToMessageIdsStack = new Stack<>();
+    private final ReadingPositions readingPositions = new ReadingPositions();
+    private Bulletin readingBulletin;
     private int returnToLoadIndex;
     private int createUnreadMessageAfterId;
     private boolean createUnreadMessageAfterIdLoading;
@@ -1424,6 +1428,8 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_APPLY_LOCALIZATION_OR_THEME = 5;
     public final static int OPTION_SHARE = 6;
     public final static int OPTION_SAVE_TO_GALLERY2 = 7;
+    private static final int OPTION_HG_VOICE_MARKS = 880104;
+    private static final int OPTION_HG_SECOND_PLACE = 880105;
     public final static int OPTION_REPLY = 8;
     public final static int OPTION_ADD_TO_STICKERS_OR_MASKS = 9;
     public final static int OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC = 10;
@@ -1503,6 +1509,7 @@ public class ChatActivity extends BaseFragment implements
     };
 
     private final DialogInterface.OnCancelListener postponedScrollCancelListener = dialog -> {
+        readingPositions.cancel();
         postponedScrollIsCanceled = true;
         postponedScrollMessageId = 0;
         nextScrollToMessageId = 0;
@@ -3698,6 +3705,9 @@ public class ChatActivity extends BaseFragment implements
     }
 
     public void resetForReload() {
+        getMediaDataController().cancelHeartGramSearch(classGuid);
+        cancelReadingMove();
+        readingPositions.clear();
         getConnectionsManager().cancelRequestsForGuid(classGuid);
         getMessagesStorage().cancelTasksForGuid(classGuid);
         classGuid = ConnectionsManager.generateClassGuid();
@@ -3848,6 +3858,9 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onFragmentDestroy() {
+        cancelReadingMove();
+        readingPositions.clear();
+        getMediaDataController().cancelHeartGramSearch(classGuid);
         app.exteraless.plugins.menus.MenuInjector.releaseMessageMenu(this);
         app.exteraless.plugins.PluginViewProxies.release(fragmentView);
         AndroidUtilities.cancelRunOnUIThread(addToChatsOfferEnd); // [NEWS-ADD-CHATS]
@@ -5990,7 +6003,7 @@ public class ChatActivity extends BaseFragment implements
                             fragment.setDelegate(ChatActivity.this);
                             presentFragment(fragment);
                         } else {
-                            showFieldPanelForReply(getSlidingMessageObject());
+                            showHeartGramReply(getSlidingMessageObject());
                         }
                     }
                     endTrackingX = slidingViewGetOffsetX();
@@ -6457,11 +6470,13 @@ public class ChatActivity extends BaseFragment implements
                     drawChatBackgroundElements(canvas);
                     super.dispatchDraw(canvas);
                     drawChatForegroundElements(canvas);
+                    ChatMessageCell.drawHeartGramReplyThread(this, canvas);
                     canvas.restoreToCount(restoreToCount);
                 } else {
                     drawChatBackgroundElements(canvas);
                     super.dispatchDraw(canvas);
                     drawChatForegroundElements(canvas);
+                    ChatMessageCell.drawHeartGramReplyThread(this, canvas);
                 }
                 canvas.restore();
             }
@@ -7718,6 +7733,7 @@ public class ChatActivity extends BaseFragment implements
                         wasManualScroll = true;
                         scrollingChatListView = true;
                     } else if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
+                        if (readingPositions.request(postponedScrollToLastMessageQueryIndex) != null) cancelReadingMove();
                         if (NekoConfig.hideKeyboardOnChatScroll.Bool()) {
                             if (isKeyboardVisible()) {
                                 AndroidUtilities.hideKeyboard(getParentActivity().getCurrentFocus());
@@ -9904,6 +9920,7 @@ public class ChatActivity extends BaseFragment implements
                     updateSearchUpDownButtonVisibility(true);
                     updatePagedownButtonVisibility(true);
                     searchingQuery = searchItem.getSearchField().getText().toString();
+                    getMediaDataController().setHeartGramSearchSnapshot(classGuid, ChatActivity.this.messages);
                     getMediaDataController().searchMessagesInChat(searchingQuery, dialog_id, mergeDialogId, classGuid, 0, threadMessageId, false, searchingUserMessages, searchingChatMessages, !TextUtils.isEmpty(searchingQuery) || searchingReaction != null, searchingReaction, searchingType);
                     AndroidUtilities.hideKeyboard(searchItem.getSearchField());
                     return true;
@@ -10210,6 +10227,7 @@ public class ChatActivity extends BaseFragment implements
     public void hitSearch() {
         searchWas = true;
         updateSearchButtons(0, 0, -1);
+        getMediaDataController().setHeartGramSearchSnapshot(classGuid, ChatActivity.this.messages);
         getMediaDataController().searchMessagesInChat(searchingQuery, dialog_id, mergeDialogId, classGuid, 0, threadMessageId, searchingUserMessages, searchingChatMessages, searchingReaction, searchingType);
         searchItemVisible = searching = !TextUtils.isEmpty(searchingQuery) || searchingReaction != null;
         updateBottomOverlay();
@@ -12211,7 +12229,8 @@ public class ChatActivity extends BaseFragment implements
         searchExpandList.adaptWidth = false;
         searchExpandList.setPadding(dp(15.33f), 0, dp(15.33f), 0);
         searchExpandList.setOnClickListener(v -> {
-            toggleMesagesSearchListView();
+            if (searchLastCount > 0) toggleMesagesSearchListView();
+            else if (showingSearchAlternative) offerHeartGramSearchAlternative();
         });
         searchExpandList.setAlpha(0.5f);
         searchExpandList.setClickable(false);
@@ -12305,6 +12324,7 @@ public class ChatActivity extends BaseFragment implements
                         updateSearchUpDownButtonVisibility(true);
                         updatePagedownButtonVisibility(true);
                         searchingQuery = searchItem.getSearchField().getText().toString();
+                        getMediaDataController().setHeartGramSearchSnapshot(classGuid, ChatActivity.this.messages);
                         getMediaDataController().searchMessagesInChat(searchingQuery, dialog_id, mergeDialogId, classGuid, 0, threadMessageId, searchingUserMessages, searchingChatMessages, searchingReaction, searchingType);
                     });
                     if (searchingType == filter.second) {
@@ -12325,7 +12345,196 @@ public class ChatActivity extends BaseFragment implements
 
     private boolean forceScrollToMessageBottom;
 
+    private ReadingPositions.Scope readingScope() {
+        if (chatListView == null || chatLayoutManager == null || chatAdapter == null || chatAdapter.isFiltered
+                || chatMode != MODE_DEFAULT || currentAccount != UserConfig.selectedAccount
+                || dialog_id == 0 || getParentActivity() == null || isRemovingFromStack()
+                || isInPreviewMode() || isSecretChat() || isFeedSearch() || isPeerNoForwards()
+                || getMessagesController().isPeerNoForwards(dialog_id)) return null;
+        long user = getUserConfig().getClientUserId();
+        return user == 0 ? null : new ReadingPositions.Scope(currentAccount, user, dialog_id, threadMessageId, classGuid);
+    }
+
+    private boolean readableAnchor(MessageObject message) {
+        if (message == null || message.currentAccount != currentAccount || message.messageOwner == null
+                || message.getId() <= 0 || message.isDateObject || message.isSponsored() || message.deleted
+                || message.scheduled || message.isAyuDeleted() || message.isEphemeral() || message.isSecretMedia()
+                || message.isVoiceOnce() || message.isRoundOnce() || message.messageOwner.noforwards
+                || message.messageOwner.ttl != 0 || message.messageOwner.ttl_period != 0 || message.messageOwner.destroyTime != 0
+                || message.messageOwner.media != null && message.messageOwner.media.ttl_seconds != 0) return false;
+        // The native loader remaps a thread's root ID to a synthetic row. Choose
+        // a real reply as our position rather than accidentally switching thread.
+        if (isThreadChat() && message.getId() == threadMessageId) return false;
+        long source = message.getDialogId();
+        return source == dialog_id || source != 0 && source == mergeDialogId;
+    }
+
+    // Only on a deliberate jump or private mark, never per frame. Capture the nearest
+    // stable, visible bubble and the exact decorated-start coordinate used by our
+    // custom LinearLayoutManager (including negative offsets inside a tall message).
+    private ReadingPositions.Mark captureReadingPosition(boolean personal) {
+        if (!app.heartgram.HeartGramPrefs.prefs().getBoolean(personal ? "personal_chat_pin" : "jump_undo", !personal)
+                || paused || chatListView == null || chatListView.isFastScrollAnimationRunning()
+                || chatLayoutManager == null || chatLayoutManager.hasPendingScrollPosition()) return null;
+        ReadingPositions.Scope scope = readingScope();
+        if (scope == null) return null;
+        final int top = (int) chatListViewPaddingTop;
+        final int bottom = chatListView.getHeight() - chatListView.getPaddingBottom();
+        long distance = Long.MAX_VALUE;
+        ReadingPositions.Mark result = null;
+        for (int i = 0; i < chatListView.getChildCount(); i++) {
+            View view = chatListView.getChildAt(i);
+            if (!(view instanceof ChatMessageCell cell) || view.getBottom() <= top || view.getTop() >= bottom
+                    || chatListView.getChildAdapterPosition(view) == RecyclerView.NO_POSITION) continue;
+            MessageObject message = cell.getMessageObject();
+            if (!readableAnchor(message)) continue;
+            if (message.getGroupId() != 0) {
+                MessageObject.GroupedMessages group = groupedMessagesMap.get(message.getGroupId());
+                if (group == null || group.findPrimaryMessageObject() != message) continue;
+            }
+            long score = Math.abs((long) view.getTop() + view.getBottom() - top - bottom);
+            if (score >= distance) continue;
+            distance = score;
+            int margin = view.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp ? lp.topMargin : 0;
+            int offset = chatLayoutManager.getDecoratedTop(view) - margin - top;
+            result = new ReadingPositions.Mark(scope, message.getDialogId(), message.getId(), offset);
+        }
+        return result;
+    }
+
+    private void stopReadingRestore(ReadingPositions.Move move) {
+        if (move == null || !move.restores() || move.request() <= 0
+                || move.request() != postponedScrollToLastMessageQueryIndex) return;
+        // Only our own restoration. Normal jumps, pinning and the Telegram back stack
+        // continue to use their existing cancellation path.
+        waitingForLoad.remove(Integer.valueOf(move.request()));
+        postponedScrollToLastMessageQueryIndex = 0;
+        postponedScrollMessageId = 0;
+        postponedScrollIsCanceled = true;
+        startLoadFromMessageId = 0;
+        if (progressDialog != null) progressDialog.dismiss();
+        resetProgressDialogLoading();
+        showPinnedProgress(false);
+    }
+
+    private void cancelReadingMove() {
+        stopReadingRestore(readingPositions.cancel());
+        if (readingBulletin != null) readingBulletin.hide();
+        readingBulletin = null;
+    }
+
+    private void startReadingJump(ReadingPositions.Mark origin, int firstRequest) {
+        if (origin == null) return;
+        int query = postponedScrollToLastMessageQueryIndex >= firstRequest ? postponedScrollToLastMessageQueryIndex : 0;
+        ReadingPositions.Move move = readingPositions.begin(query, origin, null);
+        if (query == 0) finishReadingMove(move, 0, 0);
+    }
+
+    private void finishReadingMove(ReadingPositions.Move move, long source, int id) {
+        if (move == null) return;
+        ReadingPositions.Mark mark = readingPositions.arrived(move, readingScope(), source, id);
+        if (mark != null) showReadingPosition(mark, move.swaps());
+    }
+
+    private void showReadingPosition(ReadingPositions.Mark mark, boolean personal) {
+        getNotificationCenter().doOnIdle(() -> {
+            if (paused || !mark.matches(readingScope())
+                    || (personal ? readingPositions.second(mark.scope()) != mark : !readingPositions.canUndo(mark))) return;
+            Bulletin existing = Bulletin.getVisibleBulletin();
+            if (existing != null && existing != readingBulletin && existing.isShowing()) return;
+            String title = personal ? app.heartgram.HeartGramLabels.tr("Место запомнено в этом чате", "Position saved in this chat")
+                    : app.heartgram.HeartGramLabels.tr("Вернуться к месту чтения?", "Back to where you were?");
+            String action = personal ? app.heartgram.HeartGramLabels.tr("Забыть", "Forget") : app.heartgram.HeartGramLabels.tr("Назад", "Back");
+            int icon = app.heartgram.HeartGramPrefs.reduceHeavyEffects() ? 0 : R.raw.info;
+            Bulletin notice = BulletinFactory.of(this).createSimpleBulletin(icon, title, action, Bulletin.DURATION_PROLONG, () -> {
+                if (personal) readingPositions.forget(mark);
+                else restoreReadingPosition(mark, null);
+            });
+            readingBulletin = notice;
+            notice.setOnHideListener(() -> {
+                if (readingBulletin == notice) readingBulletin = null;
+            }).show();
+        });
+    }
+
+    private void useSecondReadingPosition() {
+        ReadingPositions.Mark here = captureReadingPosition(true);
+        if (here == null) return;
+        ReadingPositions.Mark other = readingPositions.second(here.scope());
+        if (other == null) {
+            cancelReadingMove();
+            readingPositions.remember(here);
+            showReadingPosition(here, true);
+        } else {
+            restoreReadingPosition(other, here);
+        }
+    }
+
+    private void restoreReadingPosition(ReadingPositions.Mark target, ReadingPositions.Mark swap) {
+        boolean personal = swap != null;
+        if (paused || !target.matches(readingScope()) || waitingForGetDifference
+                || !app.heartgram.HeartGramPrefs.prefs().getBoolean(personal ? "personal_chat_pin" : "jump_undo", !personal)
+                || (personal ? readingPositions.second(target.scope()) != target : !readingPositions.canUndo(target))) return;
+        if (getNotificationCenter().isAnimationInProgress()) {
+            getNotificationCenter().doOnIdle(() -> restoreReadingPosition(target, swap));
+            return;
+        }
+        if (chatListView.isFastScrollAnimationRunning()) return;
+        int source = target.dialog() == dialog_id ? 0 : target.dialog() == mergeDialogId ? 1 : -1;
+        if (source < 0) return;
+        cancelReadingMove();
+        MessageObject loaded = messagesDict[source].get(target.message());
+        if (loaded != null && !readableAnchor(loaded)) {
+            readingPositions.forget(target);
+            return;
+        }
+        int index = loaded == null ? -1 : chatAdapter.getMessages().indexOf(loaded);
+        if (index >= 0) {
+            chatListView.stopScroll();
+            scrollByTouch = false;
+            wasManualScroll = true;
+            removeSelectedMessageHighlight();
+            chatAdapter.updateRowsSafe();
+            // The chat's LayoutManager translates top padding. Do not subtract it twice.
+            chatLayoutManager.scrollToPositionWithOffset(chatAdapter.messagesStartRow + index, target.top(), false);
+            finishReadingMove(readingPositions.begin(0, swap, target), loaded.getDialogId(), loaded.getId());
+            return;
+        }
+
+        // Reuse the normal load-around-message machinery. Never silently jump to a
+        // nearby ID or out to the parent chat if the remembered message disappeared.
+        int request = lastLoadIndex;
+        int previousReturn = returnToMessageId;
+        int previousLoad = returnToLoadIndex;
+        scrollToMessageId(target.message(), 0, false, source, true, 0);
+        returnToMessageId = previousReturn;
+        returnToLoadIndex = previousLoad;
+        if (postponedScrollToLastMessageQueryIndex == request && postponedScrollMessageId == target.message()) {
+            readingPositions.begin(request, swap, target);
+        }
+    }
+
+    private boolean canRestoreReadingMove(ReadingPositions.Move move, long did, ArrayList<MessageObject> loaded) {
+        ReadingPositions.Mark target = move.target();
+        if (paused || target.dialog() != did || !target.matches(readingScope())
+                || !app.heartgram.HeartGramPrefs.prefs().getBoolean(move.swaps() ? "personal_chat_pin" : "jump_undo", !move.swaps())
+                || move.swaps() && readingPositions.second(target.scope()) != target) return false;
+        for (MessageObject message : loaded) {
+            if (message.getId() == target.message() && message.getDialogId() == did && readableAnchor(message)) return true;
+        }
+        if (getParentActivity() != null) {
+            BulletinFactory.of(this).createErrorBulletin(LocaleController.getString(R.string.MessageNotFound), themeDelegate).show();
+        }
+        return false;
+    }
+
     public void onPageDownClicked() {
+        int firstReadingRequest = lastLoadIndex;
+        boolean alreadyAtEnd = createUnreadMessageAfterId == 0 && returnToMessageId <= 0
+                && returnToMessageIdsStack.empty() && forwardEndReached[0] && first_unread_id == 0
+                && startLoadFromMessageId == 0 && chatLayoutManager != null
+                && chatLayoutManager.findFirstCompletelyVisibleItemPosition() == 0;
+        ReadingPositions.Mark previousPlace = alreadyAtEnd || waitingForGetDifference ? null : captureReadingPosition(false);
         wasManualScroll = true;
         textSelectionHelper.cancelTextSelectionRunnable();
         final Runnable inCaseLoading = () -> {
@@ -12352,6 +12561,7 @@ public class ChatActivity extends BaseFragment implements
             feedIntegration().onScrollAnimationFinished();
             forceScrollToMessageBottom = false;
         }
+        startReadingJump(previousPlace, firstReadingRequest);
     }
 
     public ActionBarMenuItem getHeaderItem() {
@@ -15680,6 +15890,11 @@ public class ChatActivity extends BaseFragment implements
         chatAttachAlert.init();
         chatAttachAlert.getCommentView().setText(chatActivityEnterView.getFieldText());
         chatAttachAlert.parentThemeDelegate = themeDelegate;
+        if (!camera && !isEphemeralMessage && !isQuickRepliesOrWelcomeMessagesMode()
+                && messageSuggestionParams == null
+                && chatAttachAlert.showQuickAttachmentGrid(() -> showDialog(chatAttachAlert), this::openQuickCamera)) {
+            return;
+        }
         if (camera) {
             chatAttachAlert.getPhotoLayout().openCameraOnShow();
         }
@@ -16965,6 +17180,26 @@ public class ChatActivity extends BaseFragment implements
         showFieldPanel(show, null, null, messageObjectsToForward, null, true, 0, null, false, 0, true);
     }
 
+    /** Only explicit Reply menu/swipe actions. Restored drafts and manual selections stay native. */
+    private void showHeartGramReply(MessageObject original) {
+        if (app.heartgram.HeartGramPrefs.prefs().getBoolean("reply_full_quote", false)
+                && currentAccount == UserConfig.selectedAccount && chatMode == MODE_DEFAULT
+                && !isSecretChat() && !isInScheduleMode() && !isInPreviewMode()
+                && !isPeerNoForwards() && !getMessagesController().isPeerNoForwards(dialog_id)) {
+            int start = app.heartgram.chat.FullReplyQuote.start(original, currentAccount, dialog_id,
+                    getMessagesController().config.quoteLengthMax.get());
+            if (start >= 0) {
+                ReplyQuote quote = ReplyQuote.from(original, start, original.messageOwner.message.length());
+                if (quote != null && quote.isValid() && !quote.limited()) {
+                    // Same visible, tappable reply panel as an explicitly selected quote.
+                    showFieldPanelForReplyQuote(original, quote);
+                    return;
+                }
+            }
+        }
+        showFieldPanelForReply(original);
+    }
+
     public void showFieldPanelForReply(MessageObject messageObjectToReply) {
         showFieldPanel(true, messageObjectToReply, null, null, null, true, 0, null, false, 0, true);
     }
@@ -17982,6 +18217,7 @@ public class ChatActivity extends BaseFragment implements
         if (chatListView.isFastScrollAnimationRunning()) {
             return;
         }
+        cancelReadingMove();
         releaseNewsAnchor();
         forceNextPinnedMessageId = 0;
         nextScrollToMessageId = 0;
@@ -19504,6 +19740,12 @@ public class ChatActivity extends BaseFragment implements
             return;
         }
 
+        cancelReadingMove();
+        int firstReadingRequest = lastLoadIndex;
+        ReadingPositions.Mark previousPlace = (fromMessageId != 0 || forcePinnedMessageId != 0
+                || select && id == currentPinnedMessageId || select && isThreadChat() && id == threadMessageId)
+                ? captureReadingPosition(false) : null;
+        boolean movedReadingPosition = false;
         forceNextPinnedMessageId = Math.abs(forcePinnedMessageId);
         forceScrollToFirst = forcePinnedMessageId > 0;
         wasManualScroll = true;
@@ -19600,6 +19842,7 @@ public class ChatActivity extends BaseFragment implements
                             scrollY = maxScrollOffset;
                         }
                         if (scrollY != 0) {
+                            movedReadingPosition = true;
                             scrollByTouch = false;
                             chatListView.smoothScrollBy(0, scrollY);
                             chatListView.setOverScrollMode(RecyclerListView.OVER_SCROLL_NEVER);
@@ -19610,6 +19853,7 @@ public class ChatActivity extends BaseFragment implements
                 if (!found) {
                     int yOffset = getScrollOffsetForMessage(object);
                     chatScrollHelperCallback.scrollTo = object;
+                    movedReadingPosition = true;
                     chatScrollHelperCallback.lastBottom = false;
                     chatScrollHelperCallback.lastItemOffset = yOffset;
                     chatScrollHelperCallback.lastPadding = (int) chatListViewPaddingTop;
@@ -19667,6 +19911,7 @@ public class ChatActivity extends BaseFragment implements
                 showFloatingTopicView(false);
             }
         }
+        if (query || movedReadingPosition) startReadingJump(previousPlace, firstReadingRequest);
         returnToMessageId = fromMessageId;
         if (NekoConfig.rememberAllBackMessages.Bool() && fromMessageId > 0)
             returnToMessageIdsStack.push(returnToMessageId);
@@ -21537,6 +21782,7 @@ public class ChatActivity extends BaseFragment implements
         if (requestCode == BasePermissionsActivity.REQUEST_CODE_EXTERNAL_STORAGE) {
             if (chatAttachAlert != null) {
                 chatAttachAlert.getPhotoLayout().checkStorage();
+                chatAttachAlert.resumeQuickAttachmentAfterStoragePermission();
             }
             if (chatThemeBottomSheet != null && chatThemeBottomSheet.chatAttachAlert != null) {
                 chatThemeBottomSheet.chatAttachAlert.getPhotoLayout().checkStorage();
@@ -23684,8 +23930,10 @@ public class ChatActivity extends BaseFragment implements
             }
         }
 
+        ReadingPositions.Move readingMove = postponedScroll ? readingPositions.request(queryLoadIndex) : null;
         if (postponedScroll) {
             if (load_type == 0 && isCache && messArr.size() < count) {
+                readingPositions.retry(queryLoadIndex, lastLoadIndex);
                 postponedScrollToLastMessageQueryIndex = lastLoadIndex;
                 waitingForLoad.add(lastLoadIndex);
                 getMessagesController().loadMessages(dialog_id, mergeDialogId, false, count, 0, 0, false, 0, classGuid, 0, 0, chatMode, threadMessageId, replyMaxReadId, lastLoadIndex++, isTopic);
@@ -23702,6 +23950,13 @@ public class ChatActivity extends BaseFragment implements
             resetProgressDialogLoading();
             showPinnedProgress(false);
             if (postponedScrollIsCanceled) {
+                return;
+            }
+            if (readingMove != null && readingMove.restores()
+                    && !canRestoreReadingMove(readingMove, did, messArr)) {
+                readingPositions.cancel();
+                startLoadFromMessageId = 0;
+                postponedScrollMessageId = 0;
                 return;
             }
             if (postponedScrollMessageId == 0) {
@@ -24822,6 +25077,7 @@ public class ChatActivity extends BaseFragment implements
                 chatScrollHelperCallback.lastItemOffset = 0;
                 chatScrollHelperCallback.lastPadding = (int) chatListViewPaddingTop;
                 chatScrollHelper.scrollToPosition(chatScrollHelperCallback.position = 0, chatScrollHelperCallback.offset = 0, chatScrollHelperCallback.bottom = true, true);
+                finishReadingMove(readingMove, did, 0);
             } else {
                 MessageObject object = messagesDict[loadIndex].get(postponedScrollMessageId);
                 if (object != null) {
@@ -24855,12 +25111,15 @@ public class ChatActivity extends BaseFragment implements
                             removeSelectedMessageHighlight();
                         }
 
-                        int yOffset = getScrollOffsetForMessage(object);
+                        int yOffset = readingMove != null && readingMove.restores()
+                                && object.getId() == readingMove.target().message() && object.getDialogId() == readingMove.target().dialog()
+                                ? readingMove.target().top() : getScrollOffsetForMessage(object);
                         chatScrollHelperCallback.scrollTo = object;
                         chatScrollHelperCallback.lastBottom = false;
                         chatScrollHelperCallback.lastItemOffset = yOffset;
                         chatScrollHelperCallback.lastPadding = (int) chatListViewPaddingTop;
                         chatScrollHelper.scrollToPosition(chatScrollHelperCallback.position = chatAdapter.messagesStartRow + k, chatScrollHelperCallback.offset = yOffset, chatScrollHelperCallback.bottom = false, true);
+                        finishReadingMove(readingMove, did, object.getId());
                     }
                 }
             }
@@ -29835,6 +30094,7 @@ public class ChatActivity extends BaseFragment implements
         } else if (channelId != 0) {
             return;
         }
+        stopReadingRestore(readingPositions.deleted(loadIndex == 0 ? dialog_id : mergeDialogId, markAsDeletedMessages));
         if (replyingMessageObject != null && markAsDeletedMessages.contains(replyingMessageObject.getId())) {
             replyingMessageObject = null;
             replyingQuote = null;
@@ -30586,19 +30846,66 @@ public class ChatActivity extends BaseFragment implements
         searchLastCount = count;
         searchLastIndex = num;
         updateSearchCountText();
-        if (searchExpandList != null) {
-            searchExpandList.setClickable(count > 0);
-            searchExpandList.animate().alpha(count > 0 ? 1f : 0.5f).start();
-        }
+    }
+
+    private int heartGramSearchAlternativeRequest() {
+        if (!searching || paused || getParentActivity() == null || searchLastCount != 0
+                || searchingForUser || searchingFiltered || searchingUserMessages != null
+                || searchingChatMessages != null || searchingReaction != null || searchingType != null
+                || searchingHashtag != null || currentAccount != UserConfig.selectedAccount
+                || chatMode != MODE_DEFAULT || isInPreviewMode() || isSecretChat() || isPeerNoForwards()
+                || isFeedSearch() || searchItem == null || searchItem.getSearchField() == null
+                || !TextUtils.equals(searchingQuery, searchItem.getSearchField().getText())
+                || app.heartgram.search.LoadedMessageMatcher.alternative(searchingQuery) == null
+                || !app.heartgram.HeartGramPrefs.prefs().getBoolean("hg4_chat_search_smart", true)) return 0;
+        return getMediaDataController().heartGramAlternativeRequest(classGuid, dialog_id, threadMessageId, searchingQuery);
+    }
+
+    private void offerHeartGramSearchAlternative() {
+        final int request = heartGramSearchAlternativeRequest();
+        final long user = getUserConfig().getClientUserId();
+        if (request == 0 || user == 0) return;
+        final String original = searchingQuery;
+        final String candidate = app.heartgram.search.LoadedMessageMatcher.alternative(original);
+        showDialog(new AlertDialog.Builder(getParentActivity(), themeDelegate)
+                .setTitle(app.heartgram.HeartGramLabels.tr("Другой вариант поиска", "Try another search"))
+                .setMessage(app.heartgram.HeartGramLabels.tr(
+                        "Искать «" + candidate + "» в этом чате через Telegram?",
+                        "Search this chat for “" + candidate + "” through Telegram?"))
+                .setNegativeButton(getString(R.string.Cancel), null)
+                .setPositiveButton(getString(R.string.Search), (dialog, which) -> {
+                    if (user != getUserConfig().getClientUserId() || !TextUtils.equals(original, searchingQuery)
+                            || request != heartGramSearchAlternativeRequest()) return;
+                    searchItem.setSearchFieldText(candidate, false);
+                    searchItem.onSearchPressed();
+                }).create());
     }
 
     private void updateSearchCountText() {
+        if (searchExpandList != null) {
+            boolean alternate = heartGramSearchAlternativeRequest() != 0;
+            if (alternate || showingSearchAlternative) {
+                searchExpandList.setText(alternate ? app.heartgram.HeartGramLabels.tr("Вариант", "Try another")
+                        : getString(isMessagesSearchListVisible() ? R.string.SearchAsChat : R.string.SearchAsList),
+                        !LocaleController.isRTL);
+            }
+            showingSearchAlternative = alternate;
+            boolean enabled = searchLastCount > 0 || alternate;
+            searchExpandList.setClickable(enabled);
+            searchExpandList.animate().alpha(enabled ? 1f : 0.5f).start();
+        }
         if (searchCountText != null) {
             boolean animated = !LocaleController.isRTL;
+            boolean local = searchLastCount > 0 && getMediaDataController().hasHeartGramSearchResults(classGuid);
+            searchCountText.setContentDescription(local ? getString(R.string.HG4SearchLoadedOnly) : null);
             if (searchLastCount < 0) {
                 searchCountText.setText("", animated);
             } else if (searchLastCount == 0) {
                 searchCountText.setText(LocaleController.getString(R.string.NoResult), animated);
+            } else if (local) {
+                String count = searchLastIndex < 0 || isMessagesSearchListVisible() ? String.valueOf(searchLastCount)
+                        : LocaleController.formatString(R.string.Of, searchLastIndex + 1, searchLastCount);
+                searchCountText.setText(count + app.heartgram.HeartGramLabels.tr(" · загруженные", " · loaded"), animated);
             } else if (searchingFiltered) {
                 searchCountText.setText(LocaleController.formatPluralString("TaggedMessages", searchLastCount), animated);
             } else if (chatMode == MODE_SEARCH || isMessagesSearchListVisible()) {
@@ -33582,6 +33889,7 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onResume() {
         super.onResume();
+        if (!app.heartgram.HeartGramPrefs.prefs().getBoolean("personal_chat_pin", false)) readingPositions.clear();
         ChatScreenshotExportBridge.onChatResumed(this);
         if (avatarContainer != null) {
             avatarContainer.restartTitleScroll();
@@ -33823,6 +34131,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onPause() {
+        cancelReadingMove();
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         org.telegram.messenger.FeedReports.pendingLink.left(); // a link cancelled here sends nothing later
         super.onPause();
@@ -34941,6 +35250,23 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
             // AyuMoments menu end
+            if (!suggestEdit && selectedObject == message && app.heartgram.HeartGramPrefs.prefs().getBoolean("personal_chat_pin", false)
+                    && readableAnchor(message) && readingScope() != null) {
+                int index = Math.max(0, options.size() - 1);
+                boolean saved = readingPositions.second(readingScope()) != null;
+                items.add(index, saved ? app.heartgram.HeartGramLabels.tr("Ко второму месту", "Swap reading positions")
+                        : app.heartgram.HeartGramLabels.tr("Запомнить место", "Remember position"));
+                icons.add(index, R.drawable.msg_fave);
+                options.add(index, OPTION_HG_SECOND_PLACE);
+            }
+            if (!suggestEdit && !isAyuDeleted && !isSecretChat() && !isInScheduleMode() && !isInPreviewMode()
+                    && !isPeerNoForwards() && selectedObject == message && message.isVoice()
+                    && app.heartgram.player.VoiceBookmarks.canOpen(message)) {
+                int index = Math.max(0, options.size() - 1);
+                items.add(index, app.heartgram.player.VoiceBookmarks.menuLabel());
+                icons.add(index, R.drawable.msg_fave);
+                options.add(index, OPTION_HG_VOICE_MARKS);
+            }
 
             if (options.isEmpty() && optionsView == null && !(GroupedIconsView.useGroupedIcons() && selectedObject != null && lastMessageMenuStatus.hasActions())) {
                 return false;
@@ -37452,6 +37778,12 @@ public class ChatActivity extends BaseFragment implements
         }
         boolean preserveDim = false;
         switch (option) {
+            case OPTION_HG_SECOND_PLACE:
+                if (readableAnchor(selectedObject)) useSecondReadingPosition();
+                break;
+            case OPTION_HG_VOICE_MARKS:
+                if (!isPeerNoForwards()) app.heartgram.player.VoiceBookmarks.show(this, selectedObject);
+                break;
             case AyuConstants.OPTION_HISTORY:
                 presentFragment(new AyuMessageHistory(selectedObject));
                 break;
@@ -37961,7 +38293,7 @@ public class ChatActivity extends BaseFragment implements
                     fragment.setDelegate(this);
                     presentFragment(fragment);
                 } else {
-                    showFieldPanelForReply(selectedObject);
+                    showHeartGramReply(selectedObject);
                 }
                 break;
             }
@@ -39613,6 +39945,7 @@ public class ChatActivity extends BaseFragment implements
         if (searchItem != null) {
             searchItem.setSearchFieldText(text, false);
         }
+        getMediaDataController().setHeartGramSearchSnapshot(classGuid, ChatActivity.this.messages);
         getMediaDataController().searchMessagesInChat(searchingQuery = (text == null ? "" : text), dialog_id, mergeDialogId, classGuid, 0, threadMessageId, false, searchingUserMessages, searchingChatMessages, !TextUtils.isEmpty(text), searchingReaction, searchingType = null);
         updatePinnedMessageView(true);
     }
@@ -39709,6 +40042,7 @@ public class ChatActivity extends BaseFragment implements
             searchItem.setSearchFieldText(hashtag, false);
             searchItem.setSearchFieldHint(LocaleController.getString(R.string.SearchHashtagsHint));
         }
+        getMediaDataController().setHeartGramSearchSnapshot(classGuid, ChatActivity.this.messages);
         getMediaDataController().searchMessagesInChat(searchingQuery, dialog_id, mergeDialogId, classGuid, 0, threadMessageId, false, searchingUserMessages, searchingChatMessages, false, searchingReaction, searchingType);
         updatePinnedMessageView(true);
         hashtagSearchEmptyView.showProgress(true);
@@ -43799,6 +44133,7 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void onSearchCollapse() {
+            getMediaDataController().cancelHeartGramSearch(classGuid);
             searching = false;
             updatePagedownButtonVisibility(true);
             updateSearchUpDownButtonVisibility(true);
@@ -44027,11 +44362,15 @@ public class ChatActivity extends BaseFragment implements
                 hashtagSearchTabs.tabs.scrollToTab(defaultSearchPage, defaultSearchPage);
             }
 
+            getMediaDataController().setHeartGramSearchSnapshot(classGuid, ChatActivity.this.messages);
             getMediaDataController().searchMessagesInChat(searchingQuery, dialog_id, mergeDialogId, classGuid, 0, threadMessageId, searchingUserMessages, searchingChatMessages, searchingReaction, searchingType);
         }
 
         @Override
         public void onTextChanged(EditText editText) {
+            if (showingSearchAlternative && !TextUtils.equals(searchingQuery, editText.getText())) {
+                updateSearchButtons(0, 0, -1);
+            }
             if (searchingHashtag == null) {
                 showMessagesSearchListView(false);
             }
@@ -47909,7 +48248,9 @@ public class ChatActivity extends BaseFragment implements
             if (scrollTo != null) {
                 chatAdapter.updateRowsSafe();
                 int lastItemPosition = chatAdapter.messagesStartRow + messages.indexOf(scrollTo);
-                if (lastItemPosition >= 0) {
+                // A deleted target gives indexOf == -1; an adapter header must not
+                // turn that into a valid but unrelated position during animation.
+                if (lastItemPosition >= chatAdapter.messagesStartRow) {
                     chatLayoutManager.scrollToPositionWithOffset(lastItemPosition, (int) (lastItemOffset + lastPadding - chatListViewPaddingTop), lastBottom);
                 }
             } else {

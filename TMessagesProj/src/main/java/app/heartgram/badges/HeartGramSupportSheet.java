@@ -77,7 +77,7 @@ public final class HeartGramSupportSheet {
             art.addView(stars, new FrameLayout.LayoutParams(-1, -1));
             art.addView(HeartGramBadgeSheet.createEmojiView(context, shown, stars::setColor), new FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER));
         } else {
-            art.addView(HeartGramBadgeSheet.createHeart3DView(context, null, fragment.getResourceProvider()), new FrameLayout.LayoutParams(dp(110), dp(110), Gravity.CENTER));
+            art.addView(new HeartGramSupportHeartView(context, fragment.getResourceProvider()), new FrameLayout.LayoutParams(dp(110), dp(110), Gravity.CENTER));
         }
         LinearLayout.LayoutParams artLp = new LinearLayout.LayoutParams(dp(230), dp(106));
         art.setClipChildren(false);

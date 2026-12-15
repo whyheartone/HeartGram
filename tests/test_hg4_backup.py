@@ -1,0 +1,176 @@
+"""Both settings wire formats share exact validation; hostile input cannot select a private store."""
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+JAVA = ROOT / "TMessagesProj/src/main/java"
+
+
+def span(source, first, last):
+    start = source.index(first)
+    return source[start:source.index(last, start)]
+
+
+def test_portable_preference_wire_formats(tmp_path):
+    jbr = ROOT.parent / "verify-tools/jbr/bin"
+    compiler = os.environ.get("JAVAC") or (jbr / "javac" if (jbr / "javac").exists() else shutil.which("javac"))
+    runtime = os.environ.get("JAVA") or (jbr / "java" if (jbr / "java").exists() else shutil.which("java"))
+    jars = list((ROOT.parent / "verify-tools").glob("gradle/gradle-*/lib/gson-*.jar"))
+    if not jars:
+        cache = Path.home() / ".gradle/caches/modules-2/files-2.1/com.google.code.gson/gson"
+        jars = sorted(cache.glob("*/*/gson-*.jar"), reverse=True)
+    if compiler is None or runtime is None or not jars:
+        pytest.skip("JDK and existing local Gson jar are required")
+
+    neko = (JAVA/"tw/nekomimi/nekogram/helpers/SettingsBackupHelper.java").read_text()
+    etg = (JAVA/"app/exteraless/backup/EtgBackup.java").read_text()
+    neko_export = span(neko, "        var portable = ", '        spToJSON("aiConfig"')
+    neko_sections = span(neko, "    private static final java.util.Set<String> IMPORTABLE_SECTIONS", "    private static void spToJSON")
+    neko_gate = span(neko, "            if (!IMPORTABLE_SECTIONS.contains(spName)", "            SharedPreferences preferences")
+    neko_import = span(neko, "        int portableRestored =", "        reloadAllConfigs();")
+    etg_codec = span(etg, "    private static void exportHeartGram(", "    // ---- Чтение файла")
+    etg_count = span(etg, "        count += PortablePreferences.decode(", "        return count;")
+    assert '"rounddual_available"' not in etg
+    assert 'mainconfig.add("rounddual_available")' not in neko
+    assert 'if ("mainconfig".equals(spName) && ("rounddual_available".equals(key)' in neko
+
+    src = {
+        "android.content.SharedPreferences": """public interface SharedPreferences {
+            java.util.Map<String,?> getAll(); Editor edit();
+            interface Editor {
+                Editor putBoolean(String key,boolean v); Editor putInt(String key,int v);
+                Editor putString(String key,String v); boolean commit();
+            }
+        }""",
+        "app.heartgram.HeartGramPrefs": """public class HeartGramPrefs {
+            public static android.content.SharedPreferences current;
+            public static android.content.SharedPreferences prefs(){ return current; }
+        }""",
+        "app.heartgram.animations.MediaGlow": """public class MediaGlow {public static void refreshEnabled(){}}""",
+        "BackupEntry": r"""
+        import android.content.SharedPreferences;
+        import com.google.gson.*;
+        import app.heartgram.settings.PortablePreferences;
+        import app.heartgram.HeartGramPrefs;
+        import java.util.*;
+        public class BackupEntry {
+            static class Prefs implements SharedPreferences,SharedPreferences.Editor {
+                Map<String,Object> entries=new LinkedHashMap<>();
+                public Map<String,Object> getAll(){return entries;}
+                public Editor edit(){return this;}
+                public Editor putBoolean(String key,boolean v){entries.put(key,v);return this;}
+                public Editor putInt(String key,int v){entries.put(key,v);return this;}
+                public Editor putString(String key,String v){entries.put(key,v);return this;}
+                public boolean commit(){return true;}
+            }
+            static class JSONObject {
+                final JsonObject json = new JsonObject();
+                JSONObject(){}
+                JSONObject(Map<String,Object> map){map.forEach((key,value) -> json.add(key,new Gson().toJsonTree(value)));}
+                void put(String key,JSONObject value){json.add(key,value.json);}
+            }
+            static class FileLog {static void e(Throwable error){throw new AssertionError(error);}}
+            static class AndroidUtilities {static void runOnUIThread(Runnable r){r.run();}}
+            static class MonetHelper {static void refreshPalette(){}}
+            static class Neko {
+                NEKO_SECTIONS
+                static JsonObject export(){
+                    JSONObject configJson=new JSONObject();
+                    NEKO_EXPORT
+                    return configJson.json;
+                }
+                static int restore(JsonObject configJson){
+                    NEKO_IMPORT
+                    return portableRestored;
+                }
+                static List<String> permitted(JsonObject configJson){
+                    List<String> approved=new ArrayList<>();
+                    for(var element: configJson.entrySet()){
+                        String spName=element.getKey();
+                        NEKO_GATE
+                        approved.add(spName);
+                    }
+                    return approved;
+                }
+            }
+            static class Etg {
+                ETG_CODEC
+                static int recognize(JsonObject root){
+                    int count=0;
+                    ETG_COUNT
+                    return count;
+                }
+            }
+            static void yes(boolean condition,String failure){if(!condition)throw new AssertionError(failure);}
+            static String[] modern = {
+                "player_sleep_timer_enabled","voice_timestamp_bookmarks_enabled","hg4_chat_search_smart",
+                "folder_rich_previews","monet_panels","monet_bubbles","monet_accents","revision_diff","jump_undo",
+                "reply_thread_highlight","storyPrivacyAlways","attachment_quick_grid","battery_saver_effects",
+                "reply_full_quote","personal_chat_pin"
+            };
+            static String[] privateKeys = {
+                "token_account","hwid","rounddual_available","badge_list_etag","badge_list_cache",
+                "folder_rich_previews_1042_4","storyPrivacyAlways_887","personal_chat_pin_8",
+                "player_sleep_timer_deadline","voice_timestamp_bookmarks_1243","chat_history","search_history",
+                "dialog_451_profile","story_recent_ids","unknown","webview_permissions","analytics","debug_menu"
+            };
+            public static void main(String[] args) {
+                Prefs from=new Prefs(); HeartGramPrefs.current=from;
+                for(int i=0;i<modern.length;i++) from.putBoolean(modern[i], (i%2)==1);
+                for(String key:privateKeys) from.putBoolean(key,true);
+                from.putInt("am_style",11).putInt("anim_style",6).putInt("tiles_bright",-20).putInt("monet_seed",0xffa114be);
+                from.putBoolean("md3_menus",false).putBoolean("status_loop",false);
+                from.putString("attachment_grid_actions","camera, poll,location");
+                JsonObject exportedJson=Neko.export();
+                JsonObject exportedEtg=new JsonObject(); Etg.exportHeartGram(exportedEtg);
+                yes(exportedJson.equals(exportedEtg),"wire formats diverged");
+                JsonObject roundTrip=exportedJson.getAsJsonObject(PortablePreferences.SECTION);
+                for(String key: privateKeys) yes(!roundTrip.has(key),"private setting exported: "+key);
+                yes(roundTrip.size()==22,"known legacy and new values missing");
+                yes(roundTrip.get("attachment_grid_actions").getAsString().equals("camera,poll,location"),"order");
+                HeartGramPrefs.current = new Prefs();
+                yes(Etg.recognize(exportedJson)==22 && Etg.importHeartGram(exportedJson)==22,"default JSON to ETG");
+                yes(Neko.export().equals(exportedJson),"ETG restore round trip");
+                Prefs restored=new Prefs(); HeartGramPrefs.current=restored;
+                yes(Neko.restore(exportedEtg)==22,"ETG to default JSON");
+                yes(Boolean.FALSE.equals(restored.entries.get("player_sleep_timer_enabled")) &&
+                    Boolean.FALSE.equals(restored.entries.get("md3_menus")), "explicit false lost");
+                restored.putString("attachment_grid_actions", "");
+                JsonObject noGrid = Neko.export();
+                HeartGramPrefs.current = new Prefs();
+                yes(Etg.importHeartGram(noGrid) == 22 && "".equals(((Prefs) HeartGramPrefs.current).entries.get("attachment_grid_actions")),
+                    "explicit empty order was lost");
+                HeartGramPrefs.current = restored;
+                JsonObject hostile=JsonParser.parseString(
+                    "{\"heartgram_ui\":{\"monet_bubbles\":\"false\",\"reply_thread_highlight\":1,"
+                    + "\"chat_input_height\":2147483648,\"folder_style\":1.5,\"am_style\":12,"
+                    + "\"attachment_grid_actions\":\"poll,poll,unknown\",\"md3_menus\":[],"
+                    + "\"analytics\":true,\"debug_menu\":true,\"token_x\":true,\"personal_chat_pin_4\":true},"
+                    + "\"heartgram_badge_auth\":{\"token\":\"x\"}, \"heartgram_folder_preview\":{},"
+                    + "\"heartgram_voice_marks\":{},\"../../private\":{},\"mainconfig\":{}}"
+                ).getAsJsonObject();
+                var before = new LinkedHashMap<>(restored.entries);
+                yes(Etg.recognize(hostile)==0 && Etg.importHeartGram(hostile)==0 && Neko.restore(hostile)==0,
+                    "malformed value accepted");
+                yes(restored.entries.equals(before),"malformed input overwrote existing state");
+                yes(Neko.permitted(hostile).equals(List.of("mainconfig")), "untrusted store name passed gate");
+            }
+        }
+        """.replace("NEKO_SECTIONS",neko_sections).replace("NEKO_EXPORT",neko_export)
+           .replace("NEKO_IMPORT",neko_import).replace("NEKO_GATE",neko_gate)
+           .replace("ETG_CODEC",etg_codec).replace("ETG_COUNT",etg_count),
+    }
+    sources = [JAVA/"app/heartgram/settings/PortablePreferences.java",
+               JAVA/"app/heartgram/attachments/QuickAttachmentOrder.java"]
+    for name, body in src.items():
+        package, _, cls = name.rpartition(".")
+        file = tmp_path / (name.replace(".", "/") + ".java")
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text((f"package {package}; " if package else "") + body, encoding="utf-8")
+        sources.append(file)
+    subprocess.run([compiler, "-cp", jars[0], "-encoding", "UTF-8", "-d", tmp_path, *sources], check=True, timeout=30)
+    subprocess.run([runtime, "-cp", os.pathsep.join(map(str, (tmp_path, jars[0]))), "BackupEntry"], check=True, timeout=10)

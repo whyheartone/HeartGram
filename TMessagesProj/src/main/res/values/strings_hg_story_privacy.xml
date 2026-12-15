@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="HgStoryPrivacyAlways">Always open stories privately</string>
+    <string name="HgStoryPrivacyIndicator">Automatic story view reporting is off in this viewer</string>
+    <string name="HgStoryPrivacyNotice">HeartGram skips automatic view counts and read updates where supported, even when Ghost Mode is off. This is not Telegram Stealth Mode. Live stories and actions like replies and reactions can identify you. A later normal view may also mark earlier stories as read.</string>
+    <string name="HgShortcutGhostConfirm">Enable Ghost Mode using the options selected in HeartGram?</string>
+    <string name="HgShortcutSafeConfirm">Enable Safe Mode and unload all plugins? They will stay off until you disable Safe Mode in settings.</string>
+</resources>

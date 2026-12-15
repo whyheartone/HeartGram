@@ -1146,6 +1146,32 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     private boolean callInProgress;
     private int audioFocus = AUDIO_NO_FOCUS_NO_DUCK;
     private boolean resumeAudioOnFocusGain;
+    private final app.heartgram.player.MusicSleepTimer musicSleepTimer =
+            new app.heartgram.player.MusicSleepTimer(this::onMusicSleepTimerExpired);
+    private long downloadingVoiceBookmarkMs = -1;
+
+    public long musicSleepTimerRemaining(int account) {
+        return musicSleepTimer.account() == account ? musicSleepTimer.remaining() : 0;
+    }
+
+    public boolean startMusicSleepTimer(int account, int minutes) {
+        MessageObject track = playingMessageObject;
+        return track != null && track.isMusic() && track.currentAccount == account
+                && musicSleepTimer.start(account, minutes, !isPaused && !downloadingCurrentMessage);
+    }
+
+    public void cancelMusicSleepTimer(int account) {
+        if (musicSleepTimer.account() == account) musicSleepTimer.cancel();
+    }
+
+    private void onMusicSleepTimerExpired() {
+        MessageObject track = playingMessageObject;
+        if (track == null || !track.isMusic()) return;
+        resumeAudioOnFocusGain = false;
+        wasPlayingAudioBeforePause = false;
+        if (downloadingCurrentMessage) cleanupPlayer(true, true);
+        else if (!isPaused && !pauseMessage(track, false)) cleanupPlayer(true, true);
+    }
 
     private static final float VOLUME_DUCK = 0.2f;
     private static final float VOLUME_NORMAL = 1.0f;
@@ -1593,6 +1619,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 NotificationCenter.getInstance(a).addObserver(MediaController.this, NotificationCenter.httpFileDidLoad);
                 NotificationCenter.getInstance(a).addObserver(MediaController.this, NotificationCenter.didReceiveNewMessages);
                 NotificationCenter.getInstance(a).addObserver(MediaController.this, NotificationCenter.messagesDeleted);
+                NotificationCenter.getInstance(a).addObserver(MediaController.this, NotificationCenter.appDidLogout);
+                NotificationCenter.getInstance(a).addObserver(MediaController.this, NotificationCenter.dialogDeleted);
                 NotificationCenter.getInstance(a).addObserver(MediaController.this, NotificationCenter.removeAllMessagesFromDialog);
                 NotificationCenter.getInstance(a).addObserver(MediaController.this, NotificationCenter.musicDidLoad);
                 NotificationCenter.getInstance(a).addObserver(MediaController.this, NotificationCenter.mediaDidLoad);
@@ -1623,6 +1651,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 audioFocus = AUDIO_NO_FOCUS_NO_DUCK;
             } else if (focusChange == AudioManager.AUDIOFOCUS_GAIN) {
                 audioFocus = AUDIO_FOCUSED;
+                musicSleepTimer.checkExpired();
                 if (resumeAudioOnFocusGain) {
                     resumeAudioOnFocusGain = false;
                     if (isPlayingMessage(getPlayingMessageObject()) && isMessagePaused()) {
@@ -1695,6 +1724,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
     private void updateProgress(MessageObject currentPlayingMessageObject) {
         if (isPaused || currentPlayingMessageObject != playingMessageObject) return;
+        if (musicSleepTimer.account() >= 0 && musicSleepTimer.remaining() == 0 && musicSleepTimer.checkExpired()) return;
         try {
             VideoPlayer player = videoPlayer != null ? videoPlayer : audioPlayer;
             if (player == null || (videoPlayer == null && seekToProgressPending != 0)) return;
@@ -1729,6 +1759,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     public static void resumeProgressUpdates() {
         MediaController player = Instance;
         if (player == null) return;
+        player.musicSleepTimer.checkExpired();
         synchronized (player.progressTimerSync) {
             if (player.progressTimer == null) return;
             AndroidUtilities.cancelRunOnUIThread(player.progressTimer);
@@ -1905,14 +1936,36 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     @SuppressWarnings("unchecked")
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.fileLoaded || id == NotificationCenter.httpFileDidLoad) {
+        if (id == NotificationCenter.appDidLogout) {
+            app.heartgram.player.VoiceBookmarks.clearAccount(account);
+            cancelMusicSleepTimer(account);
+            if (playingMessageObject != null && playingMessageObject.currentAccount == account
+                    && downloadingVoiceBookmarkMs >= 0) cleanupPlayer(true, true);
+        } else if (id == NotificationCenter.dialogDeleted) {
+            // Bulk deletions omit removeAllMessagesFromDialog. A nonzero topic ID is not a whole chat.
+            if (args.length > 1 && args[0] instanceof Number && args[1] instanceof Number
+                    && ((Number) args[1]).longValue() == 0) {
+                long dialogId = ((Number) args[0]).longValue();
+                app.heartgram.player.VoiceBookmarks.clearDialog(account, dialogId);
+                if (downloadingVoiceBookmarkMs >= 0 && playingMessageObject != null
+                        && playingMessageObject.currentAccount == account
+                        && playingMessageObject.getDialogId() == dialogId) cleanupPlayer(true, true);
+            }
+        } else if (id == NotificationCenter.fileLoaded || id == NotificationCenter.httpFileDidLoad) {
             String fileName = (String) args[0];
             if (playingMessageObject != null && playingMessageObject.currentAccount == account) {
                 String file = FileLoader.getAttachFileName(playingMessageObject.getDocument());
                 if (file.equals(fileName)) {
                     if (downloadingCurrentMessage) {
+                        MessageObject pending = playingMessageObject;
+                        if (musicSleepTimer.checkExpired() || pending != playingMessageObject) return;
+                        long bookmark = downloadingVoiceBookmarkMs;
+                        if (bookmark >= 0 && !app.heartgram.player.VoiceBookmarks.canOpen(pending)) {
+                            cleanupPlayer(true, true);
+                            return;
+                        }
                         playMusicAgain = true;
-                        playMessage(playingMessageObject);
+                        playMessage(pending, false, bookmark);
                     } else if (audioInfo == null) {
                         loadAudioInfo(playingMessageObject, FileLoader.getInstance(UserConfig.selectedAccount).getPathToMessage(playingMessageObject.messageOwner));
                     }
@@ -1925,7 +1978,13 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             }
             long channelId = (Long) args[1];
             ArrayList<Integer> markAsDeletedMessages = (ArrayList<Integer>) args[0];
-            if (playingMessageObject != null) {
+            app.heartgram.player.VoiceBookmarks.clearDeleted(account, channelId, markAsDeletedMessages);
+            if (downloadingVoiceBookmarkMs >= 0 && playingMessageObject != null
+                    && playingMessageObject.currentAccount == account && playingMessageObject.messageOwner.peer_id != null
+                    && channelId == playingMessageObject.messageOwner.peer_id.channel_id
+                    && markAsDeletedMessages.contains(playingMessageObject.getId())) cleanupPlayer(true, true);
+            if (playingMessageObject != null && playingMessageObject.currentAccount == account
+                    && playingMessageObject.messageOwner.peer_id != null) {
                 if (channelId == playingMessageObject.messageOwner.peer_id.channel_id) {
                     if (markAsDeletedMessages.contains(playingMessageObject.getId()) && !NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
                         cleanupPlayer(true, true);
@@ -1947,7 +2006,8 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             }
         } else if (id == NotificationCenter.removeAllMessagesFromDialog) {
             long did = (Long) args[0];
-            if (playingMessageObject != null && playingMessageObject.getDialogId() == did) {
+            app.heartgram.player.VoiceBookmarks.clearDialog(account, did);
+            if (playingMessageObject != null && playingMessageObject.currentAccount == account && playingMessageObject.getDialogId() == did) {
                 cleanupPlayer(false, true);
             }
         } else if (id == NotificationCenter.musicDidLoad) {
@@ -2535,9 +2595,11 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public void cleanupPlayer(boolean notify, boolean stopService, boolean byVoiceEnd, boolean transferPlayerToPhotoViewer) {
+        downloadingVoiceBookmarkMs = -1;
         if (stopService && restoreMusicPlaylistState()) {
             return;
         }
+        if (stopService) musicSleepTimer.cancel();
 
         if (audioPlayer != null) {
             if (reporter != null) {
@@ -2684,7 +2746,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     private boolean isSamePlayingMessage(MessageObject messageObject) {
-        return playingMessageObject != null && playingMessageObject.getDialogId() == messageObject.getDialogId() && playingMessageObject.getId() == messageObject.getId() && ((playingMessageObject.eventId == 0) == (messageObject.eventId == 0));
+        return playingMessageObject != null && playingMessageObject.currentAccount == messageObject.currentAccount && playingMessageObject.getDialogId() == messageObject.getDialogId() && playingMessageObject.getId() == messageObject.getId() && ((playingMessageObject.eventId == 0) == (messageObject.eventId == 0));
     }
 
     public boolean seekToProgress(MessageObject messageObject, float progress) {
@@ -3107,6 +3169,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     private void stopPlaybackOnTrackEnd() {
+        musicSleepTimer.cancel();
         if (audioPlayer != null || videoPlayer != null) {
             if (audioPlayer != null) {
                 if (reporter != null) {
@@ -3850,12 +3913,37 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public boolean playMessage(final MessageObject messageObject, boolean silent) {
+        return playMessage(messageObject, silent, -1);
+    }
+
+    public boolean playVoiceBookmark(MessageObject message, long positionMs) {
+        if (!app.heartgram.player.VoiceBookmarks.canOpen(message) || positionMs < 0
+                || positionMs >= message.getDuration() * 1000) return false;
+        if (audioPlayer != null && isSamePlayingMessage(message)
+                && playingMessageObject.getDocument() != null
+                && playingMessageObject.getDocument().id == message.getDocument().id) {
+            seekToProgressPending = 0;
+            if (!seekToProgressMs(message, positionMs)) return false;
+            return !isPaused || resumeAudio(message);
+        }
+        return playMessage(message, false, positionMs);
+    }
+
+    private boolean playMessage(final MessageObject messageObject, boolean silent, long bookmarkMs) {
         if (messageObject == null) {
             return false;
         }
+        if (musicSleepTimer.account() >= 0) {
+            if (!messageObject.isMusic() || musicSleepTimer.account() != messageObject.currentAccount) {
+                musicSleepTimer.cancel();
+            } else if (musicSleepTimer.remaining() == 0) {
+                // Expire the old session, but don't swallow a new explicit play request.
+                musicSleepTimer.checkExpired();
+            }
+        }
         isSilent = silent;
         checkVolumeBarUI();
-        if ((audioPlayer != null || videoPlayer != null) && isSamePlayingMessage(messageObject)) {
+        if (bookmarkMs < 0 && (audioPlayer != null || videoPlayer != null) && isSamePlayingMessage(messageObject)) {
             if (isPaused) {
                 resumeAudio(messageObject);
             }
@@ -3899,6 +3987,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         if (cacheFile != file && !(exists = cacheFile.exists()) && !canStream) {
             FileLoader.getInstance(messageObject.currentAccount).loadFile(messageObject.getDocument(), messageObject, FileLoader.PRIORITY_LOW, messageObject.shouldEncryptPhotoOrVideo() ? 2 : 0);
             downloadingCurrentMessage = true;
+            downloadingVoiceBookmarkMs = bookmarkMs;
             isPaused = false;
             lastProgress = 0;
             audioInfo = null;
@@ -4060,6 +4149,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                             return;
                         }
                         if (playbackState == ExoPlayer.STATE_ENDED || (playbackState == ExoPlayer.STATE_IDLE || playbackState == ExoPlayer.STATE_BUFFERING) && playWhenReady && messageObject.audioProgress >= 0.999f) {
+                            if (messageObject.isMusic() && musicSleepTimer.checkExpired()) return;
                             messageObject.audioProgress = 1f;
                             NotificationCenter.getInstance(messageObject.currentAccount).postNotificationName(NotificationCenter.messagePlayingProgressDidChanged, messageObject.getId(), 0);
                             final boolean restored = restoreMusicPlaylistState();
@@ -4087,6 +4177,13 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
                     @Override
                     public void onError(VideoPlayer player, Exception e) {
+                        if (messageObject.isMusic()) {
+                            AndroidUtilities.runOnUIThread(() -> {
+                                if (tag == playerNum && player == audioPlayer) {
+                                    cancelMusicSleepTimer(messageObject.currentAccount);
+                                }
+                            });
+                        }
                         app.exteraless.crash.CrashLog.reportFailure("audio_playback", e);
                     }
 
@@ -4195,7 +4292,14 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     audioPlayer.player.addListener(reporter.getPlayerListener(audioPlayer.player));
                 }
                 audioPlayer.setStreamType(useFrontSpeaker ? AudioManager.STREAM_VOICE_CALL : AudioManager.STREAM_MUSIC);
+                if (bookmarkMs >= 0) {
+                    seekToProgressPending = 0;
+                    messageObject.forceSeekTo = -1;
+                    messageObject.resetPlayingProgress();
+                    audioPlayer.seekTo(bookmarkMs);
+                }
                 audioPlayer.play();
+                if (messageObject.isMusic()) musicSleepTimer.holdWhilePlaying();
                 if (!messageObject.isVoice()) {
                     if (audioVolumeAnimator != null) {
                         audioVolumeAnimator.removeAllListeners();
@@ -4210,6 +4314,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     setPlayerVolume();
                 }
             } catch (Exception e) {
+                if (messageObject.isMusic()) cancelMusicSleepTimer(messageObject.currentAccount);
                 FileLog.e(e);
                 NotificationCenter.getInstance(messageObject.currentAccount).postNotificationName(NotificationCenter.messagePlayingPlayStateChanged, playingMessageObject != null ? playingMessageObject.getId() : 0);
                 if (audioPlayer != null) {
@@ -4231,8 +4336,12 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         setPlayerVolume();
 
         isPaused = false;
-        lastProgress = 0;
+        lastProgress = bookmarkMs >= 0 ? bookmarkMs : 0;
         playingMessageObject = messageObject;
+        if (bookmarkMs >= 0) {
+            messageObject.audioPositionMs = bookmarkMs;
+            messageObject.audioProgressSec = (int) (bookmarkMs / 1000);
+        }
         if (!SharedConfig.enabledRaiseTo(true)) {
             startRaiseToEarSensors(raiseChat);
         }
@@ -4509,6 +4618,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
     public void tryResumePausedAudio() {
         MessageObject message = getPlayingMessageObject();
+        musicSleepTimer.checkExpired();
         if (message!= null && isMessagePaused() && wasPlayingAudioBeforePause && (message.isVoice() || message.isMusic())) {
             playMessage(message);
         }
@@ -4569,6 +4679,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 videoPlayer.pause();
             }
             isPaused = true;
+            if (messageObject.isMusic()) musicSleepTimer.releaseWhenPaused();
             NotificationCenter.getInstance(playingMessageObject.currentAccount).postNotificationName(NotificationCenter.messagePlayingPlayStateChanged, playingMessageObject.getId());
         } catch (Exception e) {
             FileLog.e(e);
@@ -4618,6 +4729,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             }
             checkAudioFocus(messageObject);
             isPaused = false;
+            if (messageObject.isMusic()) musicSleepTimer.holdWhilePlaying();
             NotificationCenter.getInstance(playingMessageObject.currentAccount).postNotificationName(NotificationCenter.messagePlayingPlayStateChanged, playingMessageObject.getId());
 
             try {

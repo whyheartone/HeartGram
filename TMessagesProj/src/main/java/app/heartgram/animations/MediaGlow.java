@@ -96,7 +96,7 @@ public final class MediaGlow {
             c = HeartGramPrefs.prefs().getBoolean("media_glow", false) ? 1 : 0;
             enabledCache = c;
         }
-        return c == 1 && !HeartGramPrefs.weakDeviceMode();
+        return c == 1 && !HeartGramPrefs.weakDeviceMode() && !HeartGramPrefs.reduceHeavyEffects();
     }
 
     /** Вызывается из настроек при переключении. */

@@ -170,12 +170,19 @@ class Regression {
     static class HeartGramPrefs {
         static HeartGramPrefs prefs() { return new HeartGramPrefs(); }
         static boolean weakDeviceMode() { return false; }
+        static boolean saver;
+        static boolean reduceHeavyEffects() { return saver; }
         boolean getBoolean(String k, boolean d) { return true; } int getInt(String k, int d) { return d; }
     }
     BODY
     public static void main(String[] args) {
         Queue q = new Queue();
         MediaGlow.worker = q;
+        assert MediaGlow.enabled();
+        HeartGramPrefs.saver = true;
+        assert !MediaGlow.enabled();
+        HeartGramPrefs.saver = false;
+        assert MediaGlow.enabled() : "Battery savings must not modify the stored glow preference";
         // API 24/25 must not touch the hardware bitmap enum.
         assert MediaGlow.shrink(new Bitmap(512,512)) != null;
         Drawable bad = new Drawable();

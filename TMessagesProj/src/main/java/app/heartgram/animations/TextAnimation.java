@@ -41,7 +41,7 @@ public final class TextAnimation {
 
     public static boolean enabled() {
         return HeartGramPrefs.prefs().getBoolean("ta_enabled", false)
-                && !HeartGramPrefs.weakDeviceMode()
+                && !HeartGramPrefs.weakDeviceMode() && !HeartGramPrefs.reduceHeavyEffects()
                 && (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled());
     }
 
@@ -229,7 +229,7 @@ public final class TextAnimation {
         @Override
         public void onTextChanged(CharSequence s, int start, int before, int count) {
             if (source == null) return;
-            if (source != s || !ready() || (before > 0 && count > 0)) {
+            if (source != s || !enabled() || !ready() || (before > 0 && count > 0)) {
                 // setText swaps buffers. An IME replacement may keep the same buffer and
                 // retain the previous letter's span over a newly corrected word.
                 stop();
@@ -253,7 +253,7 @@ public final class TextAnimation {
             Editable original = source;
             source = null;
             pendingAddStart = -1;
-            if (s == null || original != s || from < 0 || !ready()) return;
+            if (s == null || original != s || from < 0 || !enabled() || !ready()) return;
             if (!simpleRange(s, from, to)) {
                 // A combining mark can extend a previously animated letter.
                 stop();
@@ -267,7 +267,7 @@ public final class TextAnimation {
             a.addUpdateListener(v -> {
                 int lo = s.getSpanStart(span);
                 int hi = s.getSpanEnd(span);
-                if (!ready() || view.getText() != s || lo < 0 || hi <= lo || hi > s.length()) {
+                if (!ready() || HeartGramPrefs.reduceHeavyEffects() || view.getText() != s || lo < 0 || hi <= lo || hi > s.length()) {
                     v.cancel();
                     return;
                 }
@@ -323,7 +323,7 @@ public final class TextAnimation {
             // много букв (свайп по Backspace): волна дольше, но не затягивается
             a.setDuration(Math.max(120, (int) (duration * 0.55f)) + Math.min(n, 40) * 5); // коротко: буква не «висит»
             a.addUpdateListener(v -> {
-                if (!owner.ready()) {
+                if (!owner.ready() || HeartGramPrefs.reduceHeavyEffects()) {
                     v.cancel();
                     return;
                 }

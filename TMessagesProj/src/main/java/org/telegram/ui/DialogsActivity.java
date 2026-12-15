@@ -8,6 +8,8 @@
 
 package org.telegram.ui;
 
+import app.heartgram.search.FolderPreviewSettings;
+
 import com.exteragram.messenger.export.ui.ExportPanelCell;
 import com.exteragram.messenger.export.ui.ExportUiHelper;
 
@@ -2899,6 +2901,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 .add(NotificationCenter.dialogFiltersUnreadOnlyChanged)
                 .add(NotificationCenter.dialogsReadKeptReleased)
                 .add(NotificationCenter.updateInterfaces)
+                .add(NotificationCenter.messagesReadContent)
                 .add(NotificationCenter.encryptedChatUpdated)
                 .add(NotificationCenter.contactsDidLoad)
                 .add(NotificationCenter.appDidLogout)
@@ -4008,6 +4011,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             ? null : allFilters.get(tabView.getId());
                     final boolean startupMenuSelected = startupMenuFilter != null && app.exteraless.chats.StartupFolder.getMode(currentAccount) == startupMenuFilter.id;
 
+                    final int previewFolder = dialogFilter == null ? 0 : dialogFilter.id;
+                    final boolean detailedPreview = FolderPreviewSettings.isDetailed(currentAccount, previewFolder);
                     filterOptions = ItemOptions.makeOptions(DialogsActivity.this, tabView)
                             .setScrimViewBackground(new Drawable() {
                                 private Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -4046,6 +4051,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             })
                             .addIf(startupMenuFilter != null, R.drawable.msg_home, getString(startupMenuSelected ? R.string.OEStartupFolderDontOpen : R.string.OEStartupFolderOpen), () -> {
                                 toggleStartupFolder(startupMenuFilter);
+                            })
+                            .addIf(isMainFolderList() && FolderPreviewSettings.enabled(),
+                                    R.drawable.msg_info, getString(detailedPreview ? R.string.HG4FolderPreviewBasic : R.string.HG4FolderPreviewDetails), () -> {
+                                FolderPreviewSettings.toggle(currentAccount, previewFolder);
+                                for (ViewPage page : viewPages) {
+                                    if (page != null && page.dialogsAdapter != null) page.dialogsAdapter.notifyDataSetChanged();
+                                }
                             })
                             .add(R.drawable.msg_edit, defaultTab ? LocaleController.getString(R.string.FilterEditAll) : LocaleController.getString(R.string.FilterEdit), () -> {
                                 presentFragment(defaultTab ? new FiltersSetupActivity() : new FilterCreateActivity(dialogFilter));
@@ -7254,7 +7266,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private boolean startupFolderApplied;
 
-    private boolean isMainFolderList() {
+    public boolean isMainFolderList() {
         return initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect && folderId == 0 && communityId == 0;
     }
 
@@ -11386,6 +11398,26 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         } else if (id == NotificationCenter.proxySettingsChanged) {
             updateProxyButton(false, false);
+        } else if (id == NotificationCenter.messagesReadContent) {
+            long did = (Long) args[0];
+            ArrayList<Integer> ids = (ArrayList<Integer>) args[1];
+            if (did == 0) {
+                // In ordinary chats message IDs are global; channels use dialogMessage below.
+                for (int mid : ids) {
+                    MessageObject preview = getMessagesController().dialogMessagesByIds.get(mid);
+                    if (preview != null && preview.isVoice()) preview.setContentIsRead();
+                }
+            } else {
+                ArrayList<MessageObject> previews = getMessagesController().dialogMessage.get(did);
+                if (previews != null) {
+                    for (MessageObject preview : previews) {
+                        if (preview != null && preview.isVoice() && ids.contains(preview.getId())) {
+                            preview.setContentIsRead();
+                        }
+                    }
+                }
+            }
+            if (FolderPreviewSettings.enabled()) updateVisibleRows(MessagesController.UPDATE_MASK_MESSAGE_TEXT);
         } else if (id == NotificationCenter.updateInterfaces) {
             Integer mask = (Integer) args[0];
             updateVisibleRows(mask);

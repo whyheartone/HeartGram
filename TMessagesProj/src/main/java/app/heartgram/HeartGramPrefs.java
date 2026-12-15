@@ -2,6 +2,7 @@ package app.heartgram;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.PowerManager;
 
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.SharedConfig;
@@ -48,6 +49,14 @@ public final class HeartGramPrefs {
             }
         }
         cleanup.apply();
+    }
+
+    /** Effective gate only: never change the user's individual effect preferences. */
+    public static boolean reduceHeavyEffects() {
+        Context context = ApplicationLoader.applicationContext;
+        if (context == null || !prefs().getBoolean("battery_saver_effects", false)) return false;
+        PowerManager manager = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        return manager != null && manager.isPowerSaveMode();
     }
 
     public static boolean weakDeviceMode() {

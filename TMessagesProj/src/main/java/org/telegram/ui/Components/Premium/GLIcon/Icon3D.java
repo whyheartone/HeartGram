@@ -96,6 +96,7 @@ public class Icon3D {
     public static final int TYPE_DEAL = 3;
     public static final int TYPE_DIAMOND = 4;
     public static final int TYPE_HEART = 5;
+    public static final int TYPE_SUPPORT_HEART = 6;
 
     private static final String[] starModel = new String[] {
         "models/star.binobj"
@@ -132,7 +133,7 @@ public class Icon3D {
             modelPaths = coinModel;
         } else if (type == TYPE_DEAL) {
             modelPaths = dealModel;
-        } else if (type == TYPE_HEART) {
+        } else if (type == TYPE_HEART || type == TYPE_SUPPORT_HEART) {
             modelPaths = heartModel;
             diffuse = 0.52f;
             spec1 = 0.65f;
@@ -167,7 +168,7 @@ public class Icon3D {
             trianglesCount[i] = obj.positions.length;
         }
 
-        generateTexture();
+        if (type != TYPE_SUPPORT_HEART) generateTexture();
 
         int vertexShader;
         int fragmentShader;
@@ -175,12 +176,15 @@ public class Icon3D {
         int[] linked = new int[1];
 
         String fragmentShaderSource;
-        if (type == TYPE_STAR || type == TYPE_GOLDEN_STAR || type == TYPE_HEART) {
+        if (type == TYPE_SUPPORT_HEART) {
+            fragmentShaderSource = "shaders/support_heart.frag.glsl";
+        } else if (type == TYPE_STAR || type == TYPE_GOLDEN_STAR || type == TYPE_HEART) {
             fragmentShaderSource = "shaders/fragment4.glsl";
         } else {
             fragmentShaderSource = "shaders/fragment3.glsl";
         }
-        String vertexShaderSource = "shaders/vertex2.glsl";
+        String vertexShaderSource = type == TYPE_SUPPORT_HEART ?
+                "shaders/support_heart.vert.glsl" : "shaders/vertex2.glsl";
         vertexShader = GLIconRenderer.loadShader(GLES20.GL_VERTEX_SHADER, preprocessShader(loadFromAsset(context, vertexShaderSource)));
         fragmentShader = GLIconRenderer.loadShader(GLES20.GL_FRAGMENT_SHADER, preprocessShader(loadFromAsset(context, fragmentShaderSource)));
 
@@ -191,6 +195,15 @@ public class Icon3D {
         GLES20.glLinkProgram(programObject);
         GLES20.glGetProgramiv(programObject, GLES20.GL_LINK_STATUS, linked, 0);
 
+        if (type == TYPE_SUPPORT_HEART) {
+            GLES20.glDeleteShader(vertexShader);
+            GLES20.glDeleteShader(fragmentShader);
+            if (linked[0] == 0) {
+                String error = GLES20.glGetProgramInfoLog(programObject);
+                GLES20.glDeleteProgram(programObject);
+                throw new IllegalStateException("Support heart shader link: " + error);
+            }
+        }
         mProgramObject = programObject;
         init(context);
     }
@@ -236,7 +249,7 @@ public class Icon3D {
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffers[3 * i + 0]);
             mTextures[i].position(0);
             GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, 4 * mTextures[i].capacity(), mTextures[i], GLES20.GL_STATIC_DRAW);
-            GLES20.glEnableVertexAttribArray(mTextureCoordinateHandle);
+            if (mTextureCoordinateHandle >= 0) GLES20.glEnableVertexAttribArray(mTextureCoordinateHandle);
             mTextures[i].clear();
 
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffers[3 * i + 1]);
@@ -252,6 +265,9 @@ public class Icon3D {
             mVertices[i].clear();
         }
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
+
+        // The support mesh renders with only positions, normals and theme colors.
+        if (type == TYPE_SUPPORT_HEART) return;
 
         final int[] textureDatHandle = new int[1];
         GLES20.glGenTextures(1, textureDatHandle, 0);
@@ -360,6 +376,14 @@ public class Icon3D {
             diamondRenderer.draw(width, height, diamondYaw, diamondPitch, diamondRoll, dt, enterAlpha * diamondAlpha, white);
             return;
         }
+        if (type == TYPE_SUPPORT_HEART) {
+            GLES20.glUniformMatrix4fv(mMVPMatrixHandle, 1, false, mvpMatrix, 0);
+            GLES20.glUniformMatrix4fv(mWorldMatrixHandle, 1, false, worldMatrix, 0);
+            GLES20.glUniform3f(gradientColor1Handle, Color.red(gradientColor1) / 255f, Color.green(gradientColor1) / 255f, Color.blue(gradientColor1) / 255f);
+            GLES20.glUniform3f(gradientColor2Handle, Color.red(gradientColor2) / 255f, Color.green(gradientColor2) / 255f, Color.blue(gradientColor2) / 255f);
+            for (int i = 0; i < N; ++i) drawModel(i);
+            return;
+        }
         if (backgroundBitmap != null) {
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mBackgroundTextureHandle);
             GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, backgroundBitmap, 0);
@@ -407,8 +431,10 @@ public class Icon3D {
 
     private void drawModel(int modelIndex) {
         final int i = modelIndex;
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffers[3 * i + 0]);
-        GLES20.glVertexAttribPointer(mTextureCoordinateHandle, 2, GLES20.GL_FLOAT, false, 0, 0);
+        if (mTextureCoordinateHandle >= 0) {
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffers[3 * i + 0]);
+            GLES20.glVertexAttribPointer(mTextureCoordinateHandle, 2, GLES20.GL_FLOAT, false, 0, 0);
+        }
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffers[3 * i + 1]);
         GLES20.glVertexAttribPointer(mNormalCoordinateHandle, 3, GLES20.GL_FLOAT, false, 0, 0);
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffers[3 * i + 2]);
@@ -479,6 +505,9 @@ public class Icon3D {
             diamondRenderer.destroy();
             diamondRenderer = null;
         } else {
+            if (type == TYPE_SUPPORT_HEART && buffers != null) {
+                GLES20.glDeleteBuffers(buffers.length, buffers, 0);
+            }
             GLES20.glDeleteProgram(mProgramObject);
         }
     }

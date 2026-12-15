@@ -1,0 +1,9 @@
+<resources>
+    <string name="HG4FolderPreviewDetails">Detailed attachment previews</string>
+    <string name="HG4FolderPreviewBasic">Standard attachment previews</string>
+    <string name="HG4SearchLoadedOnly">Matches in loaded messages</string>
+    <string name="HG4VoiceUnplayedPreview">• %1$s · %2$s</string>
+    <string name="HG4VoicePlayedPreview">✓ %1$s · %2$s</string>
+    <string name="HG4VoiceUnplayedDescription">%1$s, %2$s, unplayed</string>
+    <string name="HG4VoicePlayedDescription">%1$s, %2$s, played</string>
+</resources>

@@ -64,7 +64,7 @@ public final class MessageAnimations {
     }
 
     public static boolean enabled() {
-        return !HeartGramPrefs.weakDeviceMode() && b("am_enabled", false);
+        return !HeartGramPrefs.weakDeviceMode() && b("am_enabled", false) && !HeartGramPrefs.reduceHeavyEffects();
     }
 
     static int preset() {
@@ -219,7 +219,7 @@ public final class MessageAnimations {
             }
             whenMeasured(v, () -> {
                 // A posted attach can outlive a rebind or overlap Telegram's own send/move.
-                if (v.getMessageObject() != m || !canStart(v) || v.hasNativeMessageTransition()) {
+                if (v.getMessageObject() != m || HeartGramPrefs.reduceHeavyEffects() || !canStart(v) || v.hasNativeMessageTransition()) {
                     return;
                 }
                 if (m.getId() != 0 && !b("am_replay", false)) {
@@ -269,7 +269,9 @@ public final class MessageAnimations {
         if (!enabled() || !b("am_dates", true)) {
             return;
         }
-        whenMeasured(v, () -> animDate(v), 6);
+        whenMeasured(v, () -> {
+            if (!HeartGramPrefs.reduceHeavyEffects()) animDate(v);
+        }, 6);
     }
 
     private static void whenMeasured(View v, Runnable fn, int tries) {

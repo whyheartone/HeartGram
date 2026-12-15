@@ -1,0 +1,10 @@
+<resources>
+    <string name="Hg4QuickAttachments">Quick attachments</string>
+    <string name="Hg4QuickAttachmentsHelp">Choose and arrange up to six actions. Actions unavailable in a chat are hidden. The full attachment menu is always available.</string>
+    <string name="Hg4AllAttachments">All attachments</string>
+    <string name="Hg4AttachmentCamera">Camera</string>
+    <string name="Hg4AttachmentMoveUp">Move %1$s up</string>
+    <string name="Hg4AttachmentMoveDown">Move %1$s down</string>
+    <string name="Hg4AttachmentRemove">Remove %1$s</string>
+    <string name="Hg4AttachmentAdd">Add %1$s</string>
+</resources>

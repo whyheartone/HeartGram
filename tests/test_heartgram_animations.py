@@ -27,6 +27,8 @@ class Regression {
     static class HeartGramPrefs {
         static SharedPreferences prefs() { return new SharedPreferences(); }
         static boolean weakDeviceMode() { return false; }
+        static boolean saver;
+        static boolean reduceHeavyEffects() { return saver; }
     }
     static class SharedPreferences {
         boolean getBoolean(String key, boolean fallback) { return key.equals("am_enabled") || fallback; }
@@ -106,6 +108,15 @@ class Regression {
     BODY
     public static void main(String[] args) {
         ChatMessageCell v = new ChatMessageCell();
+        HeartGramPrefs.saver = true;
+        MessageAnimations.onAttachMessage(v);
+        assert v.pending == null : "Battery saver must skip new attachment effects";
+        HeartGramPrefs.saver = false;
+        MessageAnimations.onAttachMessage(v);
+        HeartGramPrefs.saver = true;
+        v.tick();
+        assert Animator.last == null : "Savings activated before delayed effect";
+        HeartGramPrefs.saver = false;
         MessageAnimations.onAttachMessage(v);
         MessageAnimations.onDetach(v);
         assert v.pending == null;

@@ -147,7 +147,7 @@ public class SettingsHelper {
     }
 
     private static final Set<String> EXTERALESS_SCREENS = new HashSet<>(Arrays.asList(
-            "settings", "general", "appearance", "md3", "chats", "plugins", "pillstack", "other",
+            "settings", "general", "appearance", "md3", "chats", "tools", "plugins", "pillstack", "other",
             "ayumoments", "navigation", "menus", "media", "hiding", "bypass"));
 
     public static boolean isDeepLink(String path) {
@@ -181,6 +181,8 @@ public class SettingsHelper {
                 return HOST_EXTERALESS + "/md3";
             case "exteraless_chats":
                 return HOST_EXTERALESS + "/chats";
+            case "exteraless_tools":
+                return HOST_EXTERALESS + "/tools";
             case "exteraless_menus":
                 return HOST_EXTERALESS + "/menus";
             case "exteraless_media":
@@ -263,6 +265,9 @@ public class SettingsHelper {
                 case "chats":
                     fragment = neko_fragment = new OpenExteraChatsActivity();
                     break;
+                case "tools":
+                    fragment = neko_fragment = new app.heartgram.settings.HeartGramToolsActivity();
+                    break;
                 case "menus":
                     fragment = neko_fragment = new OpenExteraChatsActivity(OpenExteraChatsActivity.SCREEN_MENUS);
                     break;
@@ -332,6 +337,9 @@ public class SettingsHelper {
                     break;
                 case "exteraless_chats":
                     fragment = neko_fragment = new OpenExteraChatsActivity();
+                    break;
+                case "exteraless_tools":
+                    fragment = neko_fragment = new app.heartgram.settings.HeartGramToolsActivity();
                     break;
                 case "exteraless_other":
                     fragment = neko_fragment = new OpenExteraOtherActivity();
@@ -417,6 +425,9 @@ public class SettingsHelper {
     }
 
     private static String rowTitle(BaseNekoSettingsActivity fragment, String key) {
+        if (fragment instanceof app.heartgram.settings.HeartGramToolsActivity tools) return tools.rowTitle(key);
+        if (fragment instanceof OpenExteraSettingsActivity && "tools".equals(key))
+            return app.heartgram.settings.HeartGramToolsActivity.title();
         if (fragment instanceof OpenExteraSettingsActivity) {
             if ("ayu".equals(key)) return "AyuMoments";
             if ("about".equals(key)) return getString(R.string.OpenExtera);
@@ -469,6 +480,7 @@ public class SettingsHelper {
 
         ArrayList<BaseNekoSettingsActivity> exteralessFragments = new ArrayList<>();
         exteralessFragments.add(new OpenExteraSettingsActivity());
+        exteralessFragments.add(new app.heartgram.settings.HeartGramToolsActivity());
         exteralessFragments.add(new OpenExteraGeneralActivity());
         exteralessFragments.add(new OpenExteraAppearanceActivity());
         exteralessFragments.add(new OpenExteraChatsActivity());

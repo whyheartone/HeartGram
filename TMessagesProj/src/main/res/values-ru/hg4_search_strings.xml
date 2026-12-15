@@ -1,0 +1,7 @@
+<resources>
+    <string name="HG4FolderPreviewDetails">Подробные превью вложений</string>
+    <string name="HG4FolderPreviewBasic">Обычные превью вложений</string>
+    <string name="HG4SearchLoadedOnly">Совпадения в загруженных сообщениях</string>
+    <string name="HG4VoiceUnplayedDescription">%1$s, %2$s, не прослушано</string>
+    <string name="HG4VoicePlayedDescription">%1$s, %2$s, прослушано</string>
+</resources>

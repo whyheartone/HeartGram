@@ -98,7 +98,14 @@ public class AdBlock {
     }
 
     public static BlockResult getBlockResult(String url, String sourceUrl, String resourceType) {
-        lock.readLock().lock();
+        // Engine update/resource installation can take time. WebView's loader
+        // must never park behind a writer. Timed zero respects queued writers.
+        try {
+            if (!lock.readLock().tryLock(0, java.util.concurrent.TimeUnit.NANOSECONDS)) return null;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return null;
+        }
         try {
             return enginePtr != 0 ? NativeAdBlock.shouldBlock(enginePtr, url, sourceUrl, resourceType) : null;
         } finally {

@@ -36,6 +36,9 @@ import app.exteraless.icons.IconPacksConfig;
 import app.exteraless.pillstack.PillStackConfig;
 import app.exteraless.plugins.PluginsConstants;
 import app.exteraless.updater.GitHubUpdater;
+import app.heartgram.settings.PortablePreferences;
+import org.telegram.messenger.AndroidUtilities;
+import tw.nekomimi.nekogram.helpers.MonetHelper;
 import app.exteraless.utils.UtilsConfig;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.config.ConfigItem;
@@ -177,13 +180,7 @@ public final class EtgBackup {
                 count++;
             }
         }
-        if (root.has(SECTION_HEARTGRAM) && root.get(SECTION_HEARTGRAM).isJsonObject()) {
-            for (java.util.Map.Entry<String, JsonElement> e : root.getAsJsonObject(SECTION_HEARTGRAM).entrySet()) {
-                if (hgKnown(e.getKey()) && (e.getValue().isJsonPrimitive() || e.getValue().isJsonArray())) {
-                    count++;
-                }
-            }
-        }
+        count += PortablePreferences.decode(root.get(PortablePreferences.SECTION)).size();
         return count;
     }
 
@@ -227,117 +224,29 @@ public final class EtgBackup {
 
     // ---- Настройки HeartGram (анимации, плитки, папки) ----
 
-    private static final String SECTION_HEARTGRAM = "heartgram_ui";
-    /** Служебные ключи, которые в бэкап не попадают. */
-    private static final java.util.Set<String> HG_SKIP = new java.util.HashSet<>(java.util.Arrays.asList(
-            "badge_list_cache", "badge_list_etag"));
-    private static final String[] HG_PREFIXES = {"am_", "ta_", "anim_", "media_glow", "glow_", "tiles", "folder_", "status_"};
-
-    /** В бэкап идёт всё, что есть в настройках HeartGram, кроме секретов, служебных записей и кеша списка значков. */
-    private static boolean hgKnown(String key) {
-        if (HG_SKIP.contains(key)) {
-            return false;
-        }
-        return !(key.startsWith("token_") || key.equals("hwid") || key.equals("rounddual_available"));
-    }
-
     private static void exportHeartGram(JsonObject root) {
         try {
-            JsonObject section = new JsonObject();
-            for (java.util.Map.Entry<String, ?> e : app.heartgram.HeartGramPrefs.prefs().getAll().entrySet()) {
-                Object v = e.getValue();
-                if (!hgKnown(e.getKey())) {
-                    continue;
-                }
-                if (v instanceof Boolean) {
-                    section.addProperty(e.getKey(), (Boolean) v);
-                } else if (v instanceof Integer) {
-                    section.addProperty(e.getKey(), (Integer) v);
-                } else if (v instanceof Long) {
-                    section.addProperty(e.getKey(), (Long) v);
-                } else if (v instanceof Float) {
-                    section.addProperty(e.getKey(), (Float) v);
-                } else if (v instanceof String && ((String) v).length() < 4096) {
-                    section.addProperty(e.getKey(), (String) v);
-                } else if (v instanceof java.util.Set<?>) {
-                    com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
-                    for (Object item : (java.util.Set<?>) v) {
-                        if (item instanceof String) {
-                            arr.add((String) item);
-                        }
-                    }
-                    section.add(e.getKey(), arr);
-                }
-            }
-            if (section.size() > 0) {
-                root.add(SECTION_HEARTGRAM, section);
-            }
+            JsonObject section = PortablePreferences.exportJson(app.heartgram.HeartGramPrefs.prefs());
+            if (section.size() > 0) root.add(PortablePreferences.SECTION, section);
         } catch (Exception e) {
             FileLog.e(e);
         }
     }
 
     private static int importHeartGram(JsonObject root) {
-        int applied = 0;
+        if (root == null) return 0;
         try {
-            if (root == null || !root.has(SECTION_HEARTGRAM) || !root.get(SECTION_HEARTGRAM).isJsonObject()) {
-                return 0;
+            int applied = PortablePreferences.apply(
+                    app.heartgram.HeartGramPrefs.prefs(), root.get(PortablePreferences.SECTION));
+            if (applied > 0) {
+                app.heartgram.animations.MediaGlow.refreshEnabled();
+                AndroidUtilities.runOnUIThread(MonetHelper::refreshPalette);
             }
-            SharedPreferences.Editor editor = app.heartgram.HeartGramPrefs.prefs().edit();
-            for (java.util.Map.Entry<String, JsonElement> e : root.getAsJsonObject(SECTION_HEARTGRAM).entrySet()) {
-                if (!hgKnown(e.getKey())) {
-                    continue;
-                }
-                if (e.getValue().isJsonArray()) {
-                    java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
-                    for (JsonElement item : e.getValue().getAsJsonArray()) {
-                        if (item != null && item.isJsonPrimitive() && item.getAsJsonPrimitive().isString()) {
-                            set.add(item.getAsString());
-                        }
-                    }
-                    editor.putStringSet(e.getKey(), set);
-                    applied++;
-                    continue;
-                }
-                if (!e.getValue().isJsonPrimitive()) {
-                    continue;
-                }
-                JsonPrimitive p = e.getValue().getAsJsonPrimitive();
-                if (p.isBoolean()) {
-                    editor.putBoolean(e.getKey(), p.getAsBoolean());
-                } else if (p.isNumber()) {
-                    Integer i = exactInteger(p);
-                    if (i != null) {
-                        editor.putInt(e.getKey(), i);
-                    } else {
-                        String raw = p.getAsString();
-                        if (raw != null && !raw.contains(".") && !raw.contains("e") && !raw.contains("E")) {
-                            try {
-                                editor.putLong(e.getKey(), Long.parseLong(raw));
-                            } catch (NumberFormatException ex) {
-                                continue;
-                            }
-                        } else {
-                            float f = p.getAsFloat();
-                            if (Float.isNaN(f) || Float.isInfinite(f)) {
-                                continue;
-                            }
-                            editor.putFloat(e.getKey(), f);
-                        }
-                    }
-                } else if (p.isString() && p.getAsString().length() < 4096) {
-                    editor.putString(e.getKey(), p.getAsString());
-                } else {
-                    continue;
-                }
-                applied++;
-            }
-            editor.commit();
-            app.heartgram.animations.MediaGlow.refreshEnabled();
+            return applied;
         } catch (Exception e) {
             FileLog.e(e);
+            return 0;
         }
-        return applied;
     }
 
     // ---- Чтение файла ----
@@ -789,10 +698,6 @@ public final class EtgBackup {
         exteraBool(list, "updaterBannerHidden", GitHubUpdater::isBannerHidden, GitHubUpdater::setBannerHidden);
 
         bool(list, "zoomSlider", ChatsConfig.zoomSlider);
-        list.add(new Entry(SECTION_MAIN, "rounddual_available", KIND_BOOL, 0, 0, null,
-                () -> mainPreferences().contains("rounddual_available")
-                        ? new JsonPrimitive(mainPreferences().getBoolean("rounddual_available", false)) : null,
-                value -> mainPreferences().edit().putBoolean("rounddual_available", value.getAsBoolean()).apply()));
         enumValue(list, "roundVideoOutputResolution", SharedSettings.roundVideoOutputResolution);
         enumValue(list, "roundVideoCameraResolution", SharedSettings.roundVideoCameraResolution);
         enumValue(list, "roundVideoFrameRate", SharedSettings.roundVideoFrameRate);

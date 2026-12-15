@@ -14,13 +14,9 @@
 
 package com.exteragram.messenger.adblock;
 
-import android.text.TextUtils;
-import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
-
-import androidx.annotation.Keep;
 
 import com.exteragram.messenger.adblock.backend.AdBlockManager;
 import com.exteragram.messenger.adblock.interop.AdBlock;
@@ -28,75 +24,21 @@ import com.exteragram.messenger.adblock.interop.AdBlock;
 import org.json.JSONObject;
 import org.telegram.messenger.Utilities;
 
+import java.util.Objects;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class WebAdBlocker {
     public static final int PAGE_BLOCKED_STATUS = 590;
 
-    private static final String COSMETIC_SCRIPT = """
-            (function() {
-                var name = '$BRIDGE';
-                var bridge = window[name];
-                if (!bridge || window[name + '_c']) return;
-                Object.defineProperty(window, name + '_c', {value: true});
-                function addStyle(css) {
-                    if (!css) return;
-                    var style = document.createElement('style');
-                    style.textContent = css;
-                    (document.head || document.documentElement).appendChild(style);
-                }
-                addStyle($CSS);
-                if (!$OBSERVE) return;
-                var seenClasses = new Set(), seenIds = new Set(), classes = [], ids = [], scheduled = false;
-                var delay = window.setTimeout.bind(window);
-                function collect(element) {
-                    var list = element.classList;
-                    if (list) {
-                        for (var i = 0; i < list.length; i++) {
-                            if (!seenClasses.has(list[i])) {
-                                seenClasses.add(list[i]);
-                                classes.push(list[i]);
-                            }
-                        }
-                    }
-                    var id = element.id;
-                    if (typeof id === 'string' && id && !seenIds.has(id)) {
-                        seenIds.add(id);
-                        ids.push(id);
-                    }
-                }
-                function collectTree(node) {
-                    if (!node || node.nodeType !== 1) return;
-                    collect(node);
-                    var elements = node.querySelectorAll('[class],[id]');
-                    for (var i = 0; i < elements.length; i++) collect(elements[i]);
-                }
-                function flush() {
-                    scheduled = false;
-                    if (!classes.length && !ids.length) return;
-                    var found = bridge.onElementsFound(classes.join(' '), ids.join(' '));
-                    classes = [];
-                    ids = [];
-                    addStyle(found);
-                }
-                new MutationObserver(function(mutations) {
-                    for (var i = 0; i < mutations.length; i++) {
-                        var mutation = mutations[i];
-                        if (mutation.type === 'attributes') {
-                            collect(mutation.target);
-                        } else {
-                            for (var j = 0; j < mutation.addedNodes.length; j++) collectTree(mutation.addedNodes[j]);
-                        }
-                    }
-                    if (!scheduled && (classes.length || ids.length)) {
-                        scheduled = true;
-                        delay(flush, 100);
-                    }
-                }).observe(document, {childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'id']});
-                collectTree(document.documentElement);
-                flush();
-            })();
-            """;
+    // Cosmetic lookup can parse scriptlets and compete for the native engine. Never
+    // do it on the WebView UI thread or let a burst of navigations queue unbounded work.
+    private static final ThreadPoolExecutor COSMETICS = new ThreadPoolExecutor(
+            0, 1, 15, TimeUnit.SECONDS, new ArrayBlockingQueue<>(8),
+            task -> new Thread(task, "WebAdBlockCosmetics"), new ThreadPoolExecutor.AbortPolicy());
 
     private final WebView webView;
     private final String bridgeName;
@@ -107,12 +49,13 @@ public class WebAdBlocker {
     private volatile boolean navigationPending;
     private volatile boolean allowBlockedPage;
     private volatile boolean pageBlocked;
-    private volatile AdBlockClient.CosmeticHide cosmeticHide;
+    private final AtomicLong navigation = new AtomicLong();
+    private long cosmeticNavigation = -1;
+    private String cosmeticUrl;
 
     public WebAdBlocker(WebView webView) {
         this.webView = webView;
         this.bridgeName = "_" + Long.toHexString(Utilities.fastRandom.nextLong());
-        webView.addJavascriptInterface(this, bridgeName);
         AdBlockManager.initialize();
     }
 
@@ -137,6 +80,7 @@ public class WebAdBlocker {
     public WebResourceResponse interceptRequest(WebResourceRequest request) {
         var url = request.getUrl().toString();
         if (request.isForMainFrame()) {
+            navigation.incrementAndGet();
             if (!navigationPending) {
                 navigationPending = true;
                 previousPageUrl = pageUrl;
@@ -146,74 +90,101 @@ public class WebAdBlocker {
             allowBlockedPage = false;
             return null;
         }
-        if (!AdBlockManager.isActive()) {
+        if (!AdBlockManager.isActive() || !isWebUrl(url)
+                || (!"GET".equals(request.getMethod()) && !"HEAD".equals(request.getMethod()))) {
             return null;
         }
-        var currentPageUrl = pageUrl;
-        var sourceUrl = TextUtils.isEmpty(currentPageUrl) ? url : currentPageUrl;
-        var requestType = AdBlockClient.getRequestType(request, sourceUrl);
-        var blockResult = AdBlock.getBlockResult(url, sourceUrl, requestType);
-        if (blockResult == null || !blockResult.isMatched()) {
+        var sourceUrl = pageUrl;
+        if (!isWebUrl(sourceUrl)) {
+            return null; // No trustworthy document context yet.
+        }
+        try {
+            var requestType = AdBlockClient.getRequestType(request);
+            var blockResult = AdBlock.getBlockResult(url, sourceUrl, requestType == null ? "other" : requestType);
+            if (blockResult == null || !blockResult.isMatched()
+                    || (requestType == null && !blockResult.isImportant()
+                        && !AdBlockClient.isStarterAdHost(request.getUrl().getHost()))) {
+                return null;
+            }
+            var response = AdBlockClient.createBlockedResponse(requestType, blockResult);
+            blockedCount.incrementAndGet();
+            return response;
+        } catch (RuntimeException | LinkageError unavailable) {
+            // Let WebView perform its original request when optional filtering fails.
             return null;
         }
-        blockedCount.incrementAndGet();
-        return AdBlockClient.createBlockedResponse(requestType, blockResult);
+    }
+
+    private static boolean isWebUrl(String url) {
+        return url != null && (url.startsWith("http://") || url.startsWith("https://"));
     }
 
     public void onPageStarted(String url) {
         navigationPending = false;
         previousPageUrl = null;
         pageUrl = url;
-        cosmeticHide = null;
+        navigation.incrementAndGet();
     }
 
     public void onDownloadStart() {
         if (navigationPending) {
             navigationPending = false;
             pageUrl = previousPageUrl;
+            navigation.incrementAndGet();
             previousPageUrl = null;
             blockedCount.addAndGet(previousBlockedCount);
         }
     }
 
     public void injectCosmetics(String url) {
-        if (url == null || !(url.startsWith("http://") || url.startsWith("https://")) || !AdBlockManager.isActive()) {
-            return;
-        }
-        var currentHide = cosmeticHide;
-        if (currentHide != null && TextUtils.equals(currentHide.getUrl(), url)) {
-            return;
-        }
-        var hide = AdBlockClient.getCosmeticHide(url);
-        if (hide == null) {
-            return;
-        }
-        cosmeticHide = hide;
-        var css = hide.getHideCss();
-        if (css != null) {
-            webView.evaluateJavascript(COSMETIC_SCRIPT
-                    .replace("$BRIDGE", bridgeName)
-                    .replace("$OBSERVE", "false")
-                    .replace("$CSS", JSONObject.quote(css)), null);
-        }
-        var injectedScript = hide.getInjectedScript();
-        if (!TextUtils.isEmpty(injectedScript)) {
-            var flag = "'" + bridgeName + "_s'";
-            webView.evaluateJavascript("if (!window[" + flag + "]) {\nObject.defineProperty(window, " + flag + ", {value: true});\n" + injectedScript + "\n}", null);
+        if (!isWebUrl(url) || !AdBlockManager.isActive()) return;
+        final long generation = navigation.get();
+        if (generation == cosmeticNavigation && Objects.equals(url, cosmeticUrl)) return;
+        cosmeticNavigation = generation;
+        cosmeticUrl = url;
+        try {
+            COSMETICS.execute(() -> {
+                if (navigation.get() != generation || !AdBlockManager.isActive()) return;
+                try {
+                    var hide = AdBlockClient.getCosmeticHide(url);
+                    if (hide == null) {
+                        clearCosmeticAttempt(generation, url);
+                        return;
+                    }
+                    String css = hide.getHideCss();
+                    String script = hide.getInjectedScript();
+                    if ((css == null || css.isEmpty()) && (script == null || script.isEmpty())) return;
+                    // Recheck the document inside WebView too: navigation can happen
+                    // after the UI callback but before this JS is evaluated.
+                    String flag = JSONObject.quote(bridgeName + "_cosmetics");
+                    String js = "(function(){ var target = new URL(" + JSONObject.quote(url) + ");"
+                            + "var current = new URL(location.href); target.hash = current.hash = '';"
+                            + "if(target.href !== current.href || window[" + flag + "]) return;"
+                            + "Object.defineProperty(window," + flag + ",{value:true});"
+                            + (css == null || css.isEmpty() ? "" :
+                               "var style=document.createElement('style'); style.textContent="
+                               + JSONObject.quote(css) + "; (document.head||document.documentElement).appendChild(style);")
+                            + (script == null ? "" : "\n" + script + "\n") + "})();";
+                    webView.post(() -> {
+                        if (navigation.get() == generation && AdBlockManager.isActive()) {
+                            webView.evaluateJavascript(js, null);
+                        }
+                    });
+                } catch (RuntimeException | LinkageError unavailable) {
+                    clearCosmeticAttempt(generation, url);
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException busy) {
+            // A normal page-finished callback may retry; don't hold up the tab.
+            cosmeticNavigation = -1;
         }
     }
 
-    @Keep
-    @JavascriptInterface
-    public String onElementsFound(String classes, String ids) {
-        var hide = cosmeticHide;
-        if (hide == null || hide.isGenericHide() || !AdBlockManager.isActive()) {
-            return null;
-        }
-        return AdBlockClient.getHiddenSelectorsCss(hide, split(classes), split(ids));
-    }
-
-    private static String[] split(String value) {
-        return TextUtils.isEmpty(value) ? new String[0] : value.split(" ");
+    private void clearCosmeticAttempt(long generation, String url) {
+        webView.post(() -> {
+            if (cosmeticNavigation == generation && Objects.equals(cosmeticUrl, url)) {
+                cosmeticNavigation = -1;
+            }
+        });
     }
 }

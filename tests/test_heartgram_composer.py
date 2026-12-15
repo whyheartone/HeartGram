@@ -20,6 +20,8 @@ class ComposerTest {
         static boolean weak;
         static boolean weakDeviceMode() { return weak; }
         static SharedPreferences prefs() { return new SharedPreferences(); }
+        static boolean saver;
+        static boolean reduceHeavyEffects(){return saver;}
     }
     static class SharedPreferences {
         boolean getBoolean(String k, boolean d) { return k.equals("ta_enabled") || d; }
@@ -179,6 +181,10 @@ class ComposerTest {
         assert v.e.spans.containsKey(style) && v.overlay.isEmpty();v.e.removeSpan(style);
         v.clear();v.type("x");v.selection=true;ValueAnimator.frame();v.idle();v.selection=false;
         HeartGramPrefs.weak=true;v.type("a");v.idle();HeartGramPrefs.weak=false;
+        v.type("a");assert !v.e.spans.isEmpty();
+        HeartGramPrefs.saver=true;ValueAnimator.frame();v.idle();
+        v.type("b");v.idle();
+        HeartGramPrefs.saver=false;v.type("b");assert !v.e.spans.isEmpty();v.clear();v.idle();
         ValueAnimator.enabled=false;v.type("b");v.idle();ValueAnimator.enabled=true;
         for (int type : new int[]{129,145,225,18}) { v.inputType=type;v.type("a");v.edit(1,"",false);v.idle(); }
         v.inputType=1;MessageAnimations.reduce=true;v.type("c");

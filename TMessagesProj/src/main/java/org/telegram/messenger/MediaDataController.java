@@ -8,6 +8,9 @@
 
 package org.telegram.messenger;
 
+import app.heartgram.HeartGramPrefs;
+import app.heartgram.search.LoadedMessageMatcher;
+
 import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.Context;
@@ -3868,7 +3871,124 @@ public class MediaDataController extends BaseController {
     private int searchNextOffsetId;
     private int searchSkippedPages;
 
+    private int heartGramSearchGeneration;
+    private int heartGramSnapshotGuid;
+    private ArrayList<MessageObject> heartGramSnapshot;
+    private boolean heartGramLocalResults;
+    private int heartGramEmptyRequest;
+    private HashSet<Integer> heartGramPendingIds;
+    private final HashSet<Integer> heartGramRemovedIds = new HashSet<>();
+
+    public void cancelHeartGramSearch(int guid) {
+        if (heartGramSnapshotGuid == guid) heartGramSnapshot = null;
+        if (lastGuid == guid) {
+            heartGramSearchGeneration++;
+            heartGramEmptyRequest = 0;
+            heartGramPendingIds = null;
+            heartGramRemovedIds.clear();
+            if (heartGramLocalResults) {
+                heartGramLocalResults = false;
+                messagesLocalSearchCount = 0;
+                searchServerResultMessagesMap[0].clear();
+                searchLocalResultMessages.clear();
+                searchResultMessages.clear();
+            }
+        }
+    }
+
+    // Called on the UI thread, immediately before submitting a fresh search from ChatActivity.
+    public void setHeartGramSearchSnapshot(int guid, ArrayList<MessageObject> loaded) {
+        heartGramSnapshotGuid = guid;
+        heartGramSnapshot = !HeartGramPrefs.prefs().getBoolean("hg4_chat_search_smart", true)
+                ? null : new ArrayList<>(loaded.subList(0, Math.min(LoadedMessageMatcher.MAX_MESSAGES, loaded.size())));
+    }
+
+    public boolean hasHeartGramSearchResults(int guid) {
+        return lastGuid == guid && heartGramLocalResults && !searchResultMessages.isEmpty();
+    }
+
+    private boolean canSearchLoadedMessage(MessageObject message, long dialogId, long topicId) {
+        if (message == null || !(message.messageOwner instanceof TLRPC.TL_message)
+                || message.currentAccount != currentAccount || message.scheduled || message.deleted
+                || message.getDialogId() != dialogId || message.getId() <= 0
+                || message.messageOwner.noforwards || message.isEphemeral() || message.isSecretMedia()
+                || message.hasMediaSpoilers()
+                || message.isAyuDeleted() || message.isSponsored() || message.isHiddenSensitive()
+                || message.messageOwner.ttl_period != 0 || message.messageOwner.ttl != 0
+                || message.messageOwner.destroyTime != 0 || message.messageOwner.destroyTimeMillis != 0
+                || message.messageOwner.media != null && message.messageOwner.media.ttl_seconds != 0
+                || message.didSpoilLoginCode()
+                || !TextUtils.isEmpty(getMessagesController().getRestrictionReason(message.messageOwner.restriction_reason))) {
+            return false;
+        }
+        if (topicId != 0 && message.getTopicId() != topicId) return false;
+        long sender = message.getFromChatId();
+        if (sender == 777000 || sender == UserObject.VERIFY) return false;
+        if (AyuFilter.shouldHideSenders() && ChatObject.isMegagroup(getMessagesController().getChat(-dialogId))
+                && (MessageHelper.getInstance(currentAccount).isBlockedUser(sender) || AyuFilter.isBlockedChannel(sender))) {
+            return false;
+        }
+        if (message.messageOwner.entities != null) {
+            // Fail closed on oversized entity vectors instead of scanning them on the UI thread.
+            if (message.messageOwner.entities.size() > 128) return false;
+            for (TLRPC.MessageEntity entity : message.messageOwner.entities) {
+                if (entity instanceof TLRPC.TL_messageEntitySpoiler) return false;
+            }
+        }
+        return true;
+    }
+
+    private void findHeartGramLoadedMatches(ArrayList<MessageObject> snapshot, String query,
+            long dialogId, long topicId, int guid, boolean jump, int generation, int requestId,
+            long userId) {
+        ArrayList<String> texts = new ArrayList<>(snapshot.size());
+        for (MessageObject message : snapshot) {
+            String text = canSearchLoadedMessage(message, dialogId, topicId) ? message.messageOwner.message : null;
+            texts.add(text == null ? null : text.substring(0, Math.min(text.length(), LoadedMessageMatcher.MAX_TEXT + 1)));
+        }
+        Utilities.searchQueue.postRunnable(() -> {
+            var indices = LoadedMessageMatcher.rank(query, texts);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (generation != heartGramSearchGeneration || requestId != lastReqId
+                        || userId != getUserConfig().getClientUserId()) return;
+                heartGramPendingIds = null;
+                boolean canPublish = HeartGramPrefs.prefs().getBoolean("hg4_chat_search_smart", true)
+                        && !getMessagesController().isPeerNoForwards(dialogId);
+                if (canPublish) {
+                    for (int index : indices) {
+                        MessageObject message = snapshot.get(index);
+                        if (!canSearchLoadedMessage(message, dialogId, topicId)
+                                || heartGramRemovedIds.contains(message.getId())
+                                || isMessageFound(message.getId(), false)) continue;
+                        String now = message.messageOwner.message;
+                        if (now == null || !TextUtils.equals(texts.get(index),
+                                now.substring(0, Math.min(now.length(), LoadedMessageMatcher.MAX_TEXT + 1)))) continue;
+                        searchLocalResultMessages.add(message);
+                        searchResultMessages.add(message);
+                        searchServerResultMessagesMap[0].put(message.getId(), message);
+                    }
+                }
+                heartGramRemovedIds.clear();
+                heartGramLocalResults = !searchResultMessages.isEmpty();
+                // Only a successful, empty server reply followed by a genuine local miss
+                // can expose a retry. No automatic request and no stored query copy.
+                heartGramEmptyRequest = canPublish && !heartGramLocalResults && indices.isEmpty() ? requestId : 0;
+                messagesLocalSearchCount = searchResultMessages.size();
+                if (heartGramLocalResults) {
+                    MessageObject first = searchResultMessages.get(0);
+                    getNotificationCenter().postNotificationName(NotificationCenter.chatSearchResultsAvailable,
+                            guid, first.getId(), getMask(), dialogId, 0, getSearchCount(), jump);
+                } else {
+                    getNotificationCenter().postNotificationName(NotificationCenter.chatSearchResultsAvailable,
+                            guid, 0, getMask(), 0L, 0, 0, jump);
+                }
+            });
+        });
+    }
+
     public void removeMessageFromResults(int id) {
+        if (heartGramPendingIds != null && heartGramPendingIds.contains(id)) heartGramRemovedIds.add(id);
+        if (heartGramLocalResults) searchServerResultMessagesMap[0].remove(id);
         for (int i = 0; i < searchResultMessages.size(); ++i) {
             MessageObject m = searchResultMessages.get(i);
             if (id == m.getId()) {
@@ -3889,6 +4009,10 @@ public class MediaDataController extends BaseController {
                 searchLocalResultMessages.remove(i);
                 i--;
             }
+        }
+        if (heartGramLocalResults) {
+            messagesLocalSearchCount = searchResultMessages.size();
+            lastReturnedNum = Math.max(0, Math.min(lastReturnedNum, messagesLocalSearchCount - 1));
         }
     }
 
@@ -3971,6 +4095,16 @@ public class MediaDataController extends BaseController {
     }
 
     public void clearFoundMessageObjects() {
+        heartGramSearchGeneration++;
+        heartGramSnapshot = null;
+        heartGramEmptyRequest = 0;
+        heartGramPendingIds = null;
+        heartGramRemovedIds.clear();
+        if (heartGramLocalResults) {
+            heartGramLocalResults = false;
+            messagesLocalSearchCount = 0;
+            searchServerResultMessagesMap[0].clear();
+        }
         searchResultMessages.clear();
         searchServerResultMessages.clear();
         searchLocalResultMessages.clear();
@@ -4036,6 +4170,16 @@ public class MediaDataController extends BaseController {
         searchNextOffsetId = 0;
         long queryWithDialog = dialogId;
         boolean firstQuery = !internal;
+        ArrayList<MessageObject> loadedSnapshot = !internal && direction == 0 && query != null
+                && guid == heartGramSnapshotGuid && mergeDialogId == 0 && user == null && chat == null
+                && reaction == null && (filter == null || filter instanceof TLRPC.TL_inputMessagesFilterEmpty)
+                && LoadedMessageMatcher.plainWord(query) != null && getUserConfig().getClientUserId() != 0
+                && !DialogObject.isEncryptedDialog(dialogId) && dialogId != getUserConfig().getClientUserId()
+                && (replyMessageId == 0 || !getMessagesController().isMonoForum(dialogId))
+                && !getMessagesController().isPeerNoForwards(dialogId) ? heartGramSnapshot : null;
+        heartGramSnapshot = null;
+        final int searchGeneration = query != null && !internal ? ++heartGramSearchGeneration : heartGramSearchGeneration;
+        final long searchUserId = getUserConfig().getClientUserId();
         if (reqId != 0) {
             loadingMoreSearchMessages = false;
             getConnectionsManager().cancelRequest(reqId, true);
@@ -4058,7 +4202,7 @@ public class MediaDataController extends BaseController {
                     loadingMoreSearchMessages = false;
                     return;
                 } else {
-                    if (messagesSearchEndReached[0] && mergeDialogId == 0 && messagesSearchEndReached[1]) {
+                    if (heartGramLocalResults || messagesSearchEndReached[0] && mergeDialogId == 0 && messagesSearchEndReached[1]) {
                         lastReturnedNum--;
                         loadingMoreSearchMessages = false;
                         return;
@@ -4097,6 +4241,19 @@ public class MediaDataController extends BaseController {
                 return;
             }
         } else if (firstQuery) {
+            heartGramEmptyRequest = 0;
+            heartGramPendingIds = null;
+            heartGramRemovedIds.clear();
+            if (loadedSnapshot != null && !loadedSnapshot.isEmpty()) {
+                heartGramPendingIds = new HashSet<>();
+                for (MessageObject message : loadedSnapshot) {
+                    if (message != null && message.messageOwner != null && message.getDialogId() == dialogId) {
+                        heartGramPendingIds.add(message.getId());
+                    }
+                }
+            }
+            if (heartGramLocalResults) messagesLocalSearchCount = 0;
+            heartGramLocalResults = false;
             messagesSearchEndReached[0] = messagesSearchEndReached[1] = false;
             messagesSearchCount[0] = messagesSearchCount[1] = 0;
             searchHiddenCount[0] = searchHiddenCount[1] = 0;
@@ -4278,6 +4435,19 @@ public class MediaDataController extends BaseController {
                                 searchRawOffsetId[0] = 0;
                                 getNotificationCenter().postNotificationName(NotificationCenter.chatSearchResultsLoading, guid);
                             }
+                            if (loadedSnapshot != null && !loadedSnapshot.isEmpty()
+                                    && searchGeneration == heartGramSearchGeneration
+                                    && res.messages.isEmpty()
+                                    && (!(res instanceof TLRPC.TL_messages_messagesSlice || res instanceof TLRPC.TL_messages_channelMessages) || res.count == 0)) {
+                                messagesSearchEndReached[0] = messagesSearchEndReached[1] = true;
+                                findHeartGramLoadedMatches(loadedSnapshot, finalQuery, dialogId, replyMessageId,
+                                        guid, jumpToMessage, searchGeneration, currentReqId, searchUserId);
+                                return;
+                            }
+                            if (searchGeneration == heartGramSearchGeneration) {
+                                heartGramPendingIds = null;
+                                heartGramRemovedIds.clear();
+                            }
                             int index = queryWithDialogFinal == dialogId ? 0 : 1;
                             boolean hideSenders = user == null && chat == null && AyuFilter.shouldHideSenders() && ChatObject.isMegagroup(getMessagesController().getChat(-dialogId));
                             boolean added = false;
@@ -4328,6 +4498,9 @@ public class MediaDataController extends BaseController {
                         } else {
                             done.run();
                         }
+                    } else if (searchGeneration == heartGramSearchGeneration) {
+                        heartGramPendingIds = null;
+                        heartGramRemovedIds.clear();
                     }
                 }
             });
@@ -4335,6 +4508,16 @@ public class MediaDataController extends BaseController {
     }
 
     public void portSavedSearchResults(int guid, ReactionsLayoutInBubble.VisibleReaction reaction, String query, ArrayList<MessageObject> local, ArrayList<MessageObject> loaded, int num, int count, boolean reached) {
+        heartGramSearchGeneration++;
+        heartGramSnapshot = null;
+        heartGramEmptyRequest = 0;
+        heartGramPendingIds = null;
+        heartGramRemovedIds.clear();
+        if (heartGramLocalResults) {
+            heartGramLocalResults = false;
+            searchServerResultMessagesMap[0].clear();
+            messagesLocalSearchCount = 0;
+        }
         lastReaction = reaction;
         lastSearchQuery = query;
         messagesSearchEndReached[0] = reached;
@@ -4348,6 +4531,12 @@ public class MediaDataController extends BaseController {
         messagesSearchCount[1] = 0;
         lastReturnedNum = num;
         getNotificationCenter().postNotificationName(NotificationCenter.chatSearchResultsAvailable, guid, 0, getMask(), getUserConfig().getClientUserId(), lastReturnedNum, getSearchCount(), true);
+    }
+
+    public int heartGramAlternativeRequest(int guid, long dialog, long topic, String query) {
+        return heartGramEmptyRequest == lastReqId && lastGuid == guid && lastDialogId == dialog
+                && lastReplyMessageId == topic && TextUtils.equals(query, lastSearchQuery)
+                && searchResultMessages.isEmpty() ? heartGramEmptyRequest : 0;
     }
 
     public String getLastSearchQuery() {
