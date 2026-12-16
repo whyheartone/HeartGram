@@ -59,7 +59,7 @@ class SearchPreview {
         int type, currentAccount;
         boolean scheduled, deleted;
         long dialog=42, topic=5, from=6;
-        boolean ephemeral, secret, unread=true, voice, mediaSpoilers;
+        boolean ephemeral, secret, unread=true, voice, outgoing, mediaSpoilers;
         String filename;
         TLRPC.TL_message messageOwner=new TLRPC.TL_message();
         MessageObject(int id,String text){this.id=id;messageOwner.message=text;}
@@ -127,16 +127,6 @@ class SearchPreview {
     final NotificationCenter notifications=new NotificationCenter();
     NotificationCenter getNotificationCenter(){return notifications;}
     static class FolderPreviewSettings {static boolean enabled(){return true;}}
-    static class R {
-        static class string {
-            static int HG4VoiceUnplayedDescription=1,HG4VoicePlayedDescription=2,
-                HG4VoiceUnplayedPreview=3,HG4VoicePlayedPreview=4,AttachAudio=5;
-        }
-    }
-    String getString(int resource){return "Voice message";}
-    static class LocaleController {
-        static String formatString(int key, String label,String duration){return key + " " + label + " " + duration;}
-    }
     static class FileLoader {static String getDocumentFileName(String file){return file;}}
     SEARCH_PRODUCTION
     PREVIEW_PRODUCTION
@@ -208,11 +198,17 @@ class SearchPreview {
         MessagesController.protectedChat=false;
         var voice=new MessageObject(12,null); voice.voice=true;
         ctl.message=voice;
-        ensure("3 Voice message 1:36".contentEquals(ctl.getDetailedAttachmentPreview()));
-        voice.unread=false;
-        ensure("4 Voice message 1:36".contentEquals(ctl.getDetailedAttachmentPreview()));
-        ensure("2 Voice message 1:36".contentEquals(ctl.getDetailedAttachmentPreview(true)));
-        voice.mediaSpoilers=true;
+        for (boolean outgoing : List.of(false, true)) {
+            for (boolean unread : List.of(false, true)) {
+                voice.unread=unread;
+                voice.outgoing=outgoing;
+                ensure(ctl.getDetailedAttachmentPreview()==null); // use the stock media preview
+                ensure(voice.unread==unread);
+            }
+        }
+        // A voice document with an unexpected file type must not fall into the filename formatter.
+        voice.type=MessageObject.TYPE_FILE;
+        voice.filename="voice.ogg";
         ensure(ctl.getDetailedAttachmentPreview()==null);
         ctl.message=new MessageObject(13,null);
         ctl.message.filename="Договор\u202e.pdf";
@@ -243,12 +239,18 @@ def test_entry_wiring_and_scope():
     assert "NotificationCenter.messagesReadContent" in dialogs and "FolderPreviewSettings.toggle(currentAccount, previewFolder)" in dialogs
     assert "FolderPreviewSettings.isDetailed(currentAccount" in adapter
     assert "cell.setDialog(dialog, dialogsType, folderId, detailedPreview)" in adapter
-    assert "getDetailedAttachmentPreview(true)" in cell
+    formatter = extract(cell, "    public SpannableStringBuilder getMessageStringFormatted(", "\n    }")
+    assert "CharSequence msgText = message != null ? message.messageText : null;" in formatter
+    assert "if (detail != null)" in formatter and "innerMessage = msgText.toString();" in formatter
+    assert 'messageString.append(detail == null ? message.messageText : detail);' in cell
+    assert 'if (message.isOut() && draftMessage == null && showChecks' in cell
+    assert "lastPreviewContentUnread" not in cell
     assert '"heartgram_folder_preview"' in prefs and '"folder_rich_previews", true' in prefs
     res = Path("TMessagesProj/src/main/res")
     for lang in ("values", "values-ru"):
         root = ElementTree.parse(res / lang / "hg4_search_strings.xml").getroot()
         assert root.find("./string[@name='HG4SearchLoadedOnly']") is not None
+        assert not any(node.attrib["name"].startswith("HG4Voice") for node in root.findall("./string"))
 
 
 def test_explicit_search_alternatives(tmp_path):
