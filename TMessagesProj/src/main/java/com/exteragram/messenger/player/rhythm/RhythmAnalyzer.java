@@ -329,9 +329,11 @@ final class RhythmAnalyzer {
             }
             frameSamples[i] = s * window[i];
         }
-        fft.forward(frameSamples);
         final float rms = (float) Math.sqrt(sumSquares / HOP);
         final boolean silent = rms < SILENCE_RMS;
+        if (!silent) {
+            fft.forward(frameSamples);
+        }
         final float norm = 4f / FFT_SIZE;
         final float[] lagged = pastLevels[(int) (frame % FLUX_LAG)];
         float flux = 0f, weights = 0f, lowFlux = 0f, hatFlux = 0f;
@@ -341,8 +343,10 @@ final class RhythmAnalyzer {
         int bassCount = 0, midCount = 0, highCount = 0;
         for (int b = 0; b < BAND_COUNT; b++) {
             float sum = 0f;
-            for (int i = bandFrom[b]; i < bandTo[b]; i++) {
-                sum += fft.getBand(i);
+            if (!silent) {
+                for (int i = bandFrom[b]; i < bandTo[b]; i++) {
+                    sum += fft.getBand(i);
+                }
             }
             final float level = silent ? 0f : (float) Math.log1p(LOG_GAIN * sum * norm / (bandTo[b] - bandFrom[b]));
             bandLevel[b] = level;

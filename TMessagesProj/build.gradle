@@ -152,7 +152,23 @@ android {
                 "(splits.abi несовместим с Chaquopy).")
     }
 
+    // Experimental local debug build only. Native compilation stays outside Gradle.
+    def glowRustDir = project.providers.gradleProperty('heartgramGlowRustDir').orNull?.trim()
+    def enableGlowRust = nativeTarget != 'SKIP' && glowRustDir != null && !glowRustDir.isEmpty()
+    if (glowRustDir != null && !enableGlowRust) {
+        throw new GradleException('heartgramGlowRustDir needs a non-empty path and NATIVE_TARGET other than SKIP')
+    }
+    if (enableGlowRust) {
+        def glowRoot = project.file(glowRustDir)
+        targetAbis.each { abi ->
+            if (!new File(glowRoot, abi + '/libhg_glow.so').isFile()) {
+                throw new GradleException("heartgramGlowRustDir does not contain libhg_glow.so for ${abi}")
+            }
+        }
+    }
+
     defaultConfig {
+        buildConfigField 'boolean', 'HEARTGRAM_NATIVE_GLOW', 'false'
         versionName verName
         versionCode verCode
 
@@ -275,6 +291,7 @@ android {
 
     buildTypes {
         debug {
+            buildConfigField 'boolean', 'HEARTGRAM_NATIVE_GLOW', enableGlowRust.toString()
             isDefault = true
             debuggable = true
             jniDebuggable = true
@@ -306,6 +323,9 @@ android {
     }
 
     sourceSets.main.jniLibs.srcDirs = ['./jni/']
+    if (enableGlowRust) {
+        sourceSets.debug.jniLibs.srcDir(project.file(glowRustDir))
+    }
 
     namespace = 'org.telegram.messenger'
 }

@@ -14,6 +14,7 @@ import android.view.ViewGroup;
 
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
+import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.ui.Components.AnimatedFileDrawable;
 import org.telegram.ui.Components.ClippingImageView;
@@ -872,6 +873,11 @@ public final class MediaGlow {
             int[] px = new int[W * H];
             int[] in = new int[w * h];
             small.getPixels(in, 0, w, 0, 0, w, h);
+            if (BuildConfig.HEARTGRAM_NATIVE_GLOW && GlowNative.process(in, px, w, h, pad)) {
+                dims[0] = W;
+                dims[1] = H;
+                return px;
+            }
             for (int y = 0; y < h; y++) {
                 for (int x = 0; x < w; x++) {
                     px[(y + pad) * W + x + pad] = in[y * w + x] | 0xFF000000;
@@ -882,8 +888,11 @@ public final class MediaGlow {
             // arrays. No shared scratch state between workers and thumbnails.
             int[] tmp = new int[px.length];
             for (int pass = 0; pass < 3; pass++) {
-                blurLine(px, tmp, W, H, radius, true);
-                blurLine(tmp, px, W, H, radius, false);
+                // Both buffers start zeroed. Each pass expands the nonzero region by
+                // one radius per axis at most; untouched outer rows/columns stay zero.
+                int first = pad - (pass + 1) * radius;
+                blurLine(px, tmp, W, H, radius, true, first);
+                blurLine(tmp, px, W, H, radius, false, first);
             }
             int seed = 0x2545F491;
             for (int i = 0; i < px.length; i++) {
@@ -911,22 +920,45 @@ public final class MediaGlow {
         }
     }
 
-    /** Размытие скользящим окном: время не зависит от радиуса. За краем картинки прозрачно. */
-    private static void blurLine(int[] in, int[] out, int w, int h, int r, boolean horizontal) {
-        final int lines = horizontal ? h : w, len = horizontal ? w : h, n = 2 * r + 1;
-        for (int l = 0; l < lines; l++) {
-            long a = 0, rr = 0, g = 0, b = 0;
-            for (int j = 0; j <= Math.min(r, len - 1); j++) {
-                int c = horizontal ? in[l * w + j] : in[j * w + l];
-                int ca = c >>> 24;
-                a += ca;
-                rr += ((c >> 16) & 255) * ca;
-                g += ((c >> 8) & 255) * ca;
-                b += (c & 255) * ca;
+    // Load only on first blur. PADS = 12..76, r <= 25, n <= 51.
+    // For d = n or summed alpha, x <= 255*d and d <= 51*255, hence x*d < 2^36.
+    // Rounding up adds less than 1/d to x/d, so (x * reciprocal[d]) >>> 36
+    // returns floor(x/d) exactly. No floating-point approximation or pixel changes.
+    private static final class BlurReciprocal {
+        static final long[] values = new long[51 * 255 + 1];
+
+        static {
+            for (int d = 1; d < values.length; d++) {
+                values[d] = ((1L << 36) + d - 1) / d;
             }
-            for (int i = 0; i < len; i++) {
+        }
+    }
+
+    /** Размытие скользящим окном: время не зависит от радиуса. За краем картинки прозрачно. */
+    private static void blurLine(int[] in, int[] out, int w, int h, int r, boolean horizontal, int first) {
+        final int lines = horizontal ? h : w, len = horizontal ? w : h, n = 2 * r + 1;
+        final long[] reciprocal = BlurReciprocal.values;
+        final long nMul = reciprocal[n];
+        final int empty = horizontal ? first + r : first;
+        for (int l = empty; l < lines - empty; l++) {
+            // At the first output sample, only the rightmost input can be nonzero.
+            // Even before removing the outgoing pixel, each sum <= 52 * 255 * 255.
+            int color = horizontal ? in[l * w + first + r] : in[(first + r) * w + l];
+            int a = color >>> 24;
+            int rr = ((color >> 16) & 255) * a;
+            int g = ((color >> 8) & 255) * a;
+            int b = (color & 255) * a;
+            for (int i = first; i < len - first; i++) {
                 int idx = horizontal ? l * w + i : i * w + l;
-                out[idx] = a == 0 ? 0 : ((int) (a / n) << 24) | ((int) (rr / a) << 16) | ((int) (g / a) << 8) | (int) (b / a);
+                if (a == 0) {
+                    out[idx] = 0;
+                } else {
+                    final long mul = reciprocal[a];
+                    out[idx] = ((int) ((a * nMul) >>> 36) << 24)
+                            | ((int) ((rr * mul) >>> 36) << 16)
+                            | ((int) ((g * mul) >>> 36) << 8)
+                            | (int) ((b * mul) >>> 36);
+                }
                 int add = i + 1 + r;
                 if (add < len) {
                     int c = horizontal ? in[l * w + add] : in[add * w + l];

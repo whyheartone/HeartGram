@@ -28,6 +28,10 @@
 -keepclasseswithmembers,includedescriptorclasses class org.telegram.messenger.* {
     native <methods>;
 }
+# JNI name for optional debug glow. Allow removal when its call is compiled out.
+-keepclasseswithmembers,allowshrinking class app.heartgram.animations.GlowNative {
+    private static native boolean tryBlur(int[], int[], int, int, int);
+}
 # gifvideo.cpp: FindClass + GetMethodID, called from the native reader.
 -keep class org.telegram.messenger.AnimatedFileDrawableStream {
     int read(int, int);

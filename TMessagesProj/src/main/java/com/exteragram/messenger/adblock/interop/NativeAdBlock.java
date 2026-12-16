@@ -351,13 +351,16 @@ public class NativeAdBlock {
             if (TextUtils.isEmpty(urlHost)) {
                 return false;
             }
-            if (r.pattern.indexOf('/') < 0) {
-                return matchesHost(urlHost, r.pattern);
-            }
+            // Compare the host part in place. Most rules miss; do not allocate a
+            // host, a path and a dotted suffix for each unrelated domain.
             int slash = r.pattern.indexOf('/');
-            String pHost = r.pattern.substring(0, slash);
-            String pPath = r.pattern.substring(slash);
-            return matchesHost(urlHost, pHost) && lowerUrl.contains(pPath);
+            int length = slash < 0 ? r.pattern.length() : slash;
+            int offset = urlHost.length() - length;
+            if (offset < 0 || (offset > 0 && urlHost.charAt(offset - 1) != '.')
+                    || !urlHost.regionMatches(offset, r.pattern, 0, length)) {
+                return false;
+            }
+            return slash < 0 || lowerUrl.contains(r.pattern.substring(slash));
         }
         return lowerUrl.contains(r.pattern);
     }
@@ -637,13 +640,6 @@ public class NativeAdBlock {
             current = current.substring(dot + 1);
         }
         return false;
-    }
-
-    private static boolean matchesHost(String host, String domain) {
-        if (host.equals(domain)) {
-            return true;
-        }
-        return host.endsWith("." + domain);
     }
 
     private static boolean sameBaseDomain(String a, String b) {
