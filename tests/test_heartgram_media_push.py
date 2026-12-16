@@ -106,11 +106,13 @@ class Regression {
     static class ColorMatrixColorFilter { ColorMatrixColorFilter(ColorMatrix m) {} }
     static class Paint {
         static final int FILTER_BITMAP_FLAG=1, ANTI_ALIAS_FLAG=2, DITHER_FLAG=4;
-        Paint(int f) {} void setColorFilter(Object o) {} void setAlpha(int a) {}
+        int alpha; Paint(int f) {} void setColorFilter(Object o) {} void setAlpha(int a) { alpha = a; }
     }
     static class Canvas {
         Canvas(Bitmap b) {} void save() {} void restore() {} void clipOutRect(RectF r) {}
-        void drawBitmap(Bitmap b, Object src, RectF dst, Paint p) {}
+        final List<Bitmap> drawn = new ArrayList<>();
+        final List<Integer> alphas = new ArrayList<>();
+        void drawBitmap(Bitmap b, Object src, RectF dst, Paint p) { drawn.add(b); alphas.add(p.alpha); }
     }
     static class Bitmap {
         enum Config { ARGB_8888, HARDWARE }
@@ -158,8 +160,9 @@ class Regression {
         static void request(SurfaceView v, Bitmap b, java.util.function.IntConsumer listener, Handler h) { calls++; pending=listener; }
     }
     static class ImageReceiver {
-        Drawable drawable; Bitmap src;
-        Bitmap getBitmap() { return src; } Bitmap getThumbBitmap() { return null; }
+        Drawable drawable; Bitmap src, thumb; String imageKey;
+        String getImageKey() { return imageKey; }
+        Bitmap getBitmap() { return src; } Bitmap getThumbBitmap() { return thumb; }
         RectF getDrawRegion() { return new RectF(); } float getAlpha() { return 1f; } Drawable getDrawable() { return drawable; }
     }
     static class PhotoViewer {
@@ -190,25 +193,25 @@ class Regression {
         Drawable bad = new Drawable();
         assert MediaGlow.frameOf(bad) == null && bad.restored;
         Bitmap first = new Bitmap(500,500);
-        MediaGlow.cachedGlow(first,12,null,null);
+        MediaGlow.cachedGlow(first,12,null);
         q.jobs.remove().run();
         assert MediaGlow.pending.contains(first);
-        MediaGlow.cachedGlow(first,12,null,null);
+        MediaGlow.cachedGlow(first,12,null);
         assert q.jobs.isEmpty();
         MediaGlow.main.remove().run();
         assert !MediaGlow.pending.contains(first);
-        assert MediaGlow.cachedGlow(first,12,null,null) != null;
+        assert MediaGlow.cachedGlow(first,12,null) != null;
         View clip = new View();
-        for (int i=0; i<80; i++) MediaGlow.cachedGlow(new Bitmap(600,600),12,null,null);
+        for (int i=0; i<80; i++) MediaGlow.cachedGlow(new Bitmap(600,600),12,null);
         assert q.jobs.size()==4 && MediaGlow.pending.size()==4;
         Bitmap newest = new Bitmap(800,800);
-        MediaGlow.cachedGlow(newest,12,null,clip);
+        MediaGlow.cachedGlow(newest,12,clip);
         assert !MediaGlow.pending.contains(newest);
-        assert MediaGlow.cachedGlow(new Bitmap(30,30),12,null,null)!=null;
+        assert MediaGlow.cachedGlow(new Bitmap(30,30),12,null)!=null;
         int redraws=PhotoViewer.v.retries;
         q.jobs.remove().run(); MediaGlow.main.remove().run();
         assert clip.invalidations==1 && PhotoViewer.v.retries>redraws;
-        MediaGlow.cachedGlow(newest,12,null,clip);
+        MediaGlow.cachedGlow(newest,12,clip);
         assert MediaGlow.pending.contains(newest);
         MediaGlow.onViewerClosed();
         while (!q.jobs.isEmpty()) q.jobs.remove().run();
@@ -262,6 +265,86 @@ class Regression {
         assert !MediaGlow.step();
         int[] oracle={-497866853,-1607739954,572174708,-1533953710,1141946639};
         int index=0;
+        // An already visible photo must not restart its fade after a quiet frame.
+        MediaGlow.onViewerClosed();
+        Canvas composition = new Canvas(null);
+        RectF rect = new RectF(); rect.set(0, 0, 200, 300);
+        ImageReceiver still = new ImageReceiver();
+        still.imageKey = "original";
+        still.src = still.thumb = new Bitmap(60, 60);
+        SystemClock.now = 2000;
+        MediaGlow.drawStill(composition, still.src, rect, 1f, still, null);
+        SystemClock.now = 2150;
+        MediaGlow.drawStill(composition, still.src, rect, 1f, still, null);
+        SystemClock.now = 2275;
+        MediaGlow.drawStill(composition, still.src, rect, 1f, still, null);
+        SystemClock.now = 2410;
+        MediaGlow.drawStill(composition, still.src, rect, 1f, still, null);
+        assert composition.alphas.get(composition.alphas.size()-1) == 255;
+        Bitmap originalGlow = composition.drawn.get(composition.drawn.size()-1);
+        composition.drawn.clear(); composition.alphas.clear();
+        SystemClock.now = 6000;
+        MediaGlow.drawStill(composition, still.src, rect, 1f, still, null);
+        assert composition.drawn.equals(Arrays.asList(originalGlow)) && composition.alphas.equals(Arrays.asList(255))
+                : "quiet viewer lost a fully visible glow";
+        // Complete the current photo: still draw its already available thumbnail
+        // until async publication, then transition to full-size glow.
+        still.src = new Bitmap(600, 600);
+        MediaGlow.drawStill(composition, still.src, rect, 1f, still, null);
+        assert composition.drawn.get(composition.drawn.size()-1) == originalGlow;
+        q.jobs.remove().run();
+        while (!MediaGlow.main.isEmpty()) MediaGlow.main.remove().run();
+        SystemClock.now = 6016;
+        MediaGlow.drawStill(composition, still.src, rect, 1f, still, null);
+        assert MediaGlow.transitions.get(still).previous == originalGlow : "thumb-to-full transition lost";
+        // Rebind the very same receiver while its old render is still active.
+        still.imageKey = "rebound";
+        still.src = new Bitmap(501, 301);
+        still.thumb = null;
+        composition.drawn.clear(); composition.alphas.clear();
+        MediaGlow.drawStill(composition, still.src, rect, 1f, still, null);
+        assert composition.drawn.isEmpty() : "previous photo's glow leaked into the new one";
+        q.jobs.remove().run();
+        while (!MediaGlow.main.isEmpty()) MediaGlow.main.remove().run();
+        SystemClock.now = 6032;
+        MediaGlow.drawStill(composition, still.src, rect, 1f, still, null);
+        assert MediaGlow.transitions.get(still).previous == null;
+        assert composition.drawn.isEmpty() : "short unrelated cache miss preserved old fade";
+        SystemClock.now = 6500;
+        MediaGlow.drawStill(composition, still.src, rect, 1f, still, null);
+        assert composition.alphas.equals(Arrays.asList(255));
+        // A warmed cache also must not jump to full opacity on a reused receiver.
+        // Set up an active opening-view fade for an unrelated bitmap.
+        ClippingImageView lastClip = new ClippingImageView();
+        Bitmap clipPhoto = new Bitmap(90, 90);
+        MediaGlow.drawStill(composition, clipPhoto, rect, 1f, null, lastClip);
+        SystemClock.now = 6580;
+        MediaGlow.drawStill(composition, clipPhoto, rect, 1f, null, lastClip);
+        assert MediaGlow.lastClipGlowDrawnMs == 6580;
+        still.imageKey = null; // bitmap identity also distinguishes keyless media
+        still.src = new Bitmap(50, 50);
+        assert MediaGlow.cachedGlow(still.src, 36, null) != null;
+        composition.drawn.clear(); composition.alphas.clear();
+        MediaGlow.drawStill(composition, still.src, rect, 1f, still, null);
+        assert composition.drawn.isEmpty() : "cached unrelated image inherited an old/clip fade";
+        SystemClock.now = 6930;
+        MediaGlow.drawStill(composition, still.src, rect, 1f, still, null);
+        assert composition.alphas.equals(Arrays.asList(255));
+        MediaGlow.onViewerClosed();
+        // When the real opening bitmap matches (or is the current thumbnail),
+        // preserve its progress as PhotoViewer hands off to the real receiver.
+        SystemClock.now = 7000;
+        MediaGlow.drawStill(composition, clipPhoto, rect, 1f, null, lastClip);
+        SystemClock.now = 7175;
+        MediaGlow.drawStill(composition, clipPhoto, rect, 1f, null, lastClip);
+        ImageReceiver opened = new ImageReceiver();
+        opened.src = opened.thumb = clipPhoto;
+        composition.alphas.clear();
+        MediaGlow.drawStill(composition, clipPhoto, rect, 1f, opened, null);
+        assert composition.alphas.equals(Arrays.asList(127)) : "real clip starting point was lost";
+        MediaGlow.onViewerClosed();
+        assert MediaGlow.transitions.isEmpty() && MediaGlow.fadeAlpha(still, true, null) == 0f;
+
         for (int pad: MediaGlow.PADS) {
             int[] dimensions=new int[2];
             int[] out=MediaGlow.blurSmall(new Bitmap(64,128),pad,dimensions);

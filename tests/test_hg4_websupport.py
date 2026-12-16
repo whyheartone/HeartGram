@@ -273,7 +273,10 @@ def support_palettes(tmp_path_factory):
             public void addOnPreDrawListener(OnPreDrawListener listener){draw=listener;}
             public void removeOnPreDrawListener(OnPreDrawListener listener){draw=null;}
         }""",
-        "android.view.ViewParent": "public interface ViewParent { ViewParent getParent(); }",
+        "android.view.ViewParent": """public interface ViewParent {
+            ViewParent getParent();
+            void requestDisallowInterceptTouchEvent(boolean disallow);
+        }""",
         "android.view.MotionEvent": """public record MotionEvent(int action,float x,float y,int count) {
             public static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3,ACTION_POINTER_DOWN=5,ACTION_POINTER_UP=6;
             public int getActionMasked(){return action;}
@@ -291,20 +294,22 @@ def support_palettes(tmp_path_factory):
             public LinearGradient(float a,float b,float c,float d,int x,int y,TileMode mode) {light=x; shade=y;}
         }""",
         "android.graphics.Canvas": """public class Canvas {
-            public boolean painted; public int light, shade;
+            public boolean painted; public int light, shade, stars, starColor;
             public int save(){return 1;} public void translate(float x,float y){}
             public void scale(float x,float y){} public void restore(){}
             public void drawPath(Path p, Paint f){painted = p.closed && f.shader != null;
-                if (painted) {light=f.shader.light; shade=f.shader.shade;}}
+                if (painted) {light=f.shader.light; shade=f.shader.shade;}
+                else if (p.closed && f.alpha>0) {stars++; starColor=f.color;}}
         }""",
         "android.graphics.Path": """public class Path {
-            boolean closed; public void moveTo(float x,float y){}
+            boolean closed; public void moveTo(float x,float y){} public void lineTo(float x,float y){}
             public void cubicTo(float a,float b,float c,float d,float e,float f){}
             public void close(){closed=true;}
         }""",
         "android.graphics.Paint": """public class Paint {
-            public static final int ANTI_ALIAS_FLAG=1; LinearGradient shader;
+            public static final int ANTI_ALIAS_FLAG=1; LinearGradient shader; int color,alpha;
             public Paint(int f){} public void setShader(Shader s){shader=(LinearGradient)s;}
+            public void setColor(int value){color=value;} public void setAlpha(int value){alpha=value;}
         }""",
         "androidx.core.graphics.ColorUtils": """public class ColorUtils {
             static int channel(int x, int n) {return (x>>>n)&255;}
@@ -328,7 +333,7 @@ def support_palettes(tmp_path_factory):
         "android.view.View": """public class View implements ViewParent {
             public static final int VISIBLE=0, INVISIBLE=4, GONE=8, IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS=4;
             int visibility; public float alpha=1; boolean attached;
-            public int redraws,winy; public boolean canX;
+            public int redraws,winy; public boolean disallowed;
             public ViewParent parent;
             public final ViewTreeObserver tree = new ViewTreeObserver();
             public final android.content.Context context;
@@ -340,8 +345,11 @@ def support_palettes(tmp_path_factory):
             public void setClickable(boolean v){}
             public boolean performClick(){return false;}
             public boolean onTouchEvent(MotionEvent event){return false;}
-            public boolean canScrollHorizontally(int dir){return canX;}
             public ViewParent getParent(){return parent;}
+            public void requestDisallowInterceptTouchEvent(boolean value) {
+                disallowed=value;
+                if(parent!=null)parent.requestDisallowInterceptTouchEvent(value);
+            }
             public ViewTreeObserver getViewTreeObserver(){return tree;}
             public boolean getGlobalVisibleRect(android.graphics.Rect r){return isShown();}
             public void getLocationInWindow(int[] xy){xy[1]=winy;}
@@ -450,6 +458,7 @@ def support_palettes(tmp_path_factory):
                 var heart=new HeartGramSupportHeartView(new Context(),theme);
                 var fallback=heart.children.get(0);
                 var mesh=(GLIconTextureView)heart.children.get(1);
+                var stars=heart.children.get(2);
                 yes(mesh.kind==Icon3D.TYPE_SUPPORT_HEART && !mesh.idle);
                 yes(fallback.getVisibility()==View.VISIBLE);
                 var keys=new java.util.HashSet<Integer>();
@@ -526,39 +535,70 @@ def support_palettes(tmp_path_factory):
                 SystemClock.now+=33; mesh.runDelayed();
                 yes(mesh.pending!=null && mesh.frames==oldFrames); // quiet period, no GL draw
 
-                touch(mesh,MotionEvent.ACTION_DOWN,0,0,1);
-                touch(mesh,MotionEvent.ACTION_MOVE,4,0,1);
-                yes(mesh.mRenderer.angleX==frozen && mesh.pending==null);
-                touch(mesh,MotionEvent.ACTION_MOVE,12,25,1);
-                touch(mesh,MotionEvent.ACTION_MOVE,49,26,1);
-                yes(mesh.mRenderer.angleX==frozen); // yielded vertical never rotates later
-                touch(mesh,MotionEvent.ACTION_CANCEL,50,27,1);
+                // Empty corners remain owned by the host ScrollView/BottomSheet.
+                yes(!mesh.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,4,4,1)));
+                yes(!heart.disallowed && mesh.mRenderer.angleX==frozen);
+                yes(HeartGramSupportHeartView.hitsHeart(55,55,110,110,90,0));
+                yes(!HeartGramSupportHeartView.hitsHeart(87,55,110,110,90,0));
+                yes(HeartGramSupportHeartView.dragGain(8f,8f)==0f);
+                yes(HeartGramSupportHeartView.dragGain(8.001f,8f)<.001f);
 
-                heart.canX=true;
-                touch(mesh,MotionEvent.ACTION_DOWN,0,0,1);
-                touch(mesh,MotionEvent.ACTION_MOVE,45,2,1);
-                yes(mesh.mRenderer.angleX==frozen); // horizontal parent owns that direction
-                touch(mesh,MotionEvent.ACTION_CANCEL,45,2,1);
-                heart.canX=false;
+                touch(mesh,MotionEvent.ACTION_DOWN,55,55,1);
+                yes(heart.disallowed && mesh.pending==null);
+                touch(mesh,MotionEvent.ACTION_MOVE,55,62,1);
+                yes(mesh.mRenderer.angleY==0 && mesh.mRenderer.angleX==frozen);
+                touch(mesh,MotionEvent.ACTION_MOVE,55,64,1);
+                yes(mesh.mRenderer.angleY<0 && mesh.mRenderer.angleY>-1f);
+                touch(mesh,MotionEvent.ACTION_MOVE,55,102,1);
+                yes(mesh.mRenderer.angleY<-35f && mesh.mRenderer.angleX==frozen);
+                yes(heart.disallowed && stars.pending!=null);
+                var roseStars=new Canvas();
+                stars.draw(roseStars);
+                yes(roseStars.stars>=1 && roseStars.stars<=6);
+                theme.accent=0xff4b87e2;
+                heart.updateColors();
+                var blueStars=new Canvas();
+                stars.draw(blueStars);
+                yes(blueStars.stars==roseStars.stars && blueStars.starColor!=roseStars.starColor);
+                touch(mesh,MotionEvent.ACTION_UP,55,102,1);
+                yes(!heart.disallowed && mesh.delay==33);
+                while(mesh.delay<=33){SystemClock.now+=mesh.delay;mesh.runDelayed();}
+                yes(mesh.mRenderer.angleY==0 && mesh.mRenderer.angleX==0 && mesh.delay==2000);
+                // The independent particles have a hard end; no repeated UI work.
+                SystemClock.now+=1000;
+                stars.runDelayed();
+                var exhausted=new Canvas();
+                stars.draw(exhausted);
+                yes(exhausted.stars==0 && stars.pending==null);
 
-                touch(mesh,MotionEvent.ACTION_DOWN,0,0,1);
-                touch(mesh,MotionEvent.ACTION_MOVE,42,3,1);
+                touch(mesh,MotionEvent.ACTION_DOWN,55,55,1);
+                touch(mesh,MotionEvent.ACTION_MOVE,55,-80,1);
+                yes(mesh.mRenderer.angleY==62);
+                touch(mesh,MotionEvent.ACTION_CANCEL,55,-80,1);
+                yes(!heart.disallowed && stars.pending==null);
+                while(mesh.delay<=33){SystemClock.now+=mesh.delay;mesh.runDelayed();}
+                yes(mesh.mRenderer.angleY==0);
+
+                touch(mesh,MotionEvent.ACTION_DOWN,52,54,1);
+                touch(mesh,MotionEvent.ACTION_MOVE,94,58,1);
                 float grabbed=mesh.mRenderer.angleX;
-                yes(Math.abs(grabbed-(frozen-21))<.01);
-                touch(mesh,MotionEvent.ACTION_POINTER_DOWN,50,6,2);
-                touch(mesh,MotionEvent.ACTION_MOVE,59,6,1);
+                yes(grabbed<-24 && grabbed>-26 && mesh.mRenderer.angleY<0);
+                touch(mesh,MotionEvent.ACTION_POINTER_DOWN,97,60,2);
+                yes(!heart.disallowed && mesh.delay==33);
+                touch(mesh,MotionEvent.ACTION_MOVE,100,60,1);
                 yes(mesh.mRenderer.angleX==grabbed);
-                touch(mesh,MotionEvent.ACTION_UP,59,6,1);
-                yes(mesh.delay==2000); // no tap or settle from stale pointer
+                touch(mesh,MotionEvent.ACTION_UP,100,60,1);
+                while(mesh.delay<=33){SystemClock.now+=mesh.delay;mesh.runDelayed();}
+                yes(mesh.mRenderer.angleX==0 && mesh.mRenderer.angleY==0);
 
-                touch(mesh,MotionEvent.ACTION_DOWN,1,1,1);
-                yes(mesh.mRenderer.angleX==grabbed && mesh.pending==null); // no down-time snap
-                touch(mesh,MotionEvent.ACTION_MOVE,70,2,1);
+                touch(mesh,MotionEvent.ACTION_DOWN,52,54,1);
+                yes(mesh.mRenderer.angleX==0 && mesh.pending==null);
+                touch(mesh,MotionEvent.ACTION_MOVE,121,54,1);
                 float released=mesh.mRenderer.angleX;
-                // Front point is transformed by the renderer with a NEGATIVE Y rotation.
-                yes(Math.abs(released-(grabbed-34.5f))<.01 && Math.sin(Math.toRadians(grabbed-released))>0);
-                touch(mesh,MotionEvent.ACTION_UP,70,2,1);
-                yes(mesh.mRenderer.angleX==released && mesh.pending!=null && mesh.delay==33);
+                // Horizontal travel still follows the finger through the renderer's negative yaw.
+                yes(Math.abs(released+61f*80f/110f)<.01 && Math.sin(Math.toRadians(-released))>0);
+                touch(mesh,MotionEvent.ACTION_UP,121,54,1);
+                yes(mesh.mRenderer.angleX==released && !heart.disallowed && mesh.delay==33);
                 SystemClock.now+=mesh.delay; mesh.runDelayed();
                 yes(mesh.mRenderer.angleX>released && mesh.mRenderer.angleX<0);
                 boolean overshot=false;
@@ -570,18 +610,25 @@ def support_palettes(tmp_path_factory):
                 yes(overshot && SystemClock.now-springStart==600);
                 yes(mesh.mRenderer.angleX==0 && mesh.mRenderer.angleY==0 && mesh.delay==2000);
 
-                touch(mesh,MotionEvent.ACTION_DOWN,100,0,1);
-                touch(mesh,MotionEvent.ACTION_MOVE,34,2,1);
-                yes(mesh.mRenderer.angleX==33);
-                touch(mesh,MotionEvent.ACTION_UP,34,2,1);
-                yes(mesh.mRenderer.angleX==33);
-                SystemClock.now+=mesh.delay; mesh.runDelayed();
-                yes(mesh.mRenderer.angleX>0 && mesh.mRenderer.angleX<33);
+                touch(mesh,MotionEvent.ACTION_DOWN,67,55,1);
+                touch(mesh,MotionEvent.ACTION_MOVE,1,55,1);
+                yes(Math.abs(mesh.mRenderer.angleX-58f*80f/110f)<.01);
+                // An unrelated scroll callback leaves the captured drag alone, moving the
+                // actual view ends it and releases its parent.
+                mesh.tree.scroll.onScrollChanged();
+                yes(heart.disallowed);
+                mesh.winy+=5; mesh.tree.draw.onPreDraw();
+                yes(!heart.disallowed && stars.pending==null);
+                touch(mesh,MotionEvent.ACTION_UP,1,55,1);
+
+                touch(mesh,MotionEvent.ACTION_DOWN,55,55,1);
+                touch(mesh,MotionEvent.ACTION_UP,55,55,1);
+                // At a displaced pose a tap springs straight back.
                 while(mesh.delay<=33){SystemClock.now+=mesh.delay;mesh.runDelayed();}
                 yes(mesh.mRenderer.angleX==0);
 
-                touch(mesh,MotionEvent.ACTION_DOWN,84,11,1);
-                touch(mesh,MotionEvent.ACTION_UP,84,11,1);
+                touch(mesh,MotionEvent.ACTION_DOWN,77,29,1);
+                touch(mesh,MotionEvent.ACTION_UP,77,29,1);
                 yes(mesh.mRenderer.angleX==0 && mesh.pending!=null && mesh.delay==33);
                 long tapStart=SystemClock.now;
                 SystemClock.now+=mesh.delay; mesh.runDelayed();
@@ -598,7 +645,8 @@ def support_palettes(tmp_path_factory):
 
                 Settings.Global.SCALE=0;
                 heart.context.resolver.observer.onChange(false);
-                yes(mesh.pending==null);
+                yes(mesh.pending==null && stars.pending==null && !heart.disallowed);
+                yes(!mesh.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN,55,55,1)));
                 mesh.performClick();
                 yes(mesh.mRenderer.angleX==0 && mesh.pending==null);
                 Settings.Global.SCALE=1;
@@ -631,8 +679,8 @@ def support_palettes(tmp_path_factory):
                 app.heartgram.HeartGramPrefs.reduce=true;
                 var light=new HeartGramSupportHeartView(new Context(),theme);
                 var staticFallback=light.children.get(0);
-                yes(light.children.size()==2 && light.children.get(1).getVisibility()==View.GONE &&
-                    staticFallback.getVisibility()==View.VISIBLE);
+                yes(light.children.size()==3 && light.children.get(1).getVisibility()==View.GONE &&
+                    staticFallback.getVisibility()==View.VISIBLE && light.children.get(2).pending==null);
                 staticFallback.draw(c);
                 int initial=c.light;
                 theme.accent=0xff344cef;

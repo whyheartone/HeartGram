@@ -5,6 +5,9 @@ kernel is loaded only with the following explicit Gradle property. The ordinary
 release and staging variants retain Java. With Rust disabled, or before loaded
 / unavailable at runtime, MediaGlow uses the pixel-identical optimized Java path.
 
+GitHub Actions normally supplies this property for ARM64 debug APKs from
+`main`. Other ABIs and release builds are unchanged.
+
 ```sh
 rustup toolchain install 1.85.1
 rustup target add --toolchain 1.85.1 aarch64-linux-android

@@ -73,7 +73,7 @@ public final class HeartGramSupportSheet {
         root.setPadding(dp(20), dp(6), dp(20), dp(16));
         ThemeBind.backgroundColor(root, Theme.key_dialogBackground, fragment.getResourceProvider());
 
-        // 3D-сердце HeartGram без блёсток; если открыли значок поддержавшего с кастомным эмодзи — показываем его.
+        // 3D-сердце HeartGram или кастомный эмодзи поддержавшего.
         final FrameLayout art = new FrameLayout(context);
         final int accentColor = Theme.getColor(Theme.key_featuredStickers_addButton, fragment.getResourceProvider());
         long shown = previewDocument;

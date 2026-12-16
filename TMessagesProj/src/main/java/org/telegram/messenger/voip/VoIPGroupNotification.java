@@ -308,7 +308,7 @@ public class VoIPGroupNotification {
             //java.lang.IllegalArgumentException: person must have a non-empty a name
             personName = "___";
         }
-        if (VoIPPreNotificationService.canUseCallStyle(nm)) {
+        if (VoIPPreNotificationService.canUseCallStyle(canUseFullScreenIntent)) {
             Person person = new Person.Builder()
                 .setName(personName)
                 .setIcon(Icon.createWithAdaptiveBitmap(avatar)).build();

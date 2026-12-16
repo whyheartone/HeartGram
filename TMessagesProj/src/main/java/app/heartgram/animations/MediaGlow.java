@@ -65,12 +65,14 @@ public final class MediaGlow {
     private static int fadeNext;
     private static final class GlowTransition {
         Bitmap current, previous;
+        WeakReference<Bitmap> source;
+        String imageKey;
         long start;
         int pad;
     }
     private static final java.util.WeakHashMap<Object, GlowTransition> transitions = new java.util.WeakHashMap<>();
-    private static long lastAnyDrawMs;
-    private static long lastClipStartMs, lastClipAtMs, lastClipGlowDrawnMs;
+    private static long lastClipStartMs, lastClipGlowDrawnMs;
+    private static WeakReference<Bitmap> lastClipSource;
     private static boolean fadeFramePosted;
 
     // ── движущаяся картинка (видео, GIF): показанный ореол плавно подтягивается к последнему кадру ──
@@ -177,7 +179,6 @@ public final class MediaGlow {
                 return;
             }
             drawStill(canvas, b, r, clipAlpha, null, view);
-            lastClipAtMs = SystemClock.uptimeMillis();
         } catch (Throwable t) {
             android.util.Log.w("HeartGramGlow", "свечение при открытии: " + t);
         }
@@ -216,7 +217,7 @@ public final class MediaGlow {
         try {
             Bitmap b = still(receiver);
             if (b != null) {
-                cachedGlow(b, PADS[size()], receiver, null);
+                cachedGlow(b, PADS[size()], null);
             }
         } catch (Throwable ignored) {
         }
@@ -229,15 +230,12 @@ public final class MediaGlow {
     private static boolean retryViewer;
     private static WeakReference<View> retryClip;
     private static final java.util.Set<Bitmap> pending = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-    private static final Object[] cacheRecv = new Object[CACHE]; // WeakReference<ImageReceiver>
-
     /**
-     * Готовый ореол для картинки. Если его ещё нет, размытие считается в фоне, а пока рисуется прежний ореол
-     * этого же приёмника (миниатюра -> полное фото), чтобы не мигало и не тормозило отрисовку.
+     * Full-size images are blurred off the UI thread. Cache only by source bitmap:
+     * PhotoViewer reuses each ImageReceiver for different photos during a swipe.
      */
     @SuppressWarnings("unchecked")
-    private static Bitmap cachedGlow(final Bitmap b, final int pad, final ImageReceiver receiver, final View invalidateView) {
-        Bitmap fallback = null;
+    private static Bitmap cachedGlow(final Bitmap b, final int pad, final View invalidateView) {
         for (int i = 0; i < CACHE; i++) {
             WeakReference<Object> k = (WeakReference<Object>) cacheKey[i];
             if (cacheGlow[i] == null) {
@@ -246,17 +244,13 @@ public final class MediaGlow {
             if (k != null && k.get() == b && cachePad[i] == pad) {
                 return cacheGlow[i];
             }
-            WeakReference<Object> rr = (WeakReference<Object>) cacheRecv[i];
-            if (receiver != null && rr != null && rr.get() == receiver && cachePad[i] == pad) {
-                fallback = cacheGlow[i];
-            }
         }
         // A thumbnail should still be available in the first frame when all
         // full-resolution slots are occupied by previous swipes.
         if ((long) b.getWidth() * b.getHeight() <= 150_000L) {
             Bitmap glow = blurred(b, pad);
-            if (glow == null) return fallback;
-            cache(b, pad, receiver, glow);
+            if (glow == null) return null;
+            cache(b, pad, glow);
             return glow;
         }
         if (pending.size() >= MAX_PENDING || !pending.add(b)) {
@@ -264,11 +258,10 @@ public final class MediaGlow {
             if (invalidateView != null && (retryClip == null || retryClip.get() != invalidateView)) {
                 retryClip = new WeakReference<>(invalidateView);
             }
-            return fallback;
+            return null;
         }
         final int requestGeneration = generation;
         final WeakReference<View> viewRef = new WeakReference<>(invalidateView);
-        final WeakReference<ImageReceiver> receiverRef = new WeakReference<>(receiver);
         try {
             ensureWorker();
             worker.execute(() -> {
@@ -277,7 +270,7 @@ public final class MediaGlow {
                 main.post(() -> {
                     boolean publish = requestGeneration == generation && !b.isRecycled() && glow != null;
                     try {
-                        if (publish) cache(b, pad, receiverRef.get(), glow);
+                        if (publish) cache(b, pad, glow);
                     } finally {
                         pending.remove(b);
                     }
@@ -298,14 +291,13 @@ public final class MediaGlow {
             pending.remove(b);
             throw e;
         }
-        return fallback;
+        return null;
     }
 
-    private static void cache(Bitmap source, int pad, ImageReceiver receiver, Bitmap glow) {
+    private static void cache(Bitmap source, int pad, Bitmap glow) {
         int i = cacheNext;
         cacheNext = (cacheNext + 1) % CACHE;
         cacheKey[i] = new WeakReference<>(source);
-        cacheRecv[i] = new WeakReference<>(receiver);
         cacheGlow[i] = glow;
         cachePad[i] = pad;
     }
@@ -315,13 +307,13 @@ public final class MediaGlow {
     public static void onViewerClosed() {
         generation++;
         Arrays.fill(cacheKey, null);
-        Arrays.fill(cacheRecv, null);
         Arrays.fill(cacheGlow, null);
         Arrays.fill(fadeOwner, null);
         transitions.clear();
         retryViewer = false;
         retryClip = null;
-        lastAnyDrawMs = lastClipStartMs = lastClipAtMs = lastClipGlowDrawnMs = 0;
+        lastClipStartMs = lastClipGlowDrawnMs = 0;
+        lastClipSource = null;
         videoHost.clear();
         motionContent.clear();
         motionVersion++;
@@ -335,21 +327,26 @@ public final class MediaGlow {
         tickerOn = false;
     }
 
-    @SuppressWarnings("unchecked")
-    private static float fadeAlpha(Object owner, boolean ready, View host) {
-        long now = SystemClock.uptimeMillis();
-        if (lastAnyDrawMs != 0 && now - lastAnyDrawMs > 300L) {
-            for (int i = 0; i < FADE_SLOTS; i++) {
+    private static void forgetFade(Object owner) {
+        for (int i = 0; i < FADE_SLOTS; i++) {
+            WeakReference<?> ref = (WeakReference<?>) fadeOwner[i];
+            if (ref != null && ref.get() == owner) {
                 fadeOwner[i] = null;
-                fadeStartMs[i] = 0L;
-                fadeMissMs[i] = 0L;
+                fadeStartMs[i] = fadeMissMs[i] = 0L;
+                return;
             }
-            transitions.clear();
-            lastClipStartMs = 0L;
-            lastClipAtMs = 0L;
-            lastClipGlowDrawnMs = 0L;
         }
-        lastAnyDrawMs = now;
+    }
+
+    private static float fadeAlpha(Object owner, boolean ready, View host) {
+        return fadeAlpha(owner, ready, host, true);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static float fadeAlpha(Object owner, boolean ready, View host, boolean inheritClip) {
+        long now = SystemClock.uptimeMillis();
+        // A settled viewer need not draw every frame. Inactivity alone is not
+        // a content change: keep fade state until a miss, eviction or viewer close.
         if (owner == null) {
             return ready ? 1f : 0f;
         }
@@ -384,7 +381,7 @@ public final class MediaGlow {
             start = fadeStartMs[found];
         } else {
             // Наследуем момент старта только если ореол уже рисовался при открытии; иначе плавно появляемся с нуля.
-            if (!(owner instanceof ClippingImageView) && lastClipGlowDrawnMs > 0L
+            if (inheritClip && !(owner instanceof ClippingImageView) && lastClipGlowDrawnMs > 0L
                     && now - lastClipGlowDrawnMs <= 160L && lastClipStartMs > 0L) {
                 start = lastClipStartMs;
             } else {
@@ -428,29 +425,50 @@ public final class MediaGlow {
 
     private static void drawStill(Canvas canvas, Bitmap b, RectF r, float alpha, ImageReceiver receiver, View host) {
         int pad = PADS[size()];
-        Bitmap glow = cachedGlow(b, pad, receiver, host);
-        if (glow == null && receiver != null) {
-            // ореол полного фото считается в фоне; пока он не готов, берём ореол миниатюры (он считается сразу),
-            // поэтому свечение есть с первого кадра, а не появляется с опозданием
-            Bitmap thumb = receiver.getThumbBitmap();
-            if (thumb != null && thumb != b && !thumb.isRecycled()) {
-                glow = cachedGlow(thumb, pad, receiver, host);
-            }
+        Bitmap glowSource = b;
+        Bitmap glow = cachedGlow(b, pad, host);
+        Bitmap thumb = receiver == null ? null : receiver.getThumbBitmap();
+        if (glow == null && thumb != null && thumb != b && !thumb.isRecycled()) {
+            // Only reuse the thumbnail of the currently bound photo.
+            glow = cachedGlow(thumb, pad, host);
+            glowSource = thumb;
         }
         Object fadeKey = host != null ? host : receiver != null ? receiver : b;
-        float fade = fadeAlpha(fadeKey, glow != null, host);
+        String imageKey = receiver == null ? null : receiver.getImageKey();
+        GlowTransition transition = transitions.get(fadeKey);
+        Bitmap previousSource = transition == null || transition.source == null ? null : transition.source.get();
+        if (transition != null) {
+            // The original image key is already set while its thumbnail is
+            // displayed. For keyless media, require actual bitmap identity.
+            boolean samePhoto = transition.imageKey != null && imageKey != null
+                    ? transition.imageKey.equals(imageKey)
+                    : previousSource != null && (previousSource == b || previousSource == thumb);
+            if (!samePhoto) {
+                forgetFade(fadeKey);
+                transitions.remove(fadeKey);
+                transition = null;
+                previousSource = null;
+            }
+        }
+        Bitmap clipSource = lastClipSource == null ? null : lastClipSource.get();
+        boolean sameClip = clipSource != null && (clipSource == b || clipSource == thumb);
+        float fade = fadeAlpha(fadeKey, glow != null, host, sameClip);
         if (glow == null) {
-            transitions.remove(fadeKey);
             return;
         }
         // The thumbnail can already be fully visible when the full-size blur arrives.
-        GlowTransition transition = transitions.get(fadeKey);
         if (transition == null) {
             transition = new GlowTransition();
             transitions.put(fadeKey, transition);
         }
+        transition.imageKey = imageKey;
         if (transition.current != glow) {
-            transition.previous = transition.pad == pad ? transition.current : null;
+            // The same receiver can now show another photo. Only blend a live
+            // thumbnail into its own full-size image, not into unrelated content.
+            boolean upgradesCurrentThumb = previousSource != null && previousSource == thumb
+                    && glowSource != thumb;
+            transition.previous = transition.pad == pad && upgradesCurrentThumb ? transition.current : null;
+            transition.source = new WeakReference<>(glowSource);
             transition.current = glow;
             transition.pad = pad;
             transition.start = SystemClock.uptimeMillis();
@@ -468,6 +486,7 @@ public final class MediaGlow {
         }
         if (glow != null && host instanceof ClippingImageView && fade > 0.01f && alpha > 0.01f) {
             lastClipGlowDrawnMs = SystemClock.uptimeMillis();
+            if (clipSource != glowSource) lastClipSource = new WeakReference<>(glowSource);
         }
         blit(canvas, glow, pad, r, alpha * fade);
     }

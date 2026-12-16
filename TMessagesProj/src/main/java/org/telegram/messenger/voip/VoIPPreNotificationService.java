@@ -48,15 +48,25 @@ import java.util.ArrayList;
 
 public class VoIPPreNotificationService { // } extends Service implements AudioManager.OnAudioFocusChangeListener {
 
-    static boolean canUseFullScreenIntent(NotificationManager notificationManager) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            return true;
-        }
-        return notificationManager.canUseFullScreenIntent();
+    private static boolean isMiuiLockscreenAllowed() {
+        return !XiaomiUtilities.isMIUI() || XiaomiUtilities.isCustomPermissionGranted(XiaomiUtilities.OP_SHOW_WHEN_LOCKED);
     }
 
-    static boolean canUseCallStyle(NotificationManager notificationManager) {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canUseFullScreenIntent(notificationManager);
+    static boolean isMiuiLockscreenBlocked(Context context) {
+        if (isMiuiLockscreenAllowed()) return false;
+        KeyguardManager keyguard = (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
+        return keyguard != null && keyguard.inKeyguardRestrictedInputMode();
+    }
+
+    static boolean canUseFullScreenIntent(NotificationManager notificationManager) {
+        return (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                || notificationManager != null && notificationManager.canUseFullScreenIntent())
+                && isMiuiLockscreenAllowed();
+    }
+
+    static boolean canUseCallStyle(boolean hasFullScreenIntent) {
+        // This is a normal notification, not a foreground-service notification.
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hasFullScreenIntent;
     }
 
     public static final class State implements VoIPServiceState {
@@ -279,7 +289,7 @@ public class VoIPPreNotificationService { // } extends Service implements AudioM
             personName = "___";
         }
         Bitmap avatar = VoIPService.getRoundAvatarBitmap(context, account, user);
-        if (canUseCallStyle(nm)) {
+        if (canUseCallStyle(canUseFullScreenIntent)) {
             Person person = new Person.Builder()
                     .setName(personName)
                     .setIcon(Icon.createWithAdaptiveBitmap(avatar)).build();
@@ -441,20 +451,22 @@ public class VoIPPreNotificationService { // } extends Service implements AudioM
 
         currentState = new State(account, user_id, call);
 
-        acknowledge(context, account, call, () -> {
+        final boolean notificationsDisabled = intent.getBooleanExtra("notifications_disabled", false);
+        acknowledge(context, account, call, notificationsDisabled, () -> {
             pendingVoIP = intent;
             pendingCall = call;
 
             final NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             nm.notify(VoIPService.ID_INCOMING_CALL_PRENOTIFICATION, makeNotification(context, account, user_id, call.id, video));
             startRinging(context, account, user_id);
-            if (intent.getBooleanExtra("notifications_disabled", false) && LaunchActivity.instance != null && !ApplicationLoader.mainInterfacePaused) {
+            if (notificationsDisabled && LaunchActivity.instance != null && !ApplicationLoader.mainInterfacePaused
+                    && !isMiuiLockscreenBlocked(context)) {
                 VoIPFragment.show(LaunchActivity.instance, account);
             }
         });
     }
 
-    private static void acknowledge(Context context, int currentAccount, TL_phone.PhoneCall call, Runnable whenAcknowledged) {
+    private static void acknowledge(Context context, int currentAccount, TL_phone.PhoneCall call, boolean notificationsDisabled, Runnable whenAcknowledged) {
         if (call instanceof TL_phone.TL_phoneCallDiscarded) {
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.w("Call " + call.id + " was discarded before the voip pre notification started, stopping");
@@ -467,19 +479,15 @@ public class VoIPPreNotificationService { // } extends Service implements AudioM
             }
             return;
         }
-        if (Build.VERSION.SDK_INT >= 19 && XiaomiUtilities.isMIUI() && !XiaomiUtilities.isCustomPermissionGranted(XiaomiUtilities.OP_SHOW_WHEN_LOCKED)) {
-            if (((KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE)).inKeyguardRestrictedInputMode()) {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.e("MIUI: no permission to show when locked but the screen is locked. ¯\\_(ツ)_/¯");
-                }
-                pendingVoIP = null;
-                pendingCall = null;
-                releaseCall(call);
-                if (currentState != null) {
-                    currentState.destroy();
-                }
-                return;
+        // Denying an activity over keyguard does not disable normal call notifications.
+        if (notificationsDisabled && isMiuiLockscreenBlocked(context)) {
+            pendingVoIP = null;
+            pendingCall = null;
+            releaseCall(call);
+            if (currentState != null) {
+                currentState.destroy();
             }
+            return;
         }
         final TL_phone.receivedCall req = new TL_phone.receivedCall();
         req.peer = new TLRPC.TL_inputPhoneCall();
