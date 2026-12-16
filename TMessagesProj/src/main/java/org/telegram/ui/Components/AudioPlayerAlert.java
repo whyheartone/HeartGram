@@ -2941,7 +2941,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         if (messageObject.isMusic() && app.heartgram.player.MusicSleepTimer.enabled()) {
             o.add(R.drawable.photo_timer, app.heartgram.player.MusicSleepTimerDialog.label(messageObject.currentAccount), () -> {
                 o.dismiss();
-                app.heartgram.player.MusicSleepTimerDialog.show(getContext(), resourcesProvider, messageObject.currentAccount);
+                app.heartgram.player.MusicSleepTimerDialog.show(getContext(), resourcesProvider, messageObject.currentAccount, container, v);
             });
         }
         ItemOptions o2 = buildSaveOptions(o, messageObject);

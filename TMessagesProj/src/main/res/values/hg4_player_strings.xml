@@ -4,6 +4,8 @@
     <string name="HgTimerMinutes">%1$d min</string>
     <string name="HgTimerRemaining">Music pauses in %1$s. Choose another duration to restart the timer.</string>
     <string name="HgTimerChoose">Pause music after:</string>
+    <string name="HgTimerCustom">Custom duration</string>
+    <string name="HgTimerStart">Start for %1$s</string>
     <string name="HgTimerCancel">Cancel timer</string>
     <string name="HgVoiceMarks">Voice timestamps</string>
     <string name="HgVoiceMarksLocal">Bookmarks are stored only on this device.</string>

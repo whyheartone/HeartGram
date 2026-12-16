@@ -4,6 +4,8 @@
     <string name="HgTimerMinutes">%1$d мин</string>
     <string name="HgTimerRemaining">Музыка остановится через %1$s. Выберите другое время, чтобы перезапустить таймер.</string>
     <string name="HgTimerChoose">Поставить музыку на паузу через:</string>
+    <string name="HgTimerCustom">Своё время</string>
+    <string name="HgTimerStart">Запустить на %1$s</string>
     <string name="HgTimerCancel">Отменить таймер</string>
     <string name="HgVoiceMarks">Метки голосового сообщения</string>
     <string name="HgVoiceMarksLocal">Метки сохраняются только на этом устройстве.</string>
