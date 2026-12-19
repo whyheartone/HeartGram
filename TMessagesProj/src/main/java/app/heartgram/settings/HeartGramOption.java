@@ -14,6 +14,14 @@ import tw.nekomimi.nekogram.helpers.MonetHelper;
 /** Stable settings identities shared by their native categories, search and pre-migration links.
  * Labels are resolved at bind time so changing language does not require restarting the app. */
 public enum HeartGramOption {
+    PANEL_PINCH("panel_pinch", "chats", true,
+            "Масштаб панели жестом", "Pinch to resize",
+            "Сведите или разведите два пальца на эмодзи, стикерах или GIF. Удерживайте настройку для выбора размера.",
+            "Pinch emojis, stickers or GIFs. Hold this setting to select a size."),
+    INLINE_HIGHLIGHTS("inline_highlights", "chats", true,
+            "Цены, единицы и время", "Prices, units and time",
+            "Нажмите на подсвеченное значение для пересчёта. Курсы валют загружаются с Coinbase.",
+            "Tap a highlighted value to convert it. Currency rates come from Coinbase."),
     JUMP_UNDO("jump_undo", "chats", true,
             "Вернуться после перехода", "Undo a jump",
             "После перехода к ответу или вниз можно вернуть прежнее место на экране.",
@@ -58,6 +66,12 @@ public enum HeartGramOption {
             "Monet: исходящие сообщения", "Monet: outgoing messages",
             "Цвет ваших сообщений в темах Monet на Android 12+.",
             "Dynamic outgoing bubbles in Monet themes on Android 12+."),
+    MONET_EXPRESSIVE("monet_expressive", "appearance", false,
+            "Monet Expressive", "Monet Expressive",
+            "Контрастные оттенки на основе выбранного цвета Monet.", "Bolder hues derived from your Monet color."),
+    MD3_EXPRESSIVE("md3_expressive", "md3", false,
+            "M3 Expressive", "M3 Expressive",
+            "Скруглённые секции настроек и цветные вкладки вложений.", "Rounded settings sections and colorful attachment tabs."),
     MONET_ACCENTS("monet_accents", "appearance", true,
             "Monet: акценты", "Monet: accents",
             "Динамические акценты в темах Monet на Android 12+.",

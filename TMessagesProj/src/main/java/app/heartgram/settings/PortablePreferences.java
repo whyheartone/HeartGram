@@ -20,7 +20,7 @@ public final class PortablePreferences {
     private static final Set<String> BOOLEANS = Set.of(
             "player_sleep_timer_enabled", "voice_timestamp_bookmarks_enabled",
             "hg4_chat_search_smart", "folder_rich_previews", "monet_panels", "monet_bubbles",
-            "monet_accents", "revision_diff", "jump_undo", "reply_thread_highlight",
+            "monet_accents", "monet_expressive", "md3_expressive", "revision_diff", "jump_undo", "inline_highlights", "panel_pinch", "reply_thread_highlight",
             "storyPrivacyAlways", "battery_saver_effects",
             "reply_full_quote", "personal_chat_pin",
             // Current and legacy UI options (old names retained on the wire).
@@ -34,6 +34,8 @@ public final class PortablePreferences {
     );
 
     private static final Map<String, Range> INTEGERS = Map.ofEntries(
+            integer("emoji_grid", -1, 1), integer("gif_grid", -1, 1), integer("sticker_grid", -1, 1),
+            integer("ws_mode", 0, 2), integer("font_choice", 0, 11), integer("font_weight", 100, 900),
             integer("anim_style", 0, 11), integer("anim_speed", 0, 3), integer("glow_size", 0, 4),
             integer("am_preset", 0, 3), integer("am_intensity", 0, 3),
             integer("am_style", 0, 11), integer("am_out_style", 0, 11),

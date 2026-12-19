@@ -5462,6 +5462,17 @@ public class ChatActivity extends BaseFragment implements
         }
 
         chatListView = new ChatListRecyclerView(context, themeDelegate) {
+            @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) keyboardDragY = event.getRawY();
+                    if (keyboardDrag != null) {
+                        keyboardDrag.touch(event);
+                        if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) keyboardDrag = null;
+                    }
+                }
+                return super.dispatchTouchEvent(event);
+            }
+
             private int lastWidth;
 
             private final ArrayList<ChatMessageCell> drawTimeAfter = new ArrayList<>();
@@ -7756,7 +7767,10 @@ public class ChatActivity extends BaseFragment implements
                     } else if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
                         if (readingPositions.request(postponedScrollToLastMessageQueryIndex) != null) cancelReadingMove();
                         if (NekoConfig.hideKeyboardOnChatScroll.Bool()) {
-                            if (isKeyboardVisible()) {
+                            if (isKeyboardVisible() && android.os.Build.VERSION.SDK_INT >= 30) {
+                                keyboardDrag = new app.heartgram.chat.KeyboardDrag(chatListView);
+                                if (!keyboardDrag.begin(keyboardDragY)) AndroidUtilities.hideKeyboard(chatListView);
+                            } else if (isKeyboardVisible()) {
                                 AndroidUtilities.hideKeyboard(getParentActivity().getCurrentFocus());
                             } else if (chatActivityEnterView != null) {
                                 chatActivityEnterView.hidePopup(true);
@@ -39166,6 +39180,9 @@ public class ChatActivity extends BaseFragment implements
         undoView.showWithAction(self, UndoView.ACTION_FWD_MESSAGES, messages.size());
     }
 
+    private app.heartgram.chat.KeyboardDrag keyboardDrag;
+    private float keyboardDragY;
+
     private int processSelectedOptionLongClick(ActionBarMenuSubItem cell, int option) {
         switch (option) {
             case nkbtn_savemessage:
@@ -46409,6 +46426,10 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void didPressUrl(ChatMessageCell cell, final CharacterStyle url, boolean longPress) {
+            if (url instanceof app.heartgram.chat.InlineValue value) {
+                if (!longPress) value.onClick(cell);
+                return;
+            }
             if (!longPress && messageMetricsView != null) messageMetricsView.feedLink(cell.getMessageObject(), feedUrl(url));
             didPressMessageUrl(url, longPress, cell.getMessageObject(), cell);
         }

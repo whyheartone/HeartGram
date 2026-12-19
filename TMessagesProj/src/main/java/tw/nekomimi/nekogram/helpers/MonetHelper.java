@@ -520,6 +520,10 @@ public class MonetHelper {
         return ColorUtils.setAlphaComponent(argb, Color.alpha(original));
     }
 
+    private static boolean expressivePalette() {
+        return app.heartgram.HeartGramPrefs.prefs().getBoolean("monet_expressive", false);
+    }
+
     public static int customSeed() {
         return app.heartgram.HeartGramPrefs.prefs().getInt("monet_seed", 0);
     }
@@ -565,7 +569,9 @@ public class MonetHelper {
         }
         int system = ApplicationLoader.applicationContext.getColor(id);
         int seed = customSeed();
-        if (seed == 0) return system;
+        boolean expressive = expressivePalette();
+        if (seed == 0 && !expressive) return system;
+        if (seed == 0) seed = ApplicationLoader.applicationContext.getColor(android.R.color.system_accent1_600);
         Hct source = Hct.fromInt(seed);
         double chroma = switch (palette) {
             case "a1" -> source.getChroma();
@@ -577,6 +583,21 @@ public class MonetHelper {
         };
         if (chroma < 0) return system;
         double hue = source.getHue() + ("a3".equals(palette) ? 60 : 0);
+        if (expressive) {
+            hue = source.getHue() + switch (palette) {
+                case "a1" -> 240;
+                case "a2" -> 45;
+                case "a3" -> 120;
+                default -> 15;
+            };
+            chroma = switch (palette) {
+                case "a1" -> 40;
+                case "a2" -> 24;
+                case "a3" -> 32;
+                case "n1" -> 8;
+                default -> 12;
+            };
+        }
         return Hct.from(hue, chroma, Hct.fromInt(system).getTone()).toInt();
     }
 
@@ -673,7 +694,7 @@ public class MonetHelper {
             return null;
         }
 
-        Integer framework = dynamic && customSeed() == 0 ? resolveFrameworkRole(role, mode) : null;
+        Integer framework = dynamic && customSeed() == 0 && !expressivePalette() ? resolveFrameworkRole(role, mode) : null;
         if (framework != null) {
             return framework;
         }

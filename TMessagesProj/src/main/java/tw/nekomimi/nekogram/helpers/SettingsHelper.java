@@ -215,6 +215,8 @@ public class SettingsHelper {
     private static SettingsRoute formerTool(String key) {
         HeartGramOption option = HeartGramOption.find(key);
         if (option != null) return new SettingsRoute(option.screen, key);
+        if ("ws_mode".equals(key)) return new SettingsRoute("general", key);
+        if ("fonts".equals(key)) return new SettingsRoute("appearance", key);
         if ("storyPrivacyAlways".equals(key)) return new SettingsRoute("ghost", key);
         if ("shortcut_ghost".equals(key)) return new SettingsRoute("ghost", "ghostMode");
         if ("shortcut_safe".equals(key)) return new SettingsRoute("plugins", "safeMode");
@@ -480,6 +482,8 @@ public class SettingsHelper {
     private static String rowTitle(BaseNekoSettingsActivity fragment, String key) {
         HeartGramOption option = HeartGramOption.find(key);
         if (option != null) return option.title();
+        if ("ws_mode".equals(key)) return "WebSocket";
+        if ("fonts".equals(key)) return app.heartgram.HeartGramLabels.tr("Шрифты","Fonts");
         if (fragment instanceof GhostModeActivity) {
             if ("storyPrivacyAlways".equals(key)) return getString(R.string.HgStoryPrivacyAlways);
             if ("ghostMode".equals(key)) return getString(R.string.GhostMode);

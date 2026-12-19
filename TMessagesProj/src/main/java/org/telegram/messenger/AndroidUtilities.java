@@ -2582,6 +2582,8 @@ public class AndroidUtilities {
     public static Typeface getTypeface(String assetPath) {
         return typefaceCache.computeIfAbsent(assetPath, path -> {
             try {
+                Typeface custom = app.heartgram.settings.FontLibrary.resolve(path);
+                if (custom != null) return custom;
                 if (NekoConfig.typeface.Bool()) {
                     return TypefaceHelper.createTypeface(path);
                 }

@@ -308,6 +308,8 @@ public class TypefaceHelper {
     }
 
     public static Typeface createTypeface(int weight, boolean italic) {
+        Typeface custom = app.heartgram.settings.FontLibrary.face(weight, italic);
+        if (custom != null) return custom;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             if (weight >= 500 && weight < 700 && shouldUsePixelGoogleSans()) {
                 final Typeface medium = getSystemGoogleSansMedium();

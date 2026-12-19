@@ -49,6 +49,8 @@ public class ExtendedGridLayoutManager extends GridLayoutManager {
         return false;
     }
 
+    protected int preferredHeight() { return AndroidUtilities.dp(100); }
+
     private void prepareLayout(float viewPortAvailableSize) {
         if (viewPortAvailableSize == 0) {
             viewPortAvailableSize = 100;
@@ -66,7 +68,7 @@ public class ExtendedGridLayoutManager extends GridLayoutManager {
             return;
         }
 
-        final int preferredRowSize = AndroidUtilities.dp(100);
+        final int preferredRowSize = preferredHeight();
         final int spanCount = getSpanCount();
 
         int spanLeft = spanCount;

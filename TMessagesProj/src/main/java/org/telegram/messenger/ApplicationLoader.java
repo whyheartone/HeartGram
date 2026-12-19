@@ -324,7 +324,7 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
             }
         }
 
-        app.heartgram.HeartGramPrefs.removeRetiredProxy();
+        app.heartgram.wsproxy.WsProxyManager.onAppStart();
         PushListenerController.reconcilePushRegistration();
 
         // init fcm

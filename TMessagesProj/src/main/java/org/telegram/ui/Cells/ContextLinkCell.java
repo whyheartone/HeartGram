@@ -421,7 +421,7 @@ public class ContextLinkCell extends FrameLayout implements DownloadController.F
             width = viewWidth;
             int height = MeasureSpec.getSize(heightMeasureSpec);
             if (height == 0) {
-                height = AndroidUtilities.dp(100);
+                height = isKeyboard ? org.telegram.ui.Components.EmojiView.panelDp("gif_grid", 100) : AndroidUtilities.dp(100);
             }
             setMeasuredDimension(width, height);
             int x = (width - AndroidUtilities.dp(24)) / 2;

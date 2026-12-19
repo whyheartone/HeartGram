@@ -169,7 +169,12 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     protected void dispatchDraw(@NonNull Canvas canvas) {
         final float viewWidth = hasVisualWidth ? visualWidth : getWidth();
         final float selectedFactor = hasGestureSelectedOverride ? gestureSelectedOverride : isSelectedAnimator.getFloatValue();
-        if (selectedFactor > 0 && !skipDrawSelector) {
+        if (expressiveAttachment) {
+            float inset = AndroidUtilities.dp(2);
+            float radius = getHeight() * (.22f + .28f * selectedFactor);
+            paintCounterBackground.setColor(Theme.multAlpha(colorSelected, .05f + .19f * selectedFactor));
+            canvas.drawRoundRect(inset, inset, viewWidth - inset, getHeight() - inset, radius, radius, paintCounterBackground);
+        } else if (selectedFactor > 0 && !skipDrawSelector) {
             final float alpha = mainTabMaterial3
                     ? selectedIndicatorAlphaAnimator.getFloatValue()
                     : AnimatorUtils.DECELERATE_INTERPOLATOR.getInterpolation(selectedFactor);
@@ -563,8 +568,11 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         backupImageView.setForUserOrChat(user, avatarDrawable);
     }
 
+    private boolean expressiveAttachment;
+
     public static GlassTabView createAttachTab(Context context, Theme.ResourcesProvider resourcesProvider) {
         GlassTabView tab = new GlassTabView(context);
+        tab.expressiveAttachment = app.heartgram.HeartGramPrefs.prefs().getBoolean("md3_expressive", false);
         tab.resourcesProvider = resourcesProvider;
         tab.iconJumpsWithoutAnimation = true;
         tab.selfMeasure = true;
@@ -581,6 +589,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     public static GlassTabView createAttachBotTab(Context context, Theme.ResourcesProvider resourcesProvider) {
         GlassTabView tab = new GlassTabView(context);
+        tab.expressiveAttachment = app.heartgram.HeartGramPrefs.prefs().getBoolean("md3_expressive", false);
         tab.resourcesProvider = resourcesProvider;
         tab.selfMeasure = true;
         tab.textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);

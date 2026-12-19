@@ -149,6 +149,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
     private int notificationBubblesRow;
     private int hybridPushRow = -1;
     private int xiaomiPushRow = -1;
+    private int wsRow;
     private int pushStatusRow;
     private int batteryOptimizationRow;
     private int glyphRow;
@@ -178,6 +179,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         translateDividerRow = addRow();
 
         generalHeaderRow = addRow("generalHeader");
+        wsRow = addRow("ws_mode");
         disableNumberRoundingRow = addRow("disableNumberRounding");
         formatTimeWithSecondsRow = addRow("formatTimeWithSeconds");
         inAppVibrationRow = addRow("inAppVibration");
@@ -358,6 +360,10 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
 
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
+        if (position == wsRow) {
+            app.heartgram.wsproxy.WsProxyManager.show(this, () -> listAdapter.notifyItemChanged(wsRow));
+            return;
+        }
         if (HeartGramOption.toggle(rowMapReverse.get(position), view)) return;
         if (position == botPrivacyAccountRow) {
             showBotPrivacyDialog();
@@ -1307,6 +1313,8 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                         cell.setText(getString(R.string.TranslatorSettings), true);
                     } else if (position == glyphRow) {
                         cell.setText(getString(R.string.OEGlyphTitle), false);
+                    } else if (position == wsRow) {
+                        cell.setTextAndValue("WebSocket", app.heartgram.wsproxy.WsProxyManager.label(), true);
                     } else if (position == pushStatusRow) {
                         cell.setTextAndValue(getString(R.string.OEGeneralPushStatus),
                                 formatPushStatus(), true);
@@ -1418,7 +1426,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                     || position == pushServiceTypeRow || position == pushGatewayRow) {
                 return TYPE_SETTINGS;
             } else if (position == mapProviderRow || position == mapPreviewRow
-                    || position == pushStatusRow || position == batteryOptimizationRow || position == xiaomiPushRow
+                    || position == wsRow || position == pushStatusRow || position == batteryOptimizationRow || position == xiaomiPushRow
                     || position == savePathRow
                     || position == showIdAndDcRow || position == defaultProfileTabRow
                     || position == translatorRow || position == glyphRow) {

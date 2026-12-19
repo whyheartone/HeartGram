@@ -9195,7 +9195,7 @@ public class MessageObject {
             removeLinks(messageText);
             return false;
         }
-        return hasUrls;
+        return app.heartgram.chat.InlineValue.mark((Spannable) messageText) || hasUrls;
     }
 
     public static StaticLayout makeStaticLayout(CharSequence text_, TextPaint paint, int width, float lineSpacingMult, float lineSpacingAdd, boolean dontIncludePad) {

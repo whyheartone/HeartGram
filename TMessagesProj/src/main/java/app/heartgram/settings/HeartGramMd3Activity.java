@@ -103,6 +103,7 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
 
         otherHeaderRow = addRow();
         md3AllRow = addRow("md3All");
+        addRow("md3_expressive");
         md3MenusRow = addRow("md3_menus");
         md3MenuNoBackingRow = addRow("md3_menu_no_backing");
         md3LoadingRow = addRow("md3Loading");
@@ -125,6 +126,7 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
 
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
+        if (HeartGramOption.toggle(rowMapReverse.get(position), view)) return;
         if (position == md3AllRow) {
             boolean on = !anyMd3Style();
             AppearanceConfig.newLoadingStyle.setConfigBool(on);
@@ -388,6 +390,7 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
                     TextCheckCell cell = (TextCheckCell) holder.itemView;
                     final float tilesAlpha = ChatTiles.enabled() ? 1f : 0.45f;
                     cell.setAlpha(1f);
+                    if (HeartGramOption.bind(rowMapReverse.get(position), cell)) return;
                     if (position == tilesEnabledRow) {
                         cell.setTextAndCheck(tr("Показывать чаты плитками", "Show chats as tiles"), ChatTiles.enabled(), true);
                     } else if (position == tilesTintRow) {
