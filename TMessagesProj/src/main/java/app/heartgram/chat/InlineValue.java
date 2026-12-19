@@ -17,10 +17,10 @@ import app.heartgram.HeartGramPrefs;
 import static app.heartgram.HeartGramLabels.tr;
 
 public final class InlineValue extends ClickableSpan {
-    private static final String AMOUNT = "[-+]?\\d{1,12}(?:[ \\u00a0\\u202f]\\d{3}){0,3}(?:[.,]\\d{1,8})?";
+    private static final String AMOUNT = "[-+−]?(?:\\d{1,3}(?:,\\d{3}){1,3}\\.\\d{1,8}|\\d{1,12}(?:[ \\u00a0\\u202f]\\d{3}){0,3}(?:[.,]\\d{1,8})?)";
     private static final Pattern VALUE = Pattern.compile(
         "(?<![\\p{L}\\d_./,:])(?:([01]?\\d|2[0-3]):([0-5]\\d)\\h?(UTC|GMT|MSK|МСК)(?:([+-])([0-9]|1[0-4]))?(?![+-])"
-        + "|([$€₽£])\\h?(" + AMOUNT + ")|(" + AMOUNT + ")\\h?([$€₽£]|USD|EUR|RUB|GBP|KZT|TRY|UAH|PLN|AED|CNY|JPY|BYN|ILS|CZK|INR|BTC|ETH|TON|руб|км|km|mi|миль|мили|кг|kg|lbs?|см|cm|in|°[CFС]))(?![\\p{L}\\d_])",
+        + "|([$€₽£])\\h?(" + AMOUNT + ")(?![.,]\\d)|(" + AMOUNT + ")\\h?([$€₽£]|USD|EUR|RUB|GBP|KZT|TRY|UAH|PLN|AED|CNY|JPY|BYN|ILS|CZK|INR|BTC|ETH|TON|руб|км|km|mi|миль|мили|кг|kg|lbs?|см|cm|in|°[CFС]))(?![\\p{L}\\d_])",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private final String raw;
     private InlineValue(String raw) { this.raw = raw; }
@@ -41,7 +41,32 @@ public final class InlineValue extends ClickableSpan {
     }
 
     private void show(View view, String result) {
-        if (view.isAttachedToWindow()) Toast.makeText(view.getContext(), raw + " ≈ " + result, Toast.LENGTH_SHORT).show();
+        if (!view.isAttachedToWindow()) return;
+        if (!(view instanceof org.telegram.ui.Cells.ChatMessageCell cell)) {
+            Toast.makeText(view.getContext(), raw + " ≈ " + result, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!(view.getRootView() instanceof android.view.ViewGroup root)) return;
+        int pad = org.telegram.messenger.AndroidUtilities.dp(12);
+        android.widget.TextView tip = new android.widget.TextView(view.getContext());
+        tip.setText(result);
+        tip.setTextColor(android.graphics.Color.WHITE);
+        tip.setTextSize(15);
+        tip.setPadding(pad, pad/2, pad, pad/2);
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xF0222222);
+        bg.setCornerRadius(pad);
+        tip.setBackground(bg);
+        tip.measure(View.MeasureSpec.makeMeasureSpec(Math.max(0,root.getWidth()-2*pad), View.MeasureSpec.AT_MOST), 0);
+        int[] pos = new int[2];
+        view.getLocationInWindow(pos);
+        int width = tip.getMeasuredWidth(), height = tip.getMeasuredHeight();
+        int x = Math.max(pad, Math.min(root.getWidth()-width-pad, pos[0]+(int)cell.getLastTouchX()-width/2));
+        int y = pos[1]+(int)cell.getLastTouchY()-height-pad*2;
+        if (y < 3*pad) y += height + pad*4;
+        tip.layout(x,y,x+width,y+height);
+        root.getOverlay().add(tip);
+        root.postDelayed(() -> root.getOverlay().remove(tip), 2400);
     }
 
     @Override public void onClick(View view) {
@@ -64,8 +89,9 @@ public final class InlineValue extends ClickableSpan {
             return;
         }
         String unit = (m.group(6) == null ? m.group(9) : m.group(6)).toUpperCase(Locale.ROOT);
-        BigDecimal amount = new BigDecimal((m.group(7) == null ? m.group(8) : m.group(7))
-                .replaceAll("\\h","").replace(',', '.'));
+        String number = (m.group(7) == null ? m.group(8) : m.group(7))
+                .replaceAll("\\h","").replace('−','-');
+        BigDecimal amount = new BigDecimal(number.contains(".") ? number.replace(",","") : number.replace(',', '.'));
         double n = amount.doubleValue();
         NumberFormat fmt = NumberFormat.getNumberInstance();
         fmt.setMaximumFractionDigits(3);
@@ -89,7 +115,9 @@ public final class InlineValue extends ClickableSpan {
             default -> unit;
         };
         String target = base.equals("RUB") ? "USD" : "RUB";
+        Object message = view instanceof org.telegram.ui.Cells.ChatMessageCell cell ? cell.getMessageObject() : null;
         ExchangeRates.fetch(state -> {
+            if (view instanceof org.telegram.ui.Cells.ChatMessageCell cell && cell.getMessageObject() != message) return;
             BigDecimal rate = state == null ? null : state.getRate(base, target);
             if (rate == null) {
                 if (view.isAttachedToWindow()) Toast.makeText(view.getContext(), tr("Курс недоступен","Rate unavailable"), Toast.LENGTH_SHORT).show();
