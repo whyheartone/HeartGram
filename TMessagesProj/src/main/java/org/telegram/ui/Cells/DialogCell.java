@@ -882,7 +882,6 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     private boolean detailedAttachmentPreview;
-    private boolean lastPreviewContentUnread;
 
     public void setDialog(TLRPC.Dialog dialog, int type, int folder) {
         setDialog(dialog, type, folder, false);
@@ -3746,10 +3745,6 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         }
                     }
                 }
-                if (!continueUpdate && detailedAttachmentPreview && message != null && message.isVoice()
-                        && lastPreviewContentUnread != message.isContentUnread()) {
-                    continueUpdate = true;
-                }
                 if (!continueUpdate && (mask & MessagesController.UPDATE_MASK_MESSAGE_TEXT) != 0) {
                     if (message != null && message.messageText != lastMessageString) {
                         continueUpdate = true;
@@ -4056,7 +4051,6 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             avatarImage.setAvatarCornersApplied(!drawMonoforumAvatar);
             avatarImage.setRoundRadius(avatarRadius);
         }
-        lastPreviewContentUnread = detailedAttachmentPreview && message != null && message.isVoice() && message.isContentUnread();
         if (!isTopic && (getMeasuredWidth() != 0 || getMeasuredHeight() != 0)) {
             rebuildLayout = true;
         }
@@ -6018,7 +6012,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
         if (encryptedChat == null) {
             StringBuilder messageString = new StringBuilder();
-            CharSequence detail = getDetailedAttachmentPreview(true);
+            CharSequence detail = getDetailedAttachmentPreview();
             messageString.append(detail == null ? message.messageText : detail);
             if (detail == null && !message.isMediaEmpty()) {
                 MessageObject captionMessage = getCaptionMessage();
@@ -6304,11 +6298,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     private CharSequence getDetailedAttachmentPreview() {
-        return getDetailedAttachmentPreview(false);
-    }
-
-    private CharSequence getDetailedAttachmentPreview(boolean accessibility) {
         if (!detailedAttachmentPreview || !FolderPreviewSettings.enabled() || message == null
+                || message.type != MessageObject.TYPE_FILE || message.isVoice()
                 || message.messageOwner == null || encryptedChat != null || message.messageOwner.noforwards
                 || MessagesController.getInstance(currentAccount).isPeerNoForwards(message.getDialogId())
                 || message.isEphemeral() || message.isSecretMedia() || message.hasMediaSpoilers()
@@ -6318,19 +6309,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 || getCaptionMessage() != null || groupMessages != null && groupMessages.size() > 1) {
             return null;
         }
-        if (message.isVoice()) {
-            double duration = message.getDuration();
-            if (!(duration > 0) || duration > Integer.MAX_VALUE) return null;
-            boolean unread = message.isContentUnread();
-            return LocaleController.formatString(
-                    accessibility ? (unread ? R.string.HG4VoiceUnplayedDescription : R.string.HG4VoicePlayedDescription)
-                            : (unread ? R.string.HG4VoiceUnplayedPreview : R.string.HG4VoicePlayedPreview),
-                    getString(R.string.AttachAudio), AndroidUtilities.formatShortDuration(Math.max(1, (int) duration)));
-        }
-        if (message.type == MessageObject.TYPE_FILE) {
-            return FolderPreview.documentName(FileLoader.getDocumentFileName(message.getDocumentFast()));
-        }
-        return null;
+        return FolderPreview.documentName(FileLoader.getDocumentFileName(message.getDocumentFast()));
     }
 
     public SpannableStringBuilder getMessageStringFormatted(int messageFormatType, String restrictionReason, CharSequence messageNameString, boolean applyThumbs) {

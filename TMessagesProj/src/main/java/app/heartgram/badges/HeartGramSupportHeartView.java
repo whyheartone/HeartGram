@@ -45,6 +45,7 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
     private final Theme.ResourcesProvider resourcesProvider;
     private final HeartSilhouette fallback;
     private final MeshView mesh;
+    private final HeartStars stars;
     private int previousAccent;
     private int previousSurface;
     private boolean hasPalette;
@@ -69,9 +70,11 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         fallback = new HeartSilhouette(context);
         addView(fallback, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        mesh = new MeshView(context, fallback);
+        stars = new HeartStars(context);
+        mesh = new MeshView(context, fallback, stars);
         refreshMotionSettings();
         addView(mesh, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        addView(stars, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         updateColors();
     }
 
@@ -151,6 +154,7 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         int shade = ColorUtils.blendARGB(base, Color.BLACK, darkSurface ? .19f : .27f);
         fallback.setPalette(light, shade);
         mesh.setPalette(light, shade);
+        stars.setPalette(base, light);
     }
 
     private static int ensureContrast(int accent, int surface) {
@@ -180,12 +184,14 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         private static final long TAP_MS = 220;
         private static final long RETURN_MS = 600;
         private static final long TURN_MS = 8000;
-        private static final float YAW_PER_PX = .5f;
-        private static final float PITCH_PER_PX = .05f;
+        private static final float YAW_PER_WIDTH = 80f;
+        private static final float PITCH_PER_HEIGHT = 105f;
+        private static final float MAX_PITCH = 62f;
         private enum Phase { REST, TURN, NUDGE, RETURN }
 
         private static final int NO_POINTER = -1;
         private final View fallback;
+        private final HeartStars stars;
         private final int slop;
         private final int[] location = new int[2];
         private final Rect visibleRect = new Rect();
@@ -199,14 +205,15 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         private int lastX, lastY;
         private int pointer = NO_POINTER;
         private float startX, startY, startYaw, startPitch, yaw, pitch;
-        private boolean dragging, yielded, idlePending;
+        private boolean dragging, idlePending;
         private Phase phase = Phase.REST;
         private float fromYaw, fromPitch, toYaw, toPitch;
         private long duration, elapsed, lastFrameAt, hostQuietAt;
 
-        MeshView(Context context, View fallback) {
+        MeshView(Context context, View fallback, HeartStars stars) {
             super(context, GLIconRenderer.DIALOG_STYLE, Icon3D.TYPE_SUPPORT_HEART);
             this.fallback = fallback;
+            this.stars = stars;
             slop = ViewConfiguration.get(context).getScaledTouchSlop();
             setIdleAnimationEnabled(false);
             setClickable(true);
@@ -328,7 +335,10 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
                 else scheduleIdle(IDLE_DELAY_MS);
             }
             getLocationInWindow(location);
-            if (hasLocation && (lastX != location[0] || lastY != location[1])) onHostMotion();
+            if (hasLocation && (lastX != location[0] || lastY != location[1])) {
+                if (pointer != NO_POINTER) stopMotion(false);
+                onHostMotion();
+            }
             lastX = location[0];
             lastY = location[1];
             hasLocation = true;
@@ -336,10 +346,11 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         }
 
         private void onHostMotion() {
+            if (pointer != NO_POINTER) return; // A scroll elsewhere needn't interrupt a held heart.
             hostQuietAt = SystemClock.uptimeMillis() + SCROLL_QUIET_MS;
             // Keep the actual pose, not a snap to the front. During a fling the outstanding
             // callback only checks the deadline; it never redraws or recreates the surface.
-            if (pointer != NO_POINTER || phase != Phase.REST) stopMotion(false);
+            if (phase != Phase.REST) stopMotion(false);
             if (!idlePending && enoughVisible) scheduleIdle(SCROLL_QUIET_MS + IDLE_DELAY_MS);
         }
 
@@ -363,13 +374,13 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
             idlePending = false;
             if (!idleAllowed()) return;
             long now = SystemClock.uptimeMillis();
-            if (hostQuietAt > now) {
-                phase = Phase.REST;
+            if (phase == Phase.REST && hostQuietAt > now) {
                 scheduleIdle(hostQuietAt - now + IDLE_DELAY_MS);
                 return;
             }
             if (phase == Phase.REST) {
                 // Begin at the actual visible angle. A scroll can interrupt the last turn.
+                startStars();
                 animate(Phase.TURN, yaw + 360f, 0, TURN_MS);
                 return;
             }
@@ -418,71 +429,90 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
 
         @Override
         public boolean onTouchEvent(MotionEvent event) {
-            // No requestDisallowInterceptTouchEvent, even after slop. Ancestors always
-            // inspect moves first and can cancel us at any point in the gesture.
             int action = event.getActionMasked();
             switch (action) {
                 case MotionEvent.ACTION_DOWN:
-                    if (reduced || failed || currentSurface == null) return false;
+                    if (!idleAllowed() || fallback.getVisibility() != INVISIBLE
+                            || !hitsHeart(event.getX(), event.getY(), getWidth(), getHeight(), yaw, pitch)) {
+                        return false;
+                    }
                     stopMotion(false);
                     pointer = event.getPointerId(0);
                     startX = event.getX();
                     startY = event.getY();
                     startYaw = yaw;
                     startPitch = pitch;
-                    yielded = dragging = false;
+                    // ScrollView and BottomSheet inspect a MOVE before this view does. Claim
+                    // on DOWN, but only on the small hit area around the visible heart.
+                    ViewParent parent = getParent();
+                    if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
                     return true;
                 case MotionEvent.ACTION_POINTER_DOWN:
                 case MotionEvent.ACTION_POINTER_UP:
-                    abandonDrag();
+                    endGesture(false);
                     return true;
                 case MotionEvent.ACTION_MOVE:
-                    if (pointer == NO_POINTER || yielded) return true;
+                    if (pointer == NO_POINTER) return true;
                     int index = event.findPointerIndex(pointer);
                     if (index < 0 || event.getPointerCount() != 1) {
-                        abandonDrag();
+                        endGesture(false);
                         return true;
                     }
-                    float x = event.getX(index), dx = x - startX, dy = event.getY(index) - startY;
-                    int direction = dx > 0 ? -1 : 1;
-                    int choice = classifyDrag(dx, dy, slop, ancestorCanScroll(direction), dragging);
-                    if (choice < 0) {
-                        abandonDrag();
-                    } else if (choice > 0) {
-                        // Since GLIconRenderer uses -angleX, subtract finger travel; the
-                        // model follows the finger. Same gain as the upstream non-diamond icon.
+                    float dx = event.getX(index) - startX;
+                    float dy = event.getY(index) - startY;
+                    float distance = (float) Math.hypot(dx, dy);
+                    float gain = dragGain(distance, slop);
+                    if (!dragging && gain <= 0f) return true;
+                    if (!dragging) {
                         dragging = true;
-                        applyPose(startYaw - dx * YAW_PER_PX,
-                                clamp(startPitch - dy * PITCH_PER_PX, -40f, 40f));
+                        startStars();
                     }
+                    // Both render rotations negate their angles. Removing the radial slop
+                    // keeps the first visible move continuous in either direction.
+                    applyPose(startYaw - dx * gain * YAW_PER_WIDTH / Math.max(1, getWidth()),
+                            clamp(startPitch - dy * gain * PITCH_PER_HEIGHT / Math.max(1, getHeight()),
+                                    -MAX_PITCH, MAX_PITCH));
                     return true;
                 case MotionEvent.ACTION_UP:
-                    boolean tapped = pointer != NO_POINTER && !dragging && !yielded
-                            && Math.hypot(event.getX() - startX, event.getY() - startY) < slop;
-                    boolean dragged = pointer != NO_POINTER && dragging && !yielded;
-                    pointer = NO_POINTER;
-                    yielded = dragging = false;
-                    if (tapped) {
-                        performClick();
-                    } else if (dragged) {
-                        settle();
-                    } else {
-                        scheduleIdle(IDLE_DELAY_MS);
-                    }
+                    boolean tapped = pointer != NO_POINTER && !dragging
+                            && Math.hypot(event.getX() - startX, event.getY() - startY) <= slop;
+                    endGesture(tapped);
                     return true;
                 case MotionEvent.ACTION_CANCEL:
-                    stopMotion(false);
-                    scheduleIdle(IDLE_DELAY_MS);
+                    stars.stop();
+                    endGesture(false);
                     return true;
                 default:
-                    return true;
+                    return pointer != NO_POINTER;
             }
+        }
+
+        private void startStars() {
+            if (fallback.getVisibility() == INVISIBLE && animatorEnabled && !reduced) stars.start();
+        }
+
+        private void releasePointer() {
+            if (pointer == NO_POINTER) return;
+            pointer = NO_POINTER;
+            ViewParent parent = getParent();
+            if (parent != null) parent.requestDisallowInterceptTouchEvent(false);
+        }
+
+        private void endGesture(boolean tapped) {
+            if (pointer == NO_POINTER) return;
+            releasePointer();
+            boolean wasDragging = dragging;
+            dragging = false;
+            if (tapped) performClick();
+            else if (wasDragging) settle();
+            else scheduleIdle(IDLE_DELAY_MS);
         }
 
         @Override
         public boolean performClick() {
             super.performClick();
             if (!idleAllowed()) return true;
+            startStars();
             float front = frontYaw();
             if (Math.abs(yaw - front) > 10 || Math.abs(pitch) > 10) {
                 settle();
@@ -495,24 +525,12 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
             return true;
         }
 
-        private boolean ancestorCanScroll(int direction) {
-            for (ViewParent p = getParent(); p instanceof View; p = p.getParent()) {
-                if (((View) p).canScrollHorizontally(direction)) return true;
-            }
-            return false;
-        }
-
-        private void abandonDrag() {
-            yielded = true;
-            dragging = false;
-        }
-
         private void stopMotion(boolean resetPose) {
             cancelIdle();
             phase = Phase.REST;
-            pointer = NO_POINTER;
+            releasePointer();
             dragging = false;
-            yielded = true;
+            stars.stop();
             if (resetPose) applyPose(0, 0);
         }
 
@@ -526,12 +544,20 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
     }
 
     // Package-visible, hardware-independent boundaries exercised by the host tests.
-    static int classifyDrag(float dx, float dy, float slop, boolean ancestorOwnsHorizontal, boolean rotating) {
-        float x = Math.abs(dx), y = Math.abs(dy);
-        if (y >= slop && (y >= x * .80f || !rotating && x < 1.65f * y)) return -1;
-        if (x >= slop && ancestorOwnsHorizontal) return -1;
-        if (rotating || x >= slop && x >= 1.65f * y) return 1;
-        return 0;
+    static float dragGain(float distance, float slop) {
+        return distance > slop ? (distance - slop) / distance : 0f;
+    }
+
+    static boolean hitsHeart(float x, float y, int width, int height, float yaw, float pitch) {
+        float side = Math.min(width, height);
+        if (side <= 0) return false;
+        // The GL projection fills roughly 62% × 53% at rest. Leave a small touch
+        // halo and narrow it as the heart turns edge-on, without querying the GL thread.
+        float facing = (float) Math.abs(Math.cos(Math.toRadians(yaw)));
+        float vertical = (float) Math.abs(Math.cos(Math.toRadians(pitch)));
+        float u = (x - width * .5f) / (side * (.18f + .17f * facing));
+        float v = (y - height * .48f) / (side * (.33f - .09f * facing * (1f - vertical)));
+        return u * u + v * v <= 1f;
     }
 
     static boolean qualifiesForIdle(boolean visible, boolean enoughVisible, boolean surfaceReady,
@@ -541,6 +567,85 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
 
     private static float clamp(float value, float min, float max) {
         return Math.max(min, Math.min(max, value));
+    }
+
+    /** A short, Canvas-only accent; no allocations or GL wakeups between bursts. */
+    private static final class HeartStars extends View {
+        private static final long BURST_MS = 970;
+        private static final long FRAME_MS = 33;
+        private static final int COUNT = 6;
+        private static final float[] DX = {-.24f, .22f, -.34f, .32f, -.12f, .14f};
+        private static final float[] DY = {-.30f, -.34f, -.17f, -.19f, -.38f, -.35f};
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path star = new Path();
+        private final Runnable tick = this::advance;
+        private int base, light;
+        private long startedAt = -1;
+
+        HeartStars(Context context) {
+            super(context);
+            star.moveTo(0f, -1f);
+            star.lineTo(.24f, -.24f);
+            star.lineTo(.87f, 0f);
+            star.lineTo(.24f, .24f);
+            star.lineTo(0f, 1f);
+            star.lineTo(-.24f, .24f);
+            star.lineTo(-.87f, 0f);
+            star.lineTo(-.24f, -.24f);
+            star.close();
+        }
+
+        void setPalette(int base, int light) {
+            this.base = base;
+            this.light = light;
+            if (startedAt >= 0) invalidate();
+        }
+
+        void start() {
+            if (startedAt >= 0) return;
+            startedAt = SystemClock.uptimeMillis();
+            advance();
+        }
+
+        void stop() {
+            if (startedAt < 0) return;
+            startedAt = -1;
+            removeCallbacks(tick);
+            invalidate();
+        }
+
+        private void advance() {
+            if (startedAt < 0) return;
+            long remaining = BURST_MS - (SystemClock.uptimeMillis() - startedAt);
+            if (remaining <= 0) {
+                stop();
+                return;
+            }
+            invalidate();
+            postDelayed(tick, Math.min(FRAME_MS, remaining));
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            if (startedAt < 0) return;
+            long age = SystemClock.uptimeMillis() - startedAt;
+            float side = Math.min(getWidth(), getHeight());
+            for (int i = 0; i < COUNT; i++) {
+                float t = (age - 34L * i) / 800f;
+                if (t <= 0f || t >= 1f) continue;
+                float r = side * (.016f + (i % 3) * .004f);
+                float rise = t * (2f - t);
+                float opacity = Math.min(1f, 7f * t) * (1f - t) * (1f - t);
+                paint.setColor((i & 1) == 0 ? base : light);
+                paint.setAlpha(Math.round(180f * opacity));
+                canvas.save();
+                canvas.translate(getWidth() * .5f + side * DX[i] * (.6f + .65f * rise),
+                        getHeight() * .5f + side * DY[i] * (.55f + .65f * rise));
+                canvas.scale(r, r);
+                canvas.drawPath(star, paint);
+                canvas.restore();
+            }
+        }
     }
 
     private static final class HeartSilhouette extends View {

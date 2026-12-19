@@ -84,21 +84,29 @@ public final class LoadedMessageMatcher {
         String word = plainWord(query);
         if (word == null) return List.of();
         String stem = RUSSIAN.matcher(word).matches() ? russianStem(word) : null;
+        // Russian stemming preserves at least three leading characters or the entire shorter word.
+        String prefix = stem == null ? word : word.substring(0, Math.min(3, word.length()));
+        int exact = 0;
         int n = Math.min(texts.size(), MAX_MESSAGES);
         int[] scores = new int[n];
         List<Integer> indices = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             String text = texts.get(i);
             if (text == null || text.isEmpty()) continue;
-            Matcher tokens = WORD.matcher(normalize(text.substring(0, Math.min(MAX_TEXT, text.length()))));
+            String normalized = normalize(text.substring(0, Math.min(MAX_TEXT, text.length())));
+            if (!normalized.contains(prefix)) continue;
+            Matcher tokens = WORD.matcher(normalized);
             while (tokens.find()) {
                 // A clipped token is not actually a complete word.
                 if (text.length() > MAX_TEXT && tokens.end() == tokens.regionEnd()) break;
-                if (tokens.end() - tokens.start() > MAX_WORD) continue;
+                if (tokens.end() - tokens.start() > MAX_WORD
+                        || !normalized.startsWith(prefix, tokens.start())) continue;
                 scores[i] = Math.max(scores[i], rank(word, stem, tokens.group()));
                 if (scores[i] == 3) break;
             }
             if (scores[i] > 0) indices.add(i);
+            // No later item can displace an exact match in the stable ordering.
+            if (scores[i] == 3 && ++exact == MAX_RESULTS) break;
         }
         indices.sort(Comparator.comparingInt((Integer i) -> scores[i]).reversed());
         return new ArrayList<>(indices.subList(0, Math.min(indices.size(), MAX_RESULTS)));
