@@ -30,6 +30,15 @@ public final class FontLibrary {
         catalog.addAll(result);
     }
 
+    static boolean variable(int id,int index) {
+        return Build.VERSION.SDK_INT>=26 && (HeartGramPrefs.prefs().getInt("font_axes_"+id,0) & (1<<index))!=0;
+    }
+    static int styleCount(int id) {
+        int count=0;
+        for(int i=0;i<8 && file(id,i).isFile();i++) count+=variable(id,i)?2:1;
+        return count;
+    }
+
     static int choice() { return HeartGramPrefs.prefs().getInt("font_choice",0); }
     static int fallback() { return HeartGramPrefs.prefs().getInt("font_fallback",0); }
     static synchronized void reset() {
@@ -48,6 +57,12 @@ public final class FontLibrary {
             if (!seen.add(font.getStyle())) continue;
             if (result==null) result = new android.graphics.fonts.FontFamily.Builder(font);
             else result.addFont(font);
+            if (variable(id,i)) {
+                android.graphics.fonts.Font bold = new android.graphics.fonts.Font.Builder(f)
+                        .setFontVariationSettings("'wght' 700").setWeight(700)
+                        .setSlant(font.getStyle().getSlant()).build();
+                if (seen.add(bold.getStyle())) result.addFont(bold);
+            }
         }
         if (result==null) throw new IOException();
         return result.build();
@@ -119,7 +134,10 @@ public final class FontLibrary {
                 Typeface.createFromFile(tmp);
             }
             for (int i=count-1;i>=0;i--) if (!pending.get(i).renameTo(file(family.id,i))) throw new IOException();
-            HeartGramPrefs.prefs().edit().putString("font_name_"+family.id,family.name).apply();
+            int axes=0;
+            if(uris==null) for(int i=0;i<count;i++) if(family.paths[i].contains("wght")) axes|=1<<i;
+            HeartGramPrefs.prefs().edit().putString("font_name_"+family.id,family.name)
+                    .putInt("font_axes_"+family.id,axes).apply();
         } finally {
             for (File tmp:pending) if (tmp.exists()) tmp.delete();
         }

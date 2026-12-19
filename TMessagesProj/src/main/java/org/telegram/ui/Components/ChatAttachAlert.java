@@ -8631,9 +8631,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         /** Spreads what is left of {@code targetWidth} over all the tabs; the rest of the division goes to the last. */
         void spreadWidth(int targetWidth) {
             final int count = getItemCount();
-            int total = 0;
+            boolean expressive = app.heartgram.HeartGramPrefs.prefs().getBoolean("md3_expressive", false);
+            int total = expressive ? dp(60) : 0;
             for (int i = 0; i < count; i++) {
-                total += getNaturalWidth(i);
+                total += expressive ? dp(48) : getNaturalWidth(i);
             }
             spreadCount = count;
             if (count > 0 && total < targetWidth) {

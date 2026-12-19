@@ -2830,34 +2830,13 @@ public class EmojiView extends FrameLayout implements
             });
 
             searchButton = new ImageView(context);
-            searchButton.setImageResource(R.drawable.smiles_tab_search);
-            searchButton.setColorFilter(new PorterDuffColorFilter(glassDesign ? getGlassIconColor(0.6f) : getThemedColor(Theme.key_chat_emojiPanelBackspace), PorterDuff.Mode.MULTIPLY));
+            searchButton.setImageResource(R.drawable.baseline_zoom_out_map_24);
+            searchButton.setColorFilter(new PorterDuffColorFilter(glassDesign ? getGlassIconColor(0.6f) : getThemedColor(Theme.key_chat_emojiPanelBackspace), PorterDuff.Mode.SRC_IN));
             searchButton.setScaleType(ImageView.ScaleType.CENTER);
-            searchButton.setContentDescription(getString(R.string.Search));
+            searchButton.setContentDescription(app.heartgram.HeartGramLabels.tr("Размер на панели", "Panel size"));
             searchButton.setFocusable(true);
-            searchButton.setVisibility(View.GONE);
             bottomTabContainer.addView(searchButton, LayoutHelper.createFrame(48, 48, Gravity.BOTTOM | Gravity.LEFT, 2, 0, 2, 0));
-            searchButton.setOnClickListener(v -> {
-                SearchField currentField;
-                int currentItem = pager.getCurrentItem();
-                if (currentItem == 0) {
-                    currentField = emojiSearchField;
-                } else if (currentItem == 1) {
-                    currentField = gifSearchField;
-                } else {
-                    currentField = stickersSearchField;
-                }
-                if (currentField == null) {
-                    return;
-                }
-                currentField.searchEditText.requestFocus();
-                MotionEvent event = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 0, 0, 0);
-                currentField.searchEditText.onTouchEvent(event);
-                event.recycle();
-                event = MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, 0, 0, 0);
-                currentField.searchEditText.onTouchEvent(event);
-                event.recycle();
-            });
+            searchButton.setOnClickListener(this::showPanelSize);
         } else {
             addView(bottomTabContainer, LayoutHelper.createFrame(40 + 16, 40 + 8, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.BOTTOM, 0, 0, 2, 0));
             Drawable drawable = Theme.createSimpleSelectorCircleDrawable(AndroidUtilities.dp(56), getThemedColor(Theme.key_chat_emojiPanelBackground), getThemedColor(Theme.key_chat_emojiPanelBackground));
@@ -6401,6 +6380,33 @@ public class EmojiView extends FrameLayout implements
         }
     }
 
+    private void showPanelSize(View anchor) {
+        if (pager == null || pager.getCurrentItem() < 0 || pager.getCurrentItem() >= currentTabs.size()) return;
+        int tab = currentTabs.get(pager.getCurrentItem()).type;
+        String key = tab == TAB_GIFS ? "gif_grid" : tab == TAB_STICKERS ? "sticker_grid" : "emoji_grid";
+        int level = panelLevel(key);
+        ItemOptions menu = ItemOptions.makeOptions(this, resourcesProvider, anchor)
+                .setGravity(Gravity.LEFT)
+                .addChecked(level == -1, app.heartgram.HeartGramLabels.tr("Маленький", "Small"), () -> applyPanelSize(tab,key,-1))
+                .addChecked(level == 0, app.heartgram.HeartGramLabels.tr("Стандартный", "Default"), () -> applyPanelSize(tab,key,0))
+                .addChecked(level == 1, app.heartgram.HeartGramLabels.tr("Большой", "Large"), () -> applyPanelSize(tab,key,1));
+        if (app.heartgram.HeartGramPrefs.prefs().getBoolean("panel_pinch", true)) {
+            menu.addGap().addText(app.heartgram.HeartGramLabels.tr("Размер можно менять и щипком двумя пальцами.", "You can also pinch with two fingers to resize."), 14, AndroidUtilities.dp(218));
+        }
+        menu.show();
+    }
+
+    private void applyPanelSize(int tab, String key, int next) {
+        app.heartgram.HeartGramPrefs.prefs().edit().putInt(key, next).apply();
+        RecyclerListView grid = tab == TAB_GIFS ? gifGridView : tab == TAB_STICKERS ? stickersGridView : emojiGridView;
+        if (tab == TAB_STICKERS && stickersGridAdapter != null) stickersGridAdapter.notifyDataSetChanged();
+        if (grid != null) {
+            if (grid.getAdapter() != null && grid.getAdapter() != stickersGridAdapter) grid.getAdapter().notifyDataSetChanged();
+            grid.requestLayout();
+        }
+        if (tab == TAB_EMOJI) requestLayout();
+    }
+
     private float pinchStart;
     private boolean resizing;
     private static int panelLevel(String key) {
@@ -6416,7 +6422,7 @@ public class EmojiView extends FrameLayout implements
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) resizing = false;
         if (!resizing && action == MotionEvent.ACTION_POINTER_DOWN && event.getPointerCount() == 2
-                && pager != null && pager.getCurrentItem() < currentTabs.size()
+                && pager != null && pager.getCurrentItem() >= 0 && pager.getCurrentItem() < currentTabs.size()
                 && app.heartgram.HeartGramPrefs.prefs().getBoolean("panel_pinch", true)) {
             MotionEvent cancel = MotionEvent.obtain(event);
             cancel.setAction(MotionEvent.ACTION_CANCEL);
@@ -6428,7 +6434,7 @@ public class EmojiView extends FrameLayout implements
         }
         if (!resizing) return super.dispatchTouchEvent(event);
         if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 2
-                && pager.getCurrentItem() < currentTabs.size()) {
+                && pager.getCurrentItem() >= 0 && pager.getCurrentItem() < currentTabs.size()) {
             float distance = spacing(event);
             float ratio = distance / pinchStart;
             if (ratio > 1.24f || ratio < .80f) {
@@ -6438,13 +6444,7 @@ public class EmojiView extends FrameLayout implements
                 int next = Math.max(-1, Math.min(1, level + (ratio > 1 ? 1 : -1)));
                 pinchStart = Math.max(1f, distance);
                 if (level != next) {
-                    app.heartgram.HeartGramPrefs.prefs().edit().putInt(key, next).apply();
-                    RecyclerListView grid = tab == TAB_GIFS ? gifGridView : tab == TAB_STICKERS ? stickersGridView : emojiGridView;
-                    if (tab == TAB_STICKERS && stickersGridAdapter != null) stickersGridAdapter.notifyDataSetChanged();
-                    if (grid != null) {
-                        if (grid.getAdapter() != null && grid.getAdapter() != stickersGridAdapter) grid.getAdapter().notifyDataSetChanged();
-                        grid.requestLayout();
-                    }
+                    applyPanelSize(tab, key, next);
                     performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
                 }
             }

@@ -169,10 +169,10 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     protected void dispatchDraw(@NonNull Canvas canvas) {
         final float viewWidth = hasVisualWidth ? visualWidth : getWidth();
         final float selectedFactor = hasGestureSelectedOverride ? gestureSelectedOverride : isSelectedAnimator.getFloatValue();
-        if (expressiveAttachment) {
+        if (expressiveAttachment && selectedFactor > 0) {
             float inset = AndroidUtilities.dp(2);
             float radius = getHeight() * (.22f + .28f * selectedFactor);
-            paintCounterBackground.setColor(Theme.multAlpha(colorSelected, .05f + .19f * selectedFactor));
+            paintCounterBackground.setColor(Theme.multAlpha(colorSelected, .20f * selectedFactor));
             canvas.drawRoundRect(inset, inset, viewWidth - inset, getHeight() - inset, radius, radius, paintCounterBackground);
         } else if (selectedFactor > 0 && !skipDrawSelector) {
             final float alpha = mainTabMaterial3
@@ -266,6 +266,18 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     }
 
     public void setSelected(boolean selected, boolean animated) {
+        if (expressiveAttachment && (!attachmentLaidOut || selected != isTabSelected())) {
+            attachmentLaidOut = true;
+            textView.setVisibility(selected ? VISIBLE : INVISIBLE);
+            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            textView.setPadding(0,0,0,0);
+            textView.setSingleLine(true);
+            textView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            textView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 38,0,10,0));
+            View icon = backupImageView == null ? imageView : backupImageView;
+            icon.setLayoutParams(LayoutHelper.createFrame(24,24,selected ? Gravity.LEFT | Gravity.CENTER_VERTICAL : Gravity.CENTER,selected ? 10 : 0,0,0,0));
+            requestLayout();
+        }
         if (mainTabMaterial3) {
             MainTabsUiHelper.setMaterial3MainTabSelected(isSelectedAnimator, selectedIndicatorAlphaAnimator, selected, animated);
         } else {
@@ -568,7 +580,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         backupImageView.setForUserOrChat(user, avatarDrawable);
     }
 
-    private boolean expressiveAttachment;
+    private boolean expressiveAttachment, attachmentLaidOut;
 
     public static GlassTabView createAttachTab(Context context, Theme.ResourcesProvider resourcesProvider) {
         GlassTabView tab = new GlassTabView(context);
@@ -618,6 +630,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     }
 
     public float measureAttachTabWidth() {
+        if (expressiveAttachment) return dp(isTabSelected() ? 108 : 48);
         final float textWidth = measureTextWidth();
         final float padding = lerp(dpf2(16), dp(8), MathUtils.clamp((textWidth - dp(40)) / dp(16), 0, 1));
         return Math.min(dp(84), (int) (textWidth + padding * 2));

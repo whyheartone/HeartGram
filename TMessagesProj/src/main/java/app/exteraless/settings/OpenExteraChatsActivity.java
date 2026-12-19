@@ -1792,24 +1792,6 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     }
 
     @Override
-    protected boolean onItemLongClick(View view, int position, float x, float y) {
-        if (!"panel_pinch".equals(rowMapReverse.get(position))) return super.onItemLongClick(view, position, x, y);
-        String[] tabs = {app.heartgram.HeartGramLabels.tr("Эмодзи","Emoji"), app.heartgram.HeartGramLabels.tr("Стикеры","Stickers"), "GIF"};
-        String[] keys = {"emoji_grid","sticker_grid","gif_grid"};
-        showDialog(new AlertDialog.Builder(getParentActivity(),getResourceProvider())
-            .setTitle(app.heartgram.HeartGramLabels.tr("Размер на панели","Panel size"))
-            .setItems(tabs, (dialog,i) -> org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
-                if (getParentActivity()==null) return;
-                String[] sizes = {app.heartgram.HeartGramLabels.tr("Маленький","Small"),app.heartgram.HeartGramLabels.tr("Средний","Medium"),app.heartgram.HeartGramLabels.tr("Большой","Large")};
-                int level = app.heartgram.HeartGramPrefs.prefs().getInt(keys[i],0);
-                if (level>=-1 && level<=1) sizes[level+1] += "  ✓";
-                showDialog(new AlertDialog.Builder(getParentActivity(),getResourceProvider()).setTitle(tabs[i])
-                    .setItems(sizes,(d,n) -> app.heartgram.HeartGramPrefs.prefs().edit().putInt(keys[i],n-1).apply()).create());
-            })).create());
-        return true;
-    }
-
-    @Override
     protected void onItemClick(View view, int position, float x, float y) {
         if (HeartGramOption.toggle(rowMapReverse.get(position), view)) return;
         if (screen == SCREEN_CHATS && isHgRow(position)) {

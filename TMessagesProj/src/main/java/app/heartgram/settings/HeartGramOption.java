@@ -16,8 +16,8 @@ import tw.nekomimi.nekogram.helpers.MonetHelper;
 public enum HeartGramOption {
     PANEL_PINCH("panel_pinch", "chats", true,
             "Масштаб панели жестом", "Pinch to resize",
-            "Сведите или разведите два пальца на эмодзи, стикерах или GIF. Удерживайте настройку для выбора размера.",
-            "Pinch emojis, stickers or GIFs. Hold this setting to select a size."),
+            "Сведите или разведите два пальца на эмодзи, стикерах или GIF. Размер можно выбрать и кнопкой слева внизу панели.",
+            "Pinch emojis, stickers or GIFs. You can also select a size at the bottom left of the panel."),
     INLINE_HIGHLIGHTS("inline_highlights", "chats", true,
             "Цены, единицы и время", "Prices, units and time",
             "Нажмите на подсвеченное значение для пересчёта. Курсы валют загружаются с Coinbase.",

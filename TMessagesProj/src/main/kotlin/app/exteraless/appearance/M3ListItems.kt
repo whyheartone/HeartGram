@@ -5,7 +5,7 @@ import androidx.core.graphics.ColorUtils
 object M3ListItems {
 
     @JvmStatic
-    fun enabled(): Boolean = AppearanceConfig.m3ListItems()
+    fun enabled(): Boolean = AppearanceConfig.m3ListItems() || app.heartgram.HeartGramPrefs.prefs().getBoolean("md3_expressive", false)
 
     @JvmStatic
     fun rowHeight(stockDp: Int): Int = if (stockDp == 50 && enabled()) 56 else stockDp
