@@ -88,15 +88,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     private int appearanceHeaderRow;
     private int fabShapeRow;
     private int fontsRow;
-    private final app.heartgram.settings.FontLibrary fontLibrary = new app.heartgram.settings.FontLibrary(this, this::showRestartHint);
-
-    @Override public void onActivityResultFragment(int request, int result, android.content.Intent data) {
-        if (request == app.heartgram.settings.FontLibrary.REQUEST) {
-            if (result == android.app.Activity.RESULT_OK && data != null && data.getData() != null) fontLibrary.importFile(data.getData());
-            return;
-        }
-        super.onActivityResultFragment(request, result, data);
-    }
     private int useSystemFontsRow;
     private int gooeyAvatarRow;
     private int customThemesRow;
@@ -253,7 +244,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         appearanceHeaderRow = addRow("appearanceHeader");
         fabShapeRow = addRow("fabShape");
         fontsRow = addRow("fonts");
-        useSystemFontsRow = addRow("useSystemFonts");
+        useSystemFontsRow = -1;
         // All of these controls live in the dedicated MD3 screen with its preview.
         md3GroupRow = md3LoadingRow = md3SliderRow = md3SwitchRow = md3ChatHeaderRow = md3NavBarRow = md3ListItemsRow = -1;
         md3PlayerRow = md3MiniPlayerRow = md3ProfileActionsRow = md3TilesRow = -1;
@@ -657,7 +648,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
 
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
-        if (position == fontsRow) { fontLibrary.show(); return; }
+        if (position == fontsRow) { presentFragment(new app.heartgram.settings.FontsActivity()); return; }
         if (HeartGramOption.toggle(rowMapReverse.get(position), view)) return;
         if (position == folderPillHeightRow) {
             final int[] heights = {24, 28, 32, 36, 40};

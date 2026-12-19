@@ -59,9 +59,8 @@ final class WsClient implements Closeable {
     /**
      * @param ip     адрес шлюза
      * @param domain имя шлюза: заголовок Host и (без фронтинга) SNI
-     * @param sni    другое имя для SNI, если нужен фронтинг; тогда имя сертификата не проверяется
      */
-    static WsClient connect(String ip, String domain, String sni, String path, int timeoutMs) throws IOException {
+    static WsClient connect(String ip, String domain, int port, String path, int timeoutMs) throws IOException {
         final InetAddress[] addresses;
         try {
             addresses = InetAddress.getAllByName(ip);
@@ -75,7 +74,7 @@ final class WsClient implements Closeable {
             if (remaining <= 0) break;
             final int attemptTimeout = (int) Math.max(1, remaining / (addresses.length - i));
             try {
-                return connect(addresses[i], domain, sni, path, attemptTimeout);
+                return connect(addresses[i], domain, port, path, attemptTimeout);
             } catch (IOException e) {
                 failure = e;
             }
@@ -83,22 +82,22 @@ final class WsClient implements Closeable {
         throw failure;
     }
 
-    private static WsClient connect(InetAddress ip, String domain, String sni, String path, int timeoutMs) throws IOException {
+    private static WsClient connect(InetAddress ip, String domain, int port, String path, int timeoutMs) throws IOException {
         Socket raw = new Socket();
         SSLSocket tls = null;
         String stage = "TCP";
         try {
             raw.setTcpNoDelay(true);
-            raw.connect(new InetSocketAddress(ip, 443), timeoutMs);
+            raw.connect(new InetSocketAddress(ip, port), timeoutMs);
             raw.setSoTimeout(timeoutMs);
             stage = "TLS";
-            final boolean fronted = sni != null;
+
             SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
-            tls = (SSLSocket) factory.createSocket(raw, fronted ? sni : domain, 443, true);
+            tls = (SSLSocket) factory.createSocket(raw, domain, port, true);
             tls.setSoTimeout(timeoutMs);
             SSLParameters params = tls.getSSLParameters();
-            params.setServerNames(Collections.singletonList(new SNIHostName(fronted ? sni : domain)));
-            if (!fronted) {
+            params.setServerNames(Collections.singletonList(new SNIHostName(domain)));
+            {
                 params.setEndpointIdentificationAlgorithm("HTTPS");
             }
             tls.setSSLParameters(params);
@@ -112,7 +111,7 @@ final class WsClient implements Closeable {
             RANDOM.nextBytes(keyBytes);
             String key = Base64.encodeToString(keyBytes, Base64.NO_WRAP);
             String request = "GET " + path + " HTTP/1.1\r\n"
-                    + "Host: " + domain + "\r\n"
+                    + "Host: " + domain + (port == 443 ? "" : ":" + port) + "\r\n"
                     + "Origin: https://web.telegram.org\r\n"
                     + "Upgrade: websocket\r\n"
                     + "Connection: Upgrade\r\n"

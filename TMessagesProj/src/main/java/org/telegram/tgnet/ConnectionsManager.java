@@ -1177,6 +1177,7 @@ public class ConnectionsManager extends BaseController {
                 accountInstance.getMessagesController().checkPromoInfo(true);
             }
         }
+        app.heartgram.wsproxy.WsProxyManager.networkChanged();
     }
 
     public static native void native_switchBackend(int currentAccount, boolean restart);

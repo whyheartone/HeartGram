@@ -71,10 +71,16 @@ public final class WsProxyManager {
     private static String[] labels() {
         return new String[]{tr("Выключен","Off"),tr("Авто","Auto"),tr("Всегда","Always"),tr("Свой ретранслятор","Custom relay")};
     }
-    public static String label() { return labels()[mode()]; }
+    public static String label() {
+        if (mode()==0) return labels()[0];
+        if (SharedConfig.isProxyEnabled()) return tr("Ручной прокси","Manual proxy");
+        if (error!=null) return error;
+        if (bound==0) return labels()[mode()] + tr(" · ожидание"," · waiting");
+        return labels()[mode()] + (WsProxy.active.get()>0 ? tr(" · подключён"," · connected") : tr(" · подключение"," · connecting"));
+    }
     public static void show(BaseFragment host, Runnable update) {
         host.showDialog(new AlertDialog.Builder(host.getParentActivity(),host.getResourceProvider())
-            .setTitle("WebSocket").setItems(labels(), (d,i) -> {
+            .setTitle("WebSocket · "+label()).setItems(labels(), (d,i) -> {
                 if (i < 3) {
                     p().edit().putInt("ws_mode",i).apply();
                     apply();
@@ -83,18 +89,19 @@ public final class WsProxyManager {
                 }
                 android.widget.EditText field = new android.widget.EditText(host.getParentActivity());
                 field.setText(relay());
-                field.setHint("example.org");
+                field.setHint("wss://{kws}.example.org/apiws");
                 field.setSingleLine(true);
                 AndroidUtilities.runOnUIThread(() -> host.showDialog(new AlertDialog.Builder(host.getParentActivity(),host.getResourceProvider())
-                    .setTitle(labels()[3]).setMessage(tr("Домен для kws2.example.org — example.org. Очистите поле для отключения.","For kws2.example.org enter example.org. Clear to disable."))
+                    .setTitle(labels()[3]).setMessage(tr("Домен или wss://host:443/path с {dc} и {kws}. Пусто — без ретранслятора.","Domain or wss://host:443/path with {dc} and {kws}. Clear to disable."))
                     .setView(field).setPositiveButton("OK",(dialog,which)->{
-                        String domain = field.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
-                        if (!domain.isEmpty() && (!android.util.Patterns.DOMAIN_NAME.matcher(domain).matches() || android.util.Patterns.IP_ADDRESS.matcher(domain).matches())) {
+                        String domain = field.getText().toString().trim();
+                        if (!domain.isEmpty() && Relay.parse(domain,2,false)==null) {
                             android.widget.Toast.makeText(field.getContext(),tr("Проверьте домен","Invalid domain"),0).show();
                             return;
                         }
                         p().edit().putString("hgws_relay",domain).apply();
                         apply();
+                        update.run();
                     }).create()));
             }).create());
     }
@@ -102,81 +109,97 @@ public final class WsProxyManager {
         SharedConfig.ProxyInfo c = SharedConfig.currentProxy;
         return c != null && (c.address+":"+c.port+":"+c.secret).equals(p().getString(K_REGISTERED,null));
     }
-    private static boolean running;
+
+    private static volatile int bound;
+    private static boolean scheduled;
+    private static long retryAt;
+    private static String error;
+    private static final Runnable connect = () -> {
+        scheduled = false;
+        if (mode()==1 && !SharedConfig.isProxyEnabled() && connecting()) startProxy();
+    };
+    private static final Runnable release = () -> {
+        if (mode()==1 && bound!=0 && connecting()) {
+            retryAt = android.os.SystemClock.elapsedRealtime()+30000;
+            stopProxy();
+            evaluate();
+        }
+    };
+    private static boolean connecting() {
+        int state = ConnectionsManager.getInstance(UserConfig.selectedAccount).getConnectionState();
+        return state == ConnectionsManager.ConnectionStateConnecting || state == ConnectionsManager.ConnectionStateConnectingToProxy;
+    }
+    private static void route(int port) {
+        bound = port;
+        String secret = port>0 ? clientSecret() : "";
+        for (int i=0;i<UserConfig.MAX_ACCOUNT_COUNT;i++) {
+            if (i==UserConfig.selectedAccount || UserConfig.getInstance(i).isClientActivated()) {
+                ConnectionsManager.native_setProxySettings(i,port>0?"127.0.0.1":"",port>0?port:1080,"","",secret);
+            }
+        }
+    }
     private static void startProxy() {
-        if (running || mode()==0 || SharedConfig.isProxyEnabled() && !owned()) return;
+        if (bound!=0 || mode()==0 || SharedConfig.isProxyEnabled()) return;
         int local = WsProxy.start(port());
-        if (local <= 0) return;
-        running = true;
+        if (local <= 0) {
+            error = tr("Не удалось открыть локальный порт","Cannot open local port");
+            return;
+        }
+        error = null;
         p().edit().putInt(K_PORT,local).apply();
-        register(local,true);
-        if (mode()==1) AndroidUtilities.runOnUIThread(timeout,25000);
+        route(local);
+        if (mode()==1) AndroidUtilities.runOnUIThread(release,25000);
     }
     private static void stopProxy() {
-        AndroidUtilities.cancelRunOnUIThread(timeout);
-        running = false;
-        if (owned() && SharedConfig.isProxyEnabled()) register(port(),false);
+        AndroidUtilities.cancelRunOnUIThread(connect);
+        AndroidUtilities.cancelRunOnUIThread(release);
+        scheduled = false;
+        if (bound==0) return;
+        if (!SharedConfig.isProxyEnabled()) route(0);
+        bound = 0;
         WsProxy.stop();
     }
-    private static final Runnable timeout = () -> {
-        if (running && mode()==1 && ConnectionsManager.getInstance(UserConfig.selectedAccount).getConnectionState()!=ConnectionsManager.ConnectionStateConnected) stopProxy();
-    };
-    private static final Runnable connect = () -> {
-        if (mode()==1 && ConnectionsManager.getInstance(UserConfig.selectedAccount).getConnectionState()==ConnectionsManager.ConnectionStateConnecting) startProxy();
-    };
-    public static void connectionChanged(int account,int state) {
-        if (account!=UserConfig.selectedAccount || mode()!=1) return;
-        AndroidUtilities.cancelRunOnUIThread(connect);
-        if (running && (state==ConnectionsManager.ConnectionStateConnectingToProxy || state==ConnectionsManager.ConnectionStateConnected)) {
-            AndroidUtilities.cancelRunOnUIThread(timeout);
-            if (state!=ConnectionsManager.ConnectionStateConnected) AndroidUtilities.runOnUIThread(timeout,25000);
+    private static void evaluate() {
+        if (SharedConfig.isProxyEnabled() || mode()==0) { stopProxy(); return; }
+        if (mode()==2) { startProxy(); return; }
+        if (!connecting()) {
+            AndroidUtilities.cancelRunOnUIThread(connect);
+            AndroidUtilities.cancelRunOnUIThread(release);
+            scheduled = false;
+        } else if (bound==0 && !scheduled) {
+            scheduled = true;
+            AndroidUtilities.runOnUIThread(connect,Math.max(5000, retryAt-android.os.SystemClock.elapsedRealtime()));
+        } else if (bound!=0) {
+            AndroidUtilities.cancelRunOnUIThread(release);
+            AndroidUtilities.runOnUIThread(release,25000);
         }
-        if (!running && state==ConnectionsManager.ConnectionStateConnecting) AndroidUtilities.runOnUIThread(connect,12000);
+    }
+    public static void connectionChanged(int account,int state) {
+        if (account==UserConfig.selectedAccount && mode()==1) evaluate();
+    }
+    public static void networkChanged() {
+        if (mode()!=0) AndroidUtilities.runOnUIThread(WsProxyManager::apply);
     }
     public static void onAppStart() {
         HeartGramPrefs.removeRetiredProxy();
-        if (mode()!=0 || p().contains(K_REGISTERED)) AndroidUtilities.runOnUIThread(WsProxyManager::apply);
-    }
-    private static void apply() {
-        SharedConfig.loadProxyList();
-        AndroidUtilities.cancelRunOnUIThread(connect);
-        stopProxy();
-        if (mode()==2) startProxy();
-        else if (mode()==1) connectionChanged(UserConfig.selectedAccount,ConnectionsManager.getInstance(UserConfig.selectedAccount).getConnectionState());
-    }
-
-    private static String entryKey(int port) {
-        return "127.0.0.1:" + port + ":" + clientSecret();
-    }
-
-    /** Добавляет (и включает) или выключает наш прокси в списке прокси клиента. */
-    private static void register(final int port, final boolean on) {
-        try {
+        AndroidUtilities.runOnUIThread(() -> {
+            if (p().contains(K_REGISTERED)) {
                 SharedConfig.loadProxyList();
-                String previous = p().getString(K_REGISTERED, null);
-                String current = entryKey(port);
-                // убираем старые записи (другой порт или секрет)
+                String key = p().getString(K_REGISTERED,"");
                 for (SharedConfig.ProxyInfo info : new ArrayList<>(SharedConfig.proxyList)) {
-                    String key = info.address + ":" + info.port + ":" + info.secret;
-                    if (previous != null && key.equals(previous) && !key.equals(current)) {
-                        if (SharedConfig.currentProxy == info) {
-                            SharedConfig.setProxyEnable(false);
-                        }
+                    if (key.equals(info.address+":"+info.port+":"+info.secret)) {
+                        if (owned()) SharedConfig.setProxyEnable(false);
                         SharedConfig.deleteProxy(info);
                     }
                 }
-                if (on) {
-                    SharedConfig.ProxyInfo info = SharedConfig.addProxy(new SharedConfig.ProxyInfo("127.0.0.1", port, "", "", clientSecret()));
-                    SharedConfig.setCurrentProxy(info);
-                    p().edit().putString(K_REGISTERED, current).apply();
-                } else {
-                    SharedConfig.ProxyInfo cur = SharedConfig.currentProxy;
-                    if (cur != null && current.equals(cur.address + ":" + cur.port + ":" + cur.secret)) {
-                        SharedConfig.setProxyEnable(false);
-                    }
-                }
-            } catch (Throwable t) {
-                Log.w(TAG, "запись о прокси: " + t);
+                p().edit().remove(K_REGISTERED).apply();
             }
+            if (mode()!=0) evaluate();
+        });
+    }
+    private static void apply() {
+        retryAt = 0;
+        stopProxy();
+        evaluate();
     }
 }

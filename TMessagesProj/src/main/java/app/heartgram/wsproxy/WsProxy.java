@@ -59,8 +59,8 @@ public final class WsProxy {
 
     /** Адрес шлюза WebSocket для дата-центров 2 и 4 (так умеет tg-ws-proxy). */
     private static final String GATEWAY_IP = "149.154.167.220";
-    // HTTPS relay domains published in Flowseal's tg-ws-proxy pool (MIT).
-    private static final int WS_TIMEOUT_MS = 2500;
+    static final AtomicLong active = new AtomicLong();
+    private static final int WS_TIMEOUT_MS = 4000;
     private static final int ROUTE_RETRY_MS = 12_000;
 
     private static final Map<Integer, WsRoute> lastSuccessfulRoute = new ConcurrentHashMap<>();
@@ -411,7 +411,9 @@ public final class WsProxy {
                 connectionsWs.incrementAndGet();
                 Log.d(TAG, "ДЦ" + dcFinal + (media ? "m" : "") + " через WebSocket");
                 ws.send(relay);
-                bridgeWs(client, in, out, ws, c, new Splitter(proto));
+                active.incrementAndGet();
+                try { bridgeWs(client, in, out, ws, c, new Splitter(proto)); }
+                finally { active.decrementAndGet(); }
                 return;
             }
             if (WsProxyManager.tcpFallback()) {
@@ -460,7 +462,7 @@ public final class WsProxy {
         if ((dc == 2 || dc == 4 || dc == 203) && !ips.contains(GATEWAY_IP)) {
             ips.add(GATEWAY_IP);
         }
-        ips.add(null); // Resolve the official WebSocket hostname before trying the regular DC IP.
+        ips.add(0,null); // Resolve the official WebSocket hostname before trying the regular DC IP.
         String own = DC_DEFAULT_IPS.get(dc);
         if (own != null && !ips.contains(own)) {
             ips.add(own);
@@ -493,8 +495,8 @@ public final class WsProxy {
         }
         addRoute(routes, new WsRoute(domains[0], domains[0], false, false));
         if (relayAllowed) {
-            String host = "kws" + dc + "." + WsProxyManager.relay();
-            addRoute(routes, new WsRoute(host, host, false, true));
+            Relay r = Relay.parse(WsProxyManager.relay(),dc,media);
+            if (r != null) addRoute(routes, new WsRoute(r.host(),r.host(),false,true));
         }
         final List<String> addresses = targetIps(dc);
         for (String ip : addresses) {
@@ -509,8 +511,10 @@ public final class WsProxy {
             if (client.isClosed()) return null;
             if (SystemClock.elapsedRealtime() < routeRetryAfter.getOrDefault(route, 0L)) continue;
             try {
+                Relay r = route.relay() ? Relay.parse(WsProxyManager.relay(),dc,media) : null;
+                if (route.relay() && (r==null || !r.host().equals(route.domain()))) continue;
                 WsClient ws = WsClient.connect(route.address(), route.domain(),
-                        route.fronted() ? FRONTING_SNI : null, "/apiws",
+                        r==null ? 443 : r.port(), r==null ? "/apiws" : r.path(),
                         route.equals(preferred) ? WS_TIMEOUT_MS * 2 : WS_TIMEOUT_MS);
                 if (client.isClosed()) {
                     ws.close();

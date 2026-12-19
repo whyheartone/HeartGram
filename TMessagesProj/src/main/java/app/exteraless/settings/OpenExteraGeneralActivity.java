@@ -361,7 +361,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
         if (position == wsRow) {
-            app.heartgram.wsproxy.WsProxyManager.show(this, () -> listAdapter.notifyItemChanged(wsRow));
+            presentFragment(new org.telegram.ui.ProxyListActivity());
             return;
         }
         if (HeartGramOption.toggle(rowMapReverse.get(position), view)) return;
@@ -1314,7 +1314,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                     } else if (position == glyphRow) {
                         cell.setText(getString(R.string.OEGlyphTitle), false);
                     } else if (position == wsRow) {
-                        cell.setTextAndValue("WebSocket", app.heartgram.wsproxy.WsProxyManager.label(), true);
+                        cell.setTextAndValue(getString(R.string.ProxySettings), "WebSocket", true);
                     } else if (position == pushStatusRow) {
                         cell.setTextAndValue(getString(R.string.OEGeneralPushStatus),
                                 formatPushStatus(), true);

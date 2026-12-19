@@ -831,6 +831,7 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
                             @Override
                             public void onAvailable(@NonNull Network network) {
                                 PushDiagnostics.record("Default network available");
+                                app.heartgram.wsproxy.WsProxyManager.networkChanged();
                                 lastKnownNetworkType = -1;
                                 scheduleNetworkRefresh();
                             }

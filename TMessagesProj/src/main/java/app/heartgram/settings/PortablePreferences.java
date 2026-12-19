@@ -35,7 +35,7 @@ public final class PortablePreferences {
 
     private static final Map<String, Range> INTEGERS = Map.ofEntries(
             integer("emoji_grid", -1, 1), integer("gif_grid", -1, 1), integer("sticker_grid", -1, 1),
-            integer("ws_mode", 0, 2), integer("font_choice", 0, 11), integer("font_weight", 100, 900),
+            integer("ws_mode", 0, 2), integer("font_choice", 0, Integer.MAX_VALUE), integer("font_fallback", 0, Integer.MAX_VALUE), integer("font_weight", 100, 900),
             integer("anim_style", 0, 11), integer("anim_speed", 0, 3), integer("glow_size", 0, 4),
             integer("am_preset", 0, 3), integer("am_intensity", 0, 3),
             integer("am_style", 0, 11), integer("am_out_style", 0, 11),
