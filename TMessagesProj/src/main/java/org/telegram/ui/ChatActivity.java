@@ -11974,7 +11974,12 @@ public class ChatActivity extends BaseFragment implements
         actionModeOtherItem.addSubItem(nkbtn_sharemessage, R.drawable.msg_shareout, LocaleController.getString(R.string.ShareMessages));
         actionModeOtherItem.addSubItem(nkbtn_unpin, R.drawable.msg_unpin, LocaleController.getString(R.string.UnpinMessage));
         if (!noforward) {
-            actionModeOtherItem.addSubItem(nkbtn_savemessage, R.drawable.menu_saved, LocaleController.getString(R.string.AddToSavedMessages));
+            actionModeOtherItem.addSubItem(nkbtn_savemessage, R.drawable.menu_saved, LocaleController.getString(R.string.AddToSavedMessages))
+                    .setOnLongClickListener(view -> {
+                        actionModeOtherItem.closeSubMenu();
+                        saveToFavorites(getSelectedMessages(), true);
+                        return true;
+                    });
             if (canSendMessages) actionModeOtherItem.addSubItem(nkbtn_repeat, R.drawable.msg_repeat, LocaleController.getString(R.string.Repeat));
         }
         if (canSendMessages) {
@@ -34805,6 +34810,16 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
+    public boolean confirmEmptyEditDeletion(MessageObject message) {
+        if (chatActivityEnterView == null || chatActivityEnterView.getEditingMessageObject() != message
+                || getParentActivity() == null || message.getDialogId() != dialog_id
+                || message.getId() <= 0 || !message.canDeleteMessage(chatMode == MODE_SCHEDULED, currentChat)) {
+            return false;
+        }
+        createDeleteMessagesAlert(message, null);
+        return true;
+    }
+
     private void createDeleteMessagesAlert(final MessageObject finalSelectedObject, final MessageObject.GroupedMessages finalSelectedGroup) {
         createDeleteMessagesAlert(finalSelectedObject, finalSelectedGroup, false);
     }
@@ -34814,6 +34829,10 @@ public class ChatActivity extends BaseFragment implements
             return;
         }
         AlertsCreator.createDeleteMessagesAlert(this, currentUser, currentChat, currentEncryptedChat, chatInfo, mergeDialogId, finalSelectedObject, selectedMessagesIds, finalSelectedGroup, (int) getTopicId(), chatMode, null, () -> {
+            if (finalSelectedObject != null && chatActivityEnterView != null
+                    && chatActivityEnterView.getEditingMessageObject() == finalSelectedObject) {
+                hideFieldPanel(true);
+            }
             hideActionMode();
             updatePinnedMessageView(true);
         }, hideDimAfter ? () -> dimBehindView(false) : null, themeDelegate);
@@ -39130,8 +39149,28 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
+    private void saveCurrentToFavorites(boolean withoutAuthor) {
+        ArrayList<MessageObject> messages = new ArrayList<>();
+        if (selectedObjectGroup != null && !selectedObjectGroup.messages.isEmpty()) {
+            messages.addAll(selectedObjectGroup.messages);
+        } else if (selectedObject != null) {
+            messages.add(selectedObject);
+        }
+        saveToFavorites(messages, withoutAuthor);
+    }
+
+    private void saveToFavorites(ArrayList<MessageObject> messages, boolean withoutAuthor) {
+        if (messages.isEmpty()) return;
+        long self = getUserConfig().getClientUserId();
+        forwardMessages(messages, withoutAuthor, false, true, 0, self, 0);
+        undoView.showWithAction(self, UndoView.ACTION_FWD_MESSAGES, messages.size());
+    }
+
     private int processSelectedOptionLongClick(ActionBarMenuSubItem cell, int option) {
         switch (option) {
+            case nkbtn_savemessage:
+                saveCurrentToFavorites(true);
+                return 2;
             case nkbtn_translateVoice:
             case nkbtn_translate_llm:
             case nkbtn_translate: {
@@ -49967,9 +50006,7 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
         } else if (id == nkbtn_savemessage) {
-            ArrayList<MessageObject> messages = getSelectedMessages();
-            forwardMessages(messages, false, false, true, 0, UserConfig.getInstance(currentAccount).getClientUserId(), 0);
-            undoView.showWithAction(getUserConfig().getClientUserId(), UndoView.ACTION_FWD_MESSAGES, messages.size());
+            saveToFavorites(getSelectedMessages(), false);
         } else if (id == nkbtn_hide) {
             ArrayList<MessageObject> messages = getSelectedMessages();
             for (MessageObject message : messages) {
@@ -50157,14 +50194,7 @@ public class ChatActivity extends BaseFragment implements
                 break;
             }
             case nkbtn_savemessage: {
-                ArrayList<MessageObject> messages = new ArrayList<>();
-                if (selectedObjectGroup != null) {
-                    messages.addAll(selectedObjectGroup.messages);
-                } else {
-                    messages.add(selectedObject);
-                }
-                forwardMessages(messages, false, false, true, 0, getUserConfig().getClientUserId(), 0);
-                undoView.showWithAction(getUserConfig().getClientUserId(), UndoView.ACTION_FWD_MESSAGES, messages.size());
+                saveCurrentToFavorites(false);
                 break;
             }
             case nkbtn_bookmark: {
