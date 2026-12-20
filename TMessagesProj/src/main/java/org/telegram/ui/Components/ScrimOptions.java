@@ -332,9 +332,6 @@ public class ScrimOptions extends Dialog {
         }
 
         makeGlobalBlurBitmaps((bitmapBg, bitmapOptions) -> {
-            if (withoutView != null) {
-                withoutView.setVisibility(View.VISIBLE);
-            }
             blurBitmap = bitmapBg;
 
             blurBitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -344,10 +341,15 @@ public class ScrimOptions extends Dialog {
             iBlur3SourceBitmap.setBitmap(bitmapOptions);
             checkBitmapMatrix();
         });
+        // The global capture is synchronous and may fail before delivering a bitmap.
+        if (withoutView != null) {
+            withoutView.setVisibility(View.VISIBLE);
+        }
     }
 
     public static void makeGlobalBlurBitmaps(Utilities.Callback2<Bitmap, Bitmap> bitmaps) {
         AndroidUtilities.makeGlobalBlurBitmap(bitmap -> {
+            if (bitmap == null) return;
             final ColorMatrix colorMatrixBg = new ColorMatrix();
             AndroidUtilities.adjustSaturationColorMatrix(colorMatrixBg, Theme.isCurrentThemeDark() ? .04f : +.25f);
             AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixBg, Theme.isCurrentThemeDark() ? -.04f : -.07f);
@@ -373,6 +375,7 @@ public class ScrimOptions extends Dialog {
             return;
         }
         AndroidUtilities.makeGlobalBlurBitmap(bitmap -> {
+            if (bitmap == null) return;
             if (cutToContainer.getWidth() > 0 && cutToContainer.getHeight() > 0) {
                 int[] pos = new int[2];
                 cutToContainer.getLocationOnScreen(pos);

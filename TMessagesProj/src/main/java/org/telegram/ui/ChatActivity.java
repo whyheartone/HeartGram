@@ -30,6 +30,7 @@ import app.exteraless.chats.ChatsConfig;
 import app.exteraless.components.ActionRow;
 import app.exteraless.components.MessageDetailsPopupWrapper;
 import app.exteraless.appearance.GlassMenuHelper;
+import app.heartgram.settings.MessageMenuStyle;
 
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -1244,6 +1245,7 @@ public class ChatActivity extends BaseFragment implements
     private View scrimView;
     private float scrimViewAlpha = 1f;
     private float scrimViewProgress = 0f;
+    private int elevatedMessageTop, elevatedMessageHeight;
     private Integer scrimViewReaction;
     private Integer scrimViewTask;
     private int scrimViewReactionOffset;
@@ -12413,7 +12415,7 @@ public class ChatActivity extends BaseFragment implements
     // stable, visible bubble and the exact decorated-start coordinate used by our
     // custom LinearLayoutManager (including negative offsets inside a tall message).
     private ReadingPositions.Mark captureReadingPosition(boolean personal) {
-        if (!app.heartgram.HeartGramPrefs.prefs().getBoolean(personal ? "personal_chat_pin" : "jump_undo", !personal)
+        if (!app.heartgram.HeartGramPrefs.prefs().getBoolean(personal ? "personal_chat_pin" : "jump_undo", false)
                 || paused || chatListView == null || chatListView.isFastScrollAnimationRunning()
                 || chatLayoutManager == null || chatLayoutManager.hasPendingScrollPosition()) return null;
         ReadingPositions.Scope scope = readingScope();
@@ -12513,7 +12515,7 @@ public class ChatActivity extends BaseFragment implements
     private void restoreReadingPosition(ReadingPositions.Mark target, ReadingPositions.Mark swap) {
         boolean personal = swap != null;
         if (paused || !target.matches(readingScope()) || waitingForGetDifference
-                || !app.heartgram.HeartGramPrefs.prefs().getBoolean(personal ? "personal_chat_pin" : "jump_undo", !personal)
+                || !app.heartgram.HeartGramPrefs.prefs().getBoolean(personal ? "personal_chat_pin" : "jump_undo", false)
                 || (personal ? readingPositions.second(target.scope()) != target : !readingPositions.canUndo(target))) return;
         if (getNotificationCenter().isAnimationInProgress()) {
             getNotificationCenter().doOnIdle(() -> restoreReadingPosition(target, swap));
@@ -12557,7 +12559,7 @@ public class ChatActivity extends BaseFragment implements
     private boolean canRestoreReadingMove(ReadingPositions.Move move, long did, ArrayList<MessageObject> loaded) {
         ReadingPositions.Mark target = move.target();
         if (paused || target.dialog() != did || !target.matches(readingScope())
-                || !app.heartgram.HeartGramPrefs.prefs().getBoolean(move.swaps() ? "personal_chat_pin" : "jump_undo", !move.swaps())
+                || !app.heartgram.HeartGramPrefs.prefs().getBoolean(move.swaps() ? "personal_chat_pin" : "jump_undo", false)
                 || move.swaps() && readingPositions.second(target.scope()) != target) return false;
         for (MessageObject message : loaded) {
             if (message.getId() == target.message() && message.getDialogId() == did && readableAnchor(message)) return true;
@@ -12632,6 +12634,14 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
+    private static int messageLiftHeight(int messageHeight, int viewportHeight) {
+        // Leave enough room for reactions and a scrollable actions list. Keep very
+        // long messages readable by leaving them in place under the normal scrim.
+        int available = Math.min(viewportHeight * 2 / 5, viewportHeight - dp(288));
+        if (available <= 0 || messageHeight > available * 2) return 0;
+        return Math.min(messageHeight, available);
+    }
+
     private void dimBehindView(View view, boolean enable) {
         dimBehindView(view, false, enable);
     }
@@ -12670,6 +12680,7 @@ public class ChatActivity extends BaseFragment implements
                 ((ChatMessageCell) this.scrimView).getPhotoImage().setLayerNum(0);
             }
         }
+        elevatedMessageHeight = 0;
         this.scrimView = scrimView;
         if (this.scrimView instanceof ChatActionCell) {
             ((ChatActionCell) this.scrimView).setInvalidateWithParent(fragmentView);
@@ -13900,11 +13911,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void updateScrimSourceBitmap() {
-        ScrimOptions.makeGlobalBlurBitmaps((bitmapBg, bitmapOptions) -> {
-            scrimBlur3SourceBitmap.setBitmap(bitmapOptions);
-            Blur3Utils.checkBitmapSourceMatrixScale(scrimBlur3SourceBitmap, fragmentView);
-            scrimBlur3Factory.invalidateAllLinkedViews();
-        });
+        GlassMenuHelper.captureBlur(scrimBlur3SourceBitmap, scrimBlur3Factory, fragmentView);
     }
 
     @Override
@@ -20922,6 +20929,20 @@ public class ChatActivity extends BaseFragment implements
                             viewClipBottom = Math.min(viewClipBottom, chatListView.getY() + cell.getY() + cell.getPollButtonBottom(index));
                         }
 
+                        boolean lifted = elevatedMessageHeight > 0 && child == scrimView && cell != null && cell.getMessageObject() != null
+                                && scrimGroup == null && scrimViewTask == null && scrimViewReaction == null && child.getHeight() > 0;
+                        if (lifted) {
+                            float progress = scrimViewProgress;
+                            float top = chatListView.getY() + child.getY();
+                            float scale = AndroidUtilities.lerp(1f, Math.min(1f, elevatedMessageHeight / (float) child.getHeight()), progress);
+                            float pivot = chatListView.getLeft() + child.getX() +
+                                    (cell.getMessageObject().isOutOwner() ? cell.getBackgroundDrawableRight() : cell.getBackgroundDrawableLeft());
+                            canvas.save();
+                            canvas.translate(0, (elevatedMessageTop - top) * progress);
+                            canvas.scale(scale, scale, pivot, top);
+                            viewClipTop = AndroidUtilities.lerp(viewClipTop, top, progress);
+                            viewClipBottom = AndroidUtilities.lerp(viewClipBottom, top + child.getHeight(), progress);
+                        }
                         if (viewClipTop < viewClipBottom) {
                             if (child.getAlpha() != 1f) {
                                 canvas.saveLayerAlpha(viewClipLeft, viewClipTop, viewClipRight, viewClipBottom, (int) (255 * child.getAlpha()), Canvas.ALL_SAVE_FLAG);
@@ -20968,6 +20989,7 @@ public class ChatActivity extends BaseFragment implements
                             }
                         }
 
+                        if (lifted) canvas.restore();
                         if (position != null || (cell != null && cell.getTransitionParams().animateBackgroundBoundsInner)) {
                             if (position == null || position.last || position.minX == 0 && position.minY == 0) {
                                 if (position == null || position.last) {
@@ -30895,7 +30917,7 @@ public class ChatActivity extends BaseFragment implements
                 || isFeedSearch() || searchItem == null || searchItem.getSearchField() == null
                 || !TextUtils.equals(searchingQuery, searchItem.getSearchField().getText())
                 || app.heartgram.search.LoadedMessageMatcher.alternative(searchingQuery) == null
-                || !app.heartgram.HeartGramPrefs.prefs().getBoolean("hg4_chat_search_smart", true)) return 0;
+                || !app.heartgram.HeartGramPrefs.prefs().getBoolean("hg4_chat_search_smart", false)) return 0;
         return getMediaDataController().heartGramAlternativeRequest(classGuid, dialog_id, threadMessageId, searchingQuery);
     }
 
@@ -35389,29 +35411,31 @@ public class ChatActivity extends BaseFragment implements
                 flags |= ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK;
             }
 
-            ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(getParentActivity(), R.drawable.popup_fixed_alert4, themeDelegate, flags);
+            final MessageMenuStyle menuStyle = MessageMenuStyle.current();
+            final boolean noMenuBacking = menuStyle == MessageMenuStyle.SEPARATE;
+            final boolean blurAvailable = GlassMenuHelper.blurAvailable(currentAccount, themeDelegate);
+            final boolean glassMenu = menuStyle == MessageMenuStyle.GLASS && blurAvailable;
+            final boolean elevate = optionsView == null && v instanceof ChatMessageCell messageCell
+                    && messageCell.getCurrentMessagesGroup() == null && !message.isSecretMedia()
+                    && MessageMenuStyle.elevated();
+            final int liftHeight = elevate ? messageLiftHeight(v.getHeight(), contentView.getHeight()) : 0;
+            final boolean blurBehind = liftHeight > 0 && blurAvailable;
+            ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(
+                    getParentActivity(), R.drawable.popup_fixed_alert4, themeDelegate, flags, menuStyle.tiles(), noMenuBacking);
             popupLayout.setMinimumWidth(AndroidUtilities.dp(200));
-            final boolean noMenuBacking = app.heartgram.tiles.ChatTiles.menus()
-                    && app.heartgram.tiles.ChatTiles.menuNoBacking();
             popupLayout.setCascadeEnabled(!noMenuBacking);
             Rect backgroundPaddings = new Rect();
             Drawable shadowDrawable = getParentActivity().getResources().getDrawable(R.drawable.popup_fixed_alert4).mutate();
             shadowDrawable.getPadding(backgroundPaddings);
             ThemeBind.backgroundColor(popupLayout, Theme.key_actionBarDefaultSubmenuBackground, getResourceProvider());
-            // openExtera: матовое стекло под меню сообщения.
-            // Гейт тот же, что в exteraGram: настройка + доступный блюр.
-            // Флаг выключен или блюр недоступен -> ниже ничего не меняется, popup остаётся прежним.
-            final boolean glassMenu = GlassMenuHelper.isEnabled(currentAccount, themeDelegate);
-            if (glassMenu && !noMenuBacking) {
-                GlassMenuHelper.applyToPopup(scrimBlur3Factory, themeDelegate, popupLayout);
-            }
             MessageSeenView messageSeenView = null;
-
-            if (!noMenuBacking || isReactionsAvailableFinal) {
+            // dimBehindView supplies both bitmaps when the full backdrop is blurred.
+            if (!blurBehind && (!menuStyle.tiles() || isReactionsAvailableFinal)) {
                 updateScrimSourceBitmap();
             }
-
-            if (!noMenuBacking) {
+            if (glassMenu) {
+                GlassMenuHelper.applyToPopup(scrimBlur3Factory, themeDelegate, popupLayout);
+            } else if (!menuStyle.tiles()) {
                 popupLayout.setBackground(scrimBlur3Factory.create(popupLayout, true)
                     .setColorProvider(BlurredBackgroundProviderImpl.messageMenuBackground(resourceProvider))
                     .setRadius(dp(12))
@@ -36513,7 +36537,9 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 if (GroupedIconsView.useGroupedIcons()) {
-                    if (popupLayout.getItemsCount() > 0) {
+                    if (glassMenu && popupLayout.getItemsCount() > 0) {
+                        popupLayout.addSectionBreak();
+                    } else if (popupLayout.getItemsCount() > 0) {
                         popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
                     }
 
@@ -36629,7 +36655,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                     });
 
-                    LinearLayout.LayoutParams params = LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, (int) (52 + reactionsLayout.getTopOffset() / AndroidUtilities.density + pad), Gravity.RIGHT, 0, 50, 0, -20);
+                    LinearLayout.LayoutParams params = LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, (int) (52 + reactionsLayout.getTopOffset() / AndroidUtilities.density + pad), Gravity.RIGHT, 0, 50, 0, liftHeight > 0 ? 0 : -20);
                     scrimPopupContainerLayout.addView(reactionsLayout, params);
                     scrimPopupContainerLayout.setReactionsLayout(reactionsLayout);
                     scrimPopupContainerLayout.setClipChildren(false);
@@ -36667,6 +36693,21 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 boolean showNoForwards = (isPeerNoForwards() || message.messageOwner.noforwards && currentUser != null && currentUser.bot) && message.messageOwner.action == null && message.isSent() && !message.isEditing() && chatMode != MODE_SCHEDULED && chatMode != MODE_SAVED && getDialogId() != UserObject.VERIFY;
+                if (liftHeight > 0) {
+                    // The popup reserves the slot. The live cell is drawn once by the chat scrim.
+                    View slot = new android.widget.Space(getContext());
+                    slot.addOnLayoutChangeListener((space, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+                        if (scrimView != v || contentView == null) return;
+                        int[] location = new int[2];
+                        space.getLocationOnScreen(location);
+                        int top = location[1];
+                        contentView.getLocationOnScreen(location);
+                        elevatedMessageTop = top - location[1] + dp(4);
+                        elevatedMessageHeight = liftHeight;
+                        contentView.invalidate();
+                    });
+                    scrimPopupContainerLayout.addView(slot, new LinearLayout.LayoutParams(LayoutHelper.MATCH_PARENT, liftHeight + dp(8)));
+                }
                 scrimPopupContainerLayout.addView(popupLayout, LayoutHelper.createLinearRelatively(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT, isReactionsAvailable ? 16 : 0, 0, isReactionsAvailable ? 36 : 0, 0));
                 scrimPopupContainerLayout.setPopupWindowLayout(popupLayout);
                 if (showNoForwards) {
@@ -36853,7 +36894,9 @@ public class ChatActivity extends BaseFragment implements
             scrimPopupWindow.getContentView().setFocusableInTouchMode(true);
             popupLayout.setFitItems(true);
 
-            ItemOptions.setGapBackgroundColor(popupLayout, Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultSubmenuItem), 0.06f));
+            if (!glassMenu) {
+                ItemOptions.setGapBackgroundColor(popupLayout, Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultSubmenuItem), 0.06f));
+            }
 
             int popupX = v.getLeft() + (int) x - scrimPopupContainerLayout.getMeasuredWidth() + backgroundPaddings.left - AndroidUtilities.dp(28);
             if (popupX < AndroidUtilities.dp(6)) {
@@ -36915,19 +36958,16 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }, noMenuBacking ? 180 : 420);
             };
+            chatListView.stopScroll();
+            chatLayoutManager.setCanScrollVertically(false);
+            // Capture the backdrop and bind the selected cell before laying out the popup.
+            elevatedMessageHeight = 0;
+            dimBehindView(v, blurBehind, true);
             if (waitForLangDetection.get()) {
                 onLangDetectionDone.set(showMenu);
             } else {
                 showMenu.run();
             }
-            chatListView.stopScroll();
-            chatLayoutManager.setCanScrollVertically(false);
-            // openExtera: снимок экрана как источник блюра для меню
-            // dimBehindView(v, true) идёт без блюра, поэтому scrimBlur3SourceBitmap иначе остался бы пустым.
-            if (glassMenu && (!noMenuBacking || isReactionsAvailableFinal) && scrimBlur3SourceBitmap.getBitmap() == null) {
-                GlassMenuHelper.captureBlur(scrimBlur3SourceBitmap, scrimBlur3Factory, fragmentView);
-            }
-            dimBehindView(v, true);
             hideHints(false);
             if (topUndoView != null) {
                 topUndoView.hide(true, 1);

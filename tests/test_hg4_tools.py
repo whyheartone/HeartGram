@@ -21,10 +21,11 @@ def test_tools_match_portable_schema_and_search():
     rows = options()
     keys = {key for key, _, _ in rows}
     schema = PREFS.read_text().split("// Current and legacy")[0]
-    assert len(keys) == len(rows) == 13
-    assert keys | {"storyPrivacyAlways"} == set(re.findall(r'"(\w+)"', schema.split('BOOLEANS = Set.of(')[1]))
-    assert {key for key, _, default in rows if default == "false"} == {
-        "reply_full_quote", "personal_chat_pin", "battery_saver_effects"
+    assert len(keys) == len(rows) == 17
+    assert keys | {"storyPrivacyAlways", "message_menu_elevated"} == set(re.findall(r'"(\w+)"', schema.split('BOOLEANS = Set.of(')[1]))
+    # Only the color scopes of a user-selected Monet theme start on.
+    assert {key for key, _, default in rows if default == "true"} == {
+        "monet_panels", "monet_accents", "monet_bubbles"
     }
     assert not OPT.with_name("HeartGramToolsActivity.java").exists()
     root = (HOST / "OpenExteraSettingsActivity.java").read_text()
@@ -35,6 +36,7 @@ def test_tools_match_portable_schema_and_search():
                "media": "Chats", "ayumoments": "AyuMoments"}
     hosts = {screen: (HOST / f"OpenExtera{suffix}Activity.java").read_text()
              for screen, suffix in mapping.items()}
+    hosts["md3"] = OPT.with_name("HeartGramMd3Activity.java").read_text()
     for key, screen, _ in rows:
         host = hosts[screen]
         assert host.count(f'addRow("{key}")') == 1
@@ -82,6 +84,9 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
     links = LINKS.read_text()
     route = links[links.index("    private static final String HOST_NAGRAM"):links.index("    private static String rowTitle(")]
     route = route.replace("app.heartgram.settings.HeartGramMd3Activity", "HeartGramMd3Activity")
+    emoji = (JAVA / "org/telegram/ui/Components/EmojiView.java").read_text()
+    panel = (emoji[emoji.index("    private static boolean panelResizeEnabled"):emoji.index("    private ItemOptions panelSizeMenu")] +
+             emoji[emoji.index("    private static int panelLevel"):emoji.index("    @Override", emoji.index("    public static int panelDp"))])
     stubs = {
         "android.view.View": "public class View {}",
         "android.os.Build": "public class Build {public static class VERSION {public static int SDK_INT=35;}}",
@@ -105,6 +110,7 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
             public final java.util.Map<String,Boolean> values=new java.util.HashMap<>();
             public static HeartGramPrefs prefs(){return INSTANCE;}
             public HeartGramPrefs edit(){return this;}
+            public int getInt(String k,int d){return k.equals("gif_grid")?-1:k.equals("emoji_grid")?1:d;}
             public void apply(){}
             public HeartGramPrefs putBoolean(String key,boolean flag){values.put(key,flag);return this;}
             public boolean getBoolean(String key,boolean fallback){return values.getOrDefault(key,fallback);}
@@ -124,7 +130,7 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
     fragments = "\n".join(f"static class {name} extends BaseNekoSettingsActivity {{}}" for name in classes)
     destinations = {"media": "OpenExteraChatsActivity:media", "chats": "OpenExteraChatsActivity:chats",
                     "appearance": "OpenExteraAppearanceActivity", "general": "OpenExteraGeneralActivity",
-                    "ayumoments": "OpenExteraAyuMomentsActivity"}
+                    "ayumoments": "OpenExteraAyuMomentsActivity", "md3": "HeartGramMd3Activity"}
     cases = "\n".join(f'check("{key}", "{screen}", "{destinations[screen]}", {default});'
                       for key, screen, default in options())
     test = tmp_path / "SettingsTest.java"
@@ -137,7 +143,9 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
         public class SettingsTest {
           static class Activity {}
           static class TextUtils {static boolean isEmpty(String s){return s==null || s.isEmpty();}}
-          static class AndroidUtilities {static void runOnUIThread(Runnable r){r.run();}}
+          static class AndroidUtilities {static void runOnUIThread(Runnable r){r.run();} static int dp(float v){return Math.round(v);}}
+          static final int TAB_EMOJI=1,TAB_GIFS=2,TAB_STICKERS=3;
+          PANEL_CODE
           static class PasscodeHelper {static String getSettingsKey(){return "key";}}
           static void sendLogs(Activity a,boolean v){throw new AssertionError();}
           static class Uri {
@@ -191,10 +199,10 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
             assert !values.containsKey(key);
             HeartGramLabels.ru=false;
             assert HeartGramOption.bind(key,cell)&&cell.checked==fallback&&cell.enabled&&cell.icon==0;
-            assert !cell.title.isEmpty()&&!cell.detail.isEmpty();
-            String english=cell.title;
+            assert !cell.title.isEmpty()&&!cell.detail.isEmpty()&&HeartGramOption.find(key).checked()==fallback;
+            String english=cell.title, englishDetail=cell.detail;
             HeartGramLabels.ru=true;
-            assert HeartGramOption.bind(key,cell)&&!english.equals(cell.title);
+            assert HeartGramOption.bind(key,cell)&&(!english.equals(cell.title) || key.endsWith("_expressive") && !englishDetail.equals(cell.detail));
             assert !HeartGramOption.toggle(key,new android.view.View())&&!values.containsKey(key);
             assert HeartGramOption.toggle(key,cell)&&cell.checked!=fallback&&values.get(key)!=fallback;
             var recycled=new TextCheckCell();
@@ -235,9 +243,24 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
                     "extera/monet_reset","monet_apply","other")) {
               open(settings,other,"OpenExteraSettingsActivity",other);
             }
+            String menu=linkPathFor("messageMenu");
+            assert menu.equals("HeartGramSettings/messageMenu")&&isDeepLink(menu);
+            String menuScreen="MessageMenuSettingsActivity";
+            open(menu,null,menuScreen,null);
+            for(String key:List.of("messageMenuStyle","elevatedMessageMenu","groupedMessageMenu","menuCopyPhoto"))
+              open(menu,key,menuScreen,key);
+            for(String path:List.of("HeartGramSettings/chats","HeartGramSettings/menus","exteraless/menus"))
+              for(String key:List.of("messageMenu","groupedMessageMenu")) open(path,key,menuScreen,key);
+            open("HeartGramSettings/appearance","glassMessageMenu",menuScreen,"glassMessageMenu");
             assert values.isEmpty();
             CASES
-            assert values.size()==13&&tw.nekomimi.nekogram.helpers.MonetHelper.refreshed==6;
+            assert !panelResizeEnabled() && panelDp(panelKey(TAB_EMOJI),100)==100;
+            values.put("panel_pinch",true);
+            assert panelResizeEnabled() && panelDp(panelKey(TAB_EMOJI),100)==122;
+            assert panelDp(panelKey(TAB_GIFS),100)==78 && panelDp(panelKey(TAB_STICKERS),100)==100;
+            values.put("panel_pinch",false);
+            assert panelDp(panelKey(TAB_GIFS),100)==100 && panelDp(panelKey(TAB_EMOJI),100)==100;
+            assert values.size()==17&&tw.nekomimi.nekogram.helpers.MonetHelper.refreshed==8;
             android.os.Build.VERSION.SDK_INT=24;
             open(settings,"extera/monet_mode","ThemeActivity",null);
             open(settings,"monet_seed","ThemeActivity",null);
@@ -247,6 +270,6 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
             open("HeartGramSettings/appearance","monet_bubbles","OpenExteraAppearanceActivity",null);
           }
         }
-        """.replace("FRAGMENTS", fragments).replace("ROUTE_CODE", route).replace("CASES", cases))
+        """.replace("FRAGMENTS", fragments).replace("ROUTE_CODE", route).replace("PANEL_CODE", panel).replace("CASES", cases))
     subprocess.run(["javac", "-encoding", "UTF-8", "-d", tmp_path, *files, test], check=True, timeout=30)
     subprocess.run(["java", "-ea", "-cp", tmp_path, "SettingsTest"], check=True, timeout=10)

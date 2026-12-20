@@ -4869,14 +4869,15 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     y -= dp(9);
                 }
                 if (emojiStatus != null) {
+                    int badgeColor = Theme.getColor(Theme.key_chats_verifiedBackground, resourcesProvider);
+                    emojiStatus.setColor(badgeColor);
                     emojiStatusView.setTranslationX(gtx + nameMuteLeft - dp(2));
                     emojiStatusView.setTranslationY(gty + y - dp(4));
                     if (hgExtraBadge) {
                         hgBadgeView.setTranslationX(gtx + nameMuteLeft - dp(2) + dp(24));
                         hgBadgeView.setTranslationY(gty + y - dp(4));
                         hgBadgeVisible = true;
-                        Integer hgColor = app.heartgram.badges.EmojiColor.of(hgBadge);
-                        hgBadge.setColor(hgColor != null ? hgColor : Theme.getColor(Theme.key_chats_verifiedBackground, resourcesProvider));
+                        hgBadge.setColor(badgeColor);
                     }
                     if (rightFragmentOpenedProgress > 0) {
                         emojiStatus.setBounds(
@@ -4889,9 +4890,6 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     } else {
                         emojiStatusVisible = true;
                     }
-                    // звёздочки и цветной статус: цвет эмодзи, пока он не посчитан, цвет темы
-                    Integer hgEmojiColor = app.heartgram.badges.EmojiColor.of(emojiStatus);
-                    emojiStatus.setColor(hgEmojiColor != null ? hgEmojiColor : Theme.getColor(Theme.key_chats_verifiedBackground, resourcesProvider));
                 } else {
                     Drawable premiumDrawable = PremiumGradient.getInstance().premiumStarDrawableMini;
                     setDrawableBounds(premiumDrawable, nameMuteLeft - dp(1), dp(useForceThreeLines || SharedConfig.useThreeLinesLayout ? 12.5f : 15.5f));

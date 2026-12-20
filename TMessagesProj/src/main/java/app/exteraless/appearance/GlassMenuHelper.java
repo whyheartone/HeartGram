@@ -20,34 +20,23 @@ import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundPro
 import org.telegram.utils.glass.source.GlassSourceBitmap;
 import org.telegram.ui.Components.blur3.utils.Blur3Utils;
 
-/**
- * Матовое стекло под меню сообщения и панелью реакций.
- *
- * <p>Ключ — {@link AppearanceConfig#glassMessageMenu()} (дефолт true, как в exteraGram).
- * Стекло включается только когда блюр реально доступен: тот же гейт, что и в exteraGram —
- * {@code BlurredBackgroundProviderImpl.checkBlurEnabled} (SharedConfig.chatBlurEnabled плюс
- * серверные флаги disableBlurInLight/DarkTheme). Если блюр недоступен — вызывающий код
- * должен оставить обычный popup, поведение при этом ровно прежнее.
- */
+/** Матовое стекло под меню сообщения и панелью реакций. */
 public abstract class GlassMenuHelper {
 
     private GlassMenuHelper() {
     }
 
-    public static boolean isEnabled(int currentAccount, Theme.ResourcesProvider resourcesProvider) {
-        return AppearanceConfig.glassMessageMenu()
-            && !(app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking())
-            && BlurredBackgroundProviderImpl.checkBlurEnabled(currentAccount, resourcesProvider);
+    public static boolean blurAvailable(int currentAccount, Theme.ResourcesProvider resourcesProvider) {
+        return BlurredBackgroundProviderImpl.checkBlurEnabled(currentAccount, resourcesProvider);
     }
 
-    /**
-     * Отличие от апстримного {@code BlurredBackgroundProviderImpl.scrimMenuBackground} —
-     * обводки нет совсем.
-     */
+    public static int panelColor(Theme.ResourcesProvider resources, boolean dark) {
+        return Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resources), dark ? .80f : .76f);
+    }
+
     private static BlurredBackgroundProviderBuilder scrimMenuGlass(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
-            .setBackgroundColor((r, isDark) -> Theme.multAlpha(
-                Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground), isDark ? 0.85f : 0.76f))
+            .setBackgroundColor(GlassMenuHelper::panelColor)
             .setStrokeColorTop(0, 0)
             .setStrokeColorBottom(0, 0)
             .setStrokeColorFull(0, 0)
@@ -72,7 +61,7 @@ public abstract class GlassMenuHelper {
                                                                   View view) {
         return factory.create(view, true)
             .setColorProvider(scrimMenuBackground(resourcesProvider))
-            .setRadius(AndroidUtilities.dp(12.0f))
+            .setRadius(AndroidUtilities.dp(20.0f))
             .setPadding(AndroidUtilities.dp(8.0f))
             .setHasPadding(true);
     }

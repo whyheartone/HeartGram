@@ -38,7 +38,7 @@ public final class RevisionSheet {
                 || current.isAyuDeleted() || MessagesController.getInstance(current.currentAccount).isPeerNoForwards(current.getDialogId())) {
             return false;
         }
-        return HeartGramPrefs.prefs().getBoolean("revision_diff", true);
+        return HeartGramPrefs.prefs().getBoolean("revision_diff", false);
     }
 
     public static String label() {

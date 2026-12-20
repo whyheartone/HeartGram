@@ -2036,6 +2036,9 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         if (emojiStatusDrawable != null) {
             emojiStatusDrawable.setColor(getThemedColor(Theme.key_profile_verifiedBackground));
         }
+        if (hgExtraDrawable != null) {
+            hgExtraDrawable.setColor(getThemedColor(Theme.key_profile_verifiedBackground));
+        }
         if (verifiedBackground != null) {
             verifiedBackground.setColorFilter(verifiedBackgroundFilter());
         }

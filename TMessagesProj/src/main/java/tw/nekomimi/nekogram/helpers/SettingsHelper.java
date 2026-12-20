@@ -31,6 +31,7 @@ import app.exteraless.pillstack.PillStackSettingsActivity;
 import app.exteraless.plugins.ui.PluginsActivity;
 import app.exteraless.plugins.ui.PluginsInfoActivity;
 import app.heartgram.settings.HeartGramOption;
+import app.heartgram.settings.MessageMenuSettingsActivity;
 import tw.nekomimi.nekogram.settings.GhostModeActivity;
 import app.exteraless.settings.OpenExteraAppNavigationActivity;
 import app.exteraless.settings.OpenExteraAppearanceActivity;
@@ -103,8 +104,10 @@ public class SettingsHelper {
         MOVED_ROWS.put("appearance:monetSeed", "chatstyle");
         MOVED_ROWS.put("other:unlimitedPinnedDialogs", "general");
         MOVED_ROWS.put("other:glyph", "general");
-        moveRows("chats", "menus", "bottomButton", "adminShortcuts", "chatMenu", "messageMenu",
-                "groupedMessageMenu", "textStyle", "TextStyle", "mediaViewerMenu", "actionBarButtons",
+        moveRows("chats", "messageMenu", "messageMenu", "groupedMessageMenu");
+        moveRows("menus", "messageMenu", "messageMenu", "groupedMessageMenu");
+        moveRows("appearance", "messageMenu", "glassMessageMenu");
+        moveRows("chats", "menus", "bottomButton", "adminShortcuts", "chatMenu", "textStyle", "TextStyle", "mediaViewerMenu", "actionBarButtons",
                 "defaultDeleteMenu", "DefaultDeleteMenu");
         moveRows("chats", "media", "cameraType", "extendedSettings", "videoMessagesCamera",
                 "seamlessSwitching", "extendedFramesPerSecond", "cameraStabilization", "cameraMirrorMode", "startWithWideAngleCamera",
@@ -153,7 +156,7 @@ public class SettingsHelper {
 
     private static final Set<String> EXTERALESS_SCREENS = new HashSet<>(Arrays.asList(
             "settings", "general", "appearance", "md3", "chats", "chatstyle", "tools", "ghost", "plugins", "pillstack", "other",
-            "ayumoments", "navigation", "menus", "media", "hiding", "bypass"));
+            "ayumoments", "navigation", "menus", "messageMenu", "media", "hiding", "bypass"));
 
     public static boolean isDeepLink(String path) {
         if (path == null) {
@@ -192,6 +195,8 @@ public class SettingsHelper {
                 return HOST_EXTERALESS + "/ghost";
             case "exteraless_menus":
                 return HOST_EXTERALESS + "/menus";
+            case "messageMenu":
+                return HOST_EXTERALESS + "/messageMenu";
             case "exteraless_media":
                 return HOST_EXTERALESS + "/media";
             case "exteraless_hiding":
@@ -322,6 +327,9 @@ public class SettingsHelper {
                     break;
                 case "ghost":
                     fragment = neko_fragment = new GhostModeActivity();
+                    break;
+                case "messageMenu":
+                    fragment = neko_fragment = new MessageMenuSettingsActivity();
                     break;
                 case "menus":
                     fragment = neko_fragment = new OpenExteraChatsActivity(OpenExteraChatsActivity.SCREEN_MENUS);
@@ -480,6 +488,9 @@ public class SettingsHelper {
     }
 
     private static String rowTitle(BaseNekoSettingsActivity fragment, String key) {
+        if (fragment instanceof MessageMenuSettingsActivity) return MessageMenuSettingsActivity.rowTitle(key);
+        if ("messageMenu".equals(key)) return MessageMenuSettingsActivity.title();
+        if ("glassMessageMenu".equals(key)) return null; // Duplicate shortcut in Appearance.
         HeartGramOption option = HeartGramOption.find(key);
         if (option != null) return option.title();
         if ("ws_mode".equals(key)) return "WebSocket";
@@ -543,6 +554,7 @@ public class SettingsHelper {
         exteralessFragments.add(new OpenExteraAppearanceActivity());
         exteralessFragments.add(new OpenExteraChatsActivity());
         exteralessFragments.add(new OpenExteraChatsActivity(OpenExteraChatsActivity.SCREEN_MENUS));
+        exteralessFragments.add(new MessageMenuSettingsActivity());
         exteralessFragments.add(new OpenExteraChatsActivity(OpenExteraChatsActivity.SCREEN_MEDIA));
         exteralessFragments.add(new OpenExteraChatsActivity(OpenExteraChatsActivity.SCREEN_HIDING));
         exteralessFragments.add(new OpenExteraOtherActivity());

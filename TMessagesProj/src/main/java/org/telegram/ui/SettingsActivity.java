@@ -72,6 +72,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.common.collect.Lists;
 
 import org.telegram.PhoneFormat.PhoneFormat;
+import app.heartgram.settings.SettingsLabel;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.AuthTokensHelper;
@@ -1433,6 +1434,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             this.resourcesProvider = resourcesProvider;
             this.mini = mini;
             setOrientation(HORIZONTAL);
+            setBaselineAligned(false);
 
             iconLayout = new FrameLayout(context);
             iconLayout.setBackground(iconBackground = new Background());
@@ -1443,6 +1445,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             textLayout = new LinearLayout(context);
             textLayout.setOrientation(VERTICAL);
+            int inset = dp(mini ? 4 : 8);
+            textLayout.setPadding(0, inset, 0, inset);
 
             titleView = new TextView(context);
             titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
@@ -1452,9 +1456,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             subtitleView = new TextView(context);
             subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             subtitleView.setTypeface(AndroidUtilities.regular());
-            textLayout.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
+            textLayout.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 3, 0, 0));
 
             valueView = new TextView(context);
+            valueView.setTypeface(AndroidUtilities.regular());
             valueView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
             if (LocaleController.isRTL) {
                 addView(valueView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 20, 0, 0, 0));
@@ -1504,9 +1509,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 iconParams.height = iconSize;
                 iconLayout.setLayoutParams(iconParams);
             }
-            titleView.setText(title);
+            SettingsLabel.set(titleView, title);
             subtitleView.setVisibility((twoLines = !TextUtils.isEmpty(subtitle)) ? View.VISIBLE : View.GONE);
-            subtitleView.setText(subtitle);
+            SettingsLabel.set(subtitleView, subtitle);
             setValue(value);
             updateColors();
         }
@@ -1536,15 +1541,15 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         public void setValue(CharSequence value) {
             valueView.setVisibility(!TextUtils.isEmpty(value) ? View.VISIBLE : View.GONE);
-            valueView.setText(value);
+            SettingsLabel.set(valueView, value);
         }
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(
-                MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(dp(mini ? 44 : twoLines ? (iconBackground.isCircle() ? 64 : 60) : (iconBackground.isCircle() ? 52 : 50)), MeasureSpec.EXACTLY)
-            );
+            int minHeight = dp(mini ? 44 : twoLines ? (iconBackground.isCircle() ? 64 : 60) : (iconBackground.isCircle() ? 52 : 50));
+            super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            setMeasuredDimension(getMeasuredWidth(), resolveSize(Math.max(minHeight, getMeasuredHeight()), heightMeasureSpec));
         }
 
         public static class Background extends Drawable implements GlassOutlineStyle.Listener {

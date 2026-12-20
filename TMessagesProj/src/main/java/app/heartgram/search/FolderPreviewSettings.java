@@ -17,7 +17,7 @@ public final class FolderPreviewSettings {
     }
 
     public static boolean enabled() {
-        return HeartGramPrefs.prefs().getBoolean("folder_rich_previews", true);
+        return HeartGramPrefs.prefs().getBoolean("folder_rich_previews", false);
     }
 
     public static boolean isDetailed(int account, int filterId) {

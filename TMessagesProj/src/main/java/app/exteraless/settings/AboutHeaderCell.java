@@ -15,6 +15,7 @@ import android.widget.TextView;
 import app.exteraless.icons.IconPacksConfig;
 import app.exteraless.icons.IconShapeHelper;
 
+import app.heartgram.settings.SettingsLabel;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildVars;
@@ -84,9 +85,9 @@ public class AboutHeaderCell extends LinearLayout {
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
         title.setGravity(Gravity.CENTER);
         title.setSingleLine(true);
-        title.setText(LocaleController.getString(R.string.OpenExtera));
+        SettingsLabel.set(title, LocaleController.getString(R.string.OpenExtera));
         addView(title, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT,
-                Gravity.TOP | Gravity.CENTER_HORIZONTAL, 50, 16, 50, 0));
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL, 50, 12, 50, 0));
 
         TextView version = new TextView(context);
         version.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
@@ -94,9 +95,9 @@ public class AboutHeaderCell extends LinearLayout {
         version.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         version.setGravity(Gravity.CENTER);
         version.setLineSpacing(AndroidUtilities.dp(2), 1f);
-        version.setText(buildVersionString());
+        SettingsLabel.set(version, buildVersionString());
         addView(version, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT,
-                Gravity.TOP | Gravity.CENTER_HORIZONTAL, 60, 2, 60, 28));
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL, 60, 4, 60, 18));
     }
 
     public void setOnLogoClickListener(OnClickListener listener) {

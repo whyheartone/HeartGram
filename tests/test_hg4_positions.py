@@ -50,6 +50,7 @@ def test_native_capture_restore_and_swap(tmp_path):
           public static HeartGramPrefs prefs(){return new HeartGramPrefs();}
           public static boolean reduceHeavyEffects(){return false;}
           public boolean getBoolean(String key,boolean def){
+            assert !def;
             return key.equals("personal_chat_pin")?personal:undo;
           }
         }""")

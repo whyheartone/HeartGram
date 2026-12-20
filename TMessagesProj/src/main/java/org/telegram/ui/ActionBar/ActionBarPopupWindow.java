@@ -126,6 +126,7 @@ public class ActionBarPopupWindow extends PopupWindow {
         private boolean cascadeEnabled = false;
         private ArrayList<AnimatorSet> itemAnimators;
         private HashMap<View, Integer> positions = new HashMap<>();
+        private View sectionBreak;
         private int gapStartY = -1000000;
         private int gapEndY = -1000000;
         private final Rect bgPaddings = new Rect();
@@ -176,18 +177,25 @@ public class ActionBarPopupWindow extends PopupWindow {
             this(context, resId, resourcesProvider, 0);
         }
 
+        private final boolean md3Menus;
+        private final boolean noBacking;
+
         public ActionBarPopupWindowLayout(Context context, int resId, Theme.ResourcesProvider resourcesProvider, int flags) {
+            this(context, resId, resourcesProvider, flags, app.heartgram.tiles.ChatTiles.menus(), app.heartgram.tiles.ChatTiles.menuNoBacking());
+        }
+
+        // A message popup can override the general menu style. Keep one style for
+        // its entire lifetime, including swipe-back pages and the exit animation.
+        public ActionBarPopupWindowLayout(Context context, int resId, Theme.ResourcesProvider resourcesProvider, int flags,
+                                          boolean useTiles, boolean separateTiles) {
             super(context);
             this.resourcesProvider = resourcesProvider = Theme.getWindowsProvider(resourcesProvider);
-
-            final boolean md3Menus = app.heartgram.tiles.ChatTiles.menus();
-            final boolean noBacking = md3Menus && app.heartgram.tiles.ChatTiles.menuNoBacking();
+            md3Menus = useTiles;
+            noBacking = useTiles && separateTiles;
             if (resId != 0) {
                 backgroundDrawable = md3Menus ? hgMenuBackground(noBacking) : getResources().getDrawable(resId).mutate();
                 if (noBacking) {
                     setPadding(dp(2), dp(4), dp(2), dp(4));
-                } else if (md3Menus) {
-                    setPadding(dp(8), dp(8), dp(8), dp(8));
                 } else {
                     setPadding(dp(8), dp(8), dp(8), dp(8));
                 }
@@ -250,7 +258,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                 private final android.graphics.Path hgTilePath = new android.graphics.Path();
 
                 private boolean hgMd3() {
-                    return app.heartgram.tiles.ChatTiles.menus();
+                    return md3Menus;
                 }
 
                 private boolean hgIsTileChild(View v) {
@@ -278,8 +286,8 @@ public class ActionBarPopupWindow extends PopupWindow {
                 }
 
                 private void hgStyleItems() {
-                    final int hInset = (ActionBarPopupWindowLayout.this.getPaddingLeft() < dp(4) && !app.heartgram.tiles.ChatTiles.menuNoBacking()) ? dp(6) : 0;
-                    app.heartgram.tiles.ChatTiles.styleMenuGroup(this, hInset, ActionBarPopupWindowLayout.this.resourcesProvider);
+                    final int hInset = (ActionBarPopupWindowLayout.this.getPaddingLeft() < dp(4) && !noBacking) ? dp(6) : 0;
+                    app.heartgram.tiles.ChatTiles.styleMenuGroup(this, hInset, ActionBarPopupWindowLayout.this.resourcesProvider, noBacking);
                 }
 
                 @Override
@@ -337,13 +345,12 @@ public class ActionBarPopupWindow extends PopupWindow {
                     if (hgMd3() && hgIsTileChild(child) && child.getVisibility() == VISIBLE && child.getAlpha() > 0) {
                         final int index = indexOfChild(child);
                         final boolean first = hgFirst(index), last = hgLast(index);
-                        final boolean noBacking = app.heartgram.tiles.ChatTiles.menuNoBacking();
                         final int hInset = (!noBacking && ActionBarPopupWindowLayout.this.getPaddingLeft() < dp(4)) ? dp(6) : 0;
                         final float ty = child.getTranslationY();
                         app.heartgram.tiles.ChatTiles.drawMenuTile(canvas, child,
                                 child.getLeft() + hInset, child.getTop() + ty,
                                 child.getRight() - hInset, child.getBottom() + ty,
-                                first, last, hgTilePaint, hgTileRect, hgTilePath, ActionBarPopupWindowLayout.this.resourcesProvider);
+                                first, last, hgTilePaint, hgTileRect, hgTilePath, ActionBarPopupWindowLayout.this.resourcesProvider, noBacking);
                     }
                     return super.drawChild(canvas, child, drawingTime);
                 }
@@ -394,13 +401,17 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         @Nullable
+        public boolean hasSeparateTiles() {
+            return noBacking;
+        }
+
         public PopupSwipeBackLayout getSwipeBack() {
             return swipeBackLayout;
         }
 
         public int addViewToSwipeBack(View v) {
-            View page = !(v instanceof ActionBarPopupWindowLayout) && app.heartgram.tiles.ChatTiles.menus()
-                    ? app.heartgram.tiles.ChatTiles.wrapSwipeBackPage(v, resourcesProvider)
+            View page = !(v instanceof ActionBarPopupWindowLayout) && md3Menus
+                    ? app.heartgram.tiles.ChatTiles.wrapSwipeBackPage(v, resourcesProvider, noBacking)
                     : v;
             swipeBackLayout.addView(page, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, shownFromBottom ? Gravity.BOTTOM : Gravity.TOP));
             applyItemsOverrides(page);
@@ -515,12 +526,12 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         @Override
         public void setBackground(Drawable background) {
-            if (background != null && app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking()) {
+            if (background != null && noBacking) {
                 super.setBackground(null);
                 return;
             }
             super.setBackground(background);
-            if (background != null && app.heartgram.tiles.ChatTiles.menus() && !app.heartgram.tiles.ChatTiles.menuNoBacking()) {
+            if (background != null && md3Menus && !noBacking) {
                 setPadding(
                         Math.max(getPaddingLeft(), dp(8)),
                         Math.max(getPaddingTop(), dp(8)),
@@ -593,7 +604,13 @@ public class ActionBarPopupWindow extends PopupWindow {
             return linearLayout.getMeasuredHeight();
         }
 
+        public void addSectionBreak() {
+            sectionBreak = new android.widget.Space(getContext());
+            linearLayout.addView(sectionBreak, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
+        }
+
         public void removeInnerViews() {
+            sectionBreak = null;
             linearLayout.removeAllViews();
         }
 
@@ -641,8 +658,14 @@ public class ActionBarPopupWindow extends PopupWindow {
                 setTranslationY(getMeasuredHeight() * (1f - backScaleY));
             }
             if (backgroundDrawable != null) {
+                // The glass action row shares the scroll view but has its own rounded panel.
+                // Keep the existing split for special headers and never cut a nested page.
+                boolean split = sectionBreak != null && this.gapStartY == -1000000
+                        && (swipeBackLayout == null || swipeBackLayout.transitionProgress == 0)
+                        && reactionsEnterProgress == 1f && sectionBreak.getHeight() > 0;
+                int gapStartY = split ? sectionBreak.getTop() : this.gapStartY;
                 int start = gapStartY - (scrollView == null ? 0 : scrollView.getScrollY());
-                int end = gapEndY - (scrollView == null ? 0 : scrollView.getScrollY());
+                int end = (split ? sectionBreak.getBottom() : gapEndY) - (scrollView == null ? 0 : scrollView.getScrollY());
                 boolean hasGap = false;
                 for (int i = 0; i < linearLayout.getChildCount(); i++) {
                     if (linearLayout.getChildAt(i) instanceof GapView && linearLayout.getChildAt(i).getVisibility() == View.VISIBLE) {
@@ -650,7 +673,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                         break;
                     }
                 }
-                if (hasGap && gapStartY == -1000000 && app.heartgram.tiles.ChatTiles.menus()) {
+                if (hasGap && gapStartY == -1000000 && md3Menus) {
                     // у MD3-меню группы разделены просто зазором, без полосы-разделителя
                     hasGap = false;
                 }
@@ -1130,10 +1153,6 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
     }
 
-    private static boolean useNoBackingAnimation() {
-        return app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking();
-    }
-
     private static AnimatorSet createNoBackingAnimation(ActionBarPopupWindowLayout content) {
         content.setTranslationY(0);
         content.setPivotX(content.getMeasuredWidth());
@@ -1174,7 +1193,7 @@ public class ActionBarPopupWindow extends PopupWindow {
     }
 
     public static AnimatorSet startAnimation(ActionBarPopupWindowLayout content) {
-        if (useNoBackingAnimation()) {
+        if (content.noBacking) {
             AnimatorSet animation = createNoBackingAnimation(content);
             animation.start();
             return animation;
@@ -1279,7 +1298,7 @@ public class ActionBarPopupWindow extends PopupWindow {
             if (content == null) {
                 return;
             }
-            if (useNoBackingAnimation()) {
+            if (content.noBacking) {
                 final ActionBarPopupWindowLayout layout = content;
                 windowAnimatorSet = createNoBackingAnimation(layout);
                 windowAnimatorSet.addListener(new AnimatorListenerAdapter() {

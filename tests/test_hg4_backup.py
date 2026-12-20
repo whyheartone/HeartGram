@@ -21,7 +21,7 @@ def test_portable_preference_wire_formats(tmp_path):
     runtime = os.environ.get("JAVA") or (jbr / "java" if (jbr / "java").exists() else shutil.which("java"))
     jars = list((ROOT.parent / "verify-tools").glob("gradle/gradle-*/lib/gson-*.jar"))
     if not jars:
-        cache = Path.home() / ".gradle/caches/modules-2/files-2.1/com.google.code.gson/gson"
+        cache = Path(os.environ.get("GRADLE_USER_HOME", Path.home() / ".gradle")) / "caches/modules-2/files-2.1/com.google.code.gson/gson"
         jars = sorted(cache.glob("*/*/gson-*.jar"), reverse=True)
     if compiler is None or runtime is None or not jars:
         pytest.skip("JDK and existing local Gson jar are required")
@@ -110,7 +110,8 @@ def test_portable_preference_wire_formats(tmp_path):
                 "player_sleep_timer_enabled","voice_timestamp_bookmarks_enabled","hg4_chat_search_smart",
                 "folder_rich_previews","monet_panels","monet_bubbles","monet_accents","revision_diff","jump_undo",
                 "reply_thread_highlight","storyPrivacyAlways","battery_saver_effects",
-                "reply_full_quote","personal_chat_pin"
+                "reply_full_quote","personal_chat_pin","panel_pinch","inline_highlights",
+                "message_menu_elevated","md3_expressive","monet_expressive"
             };
             static String[] privateKeys = {
                 "token_account","hwid","rounddual_available","badge_list_etag","badge_list_cache",
@@ -123,6 +124,7 @@ def test_portable_preference_wire_formats(tmp_path):
                 for(int i=0;i<modern.length;i++) from.putBoolean(modern[i], (i%2)==1);
                 for(String key:privateKeys) from.putBoolean(key,true);
                 from.putInt("am_style",11).putInt("anim_style",6).putInt("tiles_bright",-20).putInt("monet_seed",0xffa114be);
+                from.putInt("message_menu_style",3).putInt("emoji_grid",-1).putInt("gif_grid",1).putInt("sticker_grid",0);
                 from.putBoolean("md3_menus",false).putBoolean("status_loop",false);
                 from.putBoolean("attachment_quick_grid", true).putString("attachment_grid_actions","camera,poll,location");
                 JsonObject exportedJson=Neko.export();
@@ -130,13 +132,13 @@ def test_portable_preference_wire_formats(tmp_path):
                 yes(exportedJson.equals(exportedEtg),"wire formats diverged");
                 JsonObject roundTrip=exportedJson.getAsJsonObject(PortablePreferences.SECTION);
                 for(String key: privateKeys) yes(!roundTrip.has(key),"private setting exported: "+key);
-                yes(roundTrip.size()==20,"known legacy and new values missing");
+                yes(roundTrip.size()==29,"known legacy and new values missing");
                 yes(!roundTrip.has("attachment_grid_actions") && !roundTrip.has("attachment_quick_grid"), "retired grid exported");
                 HeartGramPrefs.current = new Prefs();
-                yes(Etg.recognize(exportedJson)==20 && Etg.importHeartGram(exportedJson)==20,"default JSON to ETG");
+                yes(Etg.recognize(exportedJson)==29 && Etg.importHeartGram(exportedJson)==29,"default JSON to ETG");
                 yes(Neko.export().equals(exportedJson),"ETG restore round trip");
                 Prefs restored=new Prefs(); HeartGramPrefs.current=restored;
-                yes(Neko.restore(exportedEtg)==20,"ETG to default JSON");
+                yes(Neko.restore(exportedEtg)==29,"ETG to default JSON");
                 yes(Boolean.FALSE.equals(restored.entries.get("player_sleep_timer_enabled")) &&
                     Boolean.FALSE.equals(restored.entries.get("md3_menus")), "explicit false lost");
                 var legacy = JsonParser.parseString("{\"heartgram_ui\":{\"attachment_quick_grid\":true,"
@@ -148,7 +150,7 @@ def test_portable_preference_wire_formats(tmp_path):
                 JsonObject hostile=JsonParser.parseString(
                     "{\"heartgram_ui\":{\"monet_bubbles\":\"false\",\"reply_thread_highlight\":1,"
                     + "\"chat_input_height\":2147483648,\"folder_style\":1.5,\"am_style\":12,"
-                    + "\"attachment_grid_actions\":\"poll,poll,unknown\",\"md3_menus\":[],"
+                    + "\"attachment_grid_actions\":\"poll,poll,unknown\",\"md3_menus\":[],\"message_menu_style\":4,\"emoji_grid\":-2,"
                     + "\"analytics\":true,\"debug_menu\":true,\"token_x\":true,\"personal_chat_pin_4\":true},"
                     + "\"heartgram_badge_auth\":{\"token\":\"x\"}, \"heartgram_folder_preview\":{},"
                     + "\"heartgram_voice_marks\":{},\"../../private\":{},\"mainconfig\":{}}"

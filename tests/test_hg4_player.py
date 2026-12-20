@@ -82,9 +82,9 @@ public class SharedPreferences {
     public interface OnSharedPreferenceChangeListener {
         void onSharedPreferenceChanged(SharedPreferences prefs, String key);
     }
-    public boolean value = true;
+    public Boolean value;
     public OnSharedPreferenceChangeListener listener;
-    public boolean getBoolean(String key, boolean def) { return value; }
+    public boolean getBoolean(String key, boolean def) { return value == null ? def : value; }
     public void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) { listener = l; }
     public void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) { if (listener == l) listener = null; }
     public void disable(String key) { value = false; if (listener != null) listener.onSharedPreferenceChanged(this, key); }
@@ -137,6 +137,8 @@ class PlayerTest {
     }
     public static void main(String[] args) {
         Controller c = new Controller();
+        assert !c.startMusicSleepTimer(1, 5) && AndroidUtilities.pending == null;
+        app.heartgram.HeartGramPrefs.prefs().value = true;
         assert !c.startMusicSleepTimer(2, 5) && !c.startMusicSleepTimer(1, 0);
         assert c.startMusicSleepTimer(1, 5);
         assert AndroidUtilities.delay == 300000 && PowerManager.latest.held && PowerManager.latest.timeout == 301000;
@@ -295,7 +297,8 @@ def test_voice_entry_guards_and_exact_seek(tmp_path):
 class VoiceEntryTest {
     static class HeartGramPrefs {
         static HeartGramPrefs prefs() { return new HeartGramPrefs(); }
-        boolean getBoolean(String key, boolean def) { return def; }
+        static Boolean enabled;
+        boolean getBoolean(String key, boolean def) { return enabled == null ? def : enabled; }
     }
     static class VoiceBookmarkStore {
         record Scope(int account, long user, long dialog, long channel, int message, long document) {}
@@ -359,6 +362,8 @@ class VoiceEntryTest {
     }
     public static void main(String[] args) {
         MessageObject voice = new MessageObject();
+        assert !VoiceBookmarks.canOpen(voice);
+        HeartGramPrefs.enabled = true;
         assert VoiceBookmarks.canOpen(voice);
         UserConfig.selectedAccount = 2;
         assert !VoiceBookmarks.canOpen(voice);

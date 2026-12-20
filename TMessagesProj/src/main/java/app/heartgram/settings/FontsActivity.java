@@ -102,9 +102,13 @@ public final class FontsActivity extends BaseFragment {
         return l;
     }
     private TextView text(String value,int sp,int key){
+        return text(value,sp,key,AndroidUtilities.regular());
+    }
+    private TextView text(String value,int sp,int key,Typeface face){
         TextView t=new TextView(getParentActivity());
-        t.setText(value);
+        t.setTypeface(face);
         t.setTextSize(sp);
+        SettingsLabel.set(t, value);
         t.setTextColor(color(key));
         t.setGravity(Gravity.CENTER_VERTICAL);
         return t;
@@ -127,16 +131,14 @@ public final class FontsActivity extends BaseFragment {
         line.setMinimumHeight(dp(60));
         line.setPadding(dp(12),dp(10),dp(16),dp(10));
         line.setBackground(shape(color(Theme.key_windowBackgroundWhite),first?22:4,last?22:4));
-        TextView icon=text(face==null?"＋":"Aa",face==null?23:17,Theme.key_windowBackgroundWhiteBlackText);
+        TextView icon=text(face==null?"＋":"Aa",face==null?23:17,Theme.key_windowBackgroundWhiteBlackText,face);
         icon.setGravity(Gravity.CENTER);
-        icon.setTypeface(face);
         icon.setBackground(shape(Theme.multAlpha(color(Theme.key_windowBackgroundWhiteBlackText),.07f),13,13));
         line.addView(icon,dp(38),dp(38));
         LinearLayout labels=column();
         labels.setPadding(dp(12),0,dp(8),0);
-        TextView label=text(title,16,face==null ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_windowBackgroundWhiteBlackText);
-        if (face!=null) label.setTypeface(face);
-        labels.addView(label);
+        labels.addView(text(title,16,face==null ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_windowBackgroundWhiteBlackText,
+                face==null ? AndroidUtilities.regular() : face));
         if (subtitle!=null) labels.addView(text(subtitle,13,Theme.key_windowBackgroundWhiteGrayText));
         line.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
         if (selected!=null) {
@@ -196,7 +198,7 @@ public final class FontsActivity extends BaseFragment {
             android.graphics.drawable.ColorDrawable spacer=new android.graphics.drawable.ColorDrawable(0);
             spacer.setBounds(0,0,dp(out?54:39),1);
             message.setSpan(new android.text.style.ImageSpan(spacer),end,end+1,33);
-            t.setText(message);
+            SettingsLabel.set(t, message);
             bubble.addView(t,new FrameLayout.LayoutParams(-2,-2));
             TextView time=text(out?"23:09 ✓✓":"23:08",11,out?Theme.key_chat_messageTextOut:Theme.key_chat_messageTextIn);
             time.setAlpha(.72f);
@@ -263,14 +265,12 @@ public final class FontsActivity extends BaseFragment {
                     try{
                         Typeface style=Typeface.createFromFile(file);
                         String label=style.isBold() ? (style.isItalic() ? "Bold Italic" : "Bold") : (style.isItalic() ? "Italic" : "Regular");
-                        TextView t=text(label+"  Aa Бб 0123",19,Theme.key_windowBackgroundWhiteBlackText);
-                        t.setTypeface(style);
+                        TextView t=text(label+"  Aa Бб 0123",19,Theme.key_windowBackgroundWhiteBlackText,style);
                         t.setPadding(dp(16),dp(10),dp(16),dp(10));
                         body.addView(t);
                         if(Build.VERSION.SDK_INT>=26 && FontLibrary.variable(family.id(),i)){
                             Typeface bold=new Typeface.Builder(file).setFontVariationSettings("'wght' 700").setWeight(700).setItalic(style.isItalic()).build();
-                            TextView b=text((style.isItalic()?"Bold Italic":"Bold")+"  Aa Бб 0123",19,Theme.key_windowBackgroundWhiteBlackText);
-                            b.setTypeface(bold);
+                            TextView b=text((style.isItalic()?"Bold Italic":"Bold")+"  Aa Бб 0123",19,Theme.key_windowBackgroundWhiteBlackText,bold);
                             b.setPadding(dp(16),dp(10),dp(16),dp(10));
                             body.addView(b);
                         }

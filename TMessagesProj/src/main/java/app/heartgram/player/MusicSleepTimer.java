@@ -25,7 +25,7 @@ public final class MusicSleepTimer {
     }
 
     public static boolean enabled() {
-        return HeartGramPrefs.prefs().getBoolean(ENABLED_KEY, true);
+        return HeartGramPrefs.prefs().getBoolean(ENABLED_KEY, false);
     }
 
     public boolean start(int account, int minutes, boolean playing) {

@@ -1,6 +1,7 @@
 package app.exteraless.settings;
 
 import app.heartgram.settings.HeartGramOption;
+import app.heartgram.settings.MessageMenuSettingsActivity;
 
 import static org.telegram.messenger.LocaleController.getString;
 import static org.telegram.messenger.LocaleController.formatString;
@@ -950,27 +951,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             }
             return;
         } else if (position == glassMessageMenuRow) {
-            boolean enabled = AppearanceConfig.glassMessageMenu.toggleConfigBool();
-            if (view instanceof TextCheckCell) {
-                ((TextCheckCell) view).setChecked(enabled);
-            }
-            // Стеклянное меню рисуется поверх
-            // блюра, и без него настройка не даёт ничего видимого, поэтому предлагаем включить.
-            if (enabled && !LiteMode.isEnabledSetting(LiteMode.FLAG_CHAT_BLUR) && getParentActivity() != null) {
-                BulletinFactory.of(this)
-                        .createSimpleBulletin(R.raw.info,
-                                getString(R.string.OEAppearanceGlassMessageMenuBlurOff),
-                                getString(R.string.Enable),
-                                () -> {
-                                    LiteMode.toggleFlag(LiteMode.FLAG_CHAT_BLUR, true);
-                                    notifyRow(forceBlurRow);
-                                    rebuildAll();
-                                    showPowerSaverNotice();
-                                })
-                        .show();
-            } else if (enabled) {
-                showPowerSaverNotice();
-            }
+            presentFragment(new MessageMenuSettingsActivity());
             return;
         } else if (position == separateHeadersRow
                 && AppearanceConfig.sectionsSeparatedHeadersForced()) {
@@ -1162,8 +1143,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceCustomThemes), AppearanceConfig.customThemes.Bool(), false);
                     } else if (position == separateHeadersRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceSeparateHeaders), AppearanceConfig.sectionsSeparatedHeaders(), true);
-                    } else if (position == glassMessageMenuRow) {
-                        cell.setTextAndValueAndCheck(getString(R.string.OEAppearanceGlassMessageMenu), getString(R.string.OEAppearanceGlassMessageMenuInfo), AppearanceConfig.glassMessageMenu.Bool(), true, true);
                     } else if (position == forceBlurRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceForceBlur), LiteMode.isEnabledSetting(LiteMode.FLAG_CHAT_BLUR), true);
                     } else if (position == disableAvatarBlurRow) {
@@ -1255,7 +1234,9 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                 }
                 case TYPE_SETTINGS: {
                     TextSettingsCell cell = (TextSettingsCell) holder.itemView;
-                    if (position == folderPillHeightRow) {
+                    if (position == glassMessageMenuRow) {
+                        cell.setTextAndValue(MessageMenuSettingsActivity.title(), MessageMenuSettingsActivity.summary(), false, true, true);
+                    } else if (position == folderPillHeightRow) {
                         cell.setTextAndValue(app.heartgram.HeartGramLabels.tr("Высота кнопки", "Button height"),
                                 app.heartgram.HeartGramPrefs.folderPillHeight() + " dp", true);
                     } else if (position == tilesRadiusRow) {
@@ -1400,7 +1381,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     || position == md3PlayerRow || position == md3MiniPlayerRow || position == md3ProfileActionsRow || position == md3TilesRow
                     || position == iosNavBarRow || position == iosChatHeaderRow) {
                 return TYPE_ROUND_CHECK;
-            } else if (position == folderPillHeightRow || position == tilesRadiusRow || position == tilesGapRow || position == tilesBrightRow || position == tilesTintRow || position == dividerStyleRow || position == glassOutlineRow || position == headerBlurStyleRow
+            } else if (position == glassMessageMenuRow || position == folderPillHeightRow || position == tilesRadiusRow || position == tilesGapRow || position == tilesBrightRow || position == tilesTintRow || position == dividerStyleRow || position == glassOutlineRow || position == headerBlurStyleRow
                     || position == tabTitleStyleRow
                     || position == startupFolderRow
                     || position == tabCounterRow || position == titleTextRow) {

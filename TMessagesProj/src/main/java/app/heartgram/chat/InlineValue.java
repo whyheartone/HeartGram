@@ -13,7 +13,7 @@ import java.util.TimeZone;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import app.exteraless.pillstack.ExchangeRates;
-import app.heartgram.HeartGramPrefs;
+import app.heartgram.settings.HeartGramOption;
 import static app.heartgram.HeartGramLabels.tr;
 
 public final class InlineValue extends ClickableSpan {
@@ -27,7 +27,7 @@ public final class InlineValue extends ClickableSpan {
 
     public static boolean mark(Spannable text) {
         for (InlineValue old : text.getSpans(0, text.length(), InlineValue.class)) text.removeSpan(old);
-        if (!HeartGramPrefs.prefs().getBoolean("inline_highlights", true)) return false;
+        if (!HeartGramOption.INLINE_HIGHLIGHTS.checked()) return false;
         int count = 0;
         Matcher matcher = VALUE.matcher(text);
         while (count < 32 && matcher.find()) {
@@ -70,7 +70,7 @@ public final class InlineValue extends ClickableSpan {
     }
 
     @Override public void onClick(View view) {
-        if (!HeartGramPrefs.prefs().getBoolean("inline_highlights", true)) return;
+        if (!HeartGramOption.INLINE_HIGHLIGHTS.checked()) return;
         Matcher m = VALUE.matcher(raw);
         if (!m.matches()) return;
         if (m.group(1) != null) {

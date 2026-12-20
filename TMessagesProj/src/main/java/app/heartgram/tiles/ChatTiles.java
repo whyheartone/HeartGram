@@ -356,12 +356,11 @@ public final class ChatTiles {
         return true;
     }
 
-    public static void styleMenuGroup(ViewGroup group, int hInset, Theme.ResourcesProvider rp) {
+    public static void styleMenuGroup(ViewGroup group, int hInset, Theme.ResourcesProvider rp, boolean noBacking) {
         if (group == null) {
             return;
         }
         int selector = rippleColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, rp), Theme.getColor(Theme.key_listSelector, rp));
-        boolean noBacking = menuNoBacking();
         for (int a = 0, n = group.getChildCount(); a < n; a++) {
             View child = group.getChildAt(a);
             if (child instanceof ActionBarPopupWindow.GapView) {
@@ -372,11 +371,11 @@ public final class ChatTiles {
                 continue;
             }
             if (child instanceof ScrollView && ((ScrollView) child).getChildCount() > 0 && ((ScrollView) child).getChildAt(0) instanceof ViewGroup) {
-                styleMenuGroup((ViewGroup) ((ScrollView) child).getChildAt(0), hInset, rp);
+                styleMenuGroup((ViewGroup) ((ScrollView) child).getChildAt(0), hInset, rp, noBacking);
                 continue;
             }
             if (containsSubItemChildren(child)) {
-                styleMenuGroup((ViewGroup) child, hInset, rp);
+                styleMenuGroup((ViewGroup) child, hInset, rp, noBacking);
                 continue;
             }
             if (!isMenuTileChild(child)) {
@@ -410,14 +409,13 @@ public final class ChatTiles {
         }
     }
 
-    public static void drawMenuTile(Canvas canvas, View child, float left, float top, float right, float bottom, boolean first, boolean last, Paint paint, RectF rect, Path p, Theme.ResourcesProvider rp) {
+    public static void drawMenuTile(Canvas canvas, View child, float left, float top, float right, float bottom, boolean first, boolean last, Paint paint, RectF rect, Path p, Theme.ResourcesProvider rp, boolean noBacking) {
         if (child == null || child.getVisibility() != View.VISIBLE || child.getAlpha() <= 0f) {
             return;
         }
         int bg = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, rp);
         int fg = Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, rp);
         boolean isDark = rp != null ? rp.isDark() : Theme.isCurrentThemeDark();
-        boolean noBacking = menuNoBacking();
         int tileColor = adjust(ColorUtils.blendARGB(bg, fg, noBacking ? (isDark ? 0.11f : 0.04f) : (isDark ? 0.14f : 0.09f)));
         paint.setColor(ColorUtils.setAlphaComponent(tileColor, 255));
         paint.setAlpha((int) ((noBacking ? 255 : (isDark ? 225 : 245)) * child.getAlpha()));
@@ -434,7 +432,7 @@ public final class ChatTiles {
         canvas.drawPath(p, paint);
     }
 
-    public static void drawMenuGroupTiles(Canvas canvas, ViewGroup group, int offsetX, int offsetY, int hInset, Paint paint, RectF rect, Path p, Theme.ResourcesProvider rp) {
+    public static void drawMenuGroupTiles(Canvas canvas, ViewGroup group, int offsetX, int offsetY, int hInset, Paint paint, RectF rect, Path p, Theme.ResourcesProvider rp, boolean noBacking) {
         if (group == null) {
             return;
         }
@@ -446,13 +444,13 @@ public final class ChatTiles {
                     canvas.save();
                     canvas.clipRect(offsetX + sv.getLeft(), offsetY + sv.getTop(), offsetX + sv.getRight(), offsetY + sv.getBottom());
                     ViewGroup inner = (ViewGroup) sv.getChildAt(0);
-                    drawMenuGroupTiles(canvas, inner, offsetX + sv.getLeft() + inner.getLeft(), offsetY + sv.getTop() + inner.getTop() - sv.getScrollY(), hInset, paint, rect, p, rp);
+                    drawMenuGroupTiles(canvas, inner, offsetX + sv.getLeft() + inner.getLeft(), offsetY + sv.getTop() + inner.getTop() - sv.getScrollY(), hInset, paint, rect, p, rp, noBacking);
                     canvas.restore();
                 }
                 continue;
             }
             if (containsSubItemChildren(child)) {
-                drawMenuGroupTiles(canvas, (ViewGroup) child, offsetX + child.getLeft(), offsetY + child.getTop() + Math.round(child.getTranslationY()), hInset, paint, rect, p, rp);
+                drawMenuGroupTiles(canvas, (ViewGroup) child, offsetX + child.getLeft(), offsetY + child.getTop() + Math.round(child.getTranslationY()), hInset, paint, rect, p, rp, noBacking);
                 continue;
             }
             if (!isMenuTileChild(child)) {
@@ -460,12 +458,12 @@ public final class ChatTiles {
             }
             final boolean first = menuFirst(group, i), last = menuLast(group, i);
             float ty = child.getTranslationY();
-            drawMenuTile(canvas, child, offsetX + child.getLeft() + hInset, offsetY + child.getTop() + ty, offsetX + child.getRight() - hInset, offsetY + child.getBottom() + ty, first, last, paint, rect, p, rp);
+            drawMenuTile(canvas, child, offsetX + child.getLeft() + hInset, offsetY + child.getTop() + ty, offsetX + child.getRight() - hInset, offsetY + child.getBottom() + ty, first, last, paint, rect, p, rp, noBacking);
         }
     }
 
-    public static View wrapSwipeBackPage(View page, Theme.ResourcesProvider rp) {
-        if (page == null || !menus()) {
+    public static View wrapSwipeBackPage(View page, Theme.ResourcesProvider rp, boolean noBacking) {
+        if (page == null) {
             return page;
         }
         FrameLayout wrapper = new FrameLayout(page.getContext()) {
@@ -476,20 +474,19 @@ public final class ChatTiles {
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 if (page instanceof ViewGroup) {
-                    styleMenuGroup((ViewGroup) page, 0, rp);
+                    styleMenuGroup((ViewGroup) page, 0, rp, noBacking);
                 }
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
             }
 
             @Override
             protected void dispatchDraw(Canvas canvas) {
-                if (menus() && page instanceof ViewGroup) {
-                    drawMenuGroupTiles(canvas, (ViewGroup) page, page.getLeft(), page.getTop(), 0, tilePaint, tileRect, tilePath, rp);
+                if (page instanceof ViewGroup) {
+                    drawMenuGroupTiles(canvas, (ViewGroup) page, page.getLeft(), page.getTop(), 0, tilePaint, tileRect, tilePath, rp, noBacking);
                 }
                 super.dispatchDraw(canvas);
             }
         };
-        boolean noBacking = menuNoBacking();
         wrapper.setClipChildren(!noBacking);
         wrapper.setClipToPadding(!noBacking);
         if (noBacking) {

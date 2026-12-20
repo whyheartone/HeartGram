@@ -21,7 +21,7 @@ public final class PortablePreferences {
             "player_sleep_timer_enabled", "voice_timestamp_bookmarks_enabled",
             "hg4_chat_search_smart", "folder_rich_previews", "monet_panels", "monet_bubbles",
             "monet_accents", "monet_expressive", "md3_expressive", "revision_diff", "jump_undo", "inline_highlights", "panel_pinch", "reply_thread_highlight",
-            "storyPrivacyAlways", "battery_saver_effects",
+            "storyPrivacyAlways", "battery_saver_effects", "message_menu_elevated",
             "reply_full_quote", "personal_chat_pin",
             // Current and legacy UI options (old names retained on the wire).
             "weak_device_mode", "anim_messages", "anim_typing", "side_attach", "folder_title_header",
@@ -34,6 +34,7 @@ public final class PortablePreferences {
     );
 
     private static final Map<String, Range> INTEGERS = Map.ofEntries(
+            integer("message_menu_style", 0, 3),
             integer("emoji_grid", -1, 1), integer("gif_grid", -1, 1), integer("sticker_grid", -1, 1),
             integer("ws_mode", 0, 2), integer("font_choice", 0, Integer.MAX_VALUE), integer("font_fallback", 0, Integer.MAX_VALUE), integer("font_weight", 100, 900),
             integer("anim_style", 0, 11), integer("anim_speed", 0, 3), integer("glow_size", 0, 4),

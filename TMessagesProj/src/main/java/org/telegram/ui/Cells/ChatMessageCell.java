@@ -4468,7 +4468,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     private boolean replyThreadEnabled() {
-        return HeartGramPrefs.prefs().getBoolean("reply_thread_highlight", true)
+        return HeartGramPrefs.prefs().getBoolean("reply_thread_highlight", false)
                 && !AndroidUtilities.isAccessibilityScreenReaderEnabled();
     }
 

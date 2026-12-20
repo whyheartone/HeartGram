@@ -38,7 +38,7 @@ class SearchPreview {
     static class HeartGramPrefs {
         static boolean on=true;
         static HeartGramPrefs prefs(){return new HeartGramPrefs();}
-        boolean getBoolean(String key,boolean fallback){return on;}
+        boolean getBoolean(String key,boolean fallback){assert !fallback;return on;}
     }
     static class TLRPC {
         static class Media {int ttl_seconds;}
@@ -245,7 +245,7 @@ def test_entry_wiring_and_scope():
     assert 'messageString.append(detail == null ? message.messageText : detail);' in cell
     assert 'if (message.isOut() && draftMessage == null && showChecks' in cell
     assert "lastPreviewContentUnread" not in cell
-    assert '"heartgram_folder_preview"' in prefs and '"folder_rich_previews", true' in prefs
+    assert '"heartgram_folder_preview"' in prefs and '"folder_rich_previews", false' in prefs
     res = Path("TMessagesProj/src/main/res")
     for lang in ("values", "values-ru"):
         root = ElementTree.parse(res / lang / "hg4_search_strings.xml").getroot()
@@ -315,7 +315,7 @@ class SearchMiss {
     static class HeartGramPrefs {
         static boolean on=true;
         static HeartGramPrefs prefs(){return new HeartGramPrefs();}
-        boolean getBoolean(String key,boolean fallback){return on;}
+        boolean getBoolean(String key,boolean fallback){assert !fallback;return on;}
     }
     static class TextUtils {static boolean equals(CharSequence a,CharSequence b) {return Objects.equals(a,b);}}
     static class HeartGramLabels {static String tr(String ru,String en){return ru;}}

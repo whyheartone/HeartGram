@@ -140,7 +140,7 @@ public class SettingsRegistry {
 
     public static List<String> newFeatures = new ArrayList<>(Arrays.asList(
             "customSavePath", "zoomSlider", "widePosts", "aiFeatures", "hideDialogsSearchBar",
-            "glassOutlineStyle", "glassMessageMenu"));
+            "glassOutlineStyle", "messageMenu", "messageMenuStyle", "elevatedMessageMenu"));
 
     private final ConcurrentHashMap<Integer, Entry> preparedEntries = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Entry> entriesStringAlias = new ConcurrentHashMap<>();
@@ -154,6 +154,7 @@ public class SettingsRegistry {
         icons.put(OpenExteraGeneralActivity.class, R.drawable.msg_media);
         icons.put(OpenExteraAppearanceActivity.class, R.drawable.msg_theme);
         icons.put(OpenExteraChatsActivity.class, R.drawable.msg_discussion);
+        icons.put(app.heartgram.settings.MessageMenuSettingsActivity.class, R.drawable.msg_list);
         icons.put(OpenExteraOtherActivity.class, R.drawable.msg_fave);
         icons.put(OpenExteraAppNavigationActivity.class, R.drawable.msg_list);
         return icons;

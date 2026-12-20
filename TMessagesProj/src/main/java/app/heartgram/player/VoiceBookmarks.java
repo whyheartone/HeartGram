@@ -26,7 +26,7 @@ public final class VoiceBookmarks {
     public static String menuLabel() { return LocaleController.getString(R.string.HgVoiceMarks); }
 
     public static boolean canOpen(MessageObject message) {
-        return HeartGramPrefs.prefs().getBoolean(ENABLED_KEY, true) && scope(message) != null;
+        return HeartGramPrefs.prefs().getBoolean(ENABLED_KEY, false) && scope(message) != null;
     }
 
     private static VoiceBookmarkStore.Scope scope(MessageObject message) {
@@ -108,7 +108,7 @@ public final class VoiceBookmarks {
     }
 
     public static WaveformMarks waveformMarks(MessageObject message) {
-        if (!HeartGramPrefs.prefs().getBoolean(ENABLED_KEY, true)) return null;
+        if (!HeartGramPrefs.prefs().getBoolean(ENABLED_KEY, false)) return null;
         VoiceBookmarkStore.Scope binding = scope(message);
         if (binding == null) return null;
         try {

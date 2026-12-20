@@ -150,6 +150,6 @@ public final class HeartGramPrefs {
 
     /** В режиме «только иконки» показывать название папки в заголовке. */
     public static boolean folderTitleInHeader() {
-        return prefs().getBoolean("folder_title_header", true);
+        return prefs().getBoolean("folder_title_header", false);
     }
 }

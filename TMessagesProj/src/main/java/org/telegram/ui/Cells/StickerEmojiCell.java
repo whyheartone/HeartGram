@@ -466,7 +466,10 @@ public class StickerEmojiCell extends FrameLayout implements NotificationCenter.
             }
             view.invalidate();
         }
-        int size = Math.min(AndroidUtilities.dp(STICKER_SIZE), Math.min(getMeasuredHeight(), getMeasuredWidth()));
+        // The panel scales the 82dp row. Scale the artwork with it and always keep a gutter.
+        int size = fromEmojiPanel
+                ? Math.min(Math.round(getMeasuredHeight() * (STICKER_SIZE / 82f)), Math.max(0, getMeasuredWidth() - AndroidUtilities.dp(6)))
+                : Math.min(AndroidUtilities.dp(STICKER_SIZE), Math.min(getMeasuredHeight(), getMeasuredWidth()));
         int cX = getMeasuredWidth() >> 1;
         int cY = getMeasuredHeight() >> 1;
         imageView.setImageCoords(cX - size / 2f, cY - size / 2f, size, size);

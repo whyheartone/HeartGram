@@ -213,7 +213,7 @@ public class EmojiView extends FrameLayout implements
     private PagerSlidingTabStrip typeTabs;
     private ImageView backspaceButton;
     private ImageView stickerSettingsButton;
-    private ImageView searchButton;
+    private ImageView panelSizeButton;
     private AnimatorSet bottomTabContainerAnimation;
     private AnimatorSet backspaceButtonAnimation;
     private AnimatorSet stickersButtonAnimation;
@@ -1539,7 +1539,6 @@ public class EmojiView extends FrameLayout implements
         }
 
         public void setImageDrawable(Drawable drawable, boolean recent) {
-            iconScale = 1f + .22f * panelLevel("emoji_grid");
             super.setImageDrawable(drawable);
             isRecent = recent;
         }
@@ -1554,7 +1553,11 @@ public class EmojiView extends FrameLayout implements
 
         @Override
         public void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            setMeasuredDimension(View.MeasureSpec.getSize(widthMeasureSpec), View.MeasureSpec.getSize(widthMeasureSpec));
+            int side = MeasureSpec.getSize(widthMeasureSpec);
+            setMeasuredDimension(side, side);
+            Drawable icon = getDrawable();
+            int size = icon == null ? 0 : Math.max(icon.getIntrinsicWidth(), icon.getIntrinsicHeight());
+            iconScale = size <= 0 ? 1f : Math.min(1f + .22f * panelLevel("emoji_grid"), Math.max(0, side - dp(6)) / (float) size);
         }
 
         @Override
@@ -2829,14 +2832,15 @@ public class EmojiView extends FrameLayout implements
                 }
             });
 
-            searchButton = new ImageView(context);
-            searchButton.setImageResource(R.drawable.baseline_zoom_out_map_24);
-            searchButton.setColorFilter(new PorterDuffColorFilter(glassDesign ? getGlassIconColor(0.6f) : getThemedColor(Theme.key_chat_emojiPanelBackspace), PorterDuff.Mode.SRC_IN));
-            searchButton.setScaleType(ImageView.ScaleType.CENTER);
-            searchButton.setContentDescription(app.heartgram.HeartGramLabels.tr("Размер на панели", "Panel size"));
-            searchButton.setFocusable(true);
-            bottomTabContainer.addView(searchButton, LayoutHelper.createFrame(48, 48, Gravity.BOTTOM | Gravity.LEFT, 2, 0, 2, 0));
-            searchButton.setOnClickListener(this::showPanelSize);
+            panelSizeButton = new ImageView(context);
+            panelSizeButton.setImageResource(R.drawable.hg_panel_size);
+            panelSizeButton.setColorFilter(new PorterDuffColorFilter(glassDesign ? getGlassIconColor(0.6f) : getThemedColor(Theme.key_chat_emojiPanelBackspace), PorterDuff.Mode.SRC_IN));
+            panelSizeButton.setScaleType(ImageView.ScaleType.CENTER);
+            panelSizeButton.setContentDescription(app.heartgram.HeartGramLabels.tr("Размер на панели", "Panel size"));
+            panelSizeButton.setFocusable(true);
+            panelSizeButton.setVisibility(panelResizeEnabled() ? VISIBLE : GONE);
+            bottomTabContainer.addView(panelSizeButton, LayoutHelper.createFrame(48, 48, Gravity.BOTTOM | Gravity.LEFT, 2, 0, 2, 0));
+            panelSizeButton.setOnClickListener(this::showPanelSize);
         } else {
             addView(bottomTabContainer, LayoutHelper.createFrame(40 + 16, 40 + 8, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.BOTTOM, 0, 0, 2, 0));
             Drawable drawable = Theme.createSimpleSelectorCircleDrawable(AndroidUtilities.dp(56), getThemedColor(Theme.key_chat_emojiPanelBackground), getThemedColor(Theme.key_chat_emojiPanelBackground));
@@ -2949,8 +2953,8 @@ public class EmojiView extends FrameLayout implements
                 .setPadding(dp(6)));
         }
 
-        if (searchButton != null) {
-            searchButton.setBackground(factory.create(searchButton)
+        if (panelSizeButton != null) {
+            panelSizeButton.setBackground(factory.create(panelSizeButton)
                 .setColorProvider(BlurredBackgroundProviderImpl.emojiViewButton(resourcesProvider))
                 .setRadius(dp(18))
                 .setPadding(dp(6)));
@@ -3513,7 +3517,7 @@ public class EmojiView extends FrameLayout implements
                     imageView.backgroundThreadDrawHolder[threadIndex].time = time;
                     imageView.backgroundThreadDrawHolder[threadIndex].overrideAlpha = 1f;
                     drawable.setAlpha(255);
-                    int topOffset = (int) (imageView.getHeight() * .03f);
+                    int topOffset = imageView.getPaddingTop();
                     AndroidUtilities.rectTmp2.set(imageView.getLeft() + imageView.getPaddingLeft() - startOffset, topOffset, imageView.getRight() - imageView.getPaddingRight() - startOffset, topOffset + imageView.getMeasuredHeight() - imageView.getPaddingTop() - imageView.getPaddingBottom());
                     imageView.backgroundThreadDrawHolder[threadIndex].setBounds(AndroidUtilities.rectTmp2);
                     imageView.drawable = drawable;
@@ -3551,7 +3555,7 @@ public class EmojiView extends FrameLayout implements
                             continue;
                         }
 
-                        int topOffset = (int) (imageView.getHeight() * .03f);
+                        int topOffset = imageView.getPaddingTop();
                         AndroidUtilities.rectTmp2.set(imageView.getLeft() + imageView.getPaddingLeft(), topOffset, imageView.getRight() - imageView.getPaddingRight(), topOffset + imageView.getMeasuredHeight() - imageView.getPaddingBottom() - imageView.getPaddingTop());
                         float scale = 1;
                         if (imageView.pressedProgress != 0) {
@@ -6083,8 +6087,8 @@ public class EmojiView extends FrameLayout implements
         if (stickerSettingsButton != null && iconFilterChanged) {
             stickerSettingsButton.setColorFilter(new PorterDuffColorFilter(iconFilterColor, PorterDuff.Mode.MULTIPLY));
         }
-        if (searchButton != null && iconFilterChanged) {
-            searchButton.setColorFilter(new PorterDuffColorFilter(iconFilterColor, PorterDuff.Mode.MULTIPLY));
+        if (panelSizeButton != null && iconFilterChanged) {
+            panelSizeButton.setColorFilter(iconFilterColor, PorterDuff.Mode.SRC_IN);
         }
         if (mediaBanTooltip != null) {
             if (mediaBanTooltip.getBackground() instanceof ShapeDrawable) {
@@ -6248,6 +6252,13 @@ public class EmojiView extends FrameLayout implements
     }
 
     public void onOpen(boolean forceEmoji, boolean groupEmojiHintWasVisible) {
+        if (panelSizeButton != null && (panelSizeButton.getVisibility() == VISIBLE) != panelResizeEnabled()) {
+            panelSizeButton.setVisibility(panelResizeEnabled() ? VISIBLE : GONE);
+            emojiAdapter.notifyDataSetChanged();
+            if (stickersGridAdapter != null) stickersGridAdapter.notifyDataSetChanged();
+            if (gifAdapter != null) gifAdapter.notifyDataSetChanged();
+            requestLayout();
+        }
         if (currentPage != 0 && stickersBanned) {
             currentPage = 0;
         }
@@ -6380,23 +6391,43 @@ public class EmojiView extends FrameLayout implements
         }
     }
 
+    private static boolean panelResizeEnabled() {
+        return app.heartgram.settings.HeartGramOption.PANEL_PINCH.checked();
+    }
+
+    private static String panelKey(int tab) {
+        return tab == TAB_GIFS ? "gif_grid" : tab == TAB_STICKERS ? "sticker_grid" : "emoji_grid";
+    }
+
+    private ItemOptions panelSizeMenu;
+
     private void showPanelSize(View anchor) {
-        if (pager == null || pager.getCurrentItem() < 0 || pager.getCurrentItem() >= currentTabs.size()) return;
+        if (!panelResizeEnabled() || !anchor.isAttachedToWindow() || !(anchor.getRootView() instanceof ViewGroup root)
+                || pager == null || pager.getCurrentItem() < 0 || pager.getCurrentItem() >= currentTabs.size()) return;
         int tab = currentTabs.get(pager.getCurrentItem()).type;
-        String key = tab == TAB_GIFS ? "gif_grid" : tab == TAB_STICKERS ? "sticker_grid" : "emoji_grid";
+        String key = panelKey(tab);
         int level = panelLevel(key);
-        ItemOptions menu = ItemOptions.makeOptions(this, resourcesProvider, anchor)
-                .setGravity(Gravity.LEFT)
-                .addChecked(level == -1, app.heartgram.HeartGramLabels.tr("Маленький", "Small"), () -> applyPanelSize(tab,key,-1))
-                .addChecked(level == 0, app.heartgram.HeartGramLabels.tr("Стандартный", "Default"), () -> applyPanelSize(tab,key,0))
-                .addChecked(level == 1, app.heartgram.HeartGramLabels.tr("Большой", "Large"), () -> applyPanelSize(tab,key,1));
-        if (app.heartgram.HeartGramPrefs.prefs().getBoolean("panel_pinch", true)) {
-            menu.addGap().addText(app.heartgram.HeartGramLabels.tr("Размер можно менять и щипком двумя пальцами.", "You can also pinch with two fingers to resize."), 14, AndroidUtilities.dp(218));
+        // ItemOptions shows a window. Anchor in that window, including the translated emoji panel.
+        int[] location = new int[2];
+        anchor.getLocationInWindow(location);
+        int available = location[1] - AndroidUtilities.statusBarHeight - dp(8);
+        if (available <= 0) return;
+        if (panelSizeMenu != null) panelSizeMenu.dismiss();
+        panelSizeMenu = ItemOptions.makeOptions(root, resourcesProvider, anchor, false, true, true)
+                .setGravity(Gravity.LEFT).forceTop(true).setDimAlpha(0)
+                .translate(root.getPaddingLeft(), root.getPaddingTop() - dp(4))
+                .setMaxHeight(available)
+                .addChecked(level == -1, app.heartgram.HeartGramLabels.tr("Маленький", "Small"), () -> applyPanelSize(tab, key, -1))
+                .addChecked(level == 0, app.heartgram.HeartGramLabels.tr("Стандартный", "Default"), () -> applyPanelSize(tab, key, 0))
+                .addChecked(level == 1, app.heartgram.HeartGramLabels.tr("Большой", "Large"), () -> applyPanelSize(tab, key, 1));
+        if (available > dp(218)) {
+            panelSizeMenu.addGap().addText(app.heartgram.HeartGramLabels.tr("Размер можно менять и щипком двумя пальцами.", "You can also pinch with two fingers to resize."), 14, dp(208));
         }
-        menu.show();
+        panelSizeMenu.show();
     }
 
     private void applyPanelSize(int tab, String key, int next) {
+        if (!panelResizeEnabled() || panelLevel(key) == next) return;
         app.heartgram.HeartGramPrefs.prefs().edit().putInt(key, next).apply();
         RecyclerListView grid = tab == TAB_GIFS ? gifGridView : tab == TAB_STICKERS ? stickersGridView : emojiGridView;
         if (tab == TAB_STICKERS && stickersGridAdapter != null) stickersGridAdapter.notifyDataSetChanged();
@@ -6410,6 +6441,7 @@ public class EmojiView extends FrameLayout implements
     private float pinchStart;
     private boolean resizing;
     private static int panelLevel(String key) {
+        if (!panelResizeEnabled()) return 0;
         return Math.max(-1, Math.min(1, app.heartgram.HeartGramPrefs.prefs().getInt(key, 0)));
     }
 
@@ -6423,7 +6455,7 @@ public class EmojiView extends FrameLayout implements
         if (action == MotionEvent.ACTION_DOWN) resizing = false;
         if (!resizing && action == MotionEvent.ACTION_POINTER_DOWN && event.getPointerCount() == 2
                 && pager != null && pager.getCurrentItem() >= 0 && pager.getCurrentItem() < currentTabs.size()
-                && app.heartgram.HeartGramPrefs.prefs().getBoolean("panel_pinch", true)) {
+                && panelResizeEnabled()) {
             MotionEvent cancel = MotionEvent.obtain(event);
             cancel.setAction(MotionEvent.ACTION_CANCEL);
             super.dispatchTouchEvent(cancel);
@@ -6439,7 +6471,7 @@ public class EmojiView extends FrameLayout implements
             float ratio = distance / pinchStart;
             if (ratio > 1.24f || ratio < .80f) {
                 int tab = currentTabs.get(pager.getCurrentItem()).type;
-                String key = tab == TAB_GIFS ? "gif_grid" : tab == TAB_STICKERS ? "sticker_grid" : "emoji_grid";
+                String key = panelKey(tab);
                 int level = panelLevel(key);
                 int next = Math.max(-1, Math.min(1, level + (ratio > 1 ? 1 : -1)));
                 pinchStart = Math.max(1f, distance);
@@ -6475,6 +6507,11 @@ public class EmojiView extends FrameLayout implements
 
     @Override
     protected void onDetachedFromWindow() {
+        if (panelSizeMenu != null) {
+            panelSizeMenu.dismiss();
+            panelSizeMenu = null;
+        }
+        resizing = false;
         super.onDetachedFromWindow();
         if (colorPickerView != null && colorPickerView.isShowing()) {
             colorPickerView.dismiss();

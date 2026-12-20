@@ -38,6 +38,10 @@ public final class EmojiColor {
                 return null;
             }
             AnimatedEmojiDrawable emoji = (AnimatedEmojiDrawable) drawable;
+            // Tintable emoji store a white mask. Its pixels cannot tell us the current theme color.
+            if (emoji.canOverrideColor()) {
+                return null;
+            }
             long id = emoji.getDocumentId();
             Integer cached = CACHE.get(id);
             if (cached != null) {

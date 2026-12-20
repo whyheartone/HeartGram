@@ -61,3 +61,136 @@ class Fixture {
     }
 }
 '''.replace("METHOD", method))
+
+
+def test_dialogs_keep_decorated_anchor_on_idle_updates(tmp_path):
+    source = (JAVA / "org/telegram/ui/DialogsActivity.java").read_text(encoding="utf8")
+
+    def method(name):
+        start = source.index("    private " + name)
+        return source[start:source.index("\n    }", start)+6]
+
+    save = source[source.index("        Runnable saveScrollPositionRunnable ="):
+                  source.index("        Runnable updateListRunnable =")]
+    run_fixture(tmp_path, """
+class Fixture {
+    static final int DIALOGS_TYPE_DEFAULT=0, ARCHIVE_ITEM_STATE_HIDDEN=0;
+    int dialogsType, archivePullViewState, pageAdditionalOffset, search, state;
+    boolean hidden, pending, running, hasStories, invalidateScrollY;
+    float scrollYOffset, scrollAdditionalOffset;
+    static class RecyclerView {static final int NO_POSITION=-1, SCROLL_STATE_IDLE=0;}
+    static class DialogStoriesCell {static final int HEIGHT_IN_DP=84;}
+    record View(int pos,int top,int inset) {}
+    static int dp(int value){return value;}
+    int getIdleSearchFieldHeight(){return search;}
+    void setScrollY(float y){scrollYOffset=y;}
+    boolean hasHiddenArchive(){return hidden;}
+    Fixture scroller=this,listView=this,layoutManager=this;
+    boolean hasPendingScrollPosition(){return pending;}
+    boolean isRunning(){return running;}
+    int getScrollState(){return state;}
+    int getPaddingTop(){return 64+getMaxScrollYOffset();}
+    int getDecoratedTop(View view){return view.top-view.inset;}
+    int getChildAdapterPosition(View view){return view.pos;}
+    View[] children;
+    int getChildCount(){return children.length;}
+    View getChildAt(int i){return children[i];}
+    int saved, offset;
+    void scrollToPositionWithOffset(int pos,int value){saved=pos; offset=value;}
+    """ + save + method("void updateStoriesPadding") + method("int getMaxScrollYOffsetWithoutSearch") + method("int getMaxScrollYOffset()") + """
+    void exercise(){
+        int first = hidden ? 1 : 0;
+        int inset = 9;
+        scrollYOffset = -getMaxScrollYOffset();
+        int anchor = getPaddingTop() + (int) scrollYOffset - 13;
+        for(int i=0;i<200;i++){
+            children=new View[]{new View(-1,-30,0), new View(first,anchor+inset,inset),
+                new View(first+1,anchor+80,0), new View(first-1,anchor-69,0)};
+            saved=-1;
+            saveScrollPositionRunnable.run();
+            assert saved==first;
+            anchor=getPaddingTop()+offset;
+            assert anchor==64-13: "List drifted after update "+i;
+        }
+        for(int mode=0;mode<3;mode++){
+            saved=-1; state=mode==0?1:0; pending=mode==1; running=mode==2;
+            saveScrollPositionRunnable.run();
+            assert saved==-1 : "Overrode an active scroll";
+        }
+        boolean initial=hasStories;
+        updateStoriesPadding(!initial);
+        assert scrollYOffset==-getMaxScrollYOffset();
+        assert invalidateScrollY;
+        updateStoriesPadding(initial);
+        assert scrollAdditionalOffset==0;
+        assert scrollYOffset==-getMaxScrollYOffset();
+    }
+    public static void main(String[] args) {
+        for(int i=0;i<8;i++){
+            Fixture t=new Fixture();
+            t.hidden=(i&1)!=0; t.hasStories=(i&2)!=0; t.search=(i&4)!=0?52:0;
+            t.exercise();
+        }
+        Fixture open=new Fixture(); open.search=52;
+        open.updateStoriesPadding(true);
+        assert open.scrollYOffset==-84;
+        open.updateStoriesPadding(false);
+        assert open.scrollYOffset==0;
+    }
+}
+""")
+
+
+def test_menu_placement_and_independent_styles(tmp_path):
+    chat = (JAVA / "org/telegram/ui/ChatActivity.java").read_text(encoding="utf8")
+    lift = chat[chat.index("    private static int messageLiftHeight"):chat.index("    private void dimBehindView(View view, boolean enable)")]
+    enum = (JAVA / "app/heartgram/settings/MessageMenuStyle.java").read_text(encoding="utf8")
+    run_fixture(tmp_path, """
+class Fixture {
+    static int dp(int v) {return v;}
+    static String tr(String ru,String en){return en;}
+    static class ChatTiles {
+        static boolean menus, separate;
+        static boolean menus(){return menus;}
+        static boolean menuNoBacking(){return separate;}
+    }
+    static class AppearanceConfig {static boolean glassMessageMenu(){return true;}}
+    static class HeartGramPrefs {
+        static SharedPreferences p=new SharedPreferences();
+        static SharedPreferences prefs(){return p;}
+    }
+    static class SharedPreferences {
+        java.util.Map<String,Object> data=new java.util.HashMap<>();
+        boolean contains(String k){return data.containsKey(k);}
+        int getInt(String k,int d){return (int)data.getOrDefault(k,d);}
+        boolean getBoolean(String k,boolean d){return (boolean)data.getOrDefault(k,d);}
+        SharedPreferences edit(){return this;}
+        SharedPreferences putInt(String k,int v){data.put(k,v);return this;}
+        SharedPreferences putBoolean(String k,boolean v){data.put(k,v);return this;}
+        void apply(){}
+    }
+""" + lift + enum[enum.index("public enum MessageMenuStyle"):] + """
+    public static void main(String[] args) {
+        assert messageLiftHeight(55,800)==55;
+        assert messageLiftHeight(450,800)==320;
+        assert messageLiftHeight(641,800)==0;
+        assert messageLiftHeight(55,270)==0;
+        assert !MessageMenuStyle.elevated();
+        assert MessageMenuStyle.current()==MessageMenuStyle.GLASS;
+        ChatTiles.menus=true;
+        assert MessageMenuStyle.current()==MessageMenuStyle.MATERIAL;
+        ChatTiles.separate=true;
+        assert MessageMenuStyle.current()==MessageMenuStyle.SEPARATE;
+        for(MessageMenuStyle style: MessageMenuStyle.values()){
+            style.select();
+            assert MessageMenuStyle.current()==style;
+            assert ChatTiles.menus()&&ChatTiles.menuNoBacking();
+            assert !MessageMenuStyle.elevated();
+        }
+        MessageMenuStyle.setElevated(true);
+        assert MessageMenuStyle.elevated()&&MessageMenuStyle.current()==MessageMenuStyle.SEPARATE;
+        HeartGramPrefs.prefs().putInt("message_menu_style",99);
+        assert MessageMenuStyle.current()==MessageMenuStyle.STANDARD;
+    }
+}
+""")

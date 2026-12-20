@@ -3899,7 +3899,7 @@ public class MediaDataController extends BaseController {
     // Called on the UI thread, immediately before submitting a fresh search from ChatActivity.
     public void setHeartGramSearchSnapshot(int guid, ArrayList<MessageObject> loaded) {
         heartGramSnapshotGuid = guid;
-        heartGramSnapshot = !HeartGramPrefs.prefs().getBoolean("hg4_chat_search_smart", true)
+        heartGramSnapshot = !HeartGramPrefs.prefs().getBoolean("hg4_chat_search_smart", false)
                 ? null : new ArrayList<>(loaded.subList(0, Math.min(LoadedMessageMatcher.MAX_MESSAGES, loaded.size())));
     }
 
@@ -3952,7 +3952,7 @@ public class MediaDataController extends BaseController {
                 if (generation != heartGramSearchGeneration || requestId != lastReqId
                         || userId != getUserConfig().getClientUserId()) return;
                 heartGramPendingIds = null;
-                boolean canPublish = HeartGramPrefs.prefs().getBoolean("hg4_chat_search_smart", true)
+                boolean canPublish = HeartGramPrefs.prefs().getBoolean("hg4_chat_search_smart", false)
                         && !getMessagesController().isPeerNoForwards(dialogId);
                 if (canPublish) {
                     for (int index : indices) {

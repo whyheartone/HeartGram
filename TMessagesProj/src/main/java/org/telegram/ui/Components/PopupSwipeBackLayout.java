@@ -153,7 +153,8 @@ public class PopupSwipeBackLayout extends FrameLayout {
     protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
         int i = indexOfChild(child);
         final boolean fadeNoBacking = foregroundDrawable == null
-                && (foregroundOnGlass || (app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking()));
+                && (foregroundOnGlass || getParent() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout popup
+                && popup.hasSeparateTiles());
         if (fadeNoBacking) {
             // the main page is gone by the middle of the slide, so the two never read over each other
             final float alpha = i == 0 ? 1f - Math.min(1f, transitionProgress * 2f) : Math.max(0f, transitionProgress * 2f - 1f);

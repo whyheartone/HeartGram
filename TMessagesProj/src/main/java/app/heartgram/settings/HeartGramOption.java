@@ -14,15 +14,15 @@ import tw.nekomimi.nekogram.helpers.MonetHelper;
 /** Stable settings identities shared by their native categories, search and pre-migration links.
  * Labels are resolved at bind time so changing language does not require restarting the app. */
 public enum HeartGramOption {
-    PANEL_PINCH("panel_pinch", "chats", true,
-            "Масштаб панели жестом", "Pinch to resize",
+    PANEL_PINCH("panel_pinch", "chats", false,
+            "Размер эмодзи, стикеров и GIF", "Emoji, sticker and GIF sizes",
             "Сведите или разведите два пальца на эмодзи, стикерах или GIF. Размер можно выбрать и кнопкой слева внизу панели.",
             "Pinch emojis, stickers or GIFs. You can also select a size at the bottom left of the panel."),
-    INLINE_HIGHLIGHTS("inline_highlights", "chats", true,
+    INLINE_HIGHLIGHTS("inline_highlights", "chats", false,
             "Цены, единицы и время", "Prices, units and time",
             "Нажмите на подсвеченное значение для пересчёта. Курсы валют загружаются с Coinbase.",
             "Tap a highlighted value to convert it. Currency rates come from Coinbase."),
-    JUMP_UNDO("jump_undo", "chats", true,
+    JUMP_UNDO("jump_undo", "chats", false,
             "Вернуться после перехода", "Undo a jump",
             "После перехода к ответу или вниз можно вернуть прежнее место на экране.",
             "Return to the same spot after following a reply or jumping to the bottom."),
@@ -30,7 +30,7 @@ public enum HeartGramOption {
             "Второе место в чате", "Second reading position",
             "Отметьте текущее место через меню сообщения. Переход к закладке запоминает место, откуда вы перешли. Работает до закрытия чата.",
             "Bookmark your current position from the message menu. Going to the bookmark saves the spot you left, until you close the chat."),
-    HG4_CHAT_SEARCH_SMART("hg4_chat_search_smart", "chats", true,
+    HG4_CHAT_SEARCH_SMART("hg4_chat_search_smart", "chats", false,
             "Поиск по близким словам", "Related-word search",
             "Если обычный поиск не дал результатов, проверить похожие формы в загруженных сообщениях.",
             "When regular search is empty, check related word forms in loaded messages."),
@@ -38,23 +38,23 @@ public enum HeartGramOption {
             "Цитировать весь текст", "Quote the full text",
             "Для обычных коротких текстов. Коснитесь панели ответа, чтобы изменить выделение перед отправкой.",
             "For eligible text within the quote limit. Tap the reply panel to edit the selection before sending."),
-    REPLY_THREAD_HIGHLIGHT("reply_thread_highlight", "chats", true,
+    REPLY_THREAD_HIGHLIGHT("reply_thread_highlight", "chats", false,
             "Подсветка ветки ответов", "Highlight reply threads",
             "Удерживайте цветную полоску цитаты, чтобы увидеть связанные сообщения на экране.",
             "Hold the quote stripe to see connected messages on screen."),
-    REVISION_DIFF("revision_diff", "ayumoments", true,
+    REVISION_DIFF("revision_diff", "ayumoments", false,
             "Сравнение версий", "Compare revisions",
             "Удерживайте версию в истории правок, чтобы увидеть изменения. Само сравнение не включает сохранение истории.",
             "Hold a version in edit history to compare changes. This option does not enable saving history."),
-    PLAYER_SLEEP_TIMER_ENABLED("player_sleep_timer_enabled", "media", true,
+    PLAYER_SLEEP_TIMER_ENABLED("player_sleep_timer_enabled", "media", false,
             "Таймер сна в плеере", "Music sleep timer",
             "Поставьте музыку на паузу через заданное время. Отключение отменит таймер.",
             "Pause music after a delay. Turning this off cancels the timer."),
-    VOICE_TIMESTAMP_BOOKMARKS_ENABLED("voice_timestamp_bookmarks_enabled", "media", true,
+    VOICE_TIMESTAMP_BOOKMARKS_ENABLED("voice_timestamp_bookmarks_enabled", "media", false,
             "Метки в голосовых", "Voice bookmarks",
             "Добавьте метку через меню голосового. Она появится на звуковой волне только на этом устройстве.",
             "Name a timestamp in the voice message menu. Marks appear on the waveform on this device only."),
-    FOLDER_RICH_PREVIEWS("folder_rich_previews", "appearance", true,
+    FOLDER_RICH_PREVIEWS("folder_rich_previews", "appearance", false,
             "Превью вложений по папкам", "Attachment previews by folder",
             "Удерживайте вкладку папки, чтобы включить имена файлов и длительность голосовых.",
             "Hold a folder tab to turn on file names and voice message durations."),
@@ -111,7 +111,7 @@ public enum HeartGramOption {
         return byKey.get(key);
     }
 
-    private boolean checked() {
+    public boolean checked() {
         return HeartGramPrefs.prefs().getBoolean(key, fallback);
     }
 

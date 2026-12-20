@@ -190,10 +190,10 @@ object AppearanceConfig {
             }
         })
 
-    /** Стеклянное меню сообщения. Дефолт true, как в exteraGram (BooleanPref(1)). */
+    /** Legacy choice used until a message menu style has been selected. */
     @JvmField
     val glassMessageMenu =
-        addConfig("OEAppearanceGlassMessageMenu", ConfigItem.configTypeBool, true)
+        addConfig("OEAppearanceGlassMessageMenu", ConfigItem.configTypeBool, false)
 
     @JvmStatic
     fun glassMessageMenu(): Boolean {
