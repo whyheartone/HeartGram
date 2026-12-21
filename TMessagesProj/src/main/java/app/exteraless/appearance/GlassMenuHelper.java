@@ -26,6 +26,23 @@ public abstract class GlassMenuHelper {
     private GlassMenuHelper() {
     }
 
+    public static void showChoices(org.telegram.ui.ActionBar.BaseFragment fragment, View row,
+                                   BlurredBackgroundDrawableViewFactory factory, CharSequence[] labels,
+                                   int selected, java.util.function.IntConsumer select) {
+        View anchor = row instanceof org.telegram.ui.Cells.TextSettingsCell cell && cell.getValueTextView().getWidth() > 0
+                ? cell.getValueTextView() : row;
+        var options = org.telegram.ui.Components.ItemOptions.makeOptions(fragment, anchor)
+                .setMinWidth(218).setDimAlpha(0)
+                .setGravity(org.telegram.messenger.LocaleController.isRTL ? android.view.Gravity.LEFT : android.view.Gravity.RIGHT);
+        for (int i = 0; i < labels.length; i++) {
+            int index = i;
+            options.add(labels[i], () -> select.accept(index));
+            if (i == selected) options.putCheck();
+        }
+        options.setBlurBackground(factory, BlurredBackgroundProviderImpl.scrimMenuBackground(fragment.getResourceProvider()), false);
+        options.show();
+    }
+
     public static boolean blurAvailable(int currentAccount, Theme.ResourcesProvider resourcesProvider) {
         return BlurredBackgroundProviderImpl.checkBlurEnabled(currentAccount, resourcesProvider);
     }

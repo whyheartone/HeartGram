@@ -16,7 +16,6 @@ import org.telegram.messenger.R;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.BulletinFactory;
-import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.RecyclerListView;
 
 import tw.nekomimi.nekogram.NekoConfig;
@@ -85,7 +84,7 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
         return switch (key) {
             case "messageMenuStyle" -> tr("Стиль меню", "Menu style");
             case "elevatedMessageMenu" -> tr("Приподнимать сообщение", "Elevate message");
-            case "messageMenuRoundBar" -> tr("Скруглять кнопки группы", "Round grouped buttons");
+            case "messageMenuRoundBar" -> tr("Скруглять панель действий", "Round the action bar");
             case "groupedMessageMenu" -> getString(R.string.GroupedMessageMenu);
             default -> {
                 for (Action action : ACTIONS) if (action.key.equals(key)) yield getString(action.label);
@@ -128,17 +127,17 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
         if (position == style) {
-            ItemOptions chooser = ItemOptions.makeOptions(this, view);
-            MessageMenuStyle selected = MessageMenuStyle.current();
-            for (MessageMenuStyle option : MessageMenuStyle.values()) {
-                chooser.addChecked(option == selected, option.label(), () -> {
-                    option.select();
-                    listAdapter.notifyItemChanged(style);
-                    listAdapter.notifyItemChanged(preview);
-                    if (option == MessageMenuStyle.GLASS) offerBlur();
-                });
-            }
-            chooser.show();
+            MessageMenuStyle[] styles = MessageMenuStyle.values();
+            CharSequence[] labels = new CharSequence[styles.length];
+            for (int i = 0; i < styles.length; i++) labels[i] = styles[i].label();
+            app.exteraless.appearance.GlassMenuHelper.showChoices(this, view, getBaseSimpleGlass().menuFactory,
+                    labels, MessageMenuStyle.current().ordinal(), index -> {
+                MessageMenuStyle option = styles[index];
+                option.select();
+                listAdapter.notifyItemChanged(style);
+                listAdapter.notifyItemChanged(preview);
+                if (option == MessageMenuStyle.GLASS) offerBlur();
+            });
             return;
         }
         if (position == all) {

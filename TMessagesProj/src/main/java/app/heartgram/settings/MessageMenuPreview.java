@@ -148,7 +148,9 @@ final class MessageMenuPreview extends FrameLayout {
             if (ChatsConfig.messageMenuForward.Bool()) item(menu, R.string.Forward, R.drawable.msg_forward);
             if (ChatsConfig.messageMenuDelete.Bool()) item(menu, R.string.Delete, R.drawable.msg_delete);
         }
-        if (menu.getItemsCount() > 0) scene.addView(menu, createLinear(WRAP_CONTENT, WRAP_CONTENT, Gravity.START));
+        LinearLayout panel = new LinearLayout(getContext());
+        panel.setOrientation(LinearLayout.VERTICAL);
+        if (menu.getItemsCount() > 0) panel.addView(menu, createLinear(WRAP_CONTENT, WRAP_CONTENT, Gravity.START));
         if (group) {
             LinearLayout actions = row(panelColor, 24);
             if (ChatsConfig.messageMenuReply.Bool()) actions.addView(icon(R.drawable.menu_reply));
@@ -156,8 +158,9 @@ final class MessageMenuPreview extends FrameLayout {
             if (ChatsConfig.messageMenuDelete.Bool()) actions.addView(icon(R.drawable.msg_delete));
             if (ChatsConfig.messageMenuForward.Bool()) actions.addView(icon(R.drawable.msg_forward));
             tw.nekomimi.nekogram.ui.components.GroupedIconsView.styleActions(style, actions, resources);
-            if (actions.getChildCount() > 0) scene.addView(actions, createLinear(238, 48, Gravity.START, 0, 6, 0, 0));
+            if (actions.getChildCount() > 0) panel.addView(actions, createLinear(MATCH_PARENT, 48, Gravity.START, 0, menu.getItemsCount() > 0 ? 6 : 0, 0, 0));
         }
+        if (panel.getChildCount() > 0) scene.addView(panel, createLinear(WRAP_CONTENT, WRAP_CONTENT, Gravity.START));
     }
 
     private void addMessage(boolean raised) {

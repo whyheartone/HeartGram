@@ -122,9 +122,6 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
         SizeNotifierFrameLayout frameLayout = (SizeNotifierFrameLayout) fragmentView;
 
         listView = new app.exteraless.appearance.SectionCardRecyclerView(context);
-        if (needActionBarBlur()) {
-            actionBar.setAdaptiveBackground(listView);
-        }
         listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
@@ -165,7 +162,6 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
         // Тень-elevation форсируется в SectionCardRecyclerView.drawBackgroundRect.
         // При sectionRadius == 0 — стоковый плоский вид (карточки визуально отсутствуют).
         listView.setSettingsSections(true);
-        setupAdaptiveBackground();
         return fragmentView;
     }
 
@@ -202,24 +198,15 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
         return actionBar;
     }
 
-    /**
-     * Фон actionBar, зависящий от прокрутки. Вынесено в метод, чтобы экран мог
-     * сделать шапку прозрачной наверху (topColorKey = -1) — как корневой экран exteraless.
-     * Повторный вызов setAdaptiveBackground после первого не перекрашивает шапку,
-     * поэтому настраивать нужно именно здесь, а не после createView.
-     */
-    /**
-     * Рисовать ли блюр-подложку под actionBar. Экраны с прозрачной шапкой
-     * (корневой экран exteraless) её отключают: подложка закрывает контент под шапкой.
-     * Снять её после вызова нельзя — {@code setDrawBlurBackground(null)} падает.
-     */
+    @Override
+    protected RecyclerListView getListViewForSimpleGlass() {
+        return needActionBarBlur() ? listView : null;
+    }
+
     protected boolean needActionBarBlur() {
         return true;
     }
 
-    protected void setupAdaptiveBackground() {
-        actionBar.setAdaptiveBackground(listView);
-    }
 
     protected String getKey() {
         return null;
@@ -388,6 +375,7 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
 
     @Override
     public void onInsets(int left, int top, int right, int bottom) {
+        if (getListViewForSimpleGlass() != null) return;
         listView.setPadding(0, 0, 0, bottom);
         listView.setClipToPadding(false);
     }

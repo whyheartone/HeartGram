@@ -128,17 +128,6 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
      * прозрачный и не занимает места, поэтому без отступа контент уезжает под строку
      * состояния и логотип срезает.
      */
-    /**
-     * У экстеры на корневом экране адаптивный фон НЕ включается вовсе:
-     * {@code BasePreferencesActivity.createView} вызывает {@code setAdaptiveBackground}
-     * только при {@code !hasHeaderCell()}, а у {@code MainPreferencesActivity}
-     * {@code hasHeaderCell()} возвращает true. Шапка остаётся прозрачной всегда,
-     * заголовок не проявляется даже при прокрутке.
-     */
-    @Override
-    protected void setupAdaptiveBackground() {
-    }
-
     /** Блюр-подложка NagramX закрывает верх логотипа; у экстеры её нет. */
     @Override
     protected boolean needActionBarBlur() {

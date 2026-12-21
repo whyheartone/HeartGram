@@ -382,13 +382,20 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                 .show();
     }
 
-    private void showSelector(int position, String title, CharSequence[] items, ConfigItem item, Runnable after) {
-        if (getParentActivity() == null) {
+    private void showChoices(int position, String title, CharSequence[] items, int selected, java.util.function.IntConsumer select) {
+        if (getParentActivity() == null) return;
+        View row = layoutManager.findViewByPosition(position);
+        if (row == null) {
+            showDialog(new AlertDialog.Builder(getParentActivity()).setTitle(title)
+                    .setItems(items, (dialog, which) -> select.accept(which))
+                    .setNegativeButton(getString(R.string.Cancel), null).create());
             return;
         }
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(title);
-        builder.setItems(items, (dialog, which) -> {
+        app.exteraless.appearance.GlassMenuHelper.showChoices(this, row, getBaseSimpleGlass().menuFactory, items, selected, select);
+    }
+
+    private void showSelector(int position, String title, CharSequence[] items, ConfigItem item, Runnable after) {
+        showChoices(position, title, items, item.Int(), which -> {
             item.setConfigInt(which);
             if (listAdapter != null) {
                 listAdapter.notifyItemChanged(position);
@@ -397,8 +404,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                 after.run();
             }
         });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
     }
 
     /** Плитки изменились: список чатов пересчитывает отступы, при включении/выключении пересобираем строки. */
@@ -1433,17 +1438,14 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         final CharSequence[] labels = hasProgressive
                 ? new CharSequence[]{getString(R.string.HeaderBlurDefault), getString(R.string.HeaderBlurProgressive), getString(R.string.HeaderBlurFade)}
                 : new CharSequence[]{getString(R.string.HeaderBlurDefault), getString(R.string.HeaderBlurFade)};
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(getString(R.string.HeaderBlurStyle));
-        builder.setItems(labels, (dialog, which) -> {
+        int selected = java.util.Arrays.binarySearch(values, AppearanceConfig.headerBlurStyle.Int());
+        showChoices(position, getString(R.string.HeaderBlurStyle), labels, Math.max(0, selected), which -> {
             AppearanceConfig.headerBlurStyle.setConfigInt(values[clamp(which, values.length)]);
             if (listAdapter != null) {
                 listAdapter.notifyItemChanged(position);
             }
             rebuildAll();
         });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
     }
 
     private void onM3ListItemsChanged() {

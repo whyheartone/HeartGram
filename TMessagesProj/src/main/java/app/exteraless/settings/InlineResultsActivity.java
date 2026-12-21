@@ -23,7 +23,6 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.ColoredImageSpan;
-import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
@@ -175,7 +174,6 @@ public class InlineResultsActivity extends BaseFragment {
         listView.adapter.setApplyBackground(false);
         listView.setClipToPadding(false);
         contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        actionBar.setAdaptiveBackground(listView);
         fragmentView = contentView;
         refreshRates();
         return fragmentView;
@@ -195,10 +193,8 @@ public class InlineResultsActivity extends BaseFragment {
     }
 
     @Override
-    public void onInsets(int left, int top, int right, int bottom) {
-        if (listView != null) {
-            listView.setPadding(0, 0, 0, bottom);
-        }
+    protected UniversalRecyclerView getListViewForSimpleGlass() {
+        return listView;
     }
 
     private void update() {
@@ -363,16 +359,11 @@ public class InlineResultsActivity extends BaseFragment {
     }
 
     private void pick(View view, int id, IntConsumer onPick) {
-        ItemOptions popup = ItemOptions.makeOptions(this, view);
-        String[] options = choices(id);
-        for (int i = 0; i < options.length; i++) {
-            int index = i;
-            popup.addChecked(selection(id) == i, options[i], () -> {
-                onPick.accept(index);
-                changed();
-            });
-        }
-        popup.show();
+        app.exteraless.appearance.GlassMenuHelper.showChoices(this, view, getBaseSimpleGlass().menuFactory,
+                choices(id), selection(id), index -> {
+            onPick.accept(index);
+            changed();
+        });
     }
 
     private void onClick(UItem item, View view, int position, float x, float y) {

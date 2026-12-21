@@ -7781,6 +7781,31 @@ public class Theme {
         dialogs_countTextPaint2.setTextSize(dp(13));
     }
 
+    public static void refreshDialogTypefaces() {
+        if (dialogs_messagePaint == null) return;
+        final android.graphics.Typeface regular = AndroidUtilities.regular();
+        final android.graphics.Typeface bold = AndroidUtilities.bold();
+        for (int i = 0; i < dialogs_messagePaint.length; i++) {
+            dialogs_messagePaint[i].setTypeface(regular);
+            dialogs_messagePrintingPaint[i].setTypeface(regular);
+            dialogs_namePaint[i].setTypeface(bold);
+            dialogs_nameEncryptedPaint[i].setTypeface(bold);
+        }
+        dialogs_timePaint.setTypeface(regular);
+        dialogs_onlinePaint.setTypeface(regular);
+        dialogs_offlinePaint.setTypeface(regular);
+        dialogs_timePaintBold.setTypeface(bold);
+        dialogs_timePaintBoldAccent.setTypeface(bold);
+        dialogs_messageNamePaint.setTypeface(bold);
+        dialogs_countTextPaint.setTypeface(bold);
+        dialogs_countTextPaint2.setTypeface(bold);
+        dialogs_searchNamePaint.setTypeface(bold);
+        dialogs_searchNameEncryptedPaint.setTypeface(bold);
+        dialogs_tagTextPaint.setTypeface(bold);
+        dialogs_archiveTextPaint.setTypeface(bold);
+        dialogs_archiveTextPaintSmall.setTypeface(bold);
+    }
+
     public static void createDialogsResources(Context context) {
         createCommonResources(context);
         createCommonDialogResources(context);
@@ -7793,29 +7818,22 @@ public class Theme {
             dialogs_messagePrintingPaint = new TextPaint[2];
             for (int a = 0; a < 2; a++) {
                 dialogs_namePaint[a] = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-                dialogs_namePaint[a].setTypeface(AndroidUtilities.bold());
                 dialogs_nameEncryptedPaint[a] = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-                dialogs_nameEncryptedPaint[a].setTypeface(AndroidUtilities.bold());
                 dialogs_messagePaint[a] = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
                 dialogs_messagePrintingPaint[a] = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             }
             dialogs_searchNamePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-            dialogs_searchNamePaint.setTypeface(AndroidUtilities.bold());
             dialogs_searchNameEncryptedPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-            dialogs_searchNameEncryptedPaint.setTypeface(AndroidUtilities.bold());
             dialogs_messageNamePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-            dialogs_messageNamePaint.setTypeface(AndroidUtilities.bold());
             dialogs_timePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             dialogs_timePaintBold = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             dialogs_timePaintBoldAccent = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             dialogs_archiveTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-            dialogs_archiveTextPaint.setTypeface(AndroidUtilities.bold());
             dialogs_archiveTextPaintSmall = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-            dialogs_archiveTextPaintSmall.setTypeface(AndroidUtilities.bold());
             dialogs_onlinePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             dialogs_offlinePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             dialogs_tagTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-            dialogs_tagTextPaint.setTypeface(AndroidUtilities.bold());
+            refreshDialogTypefaces();
 
             dialogs_tabletSeletedPaint = new Paint();
             dialogs_pinnedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -7881,9 +7899,7 @@ public class Theme {
         dialogs_messageNamePaint.setTextSize(dp(14));
         dialogs_timePaint.setTextSize(dp(12));
         dialogs_timePaintBold.setTextSize(dp(12));
-        dialogs_timePaintBold.setTypeface(AndroidUtilities.bold());
         dialogs_timePaintBoldAccent.setTextSize(dp(12));
-        dialogs_timePaintBoldAccent.setTypeface(AndroidUtilities.bold());
         dialogs_archiveTextPaint.setTextSize(dp(13));
         dialogs_archiveTextPaintSmall.setTextSize(dp(11));
         dialogs_onlinePaint.setTextSize(dp(15));

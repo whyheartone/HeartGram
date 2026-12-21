@@ -8,9 +8,6 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.view.Gravity;
 import android.view.View;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
-import android.content.res.ColorStateList;
 import androidx.core.graphics.ColorUtils;
 import app.heartgram.settings.MessageMenuStyle;
 import app.exteraless.chats.ChatsConfig;
@@ -123,7 +120,7 @@ public class GroupedIconsView extends FrameLayout {
         }
     }
 
-    /** Drawn by its buttons, without the extra solid tile behind them. */
+    /** One shared surface. The popup must not decorate its children as separate tiles. */
     public static final class ActionBarRow extends LinearLayout {
         private ActionBarRow(Context context) { super(context); }
     }
@@ -133,20 +130,16 @@ public class GroupedIconsView extends FrameLayout {
         int fill = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resources);
         bar.setMinimumWidth(dp(48 * bar.getChildCount()));
         int outer = dp(round ? 24 : 12);
-        bar.setBackground(Theme.createRoundRectDrawable(outer, style == MessageMenuStyle.GLASS || style == MessageMenuStyle.SEPARATE ? 0 : fill));
+        if (style == MessageMenuStyle.GLASS) {
+            fill = app.exteraless.appearance.GlassMenuHelper.panelColor(resources,
+                    resources == null ? Theme.isCurrentThemeDark() : resources.isDark());
+        } else if (style.tiles()) {
+            fill = ColorUtils.blendARGB(fill, Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resources), .10f);
+        }
+        bar.setBackground(Theme.createRoundRectDrawable(outer, fill));
+        bar.setClipToOutline(true);
         for (int i = 0; i < bar.getChildCount(); i++) {
-            View button = bar.getChildAt(i);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1f);
-            lp.setMargins(dp(1), dp(1), dp(1), dp(1));
-            button.setLayoutParams(lp);
-            if (!style.tiles()) continue;
-            int left = i == 0 || round ? outer : dp(5);
-            int right = i == bar.getChildCount() - 1 || round ? outer : dp(5);
-            GradientDrawable tile = new GradientDrawable();
-            tile.setColor(ColorUtils.blendARGB(fill, Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resources), .10f));
-            tile.setCornerRadii(new float[]{left,left,right,right,right,right,left,left});
-            button.setBackground(new RippleDrawable(
-                    ColorStateList.valueOf(Theme.getColor(Theme.key_listSelector, resources)), tile, null));
+            bar.getChildAt(i).setLayoutParams(new LinearLayout.LayoutParams(0, dp(48), 1f));
         }
     }
 
