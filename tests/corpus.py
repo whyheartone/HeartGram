@@ -21,11 +21,12 @@ SOURCE_ROOTS = (JAVA_ROOT,) + MODULE_ROOTS
 
 
 def find_java_source(fqcn):
-    rel = os.path.join(*fqcn.split(".")) + ".java"
+    rel = os.path.join(*fqcn.split("."))
     for root in SOURCE_ROOTS:
-        path = os.path.join(root, rel)
-        if os.path.isfile(path):
-            return path
+        for suffix in (".java", ".kt"):
+            path = os.path.join(root, rel + suffix)
+            if os.path.isfile(path):
+                return path
     return None
 
 

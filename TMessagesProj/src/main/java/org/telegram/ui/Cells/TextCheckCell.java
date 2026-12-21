@@ -120,6 +120,7 @@ public class TextCheckCell extends FrameLayout {
 
         textView = new TextView(context);
         textView.setTypeface(AndroidUtilities.regular());
+        textView.setIncludeFontPadding(false);
         ThemeBind.textColor(textView, dialog ? Theme.key_dialogTextBlack : Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
@@ -127,6 +128,7 @@ public class TextCheckCell extends FrameLayout {
 
         valueTextView = new TextView(context);
         valueTextView.setTypeface(AndroidUtilities.regular());
+        valueTextView.setIncludeFontPadding(false);
         ThemeBind.textColor(valueTextView, dialog ? Theme.key_dialogIcon : Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
         valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         valueTextView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
@@ -174,7 +176,7 @@ public class TextCheckCell extends FrameLayout {
                 final LayoutParams valueParams = (LayoutParams) valueTextView.getLayoutParams();
                 final LayoutParams titleParams = (LayoutParams) textView.getLayoutParams();
                 final int wanted = Math.max(AndroidUtilities.dp(35),
-                        titleParams.topMargin + textView.getMeasuredHeight());
+                        titleParams.topMargin + textView.getMeasuredHeight() + AndroidUtilities.dp(2));
                 if (valueParams.topMargin != wanted) {
                     valueParams.topMargin = wanted;
                     super.onMeasure(exactWidth, freeHeight);
@@ -194,7 +196,7 @@ public class TextCheckCell extends FrameLayout {
                 int valueTop = AndroidUtilities.dp(35);
                 if (wrapText) {
                     final LayoutParams titleParams = (LayoutParams) textView.getLayoutParams();
-                    valueTop = Math.max(valueTop, titleParams.topMargin + measureTitle(width));
+                    valueTop = Math.max(valueTop, titleParams.topMargin + measureTitle(width) + AndroidUtilities.dp(2));
                 }
                 ((LayoutParams) valueTextView.getLayoutParams()).topMargin = valueTop;
                 wanted += valueTop - AndroidUtilities.dp(35);

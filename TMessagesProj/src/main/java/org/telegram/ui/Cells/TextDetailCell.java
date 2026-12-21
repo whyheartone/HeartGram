@@ -10,6 +10,8 @@ package org.telegram.ui.Cells;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import org.telegram.messenger.AndroidUtilities;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -90,6 +92,8 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
         }
         textView.setEllipsize(TextUtils.TruncateAt.END);
         textView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        textView.setTypeface(AndroidUtilities.regular());
+        textView.setIncludeFontPadding(false);
         textView.setPadding(dp(6), dp(2), dp(6), dp(5));
         addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, horizPadding - 6, 8 - 2, horizPadding - 6, textMultiline ? 27 : 0));
 
@@ -121,6 +125,8 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
         valueTextView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
         valueTextView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         valueTextView.setEllipsize(TextUtils.TruncateAt.END);
+        valueTextView.setTypeface(AndroidUtilities.regular());
+        valueTextView.setIncludeFontPadding(false);
         valueTextView.setPadding(0, dp(1), 0, dp(6));
         if (textMultiline) {
             addView(valueTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), horizPadding, 33 - 1, horizPadding, 10 - 6));
@@ -156,6 +162,8 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
         rightValueTextView.setGravity(LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
         rightValueTextView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         rightValueTextView.setEllipsize(TextUtils.TruncateAt.END);
+        rightValueTextView.setTypeface(AndroidUtilities.regular());
+        rightValueTextView.setIncludeFontPadding(false);
         rightValueTextView.setPadding(0, dp(1), 0, dp(6));
         if (textMultiline) {
             addView(rightValueTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), horizPadding, 33 - 1, horizPadding, 10 - 6));

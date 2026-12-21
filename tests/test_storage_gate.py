@@ -84,7 +84,7 @@ def test_rename_into_settings_is_refused(gate):
         check(gate, "os.rename", source, str(gate.root / "shared_prefs" / "x.xml"), -1, -1)
 
 
-def test_symlink_to_settings_does_not_bypass(gate):
+def test_symlink_to_settings_does_not_bypass(directory_links, gate):
     gate.granted.add("files")
     link = gate.plugins / ".data" / "p" / "prefs"
     os.symlink(gate.root / "shared_prefs", link)

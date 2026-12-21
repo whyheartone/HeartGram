@@ -374,7 +374,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     private HashMap<String, String> englishLocaleStrings;
 
     private final QuickToggleRequest quickToggleRequest = new QuickToggleRequest();
-    private android.app.AlertDialog quickToggleDialog;
+    private AlertDialog quickToggleDialog;
     private QuickToggleRequest.Mode earlyShortcutFeedback;
     private Intent passcodeSaveIntent;
     private boolean passcodeSaveIntentIsNew;
@@ -1692,7 +1692,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             final boolean history = (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
             if (!fromPassword && !history && QuickToggleRequest.claimLauncher(ticket, shortcut, now)) {
                 if (quickToggleDialog != null) {
-                    final android.app.AlertDialog legacyDialog = quickToggleDialog;
+                    final AlertDialog legacyDialog = quickToggleDialog;
                     quickToggleDialog = null;
                     legacyDialog.dismiss();
                 }
@@ -1796,9 +1796,18 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainUserInfoChanged);
             NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.mainUserInfoChanged);
         }
-        Toast.makeText(this, LocaleController.getString(enabled
+        showShortcutBulletin(LocaleController.getString(enabled
                 ? (ghost ? R.string.GhostModeEnabled : R.string.PluginsSafeModeEnabledNow)
-                : R.string.HgShortcutEnableFailed), Toast.LENGTH_SHORT).show();
+                : R.string.HgShortcutEnableFailed));
+    }
+
+    private void showShortcutBulletin(String text) {
+        AndroidUtilities.runOnUIThread(() -> {
+            BaseFragment fragment = getLastFragment();
+            if (!isFinishing() && fragment != null && fragment.getFragmentView() != null) {
+                BulletinFactory.of(fragment).createSimpleBulletin(R.raw.info, text).show();
+            }
+        }, 250);
     }
 
     private void enableShortcutMode(QuickToggleRequest.Mode mode) {
@@ -1814,7 +1823,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             reportShortcutMode(mode);
         } catch (Exception e) {
             FileLog.e(e);
-            Toast.makeText(this, LocaleController.getString(R.string.HgShortcutEnableFailed), Toast.LENGTH_SHORT).show();
+            showShortcutBulletin(LocaleController.getString(R.string.HgShortcutEnableFailed));
         }
     }
 
@@ -1839,8 +1848,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             reportShortcutMode(mode);
             return;
         }
-        quickToggleDialog = new android.app.AlertDialog.Builder(this, Theme.isCurrentThemeDark()
-                ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert)
+        quickToggleDialog = new AlertDialog.Builder(this)
                 .setTitle(LocaleController.getString(ghost ? R.string.EnableGhostMode : R.string.HgShortcutEnableSafeMode))
                 .setMessage(LocaleController.getString(ghost ? R.string.HgShortcutGhostConfirm : R.string.HgShortcutSafeConfirm))
                 .setPositiveButton(LocaleController.getString(R.string.Enable), (dialog, which) -> {

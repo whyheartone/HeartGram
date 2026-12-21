@@ -162,6 +162,7 @@ public class ProfileMusicCard extends FrameLayout {
         row.addView(texts, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL));
 
         nameView = new TextView(context);
+        nameView.setIncludeFontPadding(false);
         nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         nameView.setTypeface(AndroidUtilities.bold());
         nameView.setSingleLine(true);
@@ -170,6 +171,8 @@ public class ProfileMusicCard extends FrameLayout {
         texts.addView(nameView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         artistView = new TextView(context);
+        artistView.setIncludeFontPadding(false);
+        artistView.setTypeface(AndroidUtilities.regular());
         artistView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         artistView.setSingleLine(true);
         artistView.setEllipsize(TextUtils.TruncateAt.END);
@@ -178,6 +181,8 @@ public class ProfileMusicCard extends FrameLayout {
         texts.addView(artistView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
 
         albumView = new TextView(context);
+        albumView.setIncludeFontPadding(false);
+        albumView.setTypeface(AndroidUtilities.regular());
         albumView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         albumView.setSingleLine(true);
         albumView.setEllipsize(TextUtils.TruncateAt.END);

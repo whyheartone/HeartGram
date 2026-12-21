@@ -390,7 +390,7 @@ def is_sensitive_app_path(path: Optional[str]) -> bool:
     name = os.path.basename(text)
     if any(name.startswith(prefix) for prefix in _SENSITIVE_NAMES):
         return True
-    return any(part in text for part in _SENSITIVE_DIRS)
+    return any(part in os.path.normcase(text).replace(os.sep, "/") for part in _SENSITIVE_DIRS)
 
 
 _SESSION_NAMES = ("tgnet.dat", "userconfing", "userconfig", "accounts_map.json", "passcode")
@@ -407,7 +407,7 @@ def is_session_credential_path(path: Optional[str]) -> bool:
     name = os.path.basename(text)
     if any(name.startswith(prefix) for prefix in _SESSION_NAMES):
         return True
-    return "/shared_prefs/" in text
+    return "/shared_prefs/" in os.path.normcase(text).replace(os.sep, "/")
 
 
 def _is_own_file(plugin_id: str, path: Optional[str]) -> bool:

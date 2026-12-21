@@ -65,11 +65,12 @@ public class InlineResultsActivity extends BaseFragment {
     private static final int ID_BOT = 10;
     private static final int ID_HIGHLIGHTS = 11;
     private static final int ID_FORMAT = 12;
+    private static final int ID_RUB_TARGET = 13;
     private static final int ID_GROUP_BASE = 50;
 
     private static final String[] KEYS = {null, "inlineMathResult", "inlineCalculator", "inlineCurrencyRates",
             "inlineUnitConversion", "inlineTimeZones", "inlineDigitGrouping", "inlineDegrees", "inlineTargetCurrency",
-            "inlineMeasureSystem", "inlineCurrencyBot", "inline_highlights", "inlineNumberFormat"};
+            "inlineMeasureSystem", "inlineCurrencyBot", "inline_highlights", "inlineNumberFormat", "inlineRubTarget"};
 
     public static String linkKey(int id) {
         return id > 0 && id < KEYS.length ? KEYS[id] : null;
@@ -88,6 +89,7 @@ public class InlineResultsActivity extends BaseFragment {
             case ID_MEASURE -> getString(R.string.OEInlineMeasure);
             case ID_BOT -> getString(R.string.OEChatsInlineMathCurrency);
             case ID_HIGHLIGHTS -> HeartGramOption.INLINE_HIGHLIGHTS.title();
+            case ID_RUB_TARGET -> tr("Переводить рубли в", "Convert rubles to");
             case ID_FORMAT -> tr("Формат чисел", "Number format");
             default -> null;
         };
@@ -169,6 +171,7 @@ public class InlineResultsActivity extends BaseFragment {
         contentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setSettingsSections(true);
+        listView.setItemAnimator(null);
         listView.adapter.setApplyBackground(false);
         listView.setClipToPadding(false);
         contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -237,8 +240,7 @@ public class InlineResultsActivity extends BaseFragment {
         String info = tr("В режиме «Авто» валюта определяется по номеру телефона, затем по региону устройства.",
                 "Auto uses the account phone number, then the device region.");
         if ("RUB".equals(InlineResults.localCurrency(currentAccount))) {
-            info += tr("\nРубли переводятся в доллары США, другие валюты — в рубли.",
-                    "\nRubles convert to US dollars. Other currencies convert to rubles.");
+            info += tr("\nДругие валюты переводятся в рубли.", "\nOther currencies convert to rubles.");
         }
         long updated = ExchangeRates.updatedAt();
         if (updated > 0) {
@@ -277,6 +279,10 @@ public class InlineResultsActivity extends BaseFragment {
         items.add(choice(ID_FORMAT));
         items.add(choice(ID_ANGLE));
         items.add(UItem.asButton(ID_TARGET_CURRENCY, title(ID_TARGET_CURRENCY), currencyValue()));
+        if ("RUB".equals(InlineResults.localCurrency(currentAccount))) {
+            String target = ChatsConfig.inlineMathRubTarget.String();
+            items.add(UItem.asButton(ID_RUB_TARGET, title(ID_RUB_TARGET), target.isEmpty() ? tr("Не переводить", "Off") : target));
+        }
         items.add(choice(ID_MEASURE));
         items.add(UItem.asShadow(currencyInfo()));
 
@@ -302,11 +308,13 @@ public class InlineResultsActivity extends BaseFragment {
     private View exampleBlock(int group, String[] expressions, InlineOptions options) {
         LinearLayout block = new LinearLayout(getContext());
         block.setOrientation(LinearLayout.VERTICAL);
-        block.setPaddingRelative(dp(63), 0, dp(16), dp(12));
+        block.setPaddingRelative(dp(16), dp(12), dp(16), dp(16));
         int muted = getThemedColor(Theme.key_windowBackgroundWhiteGrayText);
         for (int i = 0; i < expressions.length; i++) {
             if (group == 0 && (i == 2 || i == 4)) {
                 TextView note = new TextView(getContext());
+                note.setTypeface(AndroidUtilities.regular());
+                note.setIncludeFontPadding(false);
                 note.setTextColor(muted);
                 note.setTextSize(13);
                 note.setPadding(0, dp(6), 0, dp(6));
@@ -405,19 +413,22 @@ public class InlineResultsActivity extends BaseFragment {
                 pick(view, item.id, which -> ChatsConfig.inlineMathMeasureSystem.setConfigInt(which));
                 return;
             case ID_TARGET_CURRENCY:
-                pickCurrency();
+            case ID_RUB_TARGET:
+                pickCurrency(item.id == ID_RUB_TARGET);
                 return;
             default:
                 break;
         }
         if (item.id >= ID_GROUP_BASE && item.id < ID_GROUP_BASE + expanded.length) {
             int group = item.id - ID_GROUP_BASE;
+            int offset = view.getTop() - listView.getPaddingTop();
             expanded[group] = !expanded[group];
-            update();
+            listView.adapter.update(false);
+            listView.layoutManager.scrollToPositionWithOffset(listView.findPositionByItemId(item.id), Math.max(0, offset));
         }
     }
 
-    private void pickCurrency() {
+    private void pickCurrency(boolean rubles) {
         if (getParentActivity() == null) return;
         Locale locale = LocaleController.getInstance().getCurrentLocale();
         if (locale == null) locale = Locale.getDefault();
@@ -436,11 +447,13 @@ public class InlineResultsActivity extends BaseFragment {
         }
         Collator collator = Collator.getInstance(locale);
         codes.sort((a, b) -> collator.compare(labels.get(a), labels.get(b)));
-        String selected = ChatsConfig.inlineMathTargetCurrency.String();
+        if (rubles) codes.remove("RUB");
+        var setting = rubles ? ChatsConfig.inlineMathRubTarget : ChatsConfig.inlineMathTargetCurrency;
+        String selected = setting.String();
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
         UniversalRecyclerView choices = new UniversalRecyclerView(getContext(), currentAccount, classGuid, true,
                 (items, adapter) -> {
-                    items.add(UItem.asRadio(0, getString(R.string.OEInlineAuto), ExchangeRates.accountCurrency(currentAccount))
+                    items.add(UItem.asRadio(0, rubles ? tr("Не переводить", "Off") : getString(R.string.OEInlineAuto), rubles ? null : ExchangeRates.accountCurrency(currentAccount))
                             .setChecked(selected.isEmpty()));
                     for (int i = 0; i < codes.size(); i++) {
                         String code = codes.get(i);
@@ -448,12 +461,12 @@ public class InlineResultsActivity extends BaseFragment {
                         items.add(UItem.asRadio(i + 1, name, name.equals(code) ? null : code).setChecked(code.equals(selected)));
                     }
                 }, (item, cell, position, x, y) -> {
-                    ChatsConfig.inlineMathTargetCurrency.setConfigString(item.id == 0 ? "" : codes.get(item.id - 1));
+                    setting.setConfigString(item.id == 0 ? "" : codes.get(item.id - 1));
                     builder.getDismissRunnable().run();
                     changed();
                 }, null, getResourceProvider());
         int height = Math.min(420, (int) (AndroidUtilities.displaySize.y * .55f / AndroidUtilities.density));
-        showDialog(builder.setTitle(title(ID_TARGET_CURRENCY)).setView(choices, height)
+        showDialog(builder.setTitle(title(rubles ? ID_RUB_TARGET : ID_TARGET_CURRENCY)).setView(choices, height)
                 .setNegativeButton(getString(R.string.Cancel), null).create());
         if (!selected.isEmpty()) choices.layoutManager.scrollToPositionWithOffset(codes.indexOf(selected) + 1, dp(54));
     }

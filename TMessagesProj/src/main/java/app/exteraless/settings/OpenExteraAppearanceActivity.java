@@ -1,7 +1,6 @@
 package app.exteraless.settings;
 
 import app.heartgram.settings.HeartGramOption;
-import app.heartgram.settings.MessageMenuSettingsActivity;
 
 import static org.telegram.messenger.LocaleController.getString;
 import static org.telegram.messenger.LocaleController.formatString;
@@ -105,7 +104,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     private int blurHeaderRow;
     private int glassOutlineRow;
     private int headerBlurStyleRow;
-    private int glassMessageMenuRow;
     private int forceBlurRow;
     private int disableAvatarBlurRow;
     private int blurDividerRow;
@@ -269,7 +267,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         blurHeaderRow = addRow("blurHeader");
         glassOutlineRow = addRow("glassOutline");
         headerBlurStyleRow = addRow("headerBlurStyle");
-        glassMessageMenuRow = addRow("glassMessageMenu");
         forceBlurRow = addRow("forceBlur");
         disableAvatarBlurRow = addRow("disableAvatarBlur");
         blurDividerRow = addRow();
@@ -950,9 +947,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                 showPowerSaverNotice();
             }
             return;
-        } else if (position == glassMessageMenuRow) {
-            presentFragment(new MessageMenuSettingsActivity());
-            return;
         } else if (position == separateHeadersRow
                 && AppearanceConfig.sectionsSeparatedHeadersForced()) {
             // При «Сегментах» строка нарисована выключенной,
@@ -1234,9 +1228,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                 }
                 case TYPE_SETTINGS: {
                     TextSettingsCell cell = (TextSettingsCell) holder.itemView;
-                    if (position == glassMessageMenuRow) {
-                        cell.setTextAndValue(MessageMenuSettingsActivity.title(), MessageMenuSettingsActivity.summary(), false, true, true);
-                    } else if (position == folderPillHeightRow) {
+                    if (position == folderPillHeightRow) {
                         cell.setTextAndValue(app.heartgram.HeartGramLabels.tr("Высота кнопки", "Button height"),
                                 app.heartgram.HeartGramPrefs.folderPillHeight() + " dp", true);
                     } else if (position == tilesRadiusRow) {
@@ -1382,7 +1374,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     || position == md3PlayerRow || position == md3MiniPlayerRow || position == md3ProfileActionsRow || position == md3TilesRow
                     || position == iosNavBarRow || position == iosChatHeaderRow) {
                 return TYPE_ROUND_CHECK;
-            } else if (position == glassMessageMenuRow || position == folderPillHeightRow || position == tilesRadiusRow || position == tilesGapRow || position == tilesBrightRow || position == tilesTintRow || position == dividerStyleRow || position == glassOutlineRow || position == headerBlurStyleRow
+            } else if (position == folderPillHeightRow || position == tilesRadiusRow || position == tilesGapRow || position == tilesBrightRow || position == tilesTintRow || position == dividerStyleRow || position == glassOutlineRow || position == headerBlurStyleRow
                     || position == tabTitleStyleRow
                     || position == startupFolderRow
                     || position == tabCounterRow || position == titleTextRow) {

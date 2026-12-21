@@ -87,12 +87,12 @@ public class InlineResultsTest {
 
     @Test
     public void botFallbackHonorsExplicitAndDefaultTargets() {
-        assertEquals("100 RUB to USD", InlineCurrencies.botQuery("100 RUB", "RUB"));
-        assertEquals("100₽ to USD", InlineCurrencies.botQuery("100₽", "RUB"));
-        assertEquals("120 рублей to USD", InlineCurrencies.botQuery("120 рублей", "RUB"));
-        assertEquals("100 RUB to USD", InlineCurrencies.botQuery("100 RUB to USD", "RUB"));
-        assertEquals("138 SGD to RUB", InlineCurrencies.botQuery("138 SGD", "RUB"));
-        assertEquals("138 SGD в EUR", InlineCurrencies.botQuery("138 SGD в EUR", "RUB"));
+        assertEquals("100 RUB to USD", InlineCurrencies.botQuery("100 RUB", "RUB", "USD"));
+        assertEquals("100₽ to USD", InlineCurrencies.botQuery("100₽", "RUB", "USD"));
+        assertEquals("120 рублей to USD", InlineCurrencies.botQuery("120 рублей", "RUB", "USD"));
+        assertEquals("100 RUB to USD", InlineCurrencies.botQuery("100 RUB to USD", "RUB", "USD"));
+        assertEquals("138 SGD to RUB", InlineCurrencies.botQuery("138 SGD", "RUB", "USD"));
+        assertEquals("138 SGD в EUR", InlineCurrencies.botQuery("138 SGD в EUR", "RUB", "USD"));
     }
 
     @Test
@@ -113,6 +113,13 @@ public class InlineResultsTest {
         assertEquals(run("80 RUB =", o), highlighted("80 рублей", o));
         assertEquals("80 ₽", highlighted("$1", o));
         assertEquals("80 ₽", run("40 RUB + 40 RUB =", o));
+        o.rubTarget = "";
+        assertEquals(0, InlineHighlights.find("80 ₽", o).size());
+        assertNull(InlineCurrencies.botQuery("80 ₽", "RUB", ""));
+        assertEquals("138 SGD to RUB", InlineCurrencies.botQuery("138 SGD", "RUB", ""));
+        o.rubTarget = "EUR";
+        assertEquals("80 RUB to EUR", InlineCurrencies.botQuery("80 RUB", "RUB", "EUR"));
+        assertEquals(run("80 RUB to EUR =", o), highlighted("80 ₽", o));
     }
 
     @Test

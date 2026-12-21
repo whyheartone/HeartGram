@@ -8,6 +8,7 @@ import static org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT;
 import static org.telegram.ui.Components.LayoutHelper.createFrame;
 import static org.telegram.ui.Components.LayoutHelper.createLinear;
 
+import app.exteraless.chats.ChatsConfig;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -49,6 +50,7 @@ final class MessageMenuPreview extends FrameLayout {
     MessageMenuPreview(Context context, Theme.ResourcesProvider resources) {
         super(context);
         this.resources = resources;
+        setLayoutParams(new androidx.recyclerview.widget.RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
         FrameLayout card = new FrameLayout(context);
@@ -60,7 +62,13 @@ final class MessageMenuPreview extends FrameLayout {
         gradient.setCornerRadius(dp(24));
         card.setBackground(gradient);
         card.setClipToOutline(true);
-        wallpaper = new ImageView(context);
+        wallpaper = new ImageView(context) {
+            @Override protected void onMeasure(int width, int height) {
+                // Only the scene defines the card height. Ignore the wallpaper's intrinsic size.
+                setMeasuredDimension(MeasureSpec.getSize(width),
+                        MeasureSpec.getMode(height) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(height) : 0);
+            }
+        };
         wallpaper.setScaleType(ImageView.ScaleType.CENTER_CROP);
         card.addView(wallpaper, createFrame(MATCH_PARENT, MATCH_PARENT));
         scene = new LinearLayout(context);
@@ -130,24 +138,25 @@ final class MessageMenuPreview extends FrameLayout {
                 resources, ActionBarPopupWindowLayout.FLAG_DONT_USE_SCROLLVIEW, style.tiles(), style == MessageMenuStyle.SEPARATE);
         menu.setAnimationEnabled(false);
         if (glass) menu.setBackground(Theme.createRoundRectDrawable(dp(20), panelColor));
-        if (group) {
-            if (NaConfig.INSTANCE.getShowCopyLink().Bool()) item(menu, R.string.CopyLink, R.drawable.msg_link);
-            if (NekoConfig.showDeleteDownloadedFile.Bool()) item(menu, R.string.OEChatsMenuClear, R.drawable.msg_clear);
-            if (NaConfig.INSTANCE.getShowCopyPhoto().Bool()) item(menu, R.string.OEChatsMenuCopyPhoto, R.drawable.msg_copy_photo);
-            if (NekoConfig.showAddToSavedMessages.Bool()) item(menu, R.string.OEChatsMenuSave, R.drawable.msg_saved);
-        } else {
-            item(menu, R.string.Reply, R.drawable.menu_reply);
-            item(menu, R.string.Copy, R.drawable.msg_copy);
-            item(menu, R.string.Forward, R.drawable.msg_forward);
-            item(menu, R.string.Delete, R.drawable.msg_delete);
+        if (NaConfig.INSTANCE.getShowCopyLink().Bool()) item(menu, R.string.CopyLink, R.drawable.msg_link);
+        if (NekoConfig.showDeleteDownloadedFile.Bool()) item(menu, R.string.OEChatsMenuClear, R.drawable.msg_clear);
+        if (NaConfig.INSTANCE.getShowCopyPhoto().Bool()) item(menu, R.string.OEChatsMenuCopyPhoto, R.drawable.msg_copy_photo);
+        if (NekoConfig.showAddToSavedMessages.Bool()) item(menu, R.string.OEChatsMenuSave, R.drawable.msg_saved);
+        if (!group) {
+            if (ChatsConfig.messageMenuReply.Bool()) item(menu, R.string.Reply, R.drawable.menu_reply);
+            if (ChatsConfig.messageMenuCopy.Bool()) item(menu, R.string.Copy, R.drawable.msg_copy);
+            if (ChatsConfig.messageMenuForward.Bool()) item(menu, R.string.Forward, R.drawable.msg_forward);
+            if (ChatsConfig.messageMenuDelete.Bool()) item(menu, R.string.Delete, R.drawable.msg_delete);
         }
-        if (menu.getItemsCount() > 0) scene.addView(menu, createLinear(218, WRAP_CONTENT, Gravity.START));
+        if (menu.getItemsCount() > 0) scene.addView(menu, createLinear(WRAP_CONTENT, WRAP_CONTENT, Gravity.START));
         if (group) {
             LinearLayout actions = row(panelColor, 24);
-            for (int id : new int[]{R.drawable.menu_reply, R.drawable.msg_copy, R.drawable.msg_delete, R.drawable.msg_forward}) {
-                actions.addView(icon(id), createLinear(0, MATCH_PARENT, 1f));
-            }
-            scene.addView(actions, createLinear(218, 48, Gravity.START, 0, 6, 0, 0));
+            if (ChatsConfig.messageMenuReply.Bool()) actions.addView(icon(R.drawable.menu_reply));
+            if (ChatsConfig.messageMenuCopy.Bool()) actions.addView(icon(R.drawable.msg_copy));
+            if (ChatsConfig.messageMenuDelete.Bool()) actions.addView(icon(R.drawable.msg_delete));
+            if (ChatsConfig.messageMenuForward.Bool()) actions.addView(icon(R.drawable.msg_forward));
+            tw.nekomimi.nekogram.ui.components.GroupedIconsView.styleActions(style, actions, resources);
+            if (actions.getChildCount() > 0) scene.addView(actions, createLinear(238, 48, Gravity.START, 0, 6, 0, 0));
         }
     }
 
@@ -187,6 +196,7 @@ final class MessageMenuPreview extends FrameLayout {
         ActionBarMenuSubItem item = new ActionBarMenuSubItem(getContext(), false, false, resources);
         item.setTextAndIcon(getString(label), icon);
         item.setItemHeight(42);
+        item.setMinimumWidth(dp(224));
         item.setClickable(false);
         menu.addView(item, createLinear(MATCH_PARENT, WRAP_CONTENT));
     }

@@ -33,6 +33,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.*;
 class Regression {
+    static class WsProxyManager { static void networkChanged() {} }
     static class Build { static class VERSION { static int SDK_INT=24; } static class VERSION_CODES { static int N=24; } }
     static class SystemClock { static long now = 10000; static long elapsedRealtime(){return now;} }
     static class Network {}
@@ -204,6 +205,6 @@ class Regression {
         assert d.changes==2 && u.saves==2;
     }
 }
-""".replace("METHOD",code).replace("CHANGE\n",change+"\n").replace("CONFIG\n",config+"\n").replace("CLEANUP\n",cleanup+"\n"))
+""".replace("METHOD",code).replace("CHANGE\n",change+"\n").replace("CONFIG\n",config+"\n").replace("CLEANUP\n",cleanup+"\n").replace("app.heartgram.wsproxy.WsProxyManager", "WsProxyManager"))
     subprocess.run(["javac", "-encoding", "UTF-8", str(runner)], check=True)
     subprocess.run(["java", "-ea", "-cp", str(tmp_path), "Regression"], check=True)

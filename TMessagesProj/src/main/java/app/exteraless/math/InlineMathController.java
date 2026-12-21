@@ -124,7 +124,7 @@ public final class InlineMathController {
 
     private String botQueryAt(CharSequence text, int caret) {
         String query = CalcmulaCurrency.queryAt(text, caret);
-        return query == null ? null : InlineCurrencies.botQuery(query, InlineResults.localCurrency(delegate.account()));
+        return query == null ? null : InlineCurrencies.botQuery(query, InlineResults.localCurrency(delegate.account()), ChatsConfig.inlineMathRubTarget.String());
     }
 
     private void markPendingAccept() {

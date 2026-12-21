@@ -39,6 +39,7 @@ public class TextDetailSettingsCell extends FrameLayout {
 
         textView = new EmojiTextView(context);
         textView.setTypeface(AndroidUtilities.regular());
+        textView.setIncludeFontPadding(false);
         ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText);
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         textView.setLines(1);
@@ -50,6 +51,7 @@ public class TextDetailSettingsCell extends FrameLayout {
 
         valueTextView = new EmojiTextView(context);
         valueTextView.setTypeface(AndroidUtilities.regular());
+        valueTextView.setIncludeFontPadding(false);
         ThemeBind.textColor(valueTextView, Theme.key_windowBackgroundWhiteGrayText2);
         valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         valueTextView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);

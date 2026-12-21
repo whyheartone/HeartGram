@@ -821,7 +821,7 @@ def _resolve_owner(path: str) -> Optional[str]:
     owner = _owner_files.get(full)
     if owner is not None:
         return owner
-    owner = _installed_plugin_owner(full)
+    owner = _installed_plugin_owner(os.path.abspath(path))
     if owner is not None:
         return owner
     parts = full.split(os.sep)
@@ -831,7 +831,7 @@ def _resolve_owner(path: str) -> Optional[str]:
         except ValueError:
             continue
         if index + 1 < len(parts) and parts[index + 1]:
-            return parts[index + 1]
+            return os.path.abspath(path).split(os.sep)[index + 1]
     return None
 
 

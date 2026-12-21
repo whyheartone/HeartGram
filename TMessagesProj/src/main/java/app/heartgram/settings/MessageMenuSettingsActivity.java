@@ -3,6 +3,7 @@ package app.heartgram.settings;
 import static app.heartgram.HeartGramLabels.tr;
 import static org.telegram.messenger.LocaleController.getString;
 
+import app.exteraless.chats.ChatsConfig;
 import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
@@ -31,6 +32,14 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
     // Use the very same switches as ChatActivity.fillMessageMenu, including existing backups.
     private static final Action[] ACTIONS = {
             new Action("menuReactions", R.string.Reactions, NaConfig.INSTANCE.getShowReactions()),
+            new Action("messageMenuReply", R.string.Reply, ChatsConfig.messageMenuReply),
+            new Action("messageMenuCopy", R.string.Copy, ChatsConfig.messageMenuCopy),
+            new Action("messageMenuForward", R.string.Forward, ChatsConfig.messageMenuForward),
+            new Action("messageMenuDelete", R.string.Delete, ChatsConfig.messageMenuDelete),
+            new Action("messageMenuEdit", R.string.Edit, ChatsConfig.messageMenuEdit),
+            new Action("messageMenuPin", R.string.PinMessage, ChatsConfig.messageMenuPin),
+            new Action("messageMenuPlugins", R.string.OpenExteraPlugins, ChatsConfig.messageMenuPlugins),
+            new Action("messageMenuAskAi", R.string.OEAiAsk, ChatsConfig.messageMenuAskAi),
             new Action("menuReplyInPrivate", R.string.ReplyInPrivate, NaConfig.INSTANCE.getShowReplyInPrivate()),
             new Action("menuCopyLink", R.string.CopyLink, NaConfig.INSTANCE.getShowCopyLink()),
             new Action("menuCopyFrame", R.string.CopyVideoFrame, NaConfig.INSTANCE.getShowCopyFrame()),
@@ -56,7 +65,7 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
             new Action("menuDetails", R.string.OEChatsMenuDetails, NekoConfig.showMessageDetails)
     };
 
-    private int preview, appearance, style, elevated, grouped, items, start, all;
+    private int preview, appearance, style, elevated, grouped, roundBar, items, start, all;
 
     public static String title() {
         return tr("Меню сообщения", "Message Menu");
@@ -76,6 +85,7 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
         return switch (key) {
             case "messageMenuStyle" -> tr("Стиль меню", "Menu style");
             case "elevatedMessageMenu" -> tr("Приподнимать сообщение", "Elevate message");
+            case "messageMenuRoundBar" -> tr("Скруглять кнопки группы", "Round grouped buttons");
             case "groupedMessageMenu" -> getString(R.string.GroupedMessageMenu);
             default -> {
                 for (Action action : ACTIONS) if (action.key.equals(key)) yield getString(action.label);
@@ -92,11 +102,13 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
     @Override
     protected void updateRows() {
         super.updateRows();
+        ChatsConfig.ensureLoaded();
         preview = addRow();
         appearance = addRow();
         style = addRow("messageMenuStyle", "glassMessageMenu", "messageMenu");
         elevated = addRow("elevatedMessageMenu");
         grouped = addRow("groupedMessageMenu");
+        roundBar = addRow("messageMenuRoundBar");
         items = addRow();
         start = rowCount;
         for (Action action : ACTIONS) addRow(action.key);
@@ -141,6 +153,8 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
                 if (on) offerBlur();
             } else if (position == grouped) {
                 on = NaConfig.INSTANCE.getGroupedMessageMenu().toggleConfigBool();
+            } else if (position == roundBar) {
+                on = ChatsConfig.messageMenuRoundBar.toggleConfigBool();
             } else if (position >= start && position < all) {
                 on = ACTIONS[position - start].option.toggleConfigBool();
             } else {
@@ -188,7 +202,9 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
                             MessageMenuStyle.elevated(), true, true);
                 } else if (position == grouped) {
                     ((TextCheckCell) view).setTextAndValueAndCheck(rowTitle("groupedMessageMenu"),
-                            getString(R.string.OEChatsGlassMessageMenuInfo), NaConfig.INSTANCE.getGroupedMessageMenu().Bool(), true, false);
+                            getString(R.string.OEChatsGlassMessageMenuInfo), NaConfig.INSTANCE.getGroupedMessageMenu().Bool(), true, true);
+                } else if (position == roundBar) {
+                    ((TextCheckCell) view).setTextAndCheck(rowTitle("messageMenuRoundBar"), ChatsConfig.messageMenuRoundBar.Bool(), true, false);
                 } else if (position == all) {
                     ((TextSettingsCell) view).setTextAndValue(count() == 0 ? tr("Включить все", "Enable all") : tr("Выключить все", "Disable all"),
                             count() + "/" + ACTIONS.length, false);

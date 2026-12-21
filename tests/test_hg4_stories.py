@@ -119,7 +119,7 @@ class Harness {
         void confirm() { positive.accept(this, 0); dismiss(); }
         static class Builder {
             final AlertDialog result = new AlertDialog();
-            Builder(Harness h, int style) {}
+            Builder(Harness h) {}
             Builder setTitle(String s) { return this; }
             Builder setMessage(String s) { return this; }
             Builder setPositiveButton(String s, BiConsumer<AlertDialog,Integer> fn) { result.positive = fn; return this; }
@@ -129,11 +129,7 @@ class Harness {
         }
     }
     static class LocaleController { static String getString(int n) { return "" + n; } }
-    static class Toast {
-        static final int LENGTH_SHORT = 0;
-        static Toast makeText(Harness h, String s, int t) { return new Toast(); }
-        void show() {}
-    }
+    void showShortcutBulletin(String text) { assert !text.isEmpty(); }
     static class WindowManager { static class BadTokenException extends RuntimeException {} }
     static class SystemClock { static long now = 100; static long elapsedRealtime() { return now; } }
     static class Theme { static boolean isCurrentThemeDark() { return false; } }

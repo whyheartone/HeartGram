@@ -15529,6 +15529,10 @@ public class ChatActivity extends BaseFragment implements
 
     /** A hint pointing at a view or a point, on the glass of the chat (in place of the old HintView). */
     private HintView2 addGlassHint(int direction, float maxWidthDp, boolean closeButton, int index) {
+        return addGlassHint(direction, maxWidthDp, closeButton, index, false);
+    }
+
+    private HintView2 addGlassHint(int direction, float maxWidthDp, boolean closeButton, int index, boolean inlineResult) {
         final HintView2 hint = new HintView2(getContext(), direction)
             .setMultilineText(true)
             .setMaxWidth(maxWidthDp)
@@ -15539,7 +15543,7 @@ public class ChatActivity extends BaseFragment implements
             .setInnerPadding(11, 6, 11, 7)
             .setAnchorGap(dp(4));
         hint.setPadding(dp(8), 0, dp(8), 0);
-        hint.setGlass(glassBackgroundDrawableFactory);
+        hint.setGlass(glassBackgroundDrawableFactory, org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.hint(inlineResult ? themeDelegate : null, inlineResult));
         final FrameLayout.LayoutParams lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 150, Gravity.TOP | Gravity.FILL_HORIZONTAL);
         if (index >= 0) {
             contentView.addView(hint, index, lp);
@@ -15568,8 +15572,9 @@ public class ChatActivity extends BaseFragment implements
 
     private void showInlineResult(ChatMessageCell cell, app.heartgram.chat.InlineValue value) {
         int request = ++inlineRequest;
+        MessageObject anchorMessage = cell.getMessageObject();
         value.convert(cell, result -> {
-            if (request != inlineRequest || contentView == null || getContext() == null) return;
+            if (cell.getMessageObject() != anchorMessage || !cell.isAttachedToWindow() || request != inlineRequest || contentView == null || getContext() == null) return;
             RectF bounds = cell.inlineValueBounds(value);
             if (bounds == null) return;
             float x = glassHintCellX(cell, bounds.centerX());
@@ -15577,11 +15582,32 @@ public class ChatActivity extends BaseFragment implements
             boolean below = y < AndroidUtilities.statusBarHeight + dp(125);
             if (below) y = glassHintCellY(cell, bounds.bottom);
             if (inlineResultHint != null) inlineResultHint.hide(false);
-            HintView2 hint = addGlassHint(below ? HintView2.DIRECTION_TOP : HintView2.DIRECTION_BOTTOM, 260, false, -1)
+            HintView2 hint = addGlassHint(below ? HintView2.DIRECTION_TOP : HintView2.DIRECTION_BOTTOM, 260, false, -1, true)
                     .setTextAlign(Layout.Alignment.ALIGN_CENTER).setDuration(2800).setTextSize(16)
-                    .setRounding(10).setText(result);
+                    .setRounding(16).setText(result);
             inlineResultHint = hint;
+            // IME transitions move the list without necessarily scrolling its adapter.
+            android.view.ViewTreeObserver.OnPreDrawListener follow = new android.view.ViewTreeObserver.OnPreDrawListener() {
+                float lastX = Float.NaN, lastY = Float.NaN;
+                @Override public boolean onPreDraw() {
+                    if (!hint.shown()) return true;
+                    if (contentView == null || !cell.isAttachedToWindow() || cell.getMessageObject() != anchorMessage) {
+                        hint.hide(false);
+                        return true;
+                    }
+                    float newX = glassHintCellX(cell, bounds.centerX());
+                    float newY = glassHintCellY(cell, below ? bounds.bottom : bounds.top);
+                    if (newX != lastX || newY != lastY) {
+                        lastX = newX;
+                        lastY = newY;
+                        hint.showAt(newX, newY, false);
+                    }
+                    return true;
+                }
+            };
+            hint.getViewTreeObserver().addOnPreDrawListener(follow);
             hint.setOnHiddenListener(() -> {
+                hint.getViewTreeObserver().removeOnPreDrawListener(follow);
                 AndroidUtilities.removeFromParent(hint);
                 if (inlineResultHint == hint) inlineResultHint = null;
             });
@@ -36565,7 +36591,7 @@ public class ChatActivity extends BaseFragment implements
                     popupLayout.addView(layout);
                 }
 
-                if (GroupedIconsView.useGroupedIcons()) {
+                if (GroupedIconsView.useGroupedIcons() && lastMessageMenuStatus.hasActions()) {
                     if (glassMenu && popupLayout.getItemsCount() > 0) {
                         popupLayout.addSectionBreak();
                     } else if (popupLayout.getItemsCount() > 0) {
@@ -36573,6 +36599,7 @@ public class ChatActivity extends BaseFragment implements
                     }
 
                     var groupedIconsView = new GroupedIconsView(getContext(), ChatActivity.this, selectedObject, this.lastMessageMenuStatus.allowReply, this.lastMessageMenuStatus.allowReplyPm, this.lastMessageMenuStatus.allowEdit, this.lastMessageMenuStatus.allowDelete, this.lastMessageMenuStatus.allowForward, this.lastMessageMenuStatus.allowCopy, this.lastMessageMenuStatus.allowCopyPhoto, this.lastMessageMenuStatus.allowCopyLink, this.lastMessageMenuStatus.allowCopyLinkPm);
+                    GroupedIconsView.styleActions(menuStyle, groupedIconsView.linearLayout, themeDelegate);
                     popupLayout.addView(groupedIconsView.linearLayout);
                 }
 
@@ -53183,10 +53210,40 @@ public class ChatActivity extends BaseFragment implements
             icons.add(R.drawable.msg_discussion);
         }
         // exteraless plugins: пункты плагинов в конце контекстного меню сообщения.
-        app.exteraless.plugins.menus.MenuInjector.fillMessageMenu(this, message, currentChat, currentUser, currentEncryptedChat, dialog_id, currentAccount, icons, items, options);
+        if (ChatsConfig.messageMenuPlugins.Bool()) app.exteraless.plugins.menus.MenuInjector.fillMessageMenu(this, message, currentChat, currentUser, currentEncryptedChat, dialog_id, currentAccount, icons, items, options);
         if (isFeedSearch()) {
             FeedMessageUtils.filterAllowedOptions(items, options, icons);
         }
+        // The list and the grouped toolbar must honor the same choices, including PM links.
+        for (int i = options.size() - 1; i >= 0; --i) {
+            boolean visible = switch (options.get(i)) {
+                case OPTION_REPLY -> ChatsConfig.messageMenuReply.Bool();
+                case OPTION_COPY -> ChatsConfig.messageMenuCopy.Bool();
+                case OPTION_FORWARD -> ChatsConfig.messageMenuForward.Bool();
+                case OPTION_EDIT -> ChatsConfig.messageMenuEdit.Bool();
+                case OPTION_DELETE -> ChatsConfig.messageMenuDelete.Bool();
+                case OPTION_PIN, OPTION_UNPIN -> ChatsConfig.messageMenuPin.Bool();
+                case oebtn_ask_ai -> ChatsConfig.messageMenuAskAi.Bool();
+                case OPTION_COPY_LINK, nkbtn_copy_link_in_pm -> NaConfig.INSTANCE.getShowCopyLink().Bool();
+                case OPTION_TRANSLATE, nkbtn_translate -> NekoConfig.showTranslate.Bool();
+                case nkbtn_translate_llm -> NaConfig.INSTANCE.getShowTranslateMessageLLM().Bool();
+                default -> true;
+            };
+            if (!visible) {
+                options.remove(i);
+                items.remove(i);
+                icons.remove(i);
+            }
+        }
+        allowCopy &= ChatsConfig.messageMenuCopy.Bool();
+        allowReply &= ChatsConfig.messageMenuReply.Bool();
+        allowReplyPm &= NaConfig.INSTANCE.getShowReplyInPrivate().Bool();
+        allowForward &= ChatsConfig.messageMenuForward.Bool();
+        allowEdit &= ChatsConfig.messageMenuEdit.Bool();
+        allowDelete &= ChatsConfig.messageMenuDelete.Bool();
+        allowCopyPhoto &= NaConfig.INSTANCE.getShowCopyPhoto().Bool();
+        allowCopyLink &= NaConfig.INSTANCE.getShowCopyLink().Bool();
+        allowCopyLinkPm &= NaConfig.INSTANCE.getShowCopyLink().Bool();
         this.lastMessageMenuStatus = new MessageMenuStatus(allowCopy, allowCopyPhoto, allowCopyLink, allowCopyLinkPm, allowDelete, allowEdit, allowReply, allowReplyPm, allowForward);
     }
 

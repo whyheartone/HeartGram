@@ -7,6 +7,13 @@ import android.content.Context;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.view.Gravity;
+import android.view.View;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
+import androidx.core.graphics.ColorUtils;
+import app.heartgram.settings.MessageMenuStyle;
+import app.exteraless.chats.ChatsConfig;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -52,7 +59,7 @@ public class GroupedIconsView extends FrameLayout {
     ) {
         super(context);
 
-        linearLayout = new LinearLayout(context);
+        linearLayout = new ActionBarRow(context);
         linearLayout.setOrientation(LinearLayout.HORIZONTAL);
         linearLayout.setGravity(Gravity.CENTER);
 
@@ -108,11 +115,38 @@ public class GroupedIconsView extends FrameLayout {
         if (allowEdit) {
             options.add(new OptionConfig(R.drawable.msg_edit, OPTION_EDIT));
         } else {
-            options.add(new OptionConfig(R.drawable.msg_forward_noquote, OPTION_FORWARD, OPTION_FORWARD_NOQUOTE, allowForward, allowForward));
+            options.add(new OptionConfig(R.drawable.msg_forward_noquote, OPTION_FORWARD, OPTION_FORWARD_NOQUOTE, allowForward, allowForward && NaConfig.INSTANCE.getShowNoQuoteForward().Bool()));
         }
 
         for (OptionConfig config : options) {
-            addOption(config);
+            if (config.isEnabled) addOption(config);
+        }
+    }
+
+    /** Drawn by its buttons, without the extra solid tile behind them. */
+    public static final class ActionBarRow extends LinearLayout {
+        private ActionBarRow(Context context) { super(context); }
+    }
+
+    public static void styleActions(MessageMenuStyle style, LinearLayout bar, Theme.ResourcesProvider resources) {
+        boolean round = ChatsConfig.messageMenuRoundBar.Bool();
+        int fill = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resources);
+        bar.setMinimumWidth(dp(48 * bar.getChildCount()));
+        int outer = dp(round ? 24 : 12);
+        bar.setBackground(Theme.createRoundRectDrawable(outer, style == MessageMenuStyle.GLASS || style == MessageMenuStyle.SEPARATE ? 0 : fill));
+        for (int i = 0; i < bar.getChildCount(); i++) {
+            View button = bar.getChildAt(i);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1f);
+            lp.setMargins(dp(1), dp(1), dp(1), dp(1));
+            button.setLayoutParams(lp);
+            if (!style.tiles()) continue;
+            int left = i == 0 || round ? outer : dp(5);
+            int right = i == bar.getChildCount() - 1 || round ? outer : dp(5);
+            GradientDrawable tile = new GradientDrawable();
+            tile.setColor(ColorUtils.blendARGB(fill, Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resources), .10f));
+            tile.setCornerRadii(new float[]{left,left,right,right,right,right,left,left});
+            button.setBackground(new RippleDrawable(
+                    ColorStateList.valueOf(Theme.getColor(Theme.key_listSelector, resources)), tile, null));
         }
     }
 
@@ -129,22 +163,15 @@ public class GroupedIconsView extends FrameLayout {
         imageView.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon), PorterDuff.Mode.MULTIPLY));
         ScaleStateListAnimator.apply(imageView, .1f, 1.5f);
 
-        var params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.setMargins(dp(6), dp(6), dp(6), dp(6));
-        imageView.setLayoutParams(params);
-
         linearLayout.addView(imageView);
-
-        if (config.isEnabled) {
-            imageView.setOnClickListener(v1 -> chatActivity.processSelectedOption(config.shortPressOptionId));
-            if (config.longPressOptionId != null && config.isLongClickEnabled) {
-                imageView.setOnLongClickListener(v1 -> {
-                    chatActivity.processSelectedOption(config.longPressOptionId);
-                    return true;
-                });
-            }
-        } else {
-            imageView.setAlpha(0.4f);
+        imageView.setOnClickListener(v -> chatActivity.processSelectedOption(config.shortPressOptionId));
+        if (config.longPressOptionId != null && config.isLongClickEnabled
+                && (config.longPressOptionId != OPTION_COPY_PHOTO_AS_STICKER || NaConfig.INSTANCE.getShowCopyAsSticker().Bool())
+                && (config.longPressOptionId != OPTION_COPY_PHOTO || NaConfig.INSTANCE.getShowCopyPhoto().Bool())) {
+            imageView.setOnLongClickListener(v -> {
+                chatActivity.processSelectedOption(config.longPressOptionId);
+                return true;
+            });
         }
     }
 

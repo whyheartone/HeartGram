@@ -225,10 +225,11 @@ def test_menu_adapter_binds_every_created_row(tmp_path):
     run_fixture(tmp_path, """
 class Fixture {
     static final int TYPE_PREVIEW=100, TYPE_CHECK=3, TYPE_SETTINGS=2, TYPE_HEADER=4;
+    static class ChatsConfig { static void ensureLoaded() {} }
     static class MessageMenuPreview {}
     record Action(String key) {}
     Action[] ACTIONS = new Action[SIZE];
-    int rowCount, preview, appearance, style, elevated, grouped, items, start, all;
+    int rowCount, preview, appearance, style, elevated, grouped, roundBar, items, start, all;
     int addRow(String... keys) { return rowCount++; }
     void updateRows() { java.util.Arrays.fill(ACTIONS, new Action("")); ROWS }
     int type(int position) { TYPES }
@@ -237,7 +238,7 @@ class Fixture {
     public static void main(String[] args) {
         Fixture f = new Fixture();
         f.updateRows();
-        assert f.rowCount == f.ACTIONS.length + 7;
+        assert f.rowCount == f.ACTIONS.length + 8;
         java.util.Map<Integer, Object> pool = new java.util.HashMap<>();
         for (int p=0; p<f.rowCount; ++p) f.bind(p, pool.computeIfAbsent(f.type(p), f::create));
         assert pool.size() == 4;

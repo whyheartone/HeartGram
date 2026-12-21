@@ -153,6 +153,8 @@ public class SimpleTextView extends View implements Drawable.Callback {
     public SimpleTextView(Context context) {
         super(context);
         textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        Typeface custom = app.heartgram.settings.FontLibrary.face(400, false);
+        if (custom != null) textPaint.setTypeface(custom);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
 

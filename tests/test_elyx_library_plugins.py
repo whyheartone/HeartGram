@@ -40,9 +40,9 @@ LIBRARY_FILES = {
         "        if PLUGINS_DIR not in path:\n"
         "            continue\n"
         "        if 'ElyxPlugins' in path:\n"
-        "            plugin_id = path.split('ElyxPlugins/')[1].split('/')[0]\n"
+        "            plugin_id = path.split('ElyxPlugins' + os.sep)[1].split(os.sep)[0]\n"
         "        else:\n"
-        "            plugin_id = os.path.splitext(path)[0].split('/')[-1]\n"
+        "            plugin_id = os.path.basename(os.path.splitext(path)[0])\n"
         "        if plugin_id == LIBRARY_ID:\n"
         "            continue\n"
         "        return plugin_id\n"
@@ -75,7 +75,7 @@ def _write_archive(path, files):
             archive.writestr(name, text)
 
 
-def test_library_frames_are_skipped_by_stack_based_plugin_ids(elyx, tmp_path):
+def test_library_frames_are_skipped_by_stack_based_plugin_ids(directory_links, elyx, tmp_path):
     plugins_dir = tmp_path / "plugins"
     plugins_dir.mkdir()
     archive_path = plugins_dir / f"{LIBRARY_ID}.elyx"

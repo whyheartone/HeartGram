@@ -306,6 +306,7 @@ public final class ChatTiles {
     }
 
     public static boolean isMenuTileChild(View v) {
+        if (v instanceof tw.nekomimi.nekogram.ui.components.GroupedIconsView.ActionBarRow) return false;
         if (v == null || v.getVisibility() == View.GONE || v instanceof ActionBarPopupWindow.GapView) {
             return false;
         }

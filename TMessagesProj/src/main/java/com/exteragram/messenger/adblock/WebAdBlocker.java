@@ -100,10 +100,15 @@ public class WebAdBlocker {
         }
         try {
             var requestType = AdBlockClient.getRequestType(request);
+            // Never replace a site's own bundles, authentication or API responses with empty bodies.
+            String host = request.getUrl().getHost();
+            if (host == null || host.equalsIgnoreCase(android.net.Uri.parse(sourceUrl).getHost())) return null;
+            boolean adHost = AdBlockClient.isStarterAdHost(host);
             var blockResult = AdBlock.getBlockResult(url, sourceUrl, requestType == null ? "other" : requestType);
             if (blockResult == null || !blockResult.isMatched()
-                    || (requestType == null && !blockResult.isImportant()
-                        && !AdBlockClient.isStarterAdHost(request.getUrl().getHost()))) {
+                    || (!adHost && !blockResult.isImportant() && (requestType == null
+                        || "xhr".equals(requestType) || "stylesheet".equals(requestType)
+                        || "font".equals(requestType) || "sub_frame".equals(requestType)))) {
                 return null;
             }
             var response = AdBlockClient.createBlockedResponse(requestType, blockResult);
@@ -152,8 +157,8 @@ public class WebAdBlocker {
                         return;
                     }
                     String css = hide.getHideCss();
-                    String script = hide.getInjectedScript();
-                    if ((css == null || css.isEmpty()) && (script == null || script.isEmpty())) return;
+                    // Scriptlets can alter fetch and break the page's own navigation.
+                    if (css == null || css.isEmpty()) return;
                     // Recheck the document inside WebView too: navigation can happen
                     // after the UI callback but before this JS is evaluated.
                     String flag = JSONObject.quote(bridgeName + "_cosmetics");
@@ -161,10 +166,8 @@ public class WebAdBlocker {
                             + "var current = new URL(location.href); target.hash = current.hash = '';"
                             + "if(target.href !== current.href || window[" + flag + "]) return;"
                             + "Object.defineProperty(window," + flag + ",{value:true});"
-                            + (css == null || css.isEmpty() ? "" :
-                               "var style=document.createElement('style'); style.textContent="
-                               + JSONObject.quote(css) + "; (document.head||document.documentElement).appendChild(style);")
-                            + (script == null ? "" : "\n" + script + "\n") + "})();";
+                            + "var style=document.createElement('style'); style.textContent="
+                            + JSONObject.quote(css) + "; (document.head||document.documentElement).appendChild(style);})();";
                     webView.post(() -> {
                         if (navigation.get() == generation && AdBlockManager.isActive()) {
                             webView.evaluateJavascript(js, null);

@@ -139,6 +139,7 @@ public final class InlineResults {
         if (everything || ChatsConfig.inlineMathCurrency.Bool()) {
             options.rates = new CachedRates(onRatesUpdated, account);
             options.localCurrency = localCurrency(account);
+            options.rubTarget = ChatsConfig.inlineMathRubTarget.String();
         }
         if (everything || ChatsConfig.inlineMathTimeZones.Bool()) {
             options.localZone = ZoneId.systemDefault();

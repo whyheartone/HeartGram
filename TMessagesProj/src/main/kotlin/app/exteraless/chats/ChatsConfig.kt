@@ -194,7 +194,27 @@ object ChatsConfig {
     @JvmField
     val inlineMathMeasureSystem = addConfig("OEChatsInlineMathMeasureSystem", ConfigItem.configTypeInt, 0)
 
+    @JvmField
+    val messageMenuReply = addConfig("OEChatsmessageMenuReply", ConfigItem.configTypeBool, true)
+    @JvmField
+    val messageMenuCopy = addConfig("OEChatsmessageMenuCopy", ConfigItem.configTypeBool, true)
+    @JvmField
+    val messageMenuForward = addConfig("OEChatsmessageMenuForward", ConfigItem.configTypeBool, true)
+    @JvmField
+    val messageMenuDelete = addConfig("OEChatsmessageMenuDelete", ConfigItem.configTypeBool, true)
+    @JvmField
+    val messageMenuEdit = addConfig("OEChatsmessageMenuEdit", ConfigItem.configTypeBool, true)
+    @JvmField
+    val messageMenuPin = addConfig("OEChatsmessageMenuPin", ConfigItem.configTypeBool, true)
+    @JvmField
+    val messageMenuPlugins = addConfig("OEChatsmessageMenuPlugins", ConfigItem.configTypeBool, true)
+    @JvmField
+    val messageMenuAskAi = addConfig("OEChatsmessageMenuAskAi", ConfigItem.configTypeBool, true)
+    @JvmField
+    val messageMenuRoundBar = addConfig("OEChatsmessageMenuRoundBar", ConfigItem.configTypeBool, false)
     /** Код валюты, пусто значит по номеру телефона. */
+    @JvmField
+    val inlineMathRubTarget = addConfig("OEChatsInlineMathRubTarget", ConfigItem.configTypeString, "USD")
     @JvmField
     val inlineMathTargetCurrency = addConfig("OEChatsInlineMathTargetCurrency", ConfigItem.configTypeString, "")
 

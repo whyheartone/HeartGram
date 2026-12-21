@@ -284,10 +284,10 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             viewLeft = dp(imageView.getVisibility() == VISIBLE ? textOffsetFromImage() : leftPadding);
         }
         if (subtitleView.getVisibility() == View.VISIBLE) {
-            int margin = heightDp > 50 ? 4 : 2;
-            viewTop = (height - textView.getTextHeight() - subtitleView.getTextHeight() - dp(margin)) / 2 + dp(1);
+            int margin = 2;
+            viewTop = (height - textView.getMeasuredHeight() - subtitleView.getMeasuredHeight() - dp(margin)) / 2;
             textView.layout(viewLeft, viewTop, viewLeft + textView.getMeasuredWidth(), viewTop + textView.getMeasuredHeight());
-            viewTop = viewTop + textView.getTextHeight() + dp(margin);
+            viewTop += textView.getMeasuredHeight() + dp(margin);
             subtitleView.layout(viewLeft, viewTop, viewLeft + subtitleView.getMeasuredWidth(), viewTop + subtitleView.getMeasuredHeight());
         } else {
             viewTop = (height - textView.getTextHeight()) / 2 + dp(1);

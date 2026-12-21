@@ -471,7 +471,6 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         message.peer_id = new TLRPC.TL_peerUser();
         message.peer_id.user_id = out ? 1 : self;
         MessageObject sample = new MessageObject(account, message, false, false);
-        sample.preview = true;
         sample.messageText = text;
         sample.resetLayout();
         return sample;

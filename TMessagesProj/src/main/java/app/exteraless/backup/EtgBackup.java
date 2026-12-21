@@ -433,6 +433,8 @@ public final class EtgBackup {
         integer(list, "inlineMeasureSystem", ChatsConfig.inlineMathMeasureSystem, 0, 2);
         bool(list, "inlineDegrees", ChatsConfig.inlineMathDegrees);
         bool(list, "inlineCurrencyBot", ChatsConfig.inlineMathCalcmula);
+        text(list, SECTION_EXTERA, "inlineRubTarget", ChatsConfig.inlineMathRubTarget,
+                code -> code.isEmpty() || "GRAM".equals(code) || app.exteraless.pillstack.ExchangeRates.isSupportedCurrency(code));
         text(list, SECTION_EXTERA, "inlineTargetCurrency", ChatsConfig.inlineMathTargetCurrency,
                 code -> code.isEmpty() || "GRAM".equals(code) || app.exteraless.pillstack.ExchangeRates.isSupportedCurrency(code));
         bool(list, "hideSendAsPeer", NekoConfig.hideSendAsChannel);
@@ -450,6 +452,15 @@ public final class EtgBackup {
         bool(list, "showHistoryButton", NekoConfig.showViewHistory);
         bool(list, "showReportButton", NekoConfig.showReport);
         bool(list, "showDetailsButton", NekoConfig.showMessageDetails);
+        bool(list, "messageMenuReply", ChatsConfig.messageMenuReply);
+        bool(list, "messageMenuCopy", ChatsConfig.messageMenuCopy);
+        bool(list, "messageMenuForward", ChatsConfig.messageMenuForward);
+        bool(list, "messageMenuDelete", ChatsConfig.messageMenuDelete);
+        bool(list, "messageMenuEdit", ChatsConfig.messageMenuEdit);
+        bool(list, "messageMenuPin", ChatsConfig.messageMenuPin);
+        bool(list, "messageMenuPlugins", ChatsConfig.messageMenuPlugins);
+        bool(list, "messageMenuAskAi", ChatsConfig.messageMenuAskAi);
+        bool(list, "messageMenuRoundBar", ChatsConfig.messageMenuRoundBar);
         bool(list, "groupMessageMenu", NaConfig.INSTANCE.getGroupedMessageMenu());
         bool(list, "extendedFramesPerSecond", ChatsConfig.extendedFramesPerSecond);
         bool(list, "cameraStabilization", ChatsConfig.cameraStabilization);

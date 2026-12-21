@@ -105,6 +105,7 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
 
         textView = new AnimatedEmojiSpan.TextViewEmojis(context);
         textView.setTypeface(AndroidUtilities.regular());
+        textView.setIncludeFontPadding(false);
         textView.setLines(1);
         textView.setSingleLine(true);
         textView.setGravity(Gravity.LEFT);

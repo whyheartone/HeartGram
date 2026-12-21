@@ -113,29 +113,30 @@ final class InlineCurrencies {
         return code != null ? code : WORDS.get(raw.toLowerCase(Locale.ROOT).replace('ё', 'е'));
     }
 
-    static String targetFor(String source, String local) {
-        return "RUB".equals(source) && "RUB".equals(local) ? "USD" : local;
+    static String targetFor(String source, String local, String rubTarget) {
+        if (!"RUB".equals(source) || !"RUB".equals(local)) return local;
+        return rubTarget == null || rubTarget.isEmpty() ? local : rubTarget;
     }
 
     /** The optional bot must respect the same destination as local conversions. */
-    static String botQuery(String query, String target) {
+    static String botQuery(String query, String target, String rubTarget) {
         if (query == null || target == null || TARGET.matcher(query).find()) return query;
         for (int i = 0; i < query.length();) {
             char c = query.charAt(i);
             if (Character.isLetter(c)) {
                 int start = i++;
                 while (i < query.length() && Character.isLetter(query.charAt(i))) i++;
-                if (target.equals(word(query.substring(start, i)))) return sameCurrencyQuery(query, target);
+                if (target.equals(word(query.substring(start, i)))) return sameCurrencyQuery(query, target, rubTarget);
             } else {
-                if (target.equals(symbol(c))) return sameCurrencyQuery(query, target);
+                if (target.equals(symbol(c))) return sameCurrencyQuery(query, target, rubTarget);
                 i++;
             }
         }
         return query + " to " + target;
     }
 
-    private static String sameCurrencyQuery(String query, String local) {
-        String to = targetFor(local, local);
+    private static String sameCurrencyQuery(String query, String local, String rubTarget) {
+        String to = targetFor(local, local, rubTarget);
         return local.equals(to) ? null : query + " to " + to;
     }
 

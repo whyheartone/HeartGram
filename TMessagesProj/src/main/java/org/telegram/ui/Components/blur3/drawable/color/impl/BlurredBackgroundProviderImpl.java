@@ -339,10 +339,17 @@ public class BlurredBackgroundProviderImpl {
 
     /** A hint (HintView2): dark in both themes for its white text, an even 1px stroke along the edge and the arrow. */
     public static BlurredBackgroundProvider hint(Theme.ResourcesProvider resourcesProvider) {
+        return hint(resourcesProvider, false);
+    }
+
+    public static BlurredBackgroundProvider hint(Theme.ResourcesProvider resourcesProvider, boolean inlineResult) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor((r, isDark) -> {
                 final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.82f : 0.76f;
                 final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
+                if (inlineResult && LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)) {
+                    return Theme.multAlpha(androidx.core.graphics.ColorUtils.blendARGB(colorBg, 0xFF101010, isDark ? .25f : .85f), .63f);
+                }
                 final int colorTarget = 0xFF282828;
                 return isDark ? Theme.multAlpha(0xFF111111, 0.9f) : solveSrcColor(colorBg, colorTarget, alpha);
             })

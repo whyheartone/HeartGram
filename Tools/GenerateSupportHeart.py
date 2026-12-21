@@ -91,7 +91,7 @@ def build():
     normals = [[x / math.sqrt(sum(y*y for y in vec)) for x in vec] for vec in normals]
 
     def section(points):
-        values = [value for point in points for value in point]
+        values = [0.0 if abs(value) < 1e-12 else value for point in points for value in point]
         return struct.pack(f">i{len(values)}f", len(values), *values)
 
     mesh = bytearray(section(positions) + section([(0, 0)]) + section(normals))

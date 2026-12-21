@@ -23,6 +23,7 @@ public final class InlineOptions {
     public boolean cyrillicLabels;
     public Rates rates;
     public String localCurrency;
+    public String rubTarget = "USD";
     /** Null turns time zones off. */
     public ZoneId localZone;
     /** Fixed clock for tests, null means the real one. */

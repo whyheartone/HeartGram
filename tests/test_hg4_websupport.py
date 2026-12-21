@@ -33,6 +33,7 @@ def test_webview_intercept_and_cosmetics(tmp_path):
     native = "com.exteragram.messenger.adblock.interop.NativeAdBlock"
     stubs = {
         "android.net.Uri": """public record Uri(String url) {
+            public static Uri parse(String url){return new Uri(url);}
             public String getHost(){ return java.net.URI.create(url).getHost(); }
             public String getPath(){ return java.net.URI.create(url).getPath(); }
             public String toString(){ return url; }
@@ -128,7 +129,8 @@ def test_webview_intercept_and_cosmetics(tmp_path):
                 AdBlock.build();
                 WebView web=new WebView();
                 WebAdBlocker ad=new WebAdBlocker(web);
-                var script=req(home+"bundle.js",false,"GET", Map.of());
+                String ads="https://ads.doubleclick.net/";
+                var script=req(ads+"bundle.js",false,"GET", Map.of());
                 check(ad.interceptRequest(script)==null && NativeAdBlock.hits==0,"no speculative source");
                 check(ad.interceptRequest(req(home,true,"GET",Map.of()))==null,"main document");
                 ad.onPageStarted(home);
@@ -136,13 +138,13 @@ def test_webview_intercept_and_cosmetics(tmp_path):
                     && NativeAdBlock.hits==0, "signed non-GET excluded");
                 check(ad.interceptRequest(req(home+"data",false,"GET",Map.of("accept","text/html")))==null,
                     "ambiguous text/html not a subdocument");
-                type("other");
+                check(ad.interceptRequest(req(home+"bundle.js",false,"GET", Map.of()))==null,"site script survives");
                 check(ad.interceptRequest(req(home+"payload.json",false,"GET",Map.of()))==null,
                     "JSON extension cannot imply script");
-                check(ad.interceptRequest(req(home+"apis",false,"GET",Map.of("aCCepT","application/json; q=1"))).status()==204,
+                check(ad.interceptRequest(req(ads+"apis",false,"GET",Map.of("aCCepT","application/json; q=1"))).status()==204,
                     "XHR JSON accept");
                 type("xhr");
-                check(ad.interceptRequest(req(home+"docs.js",false,"GET",Map.of("sec-fetch-dest","iframe"))).mime().equals("text/html"),
+                check(ad.interceptRequest(req(ads+"docs.js",false,"GET",Map.of("sec-fetch-dest","iframe"))).mime().equals("text/html"),
                     "fetch dest wins over extension");
                 type("sub_frame");
                 check(ad.interceptRequest(script).mime().equals("application/javascript"),"typed script stays protected");
@@ -150,9 +152,11 @@ def test_webview_intercept_and_cosmetics(tmp_path):
                 check(NativeAdBlock.source.equals(home),"top-level rule context");
                 check(ad.interceptRequest(req("https://ads.doubleclick.net/a",false,"GET",Map.of()))!=null, "starter ad host");
                 check(ad.interceptRequest(req("https://notdoubleclick.net/a",false,"GET",Map.of()))==null, "domain boundary");
-                check(ad.interceptRequest(req(home+"important",false,"GET",Map.of()))!=null, "important ambiguous");
-                check(ad.interceptRequest(req(home+"allow.js",false,"GET",Map.of()))==null, "engine exception honored");
-                check(ad.interceptRequest(req(home+"broken.js",false,"GET",Map.of()))==null, "optional failure open");
+                check(ad.interceptRequest(req(ads+"important",false,"GET",Map.of()))!=null, "important ambiguous");
+                check(ad.interceptRequest(req(ads+"allow.js",false,"GET",Map.of()))==null, "engine exception honored");
+                check(ad.interceptRequest(req(ads+"broken.js",false,"GET",Map.of()))==null, "optional failure open");
+                check(ad.interceptRequest(req("https://api.example/data",false,"GET",Map.of("accept","application/json")))==null,"third-party API");
+                check(ad.interceptRequest(req("https://id.example/login",false,"GET",Map.of("sec-fetch-dest","iframe")))==null,"embedded login");
                 check(ad.getBlockedCount()==5, "blocked count matches actual decisions");
                 AdBlockManager.active=false;
                 check(ad.interceptRequest(script)==null,"disabled");
@@ -176,7 +180,7 @@ def test_webview_intercept_and_cosmetics(tmp_path):
                 fresh.run();
                 check(NativeAdBlock.cosmeticHits==2 && web.evaluated.size()==1
                     && web.evaluated.get(0).contains("target.href !== current.href")
-                    && web.evaluated.get(0).contains(".ads"),"guarded cosmetic dedup");
+                    && !web.evaluated.get(0).contains("void 0;") && web.evaluated.get(0).contains(".ads"),"guarded cosmetic dedup");
                 System.exit(0);
             }
         }
