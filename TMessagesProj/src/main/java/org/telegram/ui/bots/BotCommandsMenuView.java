@@ -382,19 +382,37 @@ public class BotCommandsMenuView extends View implements Theme.Colorable {
             };
             NotificationCenter.listenEmojiLoading(description);
             description.setTypeface(AndroidUtilities.regular());
-            description.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+            description.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
             ThemeBind.textColor(description, Theme.key_windowBackgroundWhiteBlackText);
             description.setTag(Theme.key_windowBackgroundWhiteBlackText);
             description.setMaxLines(2);
             description.setEllipsize(TextUtils.TruncateAt.END);
-            addView(description, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL, 0, 0, AndroidUtilities.dp(8), 0));
+            LinearLayout.LayoutParams labelParams = LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL);
+            labelParams.setMarginEnd(AndroidUtilities.dp(8));
+            addView(description, labelParams);
 
             command = new TextView(context);
             command.setTypeface(AndroidUtilities.regular());
-            command.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            command.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            command.setSingleLine(true);
+            command.setEllipsize(TextUtils.TruncateAt.END);
+            command.setTextDirection(View.TEXT_DIRECTION_LTR);
             ThemeBind.textColor(command, Theme.key_windowBackgroundWhiteGrayText);
             command.setTag(Theme.key_windowBackgroundWhiteGrayText);
             addView(command, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0f, Gravity.CENTER_VERTICAL));
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                int available = Math.max(0, MeasureSpec.getSize(widthMeasureSpec)
+                        - getPaddingLeft() - getPaddingRight() - AndroidUtilities.dp(8));
+                int limit = available / 2;
+                if (command.getMaxWidth() != limit) command.setMaxWidth(limit);
+            } else if (command.getMaxWidth() != Integer.MAX_VALUE) {
+                command.setMaxWidth(Integer.MAX_VALUE);
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         }
 
         public String getCommand() {

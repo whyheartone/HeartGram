@@ -1698,7 +1698,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
 
     public int getStyleHeight() {
         if (currentStyle == STYLE_AUDIO_PLAYER && miniPlayer != null && ExteraConfig.getNewPlayerStyle() && app.exteraless.player.Md3Player.miniEnabled()) {
-            return MiniPlayerUiHelper.HEIGHT_DP;
+            return miniPlayer.getHeightDp();
         }
         return currentStyle == STYLE_INACTIVE_GROUP_CALL ? 48 : 36;
     }

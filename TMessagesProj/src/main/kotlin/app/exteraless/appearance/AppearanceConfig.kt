@@ -553,6 +553,10 @@ object AppearanceConfig {
     val immersiveDrawerAnimation =
         addConfig("OEAppearanceImmersiveDrawer", ConfigItem.configTypeBool, false)
 
+    /** 0 follows the date; 1 retains the original icons; 2–4 select a season. */
+    @JvmField
+    val drawerIconSet = addConfig("HGDrawerIconSet", ConfigItem.configTypeInt, 1)
+
     /** Порядок и видимость пунктов бокового меню, сериализованный список id. */
     @JvmField
     val mainMenuLayout =

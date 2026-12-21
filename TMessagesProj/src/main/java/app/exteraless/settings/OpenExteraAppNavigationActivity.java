@@ -21,14 +21,13 @@ import app.exteraless.utils.UtilsConfig;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
-import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
-import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
-import org.telegram.ui.ActionBar.AlertDialog;
+import app.exteraless.drawer.DrawerIconSet;
+import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
@@ -58,6 +57,7 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
 
     // id строк-настроек. Отрицательные, чтобы не пересечься с id пунктов меню,
     // которые совпадают с id самих MainMenuItem.
+    private static final int ID_DRAWER_ICONS = -113;
     private static final int ID_TABLET_MODE = -101;
     private static final int ID_BACK_ANIMATION = -102;
     private static final int ID_BOTTOM_NAVIGATION_BAR = -106;
@@ -189,6 +189,8 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
         if (AppearanceConfig.navigationDrawer()) {
             items.add(UItem.asCheck(ID_IMMERSIVE, getString(R.string.OENavigationDrawerImmersive))
                     .setChecked(AppearanceConfig.immersiveDrawerAnimation()));
+            items.add(UItem.asButton(ID_DRAWER_ICONS, getString(R.string.HGDrawerIconSet),
+                    getString(DrawerIconSet.label(DrawerIconSet.current()))));
         }
         items.add(UItem.asShadow(getString(R.string.OENavigationDrawerInfo)));
 
@@ -251,7 +253,7 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
         if (info == null) {
             return UItem.asButton(id, R.drawable.msg_block, getString(R.string.OEMainMenuDivider));
         }
-        return UItem.asButton(id, info.iconRes(), info.text());
+        return UItem.asButton(id, DrawerIconSet.icon(id, info.iconRes()), info.text());
     }
 
     private View createIntensitySlider() {
@@ -271,12 +273,12 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
     private static final int[] LINK_IDS = {
             ID_TABLET_MODE, ID_BACK_ANIMATION, ID_PREDICTIVE_INTENSITY, ID_BOTTOM_NAVIGATION_BAR,
             ID_HIDE_TAB_TITLES, ID_HIDE_CONTACTS_TAB, ID_HIDE_CALLS_TAB, ID_HIDE_PROFILE_TAB,
-            ID_DRAWER, ID_IMMERSIVE, ID_ALWAYS_DOWNLOADS
+            ID_DRAWER, ID_IMMERSIVE, ID_ALWAYS_DOWNLOADS, ID_DRAWER_ICONS
     };
     private static final String[] LINK_KEYS = {
             "tabletMode", "backAnimation", "predictiveBackIntensity", "bottomNavigationBar",
             "MainTabsHideTitles", "MainTabsHideContacts", "MainTabsHideCallsSettings", "MainTabsHideProfile",
-            "navigationDrawer", "immersiveDrawerAnimation", "AlwaysShowDownloadIcon"
+            "navigationDrawer", "immersiveDrawerAnimation", "AlwaysShowDownloadIcon", "drawerIconSet"
     };
 
     private static String linkKey(int id) {
@@ -326,7 +328,7 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
         final int id = item.id;
 
         if (id == ID_TABLET_MODE) {
-            showChoice(getString(R.string.OETabletMode), tabletModes(),
+            showChoice(view, tabletModes(),
                     NekoConfig.tabletMode.Int(), which -> {
                         NekoConfig.tabletMode.setConfigInt(which);
                         update();
@@ -334,7 +336,7 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
             return;
         }
         if (id == ID_BOTTOM_NAVIGATION_BAR) {
-            showChoice(getString(R.string.OEBottomNavigationBarMode), bottomNavigationModes(),
+            showChoice(view, bottomNavigationModes(),
                     MainTabsLayout.getBottomNavigationMode(), which -> {
                         MainTabsLayout.setBottomNavigationMode(which);
                         if (which == MainTabsLayout.BOTTOM_NAVIGATION_MODE_FLOATING) {
@@ -351,18 +353,24 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
             return;
         }
         if (id == ID_BACK_ANIMATION) {
-            showChoice(getString(R.string.OEBackAnimation), backAnimations(),
+            showChoice(view, backAnimations(),
                     NaConfig.INSTANCE.getBackAnimationStyle().Int(), which -> {
                         NaConfig.INSTANCE.getBackAnimationStyle().setConfigInt(which);
-                        // Пружинные переходы не работают с выключенными анимациями
-                        // интерфейса, поэтому их взводим принудительно.
-                        if (which == BACK_ANIMATION_SPRING) {
-                            MessagesController.getGlobalMainSettings().edit()
-                                    .putBoolean("view_animations", true).apply();
-                            SharedConfig.setAnimationsEnabled(true);
-                        }
                         update();
                     });
+            return;
+        }
+        if (id == ID_DRAWER_ICONS) {
+            ItemOptions options = ItemOptions.makeOptions(this, view);
+            int selected = DrawerIconSet.current();
+            for (int i = 0; i < DrawerIconSet.COUNT; i++) {
+                final int choice = i;
+                options.addChecked(i == selected, DrawerIconSet.menuIcon(i), getString(DrawerIconSet.label(i)), () -> {
+                    AppearanceConfig.drawerIconSet.setConfigInt(choice);
+                    update();
+                });
+            }
+            options.show();
             return;
         }
         if (id == ID_DRAWER) {
@@ -507,17 +515,15 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
         getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
     }
 
-    private void showChoice(String title, CharSequence[] options, int selected,
+    private void showChoice(View anchor, CharSequence[] choices, int selected,
                             Utilities.Callback<Integer> onSelected) {
-        if (getParentActivity() == null) {
-            return;
+        final ItemOptions popup = ItemOptions.makeOptions(this, anchor);
+        final int current = clamp(selected, choices.length);
+        for (int i = 0; i < choices.length; i++) {
+            final int choice = i;
+            popup.addChecked(i == current, choices[i], () -> onSelected.run(choice));
         }
-        final org.telegram.ui.ActionBar.AlertDialog.Builder builder =
-                new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity());
-        builder.setTitle(title);
-        builder.setItems(options, (dialog, which) -> onSelected.run(which));
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
+        popup.show();
     }
 
     private static ConfigItem mainTabConfig(int id) {
@@ -564,9 +570,6 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
                 getString(R.string.OEBottomNavigationModeFloating),
         };
     }
-
-    /** Значение NaConfig.backAnimationStyle, соответствующее пружинным переходам. */
-    private static final int BACK_ANIMATION_SPRING = 1;
 
     private CharSequence[] backAnimations() {
         if (android.os.Build.VERSION.SDK_INT < 34) {

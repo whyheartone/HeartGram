@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="HGDrawerIconSet">Набор иконок</string>
+    <string name="HGDrawerIconsAuto">Зависит от даты</string>
+    <string name="HGDrawerIconsDefault">По умолчанию</string>
+    <string name="HGDrawerIconsWinter">Новый год</string>
+    <string name="HGDrawerIconsValentine">День св. Валентина</string>
+    <string name="HGDrawerIconsHalloween">Хэллоуин</string>
+</resources>

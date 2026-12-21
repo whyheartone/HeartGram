@@ -402,7 +402,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         playerLayout.addOwnView(moreButton);
 
         headerTitle = new TextView(context);
-        headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         headerTitle.setTypeface(AndroidUtilities.bold());
         headerTitle.setSingleLine(true);
         headerTitle.setEllipsize(TextUtils.TruncateAt.END);
@@ -410,7 +410,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         playerLayout.addOwnView(headerTitle);
 
         headerSubtitle = new TextView(context);
-        headerSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        headerSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         headerSubtitle.setTypeface(AndroidUtilities.regular());
         headerSubtitle.setSingleLine(true);
         headerSubtitle.setEllipsize(TextUtils.TruncateAt.END);
@@ -2519,6 +2519,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         float coverTop;
         float coverSize;
         int headerBottom;
+        int headerHeight;
         int compactCoverSize;
         int textWidth;
         int stageTop;
@@ -2617,15 +2618,19 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             if (wasLandscape != landscape) {
                 post(MusicPlayerSheet.this::syncCanvas);
             }
+            final int headerTextWidth = Math.max(0, contentWidth - dp(SIDE_DP + ICON_BUTTON_DP + ICON_GAP_DP) * 2);
+            final int widthSpec = MeasureSpec.makeMeasureSpec(headerTextWidth, MeasureSpec.EXACTLY);
+            final int lineSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+            headerTitle.measure(widthSpec, lineSpec);
+            headerSubtitle.measure(widthSpec, lineSpec);
+            final int linesHeight = headerTitle.getMeasuredHeight()
+                    + (headerSubtitle.getVisibility() == GONE ? 0 : headerSubtitle.getMeasuredHeight());
+            headerHeight = Math.max(dp(HEADER_HEIGHT_DP), linesHeight + dp(4));
             computeGeometry(height - (imeVisible ? 0 : getNavigationBottomInset()));
-            final int W = contentWidth;
             final int P = paneWidth;
             final int icon = dp(ICON_BUTTON_DP);
             measureExact(collapseButton, icon, icon);
             measureExact(moreButton, icon, icon);
-            final int headerTextWidth = W - dp(SIDE_DP + ICON_BUTTON_DP + ICON_GAP_DP) * 2;
-            measureExact(headerTitle, headerTextWidth, dp(22));
-            measureExact(headerSubtitle, headerTextWidth, dp(18));
             measureExact(coverView, width, height);
             final int heartSpace = profileButton.getVisibility() != GONE ? dp(ICON_BUTTON_DP + ICON_GAP_DP) : 0;
             final int textWidth = P - dp(SIDE_DP) * 2 - heartSpace;
@@ -2689,7 +2694,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             paneWidth = stageWidth = contentWidth;
             final int W = contentWidth;
             final int controlsHeight = dp(PlayerControlsView.getHeightDp());
-            headerBottom = contentTop + dp(HEADER_HEIGHT_DP);
+            headerBottom = contentTop + headerHeight;
             stageTop = headerBottom + dp(COMPACT_GAP_DP);
             final int fullCover = W - dp(SIDE_DP) * 2;
             final int coverTopMin = headerBottom + dp(COVER_GAP_DP);
@@ -2719,7 +2724,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             stageLeft = contentLeft;
             stageWidth = keyboardLayout ? contentWidth : stagePaneWidth;
             final int controlsHeight = dp(PlayerControlsView.getHeightDp());
-            headerBottom = contentTop + dp(HEADER_HEIGHT_DP);
+            headerBottom = contentTop + headerHeight;
             stageTop = headerBottom + dp(COMPACT_GAP_DP);
             final int bottom = height - dp(BOTTOM_PADDING_DP);
             toolbarTop = bottom - dp(TOOLBAR_HEIGHT_DP);
@@ -2749,15 +2754,15 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             final int left = paneLeft + dp(SIDE_DP);
             final int right = paneLeft + paneWidth - dp(SIDE_DP);
             final int icon = dp(ICON_BUTTON_DP);
-            final int headerButtonTop = contentTop + (dp(HEADER_HEIGHT_DP) - icon) / 2;
+            final int headerButtonTop = contentTop + (headerHeight - icon) / 2;
             place(collapseButton, headerLeft, headerButtonTop);
             place(moreButton, headerRight - icon, headerButtonTop);
             final int textLeft = headerLeft + icon + dp(ICON_GAP_DP);
             if (headerSubtitle.getVisibility() == GONE) {
-                place(headerTitle, textLeft, contentTop + (dp(HEADER_HEIGHT_DP) - headerTitle.getMeasuredHeight()) / 2);
+                place(headerTitle, textLeft, contentTop + (headerHeight - headerTitle.getMeasuredHeight()) / 2);
             } else {
                 final int block = headerTitle.getMeasuredHeight() + headerSubtitle.getMeasuredHeight();
-                final int textTop = contentTop + (dp(HEADER_HEIGHT_DP) - block) / 2;
+                final int textTop = contentTop + (headerHeight - block) / 2;
                 place(headerTitle, textLeft, textTop);
                 place(headerSubtitle, textLeft, textTop + headerTitle.getMeasuredHeight());
             }

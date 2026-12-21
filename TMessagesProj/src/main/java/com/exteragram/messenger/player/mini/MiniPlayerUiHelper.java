@@ -96,8 +96,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
     private static final float SWAP_FADE_IN_DELAY = 0.15f;
     private static final int TEXT_LEFT_DP = PADDING_DP + COVER_SIZE_DP + 8;
     private static final int TEXT_RIGHT_DP = PADDING_DP + BUTTON_SIZE_DP * 3 + 8;
-    private static final int TITLE_TOP_DP = 6;
-    private static final int SUBTITLE_TOP_DP = 24;
+    private final int titleHeightPx, subtitleHeightPx, heightDp;
     private static final int SKIP_ICON_DP = 16;
     private static final int PLAY_ICON_DP = 14;
     private static final int PLACEHOLDER_ICON_DP = 20;
@@ -212,7 +211,6 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
         resolveColors();
 
         coverView = new CoverView(context, receiver -> requestCoverColors());
-        host.addView(coverView, LayoutHelper.createFrame(COVER_SIZE_DP, COVER_SIZE_DP, Gravity.TOP | Gravity.LEFT, PADDING_DP, PADDING_DP, 0, 0));
 
         titleView = new AudioPlayerAlert.ClippingTextViewSwitcher(context) {
             @Override
@@ -220,7 +218,6 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
                 return createLine(context, 14, true);
             }
         };
-        host.addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 20, Gravity.TOP | Gravity.LEFT, TEXT_LEFT_DP, TITLE_TOP_DP, TEXT_RIGHT_DP, 0));
 
         subtitleView = new AudioPlayerAlert.ClippingTextViewSwitcher(context) {
             @Override
@@ -228,7 +225,13 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
                 return createLine(context, 13, false);
             }
         };
-        host.addView(subtitleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 18, Gravity.TOP | Gravity.LEFT, TEXT_LEFT_DP, SUBTITLE_TOP_DP, TEXT_RIGHT_DP, 0));
+        titleHeightPx = lineHeight(titleView.getTextView());
+        subtitleHeightPx = lineHeight(subtitleView.getTextView());
+        final int contentHeight = titleHeightPx + subtitleHeightPx + dp(4);
+        heightDp = Math.max(HEIGHT_DP, (int) Math.ceil(contentHeight / AndroidUtilities.density));
+        host.addView(coverView, LayoutHelper.createFrame(COVER_SIZE_DP, COVER_SIZE_DP, Gravity.TOP | Gravity.LEFT, PADDING_DP, (heightDp - COVER_SIZE_DP) / 2f, 0, 0));
+        host.addView(titleView, lineParams(titleHeightPx, textTop(true)));
+        host.addView(subtitleView, lineParams(subtitleHeightPx, textTop(true) + titleHeightPx));
 
         prevButton = new RLottieImageView(context);
         prevButton.setScaleType(ImageView.ScaleType.CENTER);
@@ -366,19 +369,41 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
         return new ExpressiveStateDrawable(RING_RADIUS_DP).setInset(BUTTON_SIZE_DP / 2f - RING_RADIUS_DP);
     }
 
-    private static FrameLayout.LayoutParams createSlot(int slot) {
-        final int right = PADDING_DP + BUTTON_SIZE_DP * (2 - slot);
-        return LayoutHelper.createFrame(BUTTON_SIZE_DP, BUTTON_SIZE_DP, Gravity.TOP | Gravity.RIGHT, 0, (HEIGHT_DP - BUTTON_SIZE_DP) / 2f, right, 0);
+    public int getHeightDp() {
+        return heightDp;
     }
 
-    private TextView createLine(Context context, int textSizeDp, boolean title) {
+    private static int lineHeight(TextView line) {
+        final Paint.FontMetricsInt fm = line.getPaint().getFontMetricsInt();
+        return Math.max(line.getLineHeight(), fm.bottom - fm.top)
+                + line.getCompoundPaddingTop() + line.getCompoundPaddingBottom();
+    }
+
+    private int textTop(boolean showArtist) {
+        return (AndroidUtilities.dp2(heightDp) - titleHeightPx - (showArtist ? subtitleHeightPx : 0)) / 2;
+    }
+
+    private static FrameLayout.LayoutParams lineParams(int height, int top) {
+        final FrameLayout.LayoutParams lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                Gravity.TOP | Gravity.LEFT, TEXT_LEFT_DP, 0, TEXT_RIGHT_DP, 0);
+        lp.height = height;
+        lp.topMargin = top;
+        return lp;
+    }
+
+    private FrameLayout.LayoutParams createSlot(int slot) {
+        final int right = PADDING_DP + BUTTON_SIZE_DP * (2 - slot);
+        return LayoutHelper.createFrame(BUTTON_SIZE_DP, BUTTON_SIZE_DP, Gravity.TOP | Gravity.RIGHT, 0, (heightDp - BUTTON_SIZE_DP) / 2f, right, 0);
+    }
+
+    private TextView createLine(Context context, int textSizeSp, boolean title) {
         final TextView textView = new TextView(context);
         textView.setMaxLines(1);
         textView.setLines(1);
         textView.setSingleLine(true);
         textView.setEllipsize(TextUtils.TruncateAt.END);
         textView.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, textSizeDp);
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSizeSp);
         textView.setTextColor(title ? titleColor : subtitleColor);
         textView.setTypeface(title ? AndroidUtilities.bold() : AndroidUtilities.regular());
         return textView;
@@ -502,7 +527,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
         subtitleView.setVisibility(showArtist ? View.VISIBLE : View.GONE);
         final int leftMargin = dp(hideCover ? PADDING_DP + 6 : TEXT_LEFT_DP);
         final FrameLayout.LayoutParams tlp = (FrameLayout.LayoutParams) titleView.getLayoutParams();
-        final int targetTop = dp(showArtist ? TITLE_TOP_DP : (HEIGHT_DP - 20) / 2);
+        final int targetTop = textTop(showArtist);
         if (tlp.leftMargin != leftMargin || tlp.topMargin != targetTop) {
             tlp.leftMargin = leftMargin;
             tlp.topMargin = targetTop;
@@ -712,14 +737,14 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
         final int shrink = getSwipeShrink();
         float translation = shrink;
         if (swipeClosing) {
-            final float full = dp(HEIGHT_DP);
+            final float full = dp(heightDp);
             translation = full - (full - collapseFrom) * getEntryVisibility();
             host.postInvalidateOnAnimation();
         }
         if (translation <= 0f) {
             return -1;
         }
-        final float progress = Utilities.clamp01((swipeClosing ? collapseFrom : shrink) / (dp(HEIGHT_DP) * SWIPE_MAX_SHRINK));
+        final float progress = Utilities.clamp01((swipeClosing ? collapseFrom : shrink) / (dp(heightDp) * SWIPE_MAX_SHRINK));
         final float alpha = (1f - SWIPE_FADE * progress) * (swipeClosing ? 1f - swipeCollapse : 1f);
         final int save = canvas.saveLayerAlpha(0, 0, host.getMeasuredWidth(), host.getMeasuredHeight(), (int) (0xFF * alpha));
         canvas.translate(0, -translation);
@@ -750,7 +775,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
         if (swipeOffset <= 0f) {
             return 0;
         }
-        final float max = dp(HEIGHT_DP) * SWIPE_MAX_SHRINK;
+        final float max = dp(heightDp) * SWIPE_MAX_SHRINK;
         return Math.round(max * (float) Math.tanh(swipeOffset / (SWIPE_RESISTANCE * max)));
     }
 

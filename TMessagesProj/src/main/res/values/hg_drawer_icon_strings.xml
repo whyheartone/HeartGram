@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="HGDrawerIconSet">Icon set</string>
+    <string name="HGDrawerIconsAuto">By date</string>
+    <string name="HGDrawerIconsDefault">Default</string>
+    <string name="HGDrawerIconsWinter">New Year</string>
+    <string name="HGDrawerIconsValentine">Valentine’s Day</string>
+    <string name="HGDrawerIconsHalloween">Halloween</string>
+</resources>

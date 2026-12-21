@@ -13,6 +13,7 @@ import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
+import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.RecyclerListView;
 
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
@@ -81,65 +82,44 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
         designDividerRow = addRow();
     }
 
-    /**
-     * У экстеры корневой экран устроен так: actionBar не занимает места и прозрачен,
-     * пока список не прокручен, поэтому логотип стоит выше (в 12.9.0 верх логотипа
-     * y=242 при низе actionBar 283). Заголовок проявляется вместе с фоном шапки.
-     */
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
     @Override
     public View createView(Context context) {
         View view = super.createView(context);
         getMessagesController().getContentSettings(null);
-        if (actionBar != null && fragmentView instanceof android.widget.FrameLayout) {
-            // 1:1 с MainPreferencesActivity.createView из 12.9.0.
-            actionBar.setBackground(null);
-            actionBar.setCastShadows(false);
-            actionBar.setAddToContainer(false);
-            if (actionBar.getTitleTextView() != null) {
-                actionBar.getTitleTextView().setAlpha(0f);
-            }
-            ((android.widget.FrameLayout) fragmentView).addView(actionBar,
-                    org.telegram.ui.Components.LayoutHelper.createFrame(
-                            org.telegram.ui.Components.LayoutHelper.MATCH_PARENT,
-                            org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT,
-                            android.view.Gravity.TOP));
-        }
-        if (actionBar != null) {
-            final org.telegram.ui.ActionBar.ActionBarMenu menu = actionBar.createMenu();
-            menu.addItem(MENU_SEARCH, R.drawable.outline_header_search, getResourceProvider());
-            actionBar.setActionBarMenuOnItemClick(new org.telegram.ui.ActionBar.ActionBar.ActionBarMenuOnItemClick() {
-                @Override
-                public void onItemClick(int id) {
-                    if (id == -1) {
-                        finishFragment();
-                    } else if (id == MENU_CLOUD) {
-                        presentFragment(new OpenExteraCloudActivity());
-                    } else if (id == MENU_SEARCH) {
-                        showSettingsSearchDialog();
-                    }
+        // Let the fragment install the same back/search pills and system insets as the other glass screens.
+        simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
+        simpleActionBar.setTitle(getActionBarTitle());
+        simpleActionBar.getTitleTextView().setAlpha(0f);
+        simpleActionBar.createMenu().addItem(MENU_SEARCH, R.drawable.outline_header_search, getResourceProvider())
+                .setContentDescription(getString(R.string.Search));
+        simpleActionBar.setActionBarMenuOnItemClick(new org.telegram.ui.ActionBar.ActionBar.ActionBarMenuOnItemClick() {
+            @Override
+            public void onItemClick(int id) {
+                if (id == -1) {
+                    finishFragment();
+                } else if (id == MENU_CLOUD) {
+                    presentFragment(new OpenExteraCloudActivity());
+                } else if (id == MENU_SEARCH) {
+                    showSettingsSearchDialog();
                 }
-            });
-        }
+            }
+        });
+        listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
+                View hero = layoutManager.findViewByPosition(aboutRow);
+                float alpha = hero == null ? 1f : Math.max(0f, Math.min(1f,
+                        (simpleActionBar.getBottom() - (recyclerView.getTop() + hero.getBottom()))
+                        / (float) org.telegram.messenger.AndroidUtilities.dp(18)));
+                simpleActionBar.getTitleTextView().setAlpha(alpha);
+            }
+        });
         return view;
-    }
-
-    /**
-     * Базовый класс в onInsets обнуляет верхний отступ списка. Нам он нужен: actionBar
-     * прозрачный и не занимает места, поэтому без отступа контент уезжает под строку
-     * состояния и логотип срезает.
-     */
-    /** Блюр-подложка NagramX закрывает верх логотипа; у экстеры её нет. */
-    @Override
-    protected boolean needActionBarBlur() {
-        return false;
-    }
-
-    @Override
-    public void onInsets(int left, int top, int right, int bottom) {
-        if (listView != null) {
-            listView.setPadding(0, top, 0, bottom);
-            listView.setClipToPadding(false);
-        }
     }
 
     @Override
@@ -215,6 +195,24 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
 
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+            if (viewType == TYPE_SETTINGS) {
+                // Both text columns occupy the same vertical band. Cap the end column against
+                // the measured row, not the physical display (split screen and large text).
+                TextSettingsCell cell = new TextSettingsCell(mContext, getResourceProvider()) {
+                    @Override
+                    protected void onMeasure(int widthSpec, int heightSpec) {
+                        int available = MeasureSpec.getSize(widthSpec) - org.telegram.messenger.AndroidUtilities.dp(74);
+                        getValueTextView().setMaxWidth(Math.max(1, available * 3 / 5));
+                        super.onMeasure(widthSpec, heightSpec);
+                    }
+                };
+                cell.setBetterLayout(true);
+                cell.getTextView().setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16);
+                cell.getValueTextView().setTextSize(cell.getTextView().getTextSize());
+                cell.setLayoutParams(new RecyclerView.LayoutParams(
+                        RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT));
+                return new RecyclerListView.Holder(cell);
+            }
             if (viewType == TYPE_ABOUT) {
                 AboutHeaderCell view = new AboutHeaderCell(mContext);
                 view.setOnLogoClickListener(v -> showDialog(new app.exteraless.updater.UpdaterSheet(OpenExteraSettingsActivity.this)));
@@ -258,24 +256,22 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
                         cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
                     } else if (position == otherRow) {
                         cell.setTextAndIcon(getString(R.string.OpenExteraOther), R.drawable.msg_fave, false);
-                    } else if (position == channelRow) {
-                        cell.setTextAndValueAndIcon(getString(R.string.ProfileChannel),
-                                "@heartgramclient", R.drawable.msg_channel, true);
-                    } else if (position == sourceRow) {
-                        cell.setTextAndValueAndIcon(getString(R.string.OpenExteraSource),
-                                "GitHub", R.drawable.msg_language, false);
-                    } else if (position == designerRow) {
-                        cell.setTextAndValueAndIcon(getString(R.string.OpenExteraDesigner),
-                                "GitHub", R.drawable.msg_language, true);
-                    } else if (position == designStudioRow) {
-                        cell.setTextAndValueAndIcon(getString(R.string.OpenExteraDesignStudio),
-                                "GitHub", R.drawable.msg_language, false);
                     }
                     // ВАЖНО: только после setTextAndIcon* — они сбрасывают imageLeft в 16dp.
                     // Метрики сняты с 12.9.0 (420 dpi): иконка 88px от края экрана, текст 219px,
                     // то есть 21dp и 71dp вместо дефолтных 16dp и 58dp.
                     cell.setImageLeft(21);
                     cell.setOffsetFromImage(71);
+                    break;
+                }
+                case TYPE_SETTINGS: {
+                    TextSettingsCell cell = (TextSettingsCell) holder.itemView;
+                    final boolean channel = position == channelRow;
+                    final int title = channel ? R.string.ProfileChannel : position == sourceRow ? R.string.OpenExteraSource
+                            : position == designerRow ? R.string.OpenExteraDesigner : R.string.OpenExteraDesignStudio;
+                    cell.setTextAndValue(getString(title), channel ? "@heartgramclient" : "GitHub",
+                            false, channel || position == designerRow, true);
+                    cell.setIcon(channel ? R.drawable.msg_channel : R.drawable.msg_language);
                     break;
                 }
                 case TYPE_INFO_PRIVACY: {
@@ -292,7 +288,7 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
 
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
-            return holder.getItemViewType() == TYPE_TEXT;
+            return holder.getItemViewType() == TYPE_TEXT || holder.getItemViewType() == TYPE_SETTINGS;
         }
 
         @Override
@@ -308,6 +304,9 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
                 return TYPE_SHADOW;
             } else if (position == designDividerRow) {
                 return TYPE_INFO_PRIVACY;
+            }
+            if (position == channelRow || position == sourceRow || position == designerRow || position == designStudioRow) {
+                return TYPE_SETTINGS;
             }
             return TYPE_TEXT;
         }

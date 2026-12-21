@@ -407,6 +407,7 @@ public final class EtgBackup {
         bool(list, "customThemes", AppearanceConfig.customThemes);
         bool(list, "glassMessageMenu", AppearanceConfig.glassMessageMenu);
         bool(list, "navigationDrawer", AppearanceConfig.navigationDrawer);
+        integer(list, "hgDrawerIconSet", AppearanceConfig.drawerIconSet, 0, 4);
         bool(list, "immersiveDrawerAnimation", AppearanceConfig.immersiveDrawerAnimation);
         bool(list, "showFeedTab", AppearanceConfig.showFeedTab);
         bool(list, "showTelegramNewsTab", AppearanceConfig.showTelegramNewsTab);
@@ -517,7 +518,7 @@ public final class EtgBackup {
 
         floatToInt(list, "avatarCorners", AppearanceConfig.avatarCorners, 0, 28, 1f);
         floatToInt(list, "sectionRadius", AppearanceConfig.sectionRadius, 0, 28, 1f);
-        floatToInt(list, "predictiveBackIntensity", UtilsConfig.predictiveBackIntensity, 0, 5, 100f);
+        floatToInt(list, "predictiveBackIntensity", UtilsConfig.predictiveBackIntensity, 0, 2, 100f);
         floatToInt(list, "flashWarmth", ChatsConfig.flashWarmth, 0, 1, 100f);
         floatToInt(list, "flashIntensity", ChatsConfig.flashIntensity, 0, 1, 100f);
 

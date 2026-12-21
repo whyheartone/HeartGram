@@ -65,6 +65,7 @@ public class DrawerMenuView extends ScrollView {
         final MainMenuHelper.MenuContext ctx = MainMenuHelper.createMenuContext(currentAccount, fragment);
         boolean hasAnyItem = false;
         boolean dividerPending = false;
+        final int iconSeason = DrawerIconSet.season();
         final List<Integer> layout = MainMenuLayout.getLayout();
         for (int i = 0; i < layout.size(); i++) {
             final Integer id = layout.get(i);
@@ -89,7 +90,7 @@ public class DrawerMenuView extends ScrollView {
             }
             for (MainMenuHelper.MenuItemInfo info : items) {
                 final DrawerMenuItemView itemView = new DrawerMenuItemView(getContext());
-                itemView.setMenuItem(id, currentAccount, info.iconRes(), info.text());
+                itemView.setMenuItem(id, currentAccount, DrawerIconSet.icon(iconSeason, id, info.iconRes()), info.text());
                 itemView.setOnClickListener(v -> {
                     if (onItemClick != null) {
                         onItemClick.run();

@@ -25,8 +25,8 @@ import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.transition.AutoTransition;
-import android.transition.TransitionManager;
+import android.animation.ValueAnimator;
+import android.os.Build;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -40,6 +40,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.core.graphics.ColorUtils;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.widget.NestedScrollView;
 
 import com.exteragram.messenger.ExteraConfig;
@@ -165,6 +167,19 @@ public class PlayerSettingsSheet extends BottomSheet {
 
         rootLayout = new LinearLayout(context) {
             @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                // A wrap-content sheet may grow up to the whole edge-to-edge window.
+                // Cap its height instead of padding every (including short) sheet.
+                if (MeasureSpec.getMode(heightSpec) == MeasureSpec.AT_MOST) {
+                    final WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(this);
+                    final int top = insets == null ? getStatusBarHeight() : insets.getInsets(
+                            WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.displayCutout()).top;
+                    heightSpec = MeasureSpec.makeMeasureSpec(Math.max(0, MeasureSpec.getSize(heightSpec) - top), MeasureSpec.AT_MOST);
+                }
+                super.onMeasure(widthSpec, heightSpec);
+            }
+
+            @Override
             protected void onConfigurationChanged(android.content.res.Configuration config) {
                 super.onConfigurationChanged(config);
                 positionPreview(config.screenHeightDp);
@@ -175,7 +190,7 @@ public class PlayerSettingsSheet extends BottomSheet {
         headerLayout = new FrameLayout(context);
         titleView = new TextView(context);
         titleView.setText(getString(R.string.PlayerSettings));
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         titleView.setTypeface(AndroidUtilities.bold());
         titleView.setSingleLine(true);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
@@ -190,7 +205,8 @@ public class PlayerSettingsSheet extends BottomSheet {
         closeButton.setOnClickListener(v -> dismiss());
         headerLayout.addView(closeButton, LayoutHelper.createFrame(
                 40, 40, Gravity.CENTER_VERTICAL | Gravity.END, 0, 0, 10, 0));
-        rootLayout.addView(headerLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 52));
+        headerLayout.setMinimumHeight(dp(52));
+        rootLayout.addView(headerLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         Segmented tabs = new Segmented(context, new String[]{
                 getString(R.string.Appearance),
@@ -198,7 +214,7 @@ public class PlayerSettingsSheet extends BottomSheet {
                 getString(R.string.OEPlayerStyleMini)
         }, () -> selectedTab, this::selectTab);
         parts.add(tabs);
-        rootLayout.addView(tabs, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, 16, 2, 16, 8));
+        rootLayout.addView(tabs, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 2, 16, 8));
 
         scrollView = new NestedScrollView(context);
         scrollView.setClipToPadding(false);
@@ -564,7 +580,7 @@ public class PlayerSettingsSheet extends BottomSheet {
         final Segmented seg = new Segmented(card.getContext(), options, getter, onSelect);
         seg.inset = true;
         parts.add(seg);
-        card.body.addView(seg, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, 0, 10, 0, 2));
+        card.body.addView(seg, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 10, 0, 2));
         if (settingsRows) {
             for (TextView item : seg.items) registerSetting(key, card, item);
         }
@@ -645,11 +661,16 @@ public class PlayerSettingsSheet extends BottomSheet {
     private void selectTab(int tab, boolean animate) {
         selectedTab = Math.max(0, Math.min(sections.length - 1, tab));
         scrollView.scrollTo(0, 0);
-        if (animate && rootLayout.isLaidOut()) {
-            TransitionManager.beginDelayedTransition(rootLayout, new AutoTransition().setDuration(180));
-        }
+        final boolean fade = animate && rootLayout.isLaidOut()
+                && (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled());
         for (int i = 0; i < sections.length; i++) {
-            sections[i].setVisibility(i == selectedTab ? View.VISIBLE : View.GONE);
+            final LinearLayout section = sections[i];
+            section.animate().cancel();
+            section.setAlpha(i == selectedTab && fade ? 0f : 1f);
+            section.setVisibility(i == selectedTab ? View.VISIBLE : View.GONE);
+        }
+        if (fade) {
+            sections[selectedTab].animate().alpha(1f).setDuration(160).start();
         }
         if (previewView != null) {
             previewView.setMode(selectedTab);
@@ -815,11 +836,12 @@ public class PlayerSettingsSheet extends BottomSheet {
                 final TextView item = new TextView(context);
                 item.setText(options[i]);
                 item.setGravity(Gravity.CENTER);
-                item.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+                item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
                 item.setTypeface(AndroidUtilities.bold());
-                item.setSingleLine(true);
+                item.setMaxLines(2);
+                item.setMinimumHeight(dp(40));
                 item.setEllipsize(TextUtils.TruncateAt.END);
-                item.setPadding(dp(8), 0, dp(8), 0);
+                item.setPadding(dp(8), dp(3), dp(8), dp(3));
                 final GradientDrawable bg = new GradientDrawable();
                 final float l = i == 0 ? outer : inner;
                 final float r = i == options.length - 1 ? outer : inner;

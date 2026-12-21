@@ -52,7 +52,7 @@ public class GroupedIconsView extends FrameLayout {
                             boolean allowReply, boolean allowReplyPm,
                             boolean allowEdit, boolean allowDelete, boolean allowForward,
                             boolean allowCopy, boolean allowCopyPhoto,
-                            boolean allowCopyLink, boolean allowCopyLinkPm
+                            boolean allowCopyLink, boolean allowCopyLinkPm, boolean savedFileActions
     ) {
         super(context);
 
@@ -67,6 +67,17 @@ public class GroupedIconsView extends FrameLayout {
 
         // button 1: reply
         options.add(new OptionConfig(R.drawable.menu_reply, OPTION_REPLY, OPTION_REPLY_PM, allowReply, allowReplyPm));
+
+        if (savedFileActions) {
+            if (allowDelete) options.add(new OptionConfig(R.drawable.msg_delete, OPTION_DELETE));
+            options.add(new OptionConfig(R.drawable.msg_edit, OPTION_EDIT));
+            options.add(new OptionConfig(R.drawable.msg_forward, OPTION_FORWARD, OPTION_FORWARD_NOQUOTE,
+                    true, NaConfig.INSTANCE.getShowNoQuoteForward().Bool()));
+            for (OptionConfig option : options) {
+                if (option.isEnabled) addOption(option);
+            }
+            return;
+        }
 
         // button 2: copy text > copy photo > copy sticker > copy link
         if (allowCopy) {
@@ -159,6 +170,17 @@ public class GroupedIconsView extends FrameLayout {
         imageView.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), Theme.RIPPLE_MASK_CIRCLE_20DP));
         imageView.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon), PorterDuff.Mode.MULTIPLY));
         ScaleStateListAnimator.apply(imageView, .1f, 1.5f);
+
+        int label = switch (config.shortPressOptionId) {
+            case OPTION_REPLY -> R.string.Reply;
+            case OPTION_DELETE -> R.string.Delete;
+            case OPTION_EDIT -> R.string.Edit;
+            case OPTION_FORWARD -> R.string.Forward;
+            case OPTION_COPY_LINK, OPTION_COPY_LINK_PM -> R.string.CopyLink;
+            case OPTION_COPY_PHOTO -> R.string.OEChatsMenuCopyPhoto;
+            default -> R.string.Copy;
+        };
+        imageView.setContentDescription(org.telegram.messenger.LocaleController.getString(label));
 
         linearLayout.addView(imageView);
         imageView.setOnClickListener(v -> chatActivity.processSelectedOption(config.shortPressOptionId));

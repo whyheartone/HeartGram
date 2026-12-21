@@ -35411,6 +35411,27 @@ public class ChatActivity extends BaseFragment implements
                 options.add(index, OPTION_HG_VOICE_MARKS);
             }
 
+            // On an editable Saved Messages document with no copyable content, prefer
+            // Edit and Forward in the quick bar. Preserve the existing PM-link handler
+            // in the list. Only redistribute actions already allowed for this message.
+            final int forwardRow = options.indexOf(OPTION_FORWARD);
+            final boolean savedFileActions = GroupedIconsView.useGroupedIcons() && optionsView == null
+                    && !isFeedSearch() && !suggestEdit && selectedObject == message
+                    && UserObject.isUserSelf(currentUser) && message.isDocument() && forwardRow >= 0
+                    && lastMessageMenuStatus.allowEdit && lastMessageMenuStatus.allowForward
+                    && !lastMessageMenuStatus.allowCopy && !lastMessageMenuStatus.allowCopyPhoto;
+            if (savedFileActions) {
+                if (lastMessageMenuStatus.allowCopyLinkPm && !options.contains(nkbtn_copy_link_in_pm)) {
+                    options.set(forwardRow, nkbtn_copy_link_in_pm);
+                    items.set(forwardRow, getString(R.string.CopyLink));
+                    icons.set(forwardRow, R.drawable.msg_link);
+                } else {
+                    options.remove(forwardRow);
+                    items.remove(forwardRow);
+                    icons.remove(forwardRow);
+                }
+            }
+
             if (options.isEmpty() && optionsView == null && !(GroupedIconsView.useGroupedIcons() && selectedObject != null && lastMessageMenuStatus.hasActions())) {
                 return false;
             }
@@ -36612,7 +36633,7 @@ public class ChatActivity extends BaseFragment implements
                         popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
                     }
 
-                    var groupedIconsView = new GroupedIconsView(getContext(), ChatActivity.this, selectedObject, this.lastMessageMenuStatus.allowReply, this.lastMessageMenuStatus.allowReplyPm, this.lastMessageMenuStatus.allowEdit, this.lastMessageMenuStatus.allowDelete, this.lastMessageMenuStatus.allowForward, this.lastMessageMenuStatus.allowCopy, this.lastMessageMenuStatus.allowCopyPhoto, this.lastMessageMenuStatus.allowCopyLink, this.lastMessageMenuStatus.allowCopyLinkPm);
+                    var groupedIconsView = new GroupedIconsView(getContext(), ChatActivity.this, selectedObject, this.lastMessageMenuStatus.allowReply, this.lastMessageMenuStatus.allowReplyPm, this.lastMessageMenuStatus.allowEdit, this.lastMessageMenuStatus.allowDelete, this.lastMessageMenuStatus.allowForward, this.lastMessageMenuStatus.allowCopy, this.lastMessageMenuStatus.allowCopyPhoto, this.lastMessageMenuStatus.allowCopyLink, this.lastMessageMenuStatus.allowCopyLinkPm, savedFileActions);
                     GroupedIconsView.styleActions(menuStyle, groupedIconsView.linearLayout, themeDelegate);
                     popupLayout.addView(groupedIconsView.linearLayout);
                 }

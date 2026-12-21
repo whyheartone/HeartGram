@@ -161,17 +161,10 @@ final class MessageMenuPreview extends FrameLayout {
         }
         if (elevate) bubble(scene, false, tr("Всё в одном месте", "Everything in one place"), 0);
         ActionBarPopupWindowLayout menu = new ActionBarPopupWindowLayout(getContext(), R.drawable.popup_fixed_alert4,
-                resources, 0, style.tiles(), style == MessageMenuStyle.SEPARATE) {
-            @Override protected void onMeasure(int width, int height) {
-                super.onMeasure(width, MeasureSpec.makeMeasureSpec(dp(196), MeasureSpec.AT_MOST));
-            }
-            @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
-                if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && getMeasuredHeight() >= dp(196)) {
-                    getParent().requestDisallowInterceptTouchEvent(true);
-                }
-                return super.dispatchTouchEvent(event);
-            }
-        };
+                resources, ActionBarPopupWindowLayout.FLAG_DONT_USE_SCROLLVIEW,
+                style.tiles(), style == MessageMenuStyle.SEPARATE);
+        // This is a RecyclerView row, not a second vertically scrollable popup:
+        // measure complete rows and let the settings screen own the gesture.
         menu.setAnimationEnabled(false);
         if (glass) menu.setBackground(factory.create(menu)
                 .setColorProvider(GlassMenuHelper.scrimMenuBackground(resources))

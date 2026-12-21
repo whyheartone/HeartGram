@@ -174,12 +174,11 @@ public class InlineResultsActivity extends BaseFragment {
         contentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setSettingsSections(true);
-        androidx.recyclerview.widget.DefaultItemAnimator animator = new androidx.recyclerview.widget.DefaultItemAnimator();
-        animator.setSupportsChangeAnimations(false);
+        // Preserve the list animator: it redraws the section background on every animation frame.
+        var animator = listView.getItemAnimator();
         animator.setAddDuration(180);
         animator.setRemoveDuration(150);
         animator.setMoveDuration(200);
-        listView.setItemAnimator(animator);
         listView.adapter.setApplyBackground(false);
         listView.setClipToPadding(false);
         contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -190,9 +189,7 @@ public class InlineResultsActivity extends BaseFragment {
 
     private void refreshRates() {
         if (ChatsConfig.inlineMathCurrency.Bool() && (ChatsConfig.inlineMathResult.Bool() || HeartGramOption.INLINE_HIGHLIGHTS.checked())) {
-            ExchangeRates.fetch(state -> {
-                if (getParentActivity() != null) update();
-            });
+            ExchangeRates.fetch(state -> onRatesUpdated());
         }
     }
 
@@ -204,6 +201,13 @@ public class InlineResultsActivity extends BaseFragment {
     @Override
     protected UniversalRecyclerView getListViewForSimpleGlass() {
         return listView;
+    }
+
+    private void onRatesUpdated() {
+        // This is a data refresh, not a second expand/collapse transition.
+        if (getParentActivity() != null && listView != null) {
+            listView.adapter.update(false);
+        }
     }
 
     private void update() {
@@ -298,10 +302,21 @@ public class InlineResultsActivity extends BaseFragment {
             SpannableString arrow = new SpannableString(expanded[group] ? "⌃" : "⌄");
             arrow.setSpan(new ColoredImageSpan(expanded[group] ? R.drawable.baseline_keyboard_arrow_up_24
                     : R.drawable.baseline_keyboard_arrow_down_24), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            items.add(UItem.asButtonWithSubtext(ID_GROUP_BASE + group, ICONS[group], getString(GROUP_TITLES[group]),
-                    description(group), 0, 60).accentIcon().setValue(arrow));
+            // The arrow is row content, not identity. Keep the header attached while inserting its examples.
+            UItem groupHeader = new UItem(UniversalAdapter.VIEW_TYPE_TEXT, false) {
+                @Override
+                public boolean itemEquals(UItem other) {
+                    return id == other.id;
+                }
+            };
+            groupHeader.id = ID_GROUP_BASE + group;
+            groupHeader.iconResId = ICONS[group];
+            groupHeader.text = getString(GROUP_TITLES[group]);
+            groupHeader.subtext = description(group);
+            groupHeader.intValue = 60;
+            items.add(groupHeader.accentIcon().setValue(arrow));
             if (!expanded[group]) continue;
-            if (options == null) options = InlineResults.options(decimalSeparator(), this::update, true, currentAccount);
+            if (options == null) options = InlineResults.options(decimalSeparator(), this::onRatesUpdated, true, currentAccount);
             items.add(UItem.asCustom(exampleBlock(group, examples[group], options), LayoutHelper.WRAP_CONTENT));
         }
         items.add(UItem.asShadow(getString(R.string.OEInlineTapToCopy)));
@@ -318,8 +333,6 @@ public class InlineResultsActivity extends BaseFragment {
         for (int i = 0; i < expressions.length; i++) {
             if (group == 0 && (i == 2 || i == 4)) {
                 TextView note = new TextView(getContext());
-                note.setTypeface(AndroidUtilities.regular());
-                note.setIncludeFontPadding(false);
                 note.setTypeface(AndroidUtilities.regular());
                 note.setIncludeFontPadding(false);
                 note.setTextColor(muted);

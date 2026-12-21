@@ -30,6 +30,7 @@ import org.telegram.ui.ViewPagerActivity;
  */
 public final class PredictiveBackAnimationHelper {
 
+    private float commitStartCornerRadius;
     private float currentCornerRadius;
     private float initialTouchY;
     private float interpolatedProgress;
@@ -171,6 +172,7 @@ public final class PredictiveBackAnimationHelper {
     }
 
     public void prepareCommit() {
+        commitStartCornerRadius = currentCornerRadius;
         commitStartClosingRect.set(currentClosingRect);
         commitStartEnteringRect.set(currentEnteringRect);
         commitTargetEnteringRect.set(startClosingRect);
@@ -194,6 +196,7 @@ public final class PredictiveBackAnimationHelper {
         closingAlpha = 1.0f;
         scrimAlphaMultiplier = 1.0f;
         initialTouchY = 0.0f;
+        commitStartCornerRadius = 0.0f;
         startCornerRadius = 0.0f;
         targetCornerRadius = 0.0f;
         currentCornerRadius = 0.0f;
@@ -254,6 +257,6 @@ public final class PredictiveBackAnimationHelper {
         scrimAlphaMultiplier = 1.0f - t;
         interpolate(currentClosingRect, commitStartClosingRect, commitTargetClosingRect, interpolated);
         interpolate(currentEnteringRect, commitStartEnteringRect, commitTargetEnteringRect, interpolated);
-        currentCornerRadius = AndroidUtilities.lerp(targetCornerRadius, startCornerRadius, interpolated);
+        currentCornerRadius = AndroidUtilities.lerp(commitStartCornerRadius, startCornerRadius, interpolated);
     }
 }
