@@ -151,7 +151,6 @@ public class PluginsActivity extends BaseFragment {
         listView.adapter.setApplyBackground(false);
         contentView.addView(listView,
                 LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        actionBar.setAdaptiveBackground(listView);
 
         fragmentView = contentView;
         return fragmentView;
@@ -777,10 +776,8 @@ public class PluginsActivity extends BaseFragment {
     }
 
     @Override
-    public void onInsets(int left, int top, int right, int bottom) {
-        if (listView != null) {
-            listView.setPadding(0, 0, 0, bottom);
-            listView.setClipToPadding(false);
-        }
+    protected UniversalRecyclerView getListViewForSimpleGlass() {
+        // The shared header owns the Back and menu pills, and the matching list insets.
+        return listView;
     }
 }

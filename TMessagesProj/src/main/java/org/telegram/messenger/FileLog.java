@@ -36,7 +36,14 @@ import org.telegram.ui.Components.AnimatedFileDrawable;
 import org.telegram.ui.LaunchActivity;
 
 import java.io.File;
-import java.io.FileOutputStream;
+import java.io.FileDescriptor;
+import java.io.FileInputStream;
+import java.io.OutputStream;
+import android.os.ParcelFileDescriptor;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+import java.nio.charset.StandardCharsets;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.lang.reflect.Field;
@@ -316,7 +323,37 @@ public class FileLog {
         }
     }
 
-    public void init() {
+    private static String diagnosticRole() {
+        String name = null;
+        if (android.os.Build.VERSION.SDK_INT >= 28) name = android.app.Application.getProcessName();
+        else {
+            // Android 7/8: ActivityManager can be unavailable during early startup.
+            try (FileInputStream in = new FileInputStream("/proc/self/cmdline")) {
+                byte[] bytes = new byte[256];
+                int n = in.read(bytes), end = 0;
+                while (end < n && bytes[end] != 0) end++;
+                if (end > 0 && end < bytes.length) name = new String(bytes, 0, end, StandardCharsets.UTF_8);
+            } catch (IOException ignored) {}
+        }
+        return DiagnosticFiles.role(name, ApplicationLoader.applicationContext.getPackageName());
+    }
+
+    private static OutputStream appendLog(File file) throws IOException {
+        FileDescriptor fd = null;
+        try {
+            fd = Os.open(file.getAbsolutePath(), OsConstants.O_WRONLY | OsConstants.O_CREAT |
+                    OsConstants.O_APPEND | OsConstants.O_NOFOLLOW | OsConstants.O_NONBLOCK |
+                    OsConstants.O_CLOEXEC, 0600);
+            if (!OsConstants.S_ISREG(Os.fstat(fd).st_mode)) throw new IOException("Not a regular log file");
+            return new ParcelFileDescriptor.AutoCloseOutputStream(ParcelFileDescriptor.dup(fd));
+        } catch (ErrnoException e) {
+            throw new IOException(e);
+        } finally {
+            if (fd != null) try { Os.close(fd); } catch (ErrnoException ignored) {}
+        }
+    }
+
+    public synchronized void init() {
         if (initied) {
             return;
         }
@@ -331,23 +368,38 @@ public class FileLog {
         try {
             File dir = AndroidUtilities.getLogsDir();
             if (dir == null) {
+                initiing = false;
                 return;
             }
-            currentFile = new File(dir, date + ".txt");
-            tlRequestsFile = new File(dir, date + "_mtproto.txt");
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        try {
+            String role = diagnosticRole();
+            if (role == null) {
+                // No disk logger for undeclared processes. Ordinary logcat remains available.
+                initiing = false;
+                initied = true;
+                return;
+            }
+            String stem = "session-" + role;
+            currentFile = new File(dir, stem + ".txt");
+            tlRequestsFile = new File(dir, stem + "_mtproto.txt");
+            networkFile = new File(dir, stem + "_net.txt");
+            long now = System.currentTimeMillis();
+            // Own process, strictly before exposing paths to native writers. Do not expire
+            // another process's writers; Android runs widgets and some services separately.
+            for (File f : new File[]{currentFile, tlRequestsFile, networkFile}) {
+                DiagnosticFiles.expireClosed(f, now);
+                DiagnosticFiles.expireClosed(new File(dir, f.getName() + ".previous"), now);
+            }
             logQueue = new DispatchQueue2("logQueue");
-            currentFile.createNewFile();
-            FileOutputStream stream = new FileOutputStream(currentFile);
-            streamWriter = new OutputStreamWriter(stream);
+            logQueue.postRunnable(() -> DiagnosticFiles.pruneLegacy(dir, now, false));
+            streamWriter = new OutputStreamWriter(
+                    new DiagnosticFiles.Ring(currentFile, 2 * DiagnosticFiles.MIB, FileLog::appendLog),
+                    StandardCharsets.UTF_8);
             streamWriter.write("-----start log " + date + "-----\n");
             streamWriter.flush();
 
-            FileOutputStream tlStream = new FileOutputStream(tlRequestsFile);
-            tlStreamWriter = new OutputStreamWriter(tlStream);
+            tlStreamWriter = new OutputStreamWriter(
+                    new DiagnosticFiles.Ring(tlRequestsFile, DiagnosticFiles.MIB, FileLog::appendLog),
+                    StandardCharsets.UTF_8);
             tlStreamWriter.write("-----start log " + date + "-----\n");
             tlStreamWriter.flush();
         } catch (Exception e) {
@@ -364,17 +416,9 @@ public class FileLog {
         if (!BuildVars.LOGS_ENABLED) {
             return "";
         }
-        try {
-            File dir = AndroidUtilities.getLogsDir();
-            if (dir == null) {
-                return "";
-            }
-            getInstance().networkFile = new File(dir, getInstance().fileDateFormat.format(System.currentTimeMillis()) + "_net.txt");
-            return getInstance().networkFile.getAbsolutePath();
-        } catch (Throwable e) {
-            e.printStackTrace();
-        }
-        return "";
+        FileLog logger = getInstance();
+        logger.init();
+        return logger.networkFile == null ? "" : logger.networkFile.getAbsolutePath();
     }
 
     public static String getTonlibLogPath() {
@@ -441,6 +485,8 @@ public class FileLog {
         e(e, true);
     }
 
+    private static final DiagnosticFiles.Repeats repeatingErrors = new DiagnosticFiles.Repeats();
+
     public static void e(final Throwable e, boolean logToAppCenter) {
         if (!BuildVars.LOGS_ENABLED) {
             return;
@@ -461,6 +507,13 @@ public class FileLog {
                 }
             }
         }
+        StackTraceElement[] frames = e.getStackTrace();
+        String key = e.getClass().getName() + ":" + (frames.length > 0 ? frames[0] : "")
+                + ":" + (frames.length > 1 ? frames[1] : "")
+                + ":" + (e.getCause() == null ? "" : e.getCause().getClass().getName());
+        int repeats = repeatingErrors.take(key, android.os.SystemClock.elapsedRealtime());
+        if (repeats < 0) return;
+        if (repeats > 0) w("Repeated diagnostic suppressed " + repeats + " times: " + e.getClass().getSimpleName());
         final String tag = mkTag();
         Log.e(tag, mkMessage(e));
         ensureInitied();
@@ -659,6 +712,11 @@ public class FileLog {
         });
     }
 
+    public static boolean includeInLogExport(File file, File zip, File snapshot, boolean snapshotClosed,
+                                              String appName) throws IOException {
+        return DiagnosticFiles.includeInExport(file, zip, snapshot, snapshotClosed, appName);
+    }
+
     public static void cleanupLogs() {
         ensureInitied();
         File dir = AndroidUtilities.getLogsDir();
@@ -678,6 +736,9 @@ public class FileLog {
                 if (getInstance().tonlibFile != null && file.getAbsolutePath().equals(getInstance().tonlibFile.getAbsolutePath())) {
                     continue;
                 }
+                // Manual cleanup must not unlink a live writer (including MTProto, or the
+                // widgets/service process). A previous segment is no longer a writing target.
+                if (DiagnosticFiles.managed(file.getName()) && !file.getName().endsWith(".previous")) continue;
                 file.delete();
             }
         }

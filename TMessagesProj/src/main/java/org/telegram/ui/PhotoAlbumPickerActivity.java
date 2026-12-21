@@ -185,7 +185,6 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
 
     @Override
     public View createView(Context context) {
-        ThemeBind.backgroundColor(actionBar, Theme.key_dialogBackground);
         ThemeBind.actionBarTitleColor(actionBar, Theme.key_dialogTextBlack);
         ThemeBind.actionBarItemsColor(actionBar, Theme.key_dialogTextBlack, false);
         ThemeBind.actionBarItemsBackgroundColor(actionBar, Theme.key_dialogButtonSelector, false);
@@ -238,10 +237,18 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
                     ignoreLayout = false;
                 }
 
+                // Reserve the header’s actual measured row (including status-bar inset) before measuring the albums.
+                if (actionBar.getParent() == this) {
+                    measureChildWithMargins(actionBar, widthMeasureSpec, 0, heightMeasureSpec, 0);
+                    final int top = actionBar.getMeasuredHeight() + AndroidUtilities.dp(4);
+                    if (listView.getPaddingTop() != top) {
+                        listView.setPadding(listView.getPaddingLeft(), top, listView.getPaddingRight(), listView.getPaddingBottom());
+                    }
+                }
                 int childCount = getChildCount();
                 for (int i = 0; i < childCount; i++) {
                     View child = getChildAt(i);
-                    if (child == null || child.getVisibility() == GONE) {
+                    if (child == null || child == actionBar || child.getVisibility() == GONE) {
                         continue;
                     }
                     if (commentTextView != null && commentTextView.isPopupView(child)) {
@@ -614,6 +621,11 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
             listView.setEmptyView(emptyView);
         }
 
+        // This picker owns a caption/emoji dock, so keep its existing side and bottom spacing.
+        final var glass = getBaseSimpleGlass();
+        glass.setViews(sizeNotifierFrameLayout, listView, actionBar, getResourceProvider());
+        actionBar.setMenuGlass(glass.menuFactory, glass.menuGlassSource);
+        actionBar.setBackground(glass.createActionBarFadeDrawable(actionBar));
         return fragmentView;
     }
 

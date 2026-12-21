@@ -9025,7 +9025,18 @@ public class MessageObject {
         return isEmbedVideoCached = messageOwner != null && messageOwner.media != null && messageOwner.media.webpage != null && !TextUtils.isEmpty(WebPlayerView.getYouTubeVideoId(messageOwner.media.webpage.url));
     }
 
+    // Embedded chat samples use real message rendering, not the selection/forward preview mode.
+    private int embeddedSampleWidth;
+
+    public void setEmbeddedSampleWidth(int width) {
+        if (width > 0 && width != embeddedSampleWidth) {
+            embeddedSampleWidth = width;
+            resetLayout();
+        }
+    }
+
     private int getParentWidth() {
+        if (embeddedSampleWidth > 0) return embeddedSampleWidth;
         if (preview && parentWidth > 0)
             return parentWidth;
         if (AndroidUtilities.isTablet())

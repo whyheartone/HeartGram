@@ -46,7 +46,7 @@ public class GroupedIconsView extends FrameLayout {
 
     private final Context context;
     private final ChatActivity chatActivity;
-    public LinearLayout linearLayout;
+    public ActionBarRow linearLayout;
 
     public GroupedIconsView(Context context, ChatActivity chatActivity, MessageObject messageObject,
                             boolean allowReply, boolean allowReplyPm,
@@ -57,8 +57,6 @@ public class GroupedIconsView extends FrameLayout {
         super(context);
 
         linearLayout = new ActionBarRow(context);
-        linearLayout.setOrientation(LinearLayout.HORIZONTAL);
-        linearLayout.setGravity(Gravity.CENTER);
 
         this.context = context;
         this.chatActivity = chatActivity;
@@ -134,27 +132,42 @@ public class GroupedIconsView extends FrameLayout {
 
     /** One shared surface. The popup must not decorate its children as separate tiles. */
     public static final class ActionBarRow extends LinearLayout {
-        private ActionBarRow(Context context) { super(context); }
+        public ActionBarRow(Context context) {
+            super(context);
+            setOrientation(HORIZONTAL);
+            setGravity(Gravity.CENTER);
+        }
     }
 
-    public static void styleActions(MessageMenuStyle style, LinearLayout bar, Theme.ResourcesProvider resources) {
+    /** The preview uses the same scrollable menu surface, section break and action-row sizing as chat. */
+    public static void appendActions(org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout popup,
+                                     MessageMenuStyle style, ActionBarRow bar, Theme.ResourcesProvider resources,
+                                     boolean glassAvailable) {
+        if (bar.getChildCount() == 0) return;
+        if (popup.getItemsCount() > 0) {
+            if (glassAvailable) popup.addSectionBreak();
+            else popup.addView(new org.telegram.ui.ActionBar.ActionBarPopupWindow.GapView(bar.getContext(), resources),
+                    org.telegram.ui.Components.LayoutHelper.createLinear(-1, 8));
+        }
+        styleActions(style, bar, resources, glassAvailable);
+        popup.addView(bar, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2));
+    }
+
+    private static void styleActions(MessageMenuStyle style, LinearLayout bar, Theme.ResourcesProvider resources, boolean glassAvailable) {
         boolean round = !style.tiles() || ChatsConfig.messageMenuRoundBar.Bool();
         int fill = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resources);
         bar.setMinimumWidth(dp(48 * bar.getChildCount()));
         int outer = dp(round ? 24 : 12);
-        if (style == MessageMenuStyle.GLASS) {
-            fill = app.exteraless.appearance.GlassMenuHelper.panelColor(resources,
-                    resources == null ? Theme.isCurrentThemeDark() : resources.isDark());
-        } else if (style.tiles()) {
+        if (style.tiles()) {
             fill = ColorUtils.blendARGB(fill, Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resources), .10f);
         }
         // The live glass popup already draws a separate blurred section for this row.
-        if (style != MessageMenuStyle.GLASS || !(bar instanceof ActionBarRow)) {
+        if (!glassAvailable) {
             bar.setBackground(Theme.createRoundRectDrawable(outer, fill));
         }
         bar.setClipToOutline(true);
         for (int i = 0; i < bar.getChildCount(); i++) {
-            bar.getChildAt(i).setLayoutParams(new LinearLayout.LayoutParams(0, dp(48), 1f));
+            bar.getChildAt(i).setLayoutParams(new LinearLayout.LayoutParams(0, dp(glassAvailable ? 60 : style.rowHeightDp()), 1f));
         }
     }
 

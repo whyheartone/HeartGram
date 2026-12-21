@@ -66,6 +66,8 @@ public class InlineResultsActivity extends BaseFragment {
     private static final int ID_FORMAT = 12;
     private static final int ID_RUB_TARGET = 13;
     private static final int ID_GROUP_BASE = 50;
+    private static final int ID_EXAMPLE_BASE = 100;
+    private UItem[] rowsForGroupToggle;
 
     private static final String[] KEYS = {null, "inlineMathResult", "inlineCalculator", "inlineCurrencyRates",
             "inlineUnitConversion", "inlineTimeZones", "inlineDigitGrouping", "inlineDegrees", "inlineTargetCurrency",
@@ -316,8 +318,13 @@ public class InlineResultsActivity extends BaseFragment {
             groupHeader.intValue = 60;
             items.add(groupHeader.accentIcon().setValue(arrow));
             if (!expanded[group]) continue;
-            if (options == null) options = InlineResults.options(decimalSeparator(), this::onRatesUpdated, true, currentAccount);
-            items.add(UItem.asCustom(exampleBlock(group, examples[group], options), LayoutHelper.WRAP_CONTENT));
+            UItem block = rowsForGroupToggle == null ? null : rowsForGroupToggle[group];
+            if (block == null) {
+                if (options == null) options = InlineResults.options(decimalSeparator(), this::onRatesUpdated, true, currentAccount);
+                block = UItem.asCustom(exampleBlock(group, examples[group], options), LayoutHelper.WRAP_CONTENT);
+                block.id = ID_EXAMPLE_BASE + group;
+            }
+            items.add(block);
         }
         items.add(UItem.asShadow(getString(R.string.OEInlineTapToCopy)));
         items.add(check(ID_BOT, ChatsConfig.inlineMathCalcmula, 0));
@@ -436,10 +443,25 @@ public class InlineResultsActivity extends BaseFragment {
         }
         if (item.id >= ID_GROUP_BASE && item.id < ID_GROUP_BASE + expanded.length) {
             int group = item.id - ID_GROUP_BASE;
-            int offset = view.getTop() - listView.getPaddingTop();
+            // Keep the user’s scroll position. RecyclerView already clamps at the content edge.
+            toggleExamples(group);
+        }
+    }
+
+    private void toggleExamples(int group) {
+        // Reusing the unchanged blocks for this one diff avoids a remove + insert for every
+        // open group above the user's finger. Rates, settings and a recreated view still rebind.
+        rowsForGroupToggle = new UItem[expanded.length];
+        try {
+            for (int i = 0; i < expanded.length; i++) {
+                if (expanded[i] && i != group) {
+                    rowsForGroupToggle[i] = listView.findItemByItemId(ID_EXAMPLE_BASE + i);
+                }
+            }
             expanded[group] = !expanded[group];
             listView.adapter.update(true);
-            if (offset < 0) listView.smoothScrollBy(0, offset);
+        } finally {
+            rowsForGroupToggle = null;
         }
     }
 

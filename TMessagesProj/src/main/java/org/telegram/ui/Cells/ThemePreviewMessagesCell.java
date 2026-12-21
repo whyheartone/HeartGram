@@ -309,6 +309,11 @@ public class ThemePreviewMessagesCell extends LinearLayout {
 
         for (int a = 0; a < cells.length; a++) {
             cells[a] = new ChatMessageCell(context, currentAccount, false, null, resourcesProvider) {
+                @Override
+                public int getParentWidth() {
+                    return type == TYPE_FONT && parentWidth > 0 ? parentWidth : super.getParentWidth();
+                }
+
                 private GestureDetector gestureDetector = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
                     @Override
                     public boolean onDoubleTap(MotionEvent e) {
@@ -479,19 +484,19 @@ public class ThemePreviewMessagesCell extends LinearLayout {
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
         if (type == TYPE_FONT) {
-            int width = MeasureSpec.getSize(widthSpec);
+            final int width = Math.max(0, MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight());
             for (ChatMessageCell cell : cells) {
                 MessageObject sample = cell.getMessageObject();
-                if (width > 0 && sample != null && sample.parentWidth != width) {
-                    sample.parentWidth = width;
-                    sample.resetLayout();
+                if (width > 0 && sample != null) {
+                    sample.setEmbeddedSampleWidth(width);
+                    cell.setParentViewSize(width, getMeasuredHeight());
                 }
             }
         }
         super.onMeasure(widthSpec, heightSpec);
         if (type == TYPE_FONT) {
             for (ChatMessageCell cell : cells) {
-                cell.setParentViewSize(getMeasuredWidth(), getMeasuredHeight());
+                cell.setParentViewSize(getMeasuredWidth() - getPaddingLeft() - getPaddingRight(), getMeasuredHeight());
             }
         }
     }

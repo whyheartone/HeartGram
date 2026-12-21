@@ -54,6 +54,7 @@ final class MessageMenuPreview extends FrameLayout {
     private boolean blurred;
     private int panelColor;
     private final FrameLayout backdrop;
+    private MessageMenuStyle previewStyle;
     private final LinearLayout conversation;
     private final GlassSourceBitmap sourceGlass = new GlassSourceBitmap();
     private final BlurredBackgroundDrawableViewFactory factory;
@@ -65,7 +66,17 @@ final class MessageMenuPreview extends FrameLayout {
         setLayoutParams(new androidx.recyclerview.widget.RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
-        FrameLayout card = new FrameLayout(context);
+        FrameLayout card = new FrameLayout(context) {
+            @Override protected void onMeasure(int width, int height) {
+                // The decorative conversation must not set the row height on the first
+                // RecyclerView pass, then collapse when the real menu is laid out.
+                measureChildWithMargins(scene, width, 0, height, 0);
+                setMeasuredDimension(resolveSizeAndState(scene.getMeasuredWidth(), width, 0),
+                        resolveSizeAndState(scene.getMeasuredHeight(), height, 0));
+                backdrop.measure(MeasureSpec.makeMeasureSpec(getMeasuredWidth(), MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
+            }
+        };
         addView(card, createFrame(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP, 12, 6, 12, 8));
         int base = color(Theme.key_windowBackgroundGray);
         GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.TR_BL, new int[] {
@@ -126,7 +137,7 @@ final class MessageMenuPreview extends FrameLayout {
 
     void refresh(int account) {
         scene.removeAllViews();
-        MessageMenuStyle style = MessageMenuStyle.current();
+        MessageMenuStyle style = previewStyle = MessageMenuStyle.current();
         boolean elevate = MessageMenuStyle.elevated();
         boolean canBlur = GlassMenuHelper.blurAvailable(account, resources);
         boolean glass = style == MessageMenuStyle.GLASS && canBlur;
@@ -182,23 +193,15 @@ final class MessageMenuPreview extends FrameLayout {
             if (ChatsConfig.messageMenuForward.Bool()) item(menu, R.string.Forward, R.drawable.msg_forward);
             if (ChatsConfig.messageMenuDelete.Bool()) item(menu, R.string.Delete, R.drawable.msg_delete);
         }
-        LinearLayout panel = new LinearLayout(getContext());
-        panel.setOrientation(LinearLayout.VERTICAL);
-        if (menu.getItemsCount() > 0) panel.addView(menu, createLinear(WRAP_CONTENT, WRAP_CONTENT, Gravity.START));
         if (group) {
-            LinearLayout actions = row(panelColor, 24);
+            var actions = new tw.nekomimi.nekogram.ui.components.GroupedIconsView.ActionBarRow(getContext());
             if (ChatsConfig.messageMenuReply.Bool()) actions.addView(icon(R.drawable.menu_reply));
             if (ChatsConfig.messageMenuDelete.Bool()) actions.addView(icon(R.drawable.msg_delete));
             if (ChatsConfig.messageMenuCopy.Bool()) actions.addView(icon(R.drawable.msg_copy));
             if (ChatsConfig.messageMenuForward.Bool()) actions.addView(icon(R.drawable.msg_forward));
-            tw.nekomimi.nekogram.ui.components.GroupedIconsView.styleActions(style, actions, resources);
-            if (glass) actions.setBackground(factory.create(actions)
-                    .setColorProvider(GlassMenuHelper.scrimMenuBackground(resources)).setRadius(dp(30)));
-            int inset = glass && menu.getItemsCount() > 0 ? 8 : 0;
-            if (actions.getChildCount() > 0) panel.addView(actions, createLinear(MATCH_PARENT, glass ? 60 : 48,
-                    Gravity.START, inset, menu.getItemsCount() > 0 && !glass ? 6 : 0, inset, 0));
+            tw.nekomimi.nekogram.ui.components.GroupedIconsView.appendActions(menu, style, actions, resources, glass);
         }
-        if (panel.getChildCount() > 0) scene.addView(panel, createLinear(WRAP_CONTENT, WRAP_CONTENT, Gravity.START));
+        if (menu.getItemsCount() > 0) scene.addView(menu, createLinear(WRAP_CONTENT, WRAP_CONTENT, Gravity.START));
     }
 
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
@@ -212,6 +215,10 @@ final class MessageMenuPreview extends FrameLayout {
         canvas.drawColor(color(Theme.key_windowBackgroundGray));
         if (Build.VERSION.SDK_INT < 26 || source == null || source.getConfig() != Bitmap.Config.HARDWARE) {
             backdrop.draw(canvas);
+        } else {
+            // Software Canvas cannot sample a HARDWARE wallpaper. Keep the synthetic
+            // message bubbles as the source, not a featureless flat gray rectangle.
+            conversation.draw(canvas);
         }
         Utilities.stackBlurBitmap(sample, 6);
         sourceGlass.getMatrix().setScale((float) width / sample.getWidth(), (float) height / sample.getHeight());
@@ -291,8 +298,8 @@ final class MessageMenuPreview extends FrameLayout {
     private void item(ActionBarPopupWindowLayout menu, int label, int icon) {
         ActionBarMenuSubItem item = new ActionBarMenuSubItem(getContext(), false, false, resources);
         item.setTextAndIcon(getString(label), icon);
-        item.setItemHeight(50);
-        item.setMinimumWidth(dp(224));
+        item.setItemHeight(previewStyle.rowHeightDp());
+        item.setMinimumWidth(dp(MessageMenuStyle.MIN_ROW_WIDTH_DP));
         item.setClickable(false);
         menu.addView(item, createLinear(MATCH_PARENT, WRAP_CONTENT));
     }

@@ -126,7 +126,14 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
 
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
-        if (HeartGramOption.toggle(rowMapReverse.get(position), view)) return;
+        final String key = rowMapReverse.get(position);
+        if (HeartGramOption.toggle(key, view)) {
+            if ("md3_expressive".equals(key)) {
+                refreshExpressiveSectionGeometry();
+                if (listAdapter != null) listAdapter.notifyDataSetChanged();
+            }
+            return;
+        }
         if (position == md3AllRow) {
             boolean on = !anyMd3Style();
             AppearanceConfig.newLoadingStyle.setConfigBool(on);

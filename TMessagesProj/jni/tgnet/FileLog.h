@@ -9,7 +9,12 @@
 #ifndef FILELOG_H
 #define FILELOG_H
 
+#include <memory>
 #include "Defines.h"
+#include <stdarg.h>
+#include <stdio.h>
+#include <pthread.h>
+#include <sys/time.h>
 
 class FileLog {
 public:
@@ -25,6 +30,11 @@ public:
     static FileLog &getInstance();
 
 private:
+    void writeDisk(const char *level, const struct tm &now, const struct timeval &tv,
+                   const char *format, va_list args);
+    int directoryFd = -1;
+    std::string name;
+    size_t written = 0;
     FILE *logFile = nullptr;
     pthread_mutex_t mutex;
 };

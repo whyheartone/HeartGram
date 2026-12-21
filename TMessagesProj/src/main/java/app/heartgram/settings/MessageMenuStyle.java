@@ -31,6 +31,13 @@ public enum MessageMenuStyle {
         return this == SEPARATE ? tr("M3 без фона", "M3 · no fill") : label();
     }
 
+    public int rowHeightDp() {
+        // Preserve the text size. Glass/Material rows have a roomier touch target.
+        return this == STANDARD ? 48 : 52;
+    }
+
+    public static final int MIN_ROW_WIDTH_DP = 200;
+
     public boolean tiles() {
         return this == MATERIAL || this == SEPARATE;
     }

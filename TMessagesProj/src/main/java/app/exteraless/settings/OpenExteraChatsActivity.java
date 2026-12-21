@@ -65,13 +65,11 @@ import app.exteraless.chats.TextStyleDialog;
 import app.exteraless.chats.WideChannelPostsPreviewCell;
 import app.exteraless.icons.BaseIconPacks;
 import app.exteraless.links.LinkCleaner;
-import kotlin.Unit;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.config.ConfigItem;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 import tw.nekomimi.nekogram.helpers.TranscribeHelper;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
-import tw.nekomimi.nekogram.ui.PopupBuilder;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 import tw.nekomimi.nekogram.ui.cells.StickerSizePreviewMessagesCell;
 import xyz.nextalone.nagram.NaConfig;
@@ -451,9 +449,9 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         linksHeaderRow = addRow("linksHeader");
         mediaRow = addRow("media");
         aiChatRow = addRow("aiChat");
-        menusRow = addRow("menus");
         inlineMathSettingsRow = addRow("inlineMathSettings");
         messageMenuRow = addRow("messageMenu");
+        menusRow = addRow("menus");
         chatSettingsRow = addRow("chatSettings");
         shortcutsDividerRow = addRow();
 
@@ -1258,7 +1256,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     }
 
     private void showStoriesOptions(View view, int position) {
-        showOptions(view, storiesOptions(), index -> {
+        showOptions(view, storiesOptions(), storiesIndex(), index -> {
             boolean wasDisabled = NaConfig.INSTANCE.getDisableStories().Bool();
             NaConfig.INSTANCE.getHideStoriesFromHeader().setConfigBool(index != 0);
             NaConfig.INSTANCE.getDisableStories().setConfigBool(index == 2);
@@ -1275,7 +1273,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         CharSequence[] options = override
                 ? new CharSequence[]{getString(R.string.OEChatsTrackingFilterUpdate), getString(R.string.OEChatsTrackingFilterRevert)}
                 : new CharSequence[]{getString(R.string.OEChatsTrackingFilterUpdate)};
-        showOptions(view, options, index -> {
+        showOptions(view, options, -1, index -> {
             if (index == 0) {
                 updateTrackingFilter();
             } else {
@@ -1505,7 +1503,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     }
 
     private void showOptions(View view, int position, CharSequence[] options, ConfigItem item) {
-        showOptions(view, options, index -> {
+        showOptions(view, options, clampIndex(item.Int(), options.length), index -> {
             item.setConfigInt(index);
             listAdapter.notifyItemChanged(position);
         });
@@ -1531,13 +1529,13 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         void run(int index);
     }
 
-    private void showOptions(View view, CharSequence[] options, OnIndexSelected onSelected) {
-        PopupBuilder builder = new PopupBuilder(view);
-        builder.setItems(new ArrayList<CharSequence>(Arrays.asList(options)), (index, text) -> {
-            onSelected.run(index);
-            return Unit.INSTANCE;
-        });
-        builder.show();
+    private void showOptions(View view, CharSequence[] options, int selected, OnIndexSelected onSelected) {
+        var popup = app.exteraless.appearance.GlassMenuHelper.newChoiceMenu(this, view);
+        for (int i = 0; i < options.length; i++) {
+            final int choice = i;
+            popup.addChecked(choice == selected, options[i], () -> onSelected.run(choice));
+        }
+        popup.show();
     }
 
     /**
@@ -1565,7 +1563,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
      * Список с заголовком и иконками действий, а не голый попап. Набор действий
      * наш, из NagramX: TRANSLATE_LLM и REPEAT_AS_COPY.
      */
-    private void showDoubleTapOptions(int position, boolean outgoing) {
+    private void showDoubleTapOptions(View anchor, int position, boolean outgoing) {
         if (getParentActivity() == null) {
             return;
         }
@@ -1595,31 +1593,32 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                     ? DOUBLE_TAP_ICONS[action] : DOUBLE_TAP_ICONS[0];
         }
 
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(getString(outgoing ? R.string.DoubleTapOutgoing : R.string.DoubleTapIncoming));
-        builder.setItems(titles, icons, (dialog, which) -> {
-            boolean hadReaction = doubleTapReactionRow != -1;
-            int action = types.get(which);
-            if (outgoing) {
-                NaConfig.INSTANCE.getDoubleTapActionOut().setConfigInt(action);
-            } else {
-                NaConfig.INSTANCE.getDoubleTapAction().setConfigInt(action);
-            }
-            if (doubleTapCell != null) {
-                // 1 — обновить только входящее сообщение, 2 — только исходящее.
-                doubleTapCell.updateIcons(outgoing ? 2 : 1, true);
-                doubleTapCell.invalidate();
-            }
-            boolean hasReaction = NaConfig.INSTANCE.getDoubleTapAction().Int() == DoubleTap.DOUBLE_TAP_ACTION_SEND_REACTIONS
-                    || NaConfig.INSTANCE.getDoubleTapActionOut().Int() == DoubleTap.DOUBLE_TAP_ACTION_SEND_REACTIONS;
-            if (hadReaction != hasReaction) {
-                reloadList();
-            } else {
-                listAdapter.notifyItemChanged(position);
-            }
-        });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
+        int selected = outgoing ? NaConfig.INSTANCE.getDoubleTapActionOut().Int() : NaConfig.INSTANCE.getDoubleTapAction().Int();
+        var popup = app.exteraless.appearance.GlassMenuHelper.newChoiceMenu(this, anchor);
+        for (int i = 0; i < types.size(); i++) {
+            final int action = types.get(i);
+            popup.addChecked(action == selected, icons[i], titles[i], () -> {
+                boolean hadReaction = doubleTapReactionRow != -1;
+                if (outgoing) {
+                    NaConfig.INSTANCE.getDoubleTapActionOut().setConfigInt(action);
+                } else {
+                    NaConfig.INSTANCE.getDoubleTapAction().setConfigInt(action);
+                }
+                if (doubleTapCell != null) {
+                    // 1 — обновить только входящее сообщение, 2 — только исходящее.
+                    doubleTapCell.updateIcons(outgoing ? 2 : 1, true);
+                    doubleTapCell.invalidate();
+                }
+                boolean hasReaction = NaConfig.INSTANCE.getDoubleTapAction().Int() == DoubleTap.DOUBLE_TAP_ACTION_SEND_REACTIONS
+                        || NaConfig.INSTANCE.getDoubleTapActionOut().Int() == DoubleTap.DOUBLE_TAP_ACTION_SEND_REACTIONS;
+                if (hadReaction != hasReaction) {
+                    reloadList();
+                } else {
+                    listAdapter.notifyItemChanged(position);
+                }
+            });
+        }
+        popup.show();
     }
 
     /**
@@ -1767,16 +1766,16 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
 
         // Строки с выбором из списка
         if (position == doubleTapIncomingRow) {
-            showDoubleTapOptions(position, false);
+            showDoubleTapOptions(view, position, false);
             return;
         } else if (position == doubleTapOutgoingRow) {
-            showDoubleTapOptions(position, true);
+            showDoubleTapOptions(view, position, true);
             return;
         } else if (position == doubleTapReactionRow) {
             DoubleTapCell.SetReactionCell.showSelectStatusDialog((DoubleTapCell.SetReactionCell) view, this);
             return;
         } else if (position == stickerTimeRow) {
-            showOptions(view, stickerTimeOptions(), index -> {
+            showOptions(view, stickerTimeOptions(), ChatsConfig.stickerTimeMode(), index -> {
                 ChatsConfig.setStickerTimeMode(index);
                 listAdapter.notifyItemChanged(position);
                 if (stickerSizeCell != null) {
@@ -1785,34 +1784,35 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             });
             return;
         } else if (position == bottomButtonRow) {
-            showOptions(view, bottomButtonOptions(), index -> {
+            showOptions(view, bottomButtonOptions(), ChatsConfig.bottomButton(), index -> {
                 setBottomButton(index);
                 listAdapter.notifyItemChanged(position);
                 rebuildChats();
             });
             return;
         } else if (position == stabilizationModeRow) {
-            showOptions(view, stabilizationOptions(), index -> {
+            showOptions(view, stabilizationOptions(), app.heartgram.HeartGramPrefs.prefs().getBoolean("camera_ois_only", false) ? 1 : 0, index -> {
                 app.heartgram.HeartGramPrefs.prefs().edit().putBoolean("camera_ois_only", index == 1).apply();
                 listAdapter.notifyItemChanged(position);
             });
             return;
         } else if (position == waveRow) {
-            showOptions(view, waveOptions(), index -> {
+            showOptions(view, waveOptions(), app.heartgram.HeartGramPrefs.recordingWaveMode(), index -> {
                 app.heartgram.HeartGramPrefs.prefs().edit().putInt("recording_wave_mode", index).apply();
                 listAdapter.notifyItemChanged(position);
                 rebuildChats();
             });
             return;
         } else if (position == inputHeightRow) {
-            showOptions(view, new CharSequence[]{getString(R.string.HGInputSmall), getString(R.string.HGInputNormal), getString(R.string.HGInputLarge)}, index -> {
+            int height = app.heartgram.HeartGramPrefs.chatInputHeight();
+            showOptions(view, new CharSequence[]{getString(R.string.HGInputSmall), getString(R.string.HGInputNormal), getString(R.string.HGInputLarge)}, height == 44 ? 0 : height == 52 ? 2 : 1, index -> {
                 app.heartgram.HeartGramPrefs.prefs().edit().putInt("chat_input_height", new int[]{44, 48, 52}[index]).apply();
                 listAdapter.notifyItemChanged(position);
                 rebuildChats();
             });
             return;
         } else if (position == cameraTypeRow) {
-            showOptions(view, cameraTypeOptions(), index -> {
+            showOptions(view, cameraTypeOptions(), cameraTypeIndex(), index -> {
                 setCameraTypeIndex(index);
                 // от типа камеры зависит, показывать ли группу расширенных настроек
                 reloadList();
@@ -1822,7 +1822,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             showCameraDiagnostics();
             return;
         } else if (position == videoMessagesCameraRow) {
-            showOptions(view, videoMessagesCameraOptions(), index -> {
+            showOptions(view, videoMessagesCameraOptions(), NaConfig.INSTANCE.getCameraInVideoMessages().Int(), index -> {
                 NaConfig.INSTANCE.getCameraInVideoMessages().setConfigInt(index);
                 // от варианта зависит, показывать ли «запоминать последнюю камеру»
                 reloadList();
@@ -1868,13 +1868,13 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             showDialog(TextStyleDialog.create(getParentActivity()));
             return;
         } else if (position == openLinkConfirmationRow) {
-            showOptions(view, openLinkConfirmationOptions(), index -> {
+            showOptions(view, openLinkConfirmationOptions(), openLinkConfirmation(), index -> {
                 setOpenLinkConfirmation(index);
                 listAdapter.notifyItemChanged(position);
             });
             return;
         } else if (position == transcribeProviderRow) {
-            showOptions(view, transcribeProviderOptions(), index -> {
+            showOptions(view, transcribeProviderOptions(), NaConfig.INSTANCE.getTranscribeProvider().Int(), index -> {
                 NaConfig.INSTANCE.getTranscribeProvider().setConfigInt(index);
                 reloadList();
             });
@@ -2213,6 +2213,16 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             super(context);
             setWillNotDraw(false);
 
+            LinearLayout column = new LinearLayout(context);
+            column.setOrientation(LinearLayout.VERTICAL);
+            column.setPadding(0, dp(17), 0, 0);
+            addView(column, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            // Keep the beta20.8 anchors at ordinary sizes. Larger or wrapped labels can grow
+            // their band instead of colliding with the next control.
+            FrameLayout titleBand = new FrameLayout(context);
+            titleBand.setMinimumHeight(dp(35));
+            column.addView(titleBand, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
             LinearLayout header = new LinearLayout(context);
             header.setOrientation(LinearLayout.HORIZONTAL);
             header.setGravity(Gravity.CENTER_VERTICAL);
@@ -2224,7 +2234,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             title.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlueHeader));
             title.setText(getString(R.string.StickerSize));
             title.setIncludeFontPadding(false);
-            header.addView(title, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+            header.addView(title, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 1f));
 
             headerValue = new TextView(context);
             headerValue.setIncludeFontPadding(false);
@@ -2236,30 +2246,33 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             headerValue.setBackground(Theme.createRoundRectDrawable(dp(4),
                     Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhiteBlueHeader), 0.15f)));
             header.addView(headerValue, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT,
-                    18, Gravity.CENTER_VERTICAL, 6, 0, 0, 0));
+                    LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 6, 1, 0, 0));
+            titleBand.addView(header, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT,
+                    LayoutHelper.WRAP_CONTENT, Gravity.START | Gravity.TOP, 21, 0, 21, 4));
 
-            addView(header, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT,
-                    LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 21, 17, 21, 0));
-
-            FrameLayout edges = new FrameLayout(context);
+            LinearLayout edges = new LinearLayout(context);
+            edges.setOrientation(LinearLayout.HORIZONTAL);
+            edges.setBaselineAligned(false);
+            edges.setGravity(Gravity.TOP);
+            edges.setMinimumHeight(dp(26));
+            edges.setPadding(dp(21), 0, dp(21), dp(4));
             TextView left = new TextView(context);
             left.setTypeface(AndroidUtilities.regular());
             left.setIncludeFontPadding(false);
             left.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             left.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
             left.setText(getString(R.string.OEStickerSizeSmall));
-            edges.addView(left, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT,
-                    LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+            left.setGravity(Gravity.START);
+            edges.addView(left, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
             TextView right = new TextView(context);
             right.setTypeface(AndroidUtilities.regular());
             right.setIncludeFontPadding(false);
             right.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             right.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
             right.setText(getString(R.string.OEStickerSizeLarge));
-            edges.addView(right, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT,
-                    LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
-            addView(edges, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT,
-                    LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 21, 43, 21, 0));
+            right.setGravity(Gravity.END);
+            edges.addView(right, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+            column.addView(edges, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             sizeBar = new SeekBarView(context);
             sizeBar.setReportChanges(true);
@@ -2271,18 +2284,17 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 StickerSizeCell.this.invalidate();
                 showResetItem();
             });
-            addView(sizeBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38,
-                    Gravity.LEFT | Gravity.TOP, 9, 65, 9, 0));
+            column.addView(sizeBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 38,
+                    Gravity.TOP, 9, 0, 9, 10));
 
             messagesCell = new StickerSizePreviewMessagesCell(context, OpenExteraChatsActivity.this);
-            addView(messagesCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT,
-                    LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 110, 0, 0));
+            column.addView(messagesCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             updateValueText();
         }
 
         private void updateValueText() {
-            headerValue.setText(String.valueOf(Math.round(NekoConfig.stickerSize.Float())));
+            if (headerValue != null) headerValue.setText(String.valueOf(Math.round(NekoConfig.stickerSize.Float())));
         }
 
         /** Программная установка размера — ею пользуется кнопка сброса в шапке. */
@@ -2883,7 +2895,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 cell.setTextAndIcon(MessageMenuSettingsActivity.title(), R.drawable.msg_list, true);
                 cell.setSubtitle(app.heartgram.HeartGramLabels.tr("Стиль, группировка и действия", "Style, grouping and actions"));
             } else if (position == menusRow) {
-                cell.setTextAndIcon(getString(R.string.OEChatsMenus), R.drawable.msg_permissions, true);
+                cell.setTextAndIcon(getString(R.string.OEChatsMenus), R.drawable.msg_list, true);
                 cell.setSubtitle(getString(R.string.OEChatsMenusInfo));
             } else if (position == mediaRow) {
                 cell.setTextAndIcon(getString(R.string.OEChatsMedia), R.drawable.msg_camera, true);
@@ -2898,7 +2910,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             // Обе строки двухстрочные: подпись под заголовком, высота 64,
             // отступ текста от иконки 60. Ставится после setTextAndIcon —
             // тот сбрасывает offsetFromImage.
-            cell.heightDp = 58;
+            cell.heightDp = app.exteraless.appearance.M3ListItems.enabled() ? 64 : 58;
             cell.offsetFromImage = 60;
         }
 

@@ -97,6 +97,7 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
     public static final int TYPE_CHECKBOX2 = 17;
 
     protected BlurredRecyclerView listView;
+    private boolean lastSectionExpressive;
     protected BaseListAdapter listAdapter;
     protected LinearLayoutManager layoutManager;
     protected Theme.ResourcesProvider resourcesProvider;
@@ -122,6 +123,10 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
         SizeNotifierFrameLayout frameLayout = (SizeNotifierFrameLayout) fragmentView;
 
         listView = new app.exteraless.appearance.SectionCardRecyclerView(context) {
+            @Override protected boolean preferSegmentedSettingsDecoration() {
+                return app.exteraless.appearance.M3ListItems.enabled();
+            }
+
             @Override protected int measureBlurTopPadding() {
                 // SimpleGlass captures the list directly. Legacy negative margins clip the bottom.
                 return 0;
@@ -165,6 +170,7 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
         // Карточки-секции: штатная геометрия декоратора + радиус из AppearanceConfig.
         // Тень-elevation форсируется в SectionCardRecyclerView.drawBackgroundRect.
         // При sectionRadius == 0 — стоковый плоский вид (карточки визуально отсутствуют).
+        lastSectionExpressive = expressiveSetting();
         listView.setSettingsSections(true);
         return fragmentView;
     }
@@ -226,10 +232,28 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
 
     protected abstract String getActionBarTitle();
 
+    private boolean expressiveSetting() {
+        return app.heartgram.HeartGramPrefs.prefs().getBoolean("md3_expressive", false);
+    }
+
+    protected void refreshExpressiveSectionGeometry() {
+        final boolean expressive = expressiveSetting();
+        if (listView == null || lastSectionExpressive == expressive) return;
+        lastSectionExpressive = expressive;
+        // Reinstall once for this list: this updates both the radius and the actual decorator.
+        // Leave the adapter, scroll position and fragment stack in place.
+        listView.setSettingsSections(true);
+        listView.invalidateItemDecorations();
+        for (int i = 0; i < listView.getChildCount(); i++) {
+            listView.getChildAt(i).requestLayout();
+        }
+    }
+
     @SuppressLint("NotifyDataSetChanged")
     @Override
     public void onResume() {
         super.onResume();
+        refreshExpressiveSectionGeometry();
         if (listAdapter != null) {
             listAdapter.notifyDataSetChanged();
         }

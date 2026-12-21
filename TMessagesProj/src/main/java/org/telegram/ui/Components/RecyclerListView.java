@@ -3335,8 +3335,10 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     public void setCaptureSectionsDecoratorAllowed(boolean allowed) {
         canCaptureSectionsDecorator = allowed;
-        if (allowed) {
+        if (allowed && legacySections) {
             setLegacySections(false);
+        } else {
+            refreshSectionDecorationKind();
         }
     }
 
@@ -3528,9 +3530,11 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             return;
         }
         bitmapSectionsDrawBackground = drawBackground;
-        if (drawBackground) {
-            // only this decoration draws it
+        if (drawBackground && legacySections) {
+            // Only the bitmap decorator owns the list's background.
             setLegacySections(false);
+        } else {
+            refreshSectionDecorationKind();
         }
         if (bitmapSectionsItemDecoration != null) {
             bitmapSectionsItemDecoration.setDrawBackground(drawBackground);
@@ -3559,6 +3563,24 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         invalidate();
     }
 
+    /** Settings lists can retain the segmented item geometry in a glass header capture. */
+    protected boolean preferSegmentedSettingsDecoration() {
+        return false;
+    }
+
+    private boolean shouldUseBitmapSections() {
+        return !legacySections && !(canCaptureSectionsDecorator && !bitmapSectionsDrawBackground
+                && segmentedSectionsEnabled && preferSegmentedSettingsDecoration());
+    }
+
+    private void refreshSectionDecorationKind() {
+        if (hasSections() && shouldUseBitmapSections() != (bitmapSectionsItemDecoration != null)) {
+            installSectionsDecoration();
+            invalidateItemDecorations();
+            invalidate();
+        }
+    }
+
     private void installSectionsDecoration() {
         if (sectionsItemDecoration != null) {
             removeItemDecoration(sectionsItemDecoration);
@@ -3571,7 +3593,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         if (isSectionView == null || isViewTypeSection == null || drawSectionBackground == null) {
             return;
         }
-        if (!legacySections) {
+        if (shouldUseBitmapSections()) {
             bitmapSectionsItemDecoration = new BitmapSectionsItemDecoration(
                     this,
                     isSectionView,
@@ -3807,6 +3829,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             return;
         }
         segmentedSectionsEnabled = enabled;
+        refreshSectionDecorationKind();
         if (sectionsItemDecoration != null) {
             invalidateItemDecorations();
             invalidate();

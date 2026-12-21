@@ -26,20 +26,33 @@ public abstract class GlassMenuHelper {
     private GlassMenuHelper() {
     }
 
+    public static org.telegram.ui.Components.ItemOptions newChoiceMenu(org.telegram.ui.ActionBar.BaseFragment fragment, View row) {
+        View anchor = row;
+        if (row instanceof org.telegram.ui.Cells.TextSettingsCell cell) {
+            View value = cell.getValueTextView();
+            if (value != null && value.isShown() && value.getWidth() > 0) anchor = value;
+        }
+        var style = app.heartgram.settings.MessageMenuStyle.current();
+        var options = org.telegram.ui.Components.ItemOptions.makeStyledOptions(fragment, anchor, style.tiles(),
+                style == app.heartgram.settings.MessageMenuStyle.SEPARATE);
+        if (style == app.heartgram.settings.MessageMenuStyle.GLASS && blurAvailable(fragment.getCurrentAccount(), fragment.getResourceProvider())) {
+            // The popup is a separate window. Capture beneath its final bounds rather than sampling the settings row.
+            options.setMenuGlassLook(scrimMenuBackground(fragment.getResourceProvider()));
+        }
+        // ItemOptions.setMinWidth also makes every row exactly that wide; let long localized labels measure.
+        return options.setDimAlpha(0)
+                .setGravity(org.telegram.messenger.LocaleController.isRTL ? android.view.Gravity.LEFT : android.view.Gravity.RIGHT);
+    }
+
     public static void showChoices(org.telegram.ui.ActionBar.BaseFragment fragment, View row,
                                    BlurredBackgroundDrawableViewFactory factory, CharSequence[] labels,
                                    int selected, java.util.function.IntConsumer select) {
-        View anchor = row instanceof org.telegram.ui.Cells.TextSettingsCell cell && cell.getValueTextView().getWidth() > 0
-                ? cell.getValueTextView() : row;
-        var options = org.telegram.ui.Components.ItemOptions.makeOptions(fragment, anchor)
-                .setMinWidth(218).setDimAlpha(0)
-                .setGravity(org.telegram.messenger.LocaleController.isRTL ? android.view.Gravity.LEFT : android.view.Gravity.RIGHT);
+        var options = newChoiceMenu(fragment, row);
         for (int i = 0; i < labels.length; i++) {
             int index = i;
             options.add(labels[i], () -> select.accept(index));
             if (i == selected) options.putCheck();
         }
-        options.setBlurBackground(factory, BlurredBackgroundProviderImpl.scrimMenuBackground(fragment.getResourceProvider()), false);
         options.show();
     }
 
@@ -54,10 +67,12 @@ public abstract class GlassMenuHelper {
     private static BlurredBackgroundProviderBuilder scrimMenuGlass(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor(GlassMenuHelper::panelColor)
-            .setStrokeColorTop(0, 0)
-            .setStrokeColorBottom(0, 0)
+            // The same subtle rim as the chat's glass controls (the engine suppresses
+            // highlights when glare is disabled); the inside still samples the conversation.
+            .setStrokeColorTop(0x28FFFFFF, 0x28FFFFFF)
+            .setStrokeColorBottom(0x14FFFFFF, 0x14FFFFFF)
             .setStrokeColorFull(0, 0)
-            .setStrokeWidth(0.0f, 0.0f);
+            .setStrokeWidth(AndroidUtilities.dpf2(.55f), AndroidUtilities.dpf2(.55f));
     }
 
     public static BlurredBackgroundProvider scrimMenuBackground(Theme.ResourcesProvider resourcesProvider) {

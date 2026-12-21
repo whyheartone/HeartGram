@@ -14564,23 +14564,20 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     return;
                 }
 
-                File logcatFile = new File(dir,
-                        LocaleController.getAppName() + "-" + System.currentTimeMillis() + ".log");
+                // This snapshot is only for this export. The serial global queue is its sole
+                // writer: a previous snapshot or exported ZIP must never be packed recursively.
+                File logcatFile = File.createTempFile("session-logcat-", ".log", dir);
+                boolean logcatStopped = true;
                 try {
-                    ProcessBuilder pb1 = new ProcessBuilder("logcat", "-df", logcatFile.getPath());
-                    pb1.inheritIO();
-                    Process process1 = pb1.start();
-                    boolean finished1 = process1.waitFor(10, TimeUnit.SECONDS);
-                    if (!finished1) {
-                        process1.destroyForcibly();
-                    }
-
-                    ProcessBuilder pb2 = new ProcessBuilder("logcat", "-c");
-                    pb2.inheritIO();
-                    Process process2 = pb2.start();
-                    boolean finished2 = process2.waitFor(10, TimeUnit.SECONDS);
-                    if (!finished2) {
-                        process2.destroyForcibly();
+                    // -t bounds old lines and implies -d; Android's logcat buffer is a ring.
+                    // Do not clear the system log after a user exports our app diagnostics.
+                    Process capture = new ProcessBuilder("logcat", "-t", "1000", "-f",
+                            logcatFile.getPath()).redirectErrorStream(true).start();
+                    logcatStopped = false;
+                    logcatStopped = capture.waitFor(10, TimeUnit.SECONDS);
+                    if (!logcatStopped) {
+                        capture.destroyForcibly();
+                        logcatStopped = capture.waitFor(2, TimeUnit.SECONDS);
                     }
                 } catch (Exception e) {
                     AlertUtil.showToast(e);
@@ -14593,7 +14590,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
                 ArrayList<File> files = new ArrayList<>();
 
-                files.addAll(Arrays.asList(dir.listFiles()));
+                File[] logFiles = dir.listFiles();
+                if (logFiles != null) {
+                    for (File file : logFiles) {
+                        if (FileLog.includeInLogExport(file, zipFile, logcatFile, logcatStopped,
+                                LocaleController.getAppName())) files.add(file);
+                    }
+                }
                 files.addAll(Arrays.asList(app.exteraless.plugins.PluginLog.files()));
 
                 File filesDir = ApplicationLoader.getFilesDirFixed();
@@ -14621,8 +14624,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         if (!file.exists() || file.isDirectory()) {
                             continue;
                         }
-                        FileInputStream fi = new FileInputStream(file);
-                        origin = new BufferedInputStream(fi, data.length);
+                        try {
+                            origin = new BufferedInputStream(new FileInputStream(file), data.length);
+                        } catch (java.io.FileNotFoundException rotated) {
+                            if (!file.exists()) continue;
+                            throw rotated;
+                        }
 
                         ZipEntry entry = new ZipEntry(file.getName());
                         out.putNextEntry(entry);
@@ -14637,6 +14644,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 } catch (Exception e) {
                     e.printStackTrace();
                 } finally {
+                    if (logcatStopped) logcatFile.delete();
                     if (origin != null) {
                         origin.close();
                     }

@@ -801,7 +801,7 @@ public class AvatarDrawable extends Drawable {
 
     @Override
     public void setAlpha(int alpha) {
-        this.alpha = alpha;
+        this.alpha = Math.max(0, Math.min(255, alpha));
     }
 
     @Override

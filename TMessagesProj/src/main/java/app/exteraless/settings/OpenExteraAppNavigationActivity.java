@@ -361,7 +361,7 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
             return;
         }
         if (id == ID_DRAWER_ICONS) {
-            ItemOptions options = ItemOptions.makeOptions(this, view);
+            ItemOptions options = app.exteraless.appearance.GlassMenuHelper.newChoiceMenu(this, view);
             int selected = DrawerIconSet.current();
             for (int i = 0; i < DrawerIconSet.COUNT; i++) {
                 final int choice = i;
@@ -517,7 +517,7 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
 
     private void showChoice(View anchor, CharSequence[] choices, int selected,
                             Utilities.Callback<Integer> onSelected) {
-        final ItemOptions popup = ItemOptions.makeOptions(this, anchor);
+        final ItemOptions popup = app.exteraless.appearance.GlassMenuHelper.newChoiceMenu(this, anchor);
         final int current = clamp(selected, choices.length);
         for (int i = 0; i < choices.length; i++) {
             final int choice = i;

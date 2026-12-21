@@ -101,6 +101,12 @@ public class ItemOptions {
     public static ItemOptions makeOptions(@NonNull BaseFragment fragment, @NonNull View scrimView) {
         return new ItemOptions(fragment, scrimView, false, true, false);
     }
+    /** An anchored chooser with a per-menu style, independent of global menu preferences. */
+    public static ItemOptions makeStyledOptions(@NonNull BaseFragment fragment, @NonNull View scrimView,
+                                                boolean useTiles, boolean separateTiles) {
+        return new ItemOptions(fragment, scrimView, false, true, false, useTiles, separateTiles, false);
+    }
+
     public static ItemOptions makeOptions(@NonNull BaseFragment fragment, @NonNull View scrimView, boolean swipeback) {
         return new ItemOptions(fragment, scrimView, swipeback, true, false);
     }
@@ -288,11 +294,17 @@ public class ItemOptions {
     }
 
     private ItemOptions(BaseFragment fragment, View scrimView, boolean swipeback, boolean useScrollView, boolean shownFromBottom) {
+        this(fragment, scrimView, swipeback, useScrollView, shownFromBottom, app.heartgram.tiles.ChatTiles.menus(),
+                app.heartgram.tiles.ChatTiles.menuNoBacking(), true);
+    }
+
+    private ItemOptions(BaseFragment fragment, View scrimView, boolean swipeback, boolean useScrollView, boolean shownFromBottom,
+                        boolean useTiles, boolean separateTiles, boolean inheritGlass) {
         if (fragment == null || fragment.getContext() == null) {
             return;
         }
         // the screen the menu is of decides on its glass, not the one it is shown over
-        final BlurredBackgroundColorProvider menuGlassColors = fragment.getItemOptionsGlassColors();
+        final BlurredBackgroundColorProvider menuGlassColors = inheritGlass ? fragment.getItemOptionsGlassColors() : null;
         fragment = downFragment(fragment);
 
         this.fragment = fragment;
@@ -304,7 +316,7 @@ public class ItemOptions {
         this.useScrollView = useScrollView;
         this.shownFromBottom = shownFromBottom;
 
-        init();
+        init(useTiles, separateTiles);
         if (menuGlassColors != null) {
             setMenuGlassLook(menuGlassColors);
         }
@@ -356,7 +368,11 @@ public class ItemOptions {
     }
 
     private void init() {
-        lastLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(context, R.drawable.popup_fixed_alert4, resourcesProvider, (swipeback ? ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK : 0) | (shownFromBottom ? ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_SHOWN_FROM_BOTTOM : 0) | (!useScrollView ? ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_DONT_USE_SCROLLVIEW : 0)) {
+        init(app.heartgram.tiles.ChatTiles.menus(), app.heartgram.tiles.ChatTiles.menuNoBacking());
+    }
+
+    private void init(boolean useTiles, boolean separateTiles) {
+        lastLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(context, R.drawable.popup_fixed_alert4, resourcesProvider, (swipeback ? ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK : 0) | (shownFromBottom ? ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_SHOWN_FROM_BOTTOM : 0) | (!useScrollView ? ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_DONT_USE_SCROLLVIEW : 0), useTiles, separateTiles) {
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 if (this == layout && maxHeight > 0) {
@@ -1070,7 +1086,7 @@ public class ItemOptions {
             ((LinearLayout) layout).setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
             layout.addView(lastLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, maxHeight > 0 ? maxHeight / AndroidUtilities.density : LayoutHelper.WRAP_CONTENT, Gravity.TOP));
         }
-        lastLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(context, R.drawable.popup_fixed_alert4, resourcesProvider, !vertical ? ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_DONT_USE_SCROLLVIEW : 0);
+        lastLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(context, R.drawable.popup_fixed_alert4, resourcesProvider, !vertical ? ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_DONT_USE_SCROLLVIEW : 0, lastLayout.usesMenuTiles(), lastLayout.hasSeparateTiles());
         lastLayout.setDispatchKeyEventListener(keyEvent -> {
             if (keyEvent.getKeyCode() == KeyEvent.KEYCODE_BACK && keyEvent.getRepeatCount() == 0 && actionBarPopupWindow != null && actionBarPopupWindow.isShowing()) {
                 dismiss();
@@ -1536,7 +1552,7 @@ public class ItemOptions {
     private float offsetX, offsetY;
 
     public void setupSelectors() {
-        if (layout == null || app.heartgram.tiles.ChatTiles.menus()) return;
+        if (layout == null || lastLayout.usesMenuTiles()) return;
         // [NEWS-ADS] The first and last items' ripples round as the menu does (its glass radius when one is set).
         final int r = menuGlassRadius > 0 ? Math.round(menuGlassRadius / AndroidUtilities.density) : 12;
 

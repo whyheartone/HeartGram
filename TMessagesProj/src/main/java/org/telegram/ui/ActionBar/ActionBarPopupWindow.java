@@ -400,11 +400,13 @@ public class ActionBarPopupWindow extends PopupWindow {
             }
         }
 
-        @Nullable
+        public boolean usesMenuTiles() { return md3Menus; }
+
         public boolean hasSeparateTiles() {
             return noBacking;
         }
 
+        @Nullable
         public PopupSwipeBackLayout getSwipeBack() {
             return swipeBackLayout;
         }
@@ -657,12 +659,29 @@ public class ActionBarPopupWindow extends PopupWindow {
             if (swipeBackGravityBottom) {
                 setTranslationY(getMeasuredHeight() * (1f - backScaleY));
             }
+            final boolean split = backgroundDrawable != null && sectionBreak != null && gapStartY == -1000000
+                    && (swipeBackLayout == null || swipeBackLayout.transitionProgress == 0)
+                    && sectionBreak.getHeight() > 0;
+            if (split && reactionsEnterProgress != 1f) {
+                // Keep the two final shapes for EVERY frame. Scale/fade both surfaces and their
+                // children around one anchor, rather than building one long panel then cutting it.
+                final float t = Math.max(0f, Math.min(1f, reactionsEnterProgress));
+                if (t <= 0f) return;
+                if (t < 1f) {
+                    int save = canvas.saveLayerAlpha(0f, 0f, getWidth(), getHeight(), Math.round(255 * t));
+                    float scale = 0.5f + 0.5f * t;
+                    int width = (int) (getMeasuredWidth() * backScaleX);
+                    canvas.scale(scale, scale, getSwipeBackScaledLeft(width) + width, 0);
+                    drawPopupContents(canvas, true, 1f);
+                    canvas.restoreToCount(save);
+                    return;
+                }
+            }
+            drawPopupContents(canvas, split, split ? 1f : reactionsEnterProgress);
+        }
+
+        private void drawPopupContents(Canvas canvas, boolean split, float reactionsEnterProgress) {
             if (backgroundDrawable != null) {
-                // The glass action row shares the scroll view but has its own rounded panel.
-                // Keep the existing split for special headers and never cut a nested page.
-                boolean split = sectionBreak != null && this.gapStartY == -1000000
-                        && (swipeBackLayout == null || swipeBackLayout.transitionProgress == 0)
-                        && reactionsEnterProgress == 1f && sectionBreak.getHeight() > 0;
                 int gapStartY = split ? sectionBreak.getTop() : this.gapStartY;
                 int start = gapStartY - (scrollView == null ? 0 : scrollView.getScrollY());
                 int end = (split ? sectionBreak.getBottom() : gapEndY) - (scrollView == null ? 0 : scrollView.getScrollY());

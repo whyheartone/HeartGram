@@ -13916,6 +13916,27 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
+    /** A showAtLocation menu has its own ViewRoot: its screen offset is known, but its bounds
+     * cannot join the chat's live capture list. Give this opening its own frozen, window-relative
+     * source. A failed capture leaves only the themed tint, never pixels from an earlier chat. */
+    private BlurredBackgroundDrawableViewFactory captureDetachedMessageMenuGlass() {
+        final View root = contentView.getRootView();
+        final ViewGroup origin = root instanceof ViewGroup group ? group : contentView;
+        final GlassSourceBitmap source = new GlassSourceBitmap();
+        final BlurredBackgroundDrawableViewFactory factory =
+                new BlurredBackgroundDrawableViewFactory(viewPositionWatcher, origin, source);
+        if (origin.isAttachedToWindow() && origin.getWidth() > 0 && origin.getHeight() > 0) {
+            ScrimOptions.makeGlobalBlurBitmaps(origin, (backdrop, options) -> {
+                // Only the lifted-message path needs the full-screen dim layer.
+                if (backdrop != null && backdrop != options) backdrop.recycle();
+                if (options == null || options.isRecycled()) return;
+                source.setBitmap(options);
+                Blur3Utils.checkBitmapSourceMatrixScale(source, origin);
+            });
+        }
+        return factory;
+    }
+
     private void updateScrimSourceBitmap() {
         GlassMenuHelper.captureBlur(scrimBlur3SourceBitmap, scrimBlur3Factory, fragmentView);
     }
@@ -35502,6 +35523,8 @@ public class ChatActivity extends BaseFragment implements
             }
 
             final MessageMenuStyle menuStyle = MessageMenuStyle.current();
+            final boolean animateMessagePopup = SharedConfig.animationsEnabled()
+                    && (Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled());
             final boolean noMenuBacking = menuStyle == MessageMenuStyle.SEPARATE;
             final boolean blurAvailable = GlassMenuHelper.blurAvailable(currentAccount, themeDelegate);
             final boolean glassMenu = menuStyle == MessageMenuStyle.GLASS && blurAvailable;
@@ -35510,21 +35533,24 @@ public class ChatActivity extends BaseFragment implements
                     && MessageMenuStyle.elevated();
             final int liftHeight = elevate ? messageLiftHeight(v.getHeight(), contentView.getHeight()) : 0;
             final boolean blurBehind = liftHeight > 0 && blurAvailable;
+            final boolean detachedGlass = glassMenu && !blurBehind;
+            final BlurredBackgroundDrawableViewFactory menuGlassFactory =
+                    detachedGlass ? captureDetachedMessageMenuGlass() : scrimBlur3Factory;
             ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(
                     getParentActivity(), R.drawable.popup_fixed_alert4, themeDelegate, flags, menuStyle.tiles(), noMenuBacking);
             popupLayout.setMinimumWidth(AndroidUtilities.dp(200));
-            popupLayout.setCascadeEnabled(!noMenuBacking);
+            popupLayout.setCascadeEnabled(animateMessagePopup && !noMenuBacking);
             Rect backgroundPaddings = new Rect();
             Drawable shadowDrawable = getParentActivity().getResources().getDrawable(R.drawable.popup_fixed_alert4).mutate();
             shadowDrawable.getPadding(backgroundPaddings);
             ThemeBind.backgroundColor(popupLayout, Theme.key_actionBarDefaultSubmenuBackground, getResourceProvider());
             MessageSeenView messageSeenView = null;
-            // dimBehindView supplies both bitmaps when the full backdrop is blurred.
-            if (!blurBehind && (!menuStyle.tiles() || isReactionsAvailableFinal)) {
+            // Detached glass already captured once; dimBehindView supplies both bitmaps for a lifted message.
+            if (!blurBehind && !detachedGlass && (!menuStyle.tiles() || isReactionsAvailableFinal)) {
                 updateScrimSourceBitmap();
             }
             if (glassMenu) {
-                GlassMenuHelper.applyToPopup(scrimBlur3Factory, themeDelegate, popupLayout);
+                GlassMenuHelper.applyToPopup(menuGlassFactory, themeDelegate, popupLayout);
             } else if (!menuStyle.tiles()) {
                 popupLayout.setBackground(scrimBlur3Factory.create(popupLayout, true)
                     .setColorProvider(BlurredBackgroundProviderImpl.messageMenuBackground(resourceProvider))
@@ -36299,7 +36325,8 @@ public class ChatActivity extends BaseFragment implements
                     }
 
                     ActionBarMenuSubItem cell = new ActionBarMenuSubItem(getParentActivity(), a == 0, a == N - 1 && !hasGroupedIcons, themeDelegate);
-                    cell.setMinimumWidth(AndroidUtilities.dp(200));
+                    cell.setMinimumWidth(dp(MessageMenuStyle.MIN_ROW_WIDTH_DP));
+                    cell.setItemHeight(menuStyle.rowHeightDp());
                     cell.setTextAndIcon(items.get(a), icons.get(a));
 
 
@@ -36627,15 +36654,8 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 if (GroupedIconsView.useGroupedIcons() && lastMessageMenuStatus.hasActions()) {
-                    if (glassMenu && popupLayout.getItemsCount() > 0) {
-                        popupLayout.addSectionBreak();
-                    } else if (popupLayout.getItemsCount() > 0) {
-                        popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
-                    }
-
                     var groupedIconsView = new GroupedIconsView(getContext(), ChatActivity.this, selectedObject, this.lastMessageMenuStatus.allowReply, this.lastMessageMenuStatus.allowReplyPm, this.lastMessageMenuStatus.allowEdit, this.lastMessageMenuStatus.allowDelete, this.lastMessageMenuStatus.allowForward, this.lastMessageMenuStatus.allowCopy, this.lastMessageMenuStatus.allowCopyPhoto, this.lastMessageMenuStatus.allowCopyLink, this.lastMessageMenuStatus.allowCopyLinkPm, savedFileActions);
-                    GroupedIconsView.styleActions(menuStyle, groupedIconsView.linearLayout, themeDelegate);
-                    popupLayout.addView(groupedIconsView.linearLayout);
+                    GroupedIconsView.appendActions(popupLayout, menuStyle, groupedIconsView.linearLayout, themeDelegate, glassMenu);
                 }
 
             }
@@ -36694,7 +36714,7 @@ public class ChatActivity extends BaseFragment implements
             } else {
                 final boolean tags = getUserConfig().getClientUserId() == getDialogId();
                 reactionsLayout = new ReactionsContainerLayout(tags ? ReactionsContainerLayout.TYPE_TAGS : ReactionsContainerLayout.TYPE_DEFAULT, ChatActivity.this, contentView.getContext(), currentAccount, getResourceProvider());
-                reactionsLayout.setBackgroundFactory(scrimBlur3Factory, BlurredBackgroundProviderImpl.messageMenuReactionsBackground(resourceProvider));
+                reactionsLayout.setBackgroundFactory(menuGlassFactory, BlurredBackgroundProviderImpl.messageMenuReactionsBackground(resourceProvider));
                 if (tags) {
                     reactionsLayout.setHint(getUserConfig().isPremium() ? LocaleController.getString(R.string.SavedTagReactionsHint2) : AndroidUtilities.replaceSingleTag(LocaleController.getString(R.string.SavedTagReactionsPremiumHint), Theme.key_windowBackgroundWhiteBlueText2, 0, () -> {
                         closeMenu(false);
@@ -36752,7 +36772,7 @@ public class ChatActivity extends BaseFragment implements
                     scrimPopupContainerLayout.setClipChildren(false);
                     // openExtera: стекло под панелью реакций
                     if (glassMenu) {
-                        GlassMenuHelper.applyToReactions(scrimBlur3Factory, themeDelegate, reactionsLayout);
+                        GlassMenuHelper.applyToReactions(menuGlassFactory, themeDelegate, reactionsLayout);
                     }
                     MessageObject messageWithReactions = message;
                     MessageObject.GroupedMessages group = getValidGroupedMessage(message);
@@ -36761,7 +36781,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                     reactionsLayout.setMessage(messageWithReactions, chatInfo, true);
 
-                    reactionsLayout.setTransitionProgress(0);
+                    reactionsLayout.setTransitionProgress(animateMessagePopup ? 0f : 1f);
                     if (popupLayout.getSwipeBack() != null) {
                         popupLayout.getSwipeBack().addOnSwipeBackProgressListener(new PopupSwipeBackLayout.OnSwipeBackProgressListener() {
 
@@ -36770,7 +36790,11 @@ public class ChatActivity extends BaseFragment implements
                             @Override
                             public void onSwipeBackProgress(PopupSwipeBackLayout layout, float toProgress, float progress) {
                                 if (toProgress == 0 && !isEnter) {
-                                    finalReactionsLayout.startEnterAnimation(false);
+                                    if (animateMessagePopup) finalReactionsLayout.startEnterAnimation(false);
+                                    else {
+                                        finalReactionsLayout.setTransitionProgress(1f);
+                                        finalReactionsLayout.setAlpha(1f);
+                                    }
                                     isEnter = true;
                                 } else if (toProgress == 1 && isEnter) {
                                     finalReactionsLayout.setAlpha(1f - progress);
@@ -36833,7 +36857,7 @@ public class ChatActivity extends BaseFragment implements
                     FrameLayout fl = new FrameLayout(contentView.getContext());
                     // openExtera: нижняя плашка тоже стеклянная
                     if (glassMenu) {
-                        fl.setBackground(GlassMenuHelper.createPanelBackground(scrimBlur3Factory, themeDelegate, fl));
+                        fl.setBackground(GlassMenuHelper.createPanelBackground(menuGlassFactory, themeDelegate, fl));
                     } else {
                         fl.setBackground(shadowDrawable2);
                         ThemeBind.drawableColorFilter(fl, shadowDrawable2, Theme.key_actionBarDefaultSubmenuBackground, getResourceProvider(), PorterDuff.Mode.MULTIPLY);
@@ -36862,7 +36886,7 @@ public class ChatActivity extends BaseFragment implements
                     FrameLayout fl = new FrameLayout(contentView.getContext());
                     // openExtera: нижняя плашка тоже стеклянная
                     if (glassMenu) {
-                        fl.setBackground(GlassMenuHelper.createPanelBackground(scrimBlur3Factory, themeDelegate, fl));
+                        fl.setBackground(GlassMenuHelper.createPanelBackground(menuGlassFactory, themeDelegate, fl));
                     } else {
                         fl.setBackground(shadowDrawable2);
                         ThemeBind.drawableColorFilter(fl, shadowDrawable2, Theme.key_actionBarDefaultSubmenuBackground, getResourceProvider(), PorterDuff.Mode.MULTIPLY);
@@ -36972,18 +36996,21 @@ public class ChatActivity extends BaseFragment implements
             scrimPopupWindow.setDismissAnimationDuration(220);
             scrimPopupWindow.setOutsideTouchable(true);
             scrimPopupWindow.setClippingEnabled(true);
-            if (!noMenuBacking && (!isReactionsAvailable || reactionsLayout == null
+            if (animateMessagePopup && !noMenuBacking && (!isReactionsAvailable || reactionsLayout == null
                     || !ReactionsContainerLayout.allowSmoothEnterTransition())) {
                 scrimPopupWindow.setAnimationStyle(R.style.PopupContextAnimation);
             } else {
                 scrimPopupWindow.setAnimationStyle(0);
             }
             scrimPopupWindow.setFocusable(true);
-            scrimPopupContainerLayout.measure(View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(1000), View.MeasureSpec.AT_MOST));
+            // Position against the viewport the user actually tapped, with the final row-width policy.
+            popupLayout.setFitItems(true);
+            final int popupWidthSpec = View.MeasureSpec.makeMeasureSpec(Math.max(1, chatListView.getMeasuredWidth() - dp(12)), View.MeasureSpec.AT_MOST);
+            final int popupHeightSpec = View.MeasureSpec.makeMeasureSpec(Math.max(1, contentView.getRootView().getHeight()), View.MeasureSpec.AT_MOST);
+            scrimPopupContainerLayout.measure(popupWidthSpec, popupHeightSpec);
             scrimPopupWindow.setInputMethodMode(ActionBarPopupWindow.INPUT_METHOD_NOT_NEEDED);
             scrimPopupWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
             scrimPopupWindow.getContentView().setFocusableInTouchMode(true);
-            popupLayout.setFitItems(true);
 
             if (!glassMenu) {
                 ItemOptions.setGapBackgroundColor(popupLayout, Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultSubmenuItem), 0.06f));
@@ -37001,7 +37028,9 @@ public class ChatActivity extends BaseFragment implements
                 popupX += location[0];
             }
             int totalHeight = contentView.getHeight();
-            int height = scrimPopupContainerLayout.getMeasuredHeight() + AndroidUtilities.dp(48);
+            // Swipe-back measures all pages; only the main page is visible when placing the anchor.
+            int hiddenPageHeight = Math.max(0, popupLayout.getMeasuredHeight() - popupLayout.getVisibleHeight());
+            int height = scrimPopupContainerLayout.getMeasuredHeight() - hiddenPageHeight + dp(48);
             int keyboardHeight = contentView.measureKeyboardHeight();
             if (keyboardHeight > AndroidUtilities.dp(20)) {
                 totalHeight += keyboardHeight;
@@ -37029,17 +37058,22 @@ public class ChatActivity extends BaseFragment implements
             final int finalPopupX = scrimPopupX = popupX;
             final int finalPopupY = scrimPopupY = popupY;
             scrimPopupContainerLayout.setMaxHeight(maxY + height - popupY);
+            scrimPopupContainerLayout.measure(popupWidthSpec, popupHeightSpec);
             ReactionsContainerLayout finalReactionsLayout = reactionsLayout;
             Runnable showMenu = () -> {
                 if (scrimPopupWindow == null || fragmentView == null || scrimPopupWindow.isShowing() || !AndroidUtilities.isActivityRunning(getParentActivity())) {
                     return;
                 }
                 scrimPopupWindow.showAtLocation(chatListView, Gravity.LEFT | Gravity.TOP, finalPopupX, finalPopupY);
-                if (noMenuBacking) {
+                if (animateMessagePopup && noMenuBacking) {
                     ActionBarPopupWindow.startAnimation(popupLayout);
                 }
                 if (isReactionsAvailableFinal && finalReactionsLayout != null) {
-                    finalReactionsLayout.startEnterAnimation(true);
+                    if (animateMessagePopup) finalReactionsLayout.startEnterAnimation(true);
+                    else {
+                        finalReactionsLayout.setTransitionProgress(1f);
+                        finalReactionsLayout.setAlpha(1f);
+                    }
                 }
                 AndroidUtilities.runOnUIThread(() -> {
                     if (scrimPopupWindowItems != null && scrimPopupWindowItems.length > 0 && scrimPopupWindowItems[0] != null) {
@@ -37047,7 +37081,7 @@ public class ChatActivity extends BaseFragment implements
                         scrimPopupWindowItems[0].performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
                         scrimPopupWindowItems[0].sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED);
                     }
-                }, noMenuBacking ? 180 : 420);
+                }, !animateMessagePopup ? 0 : noMenuBacking ? 180 : 420);
             };
             chatListView.stopScroll();
             chatLayoutManager.setCanScrollVertically(false);

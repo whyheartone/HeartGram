@@ -114,11 +114,9 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
 
         valueTextView = new AnimatedTextView(context, false, true, true);
         ThemeBind.textColor(valueTextView, dialog ? Theme.key_dialogTextBlue2 : Theme.key_windowBackgroundWhiteValueText, resourcesProvider);
-        valueTextView.setPadding(0, dp(18), 0, dp(18));
         valueTextView.setTextSize(dp(16));
         valueTextView.setGravity(LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
         valueTextView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        valueTextView.setTranslationY(dp(-2));
         addView(valueTextView);
 
         valueSpoilersTextView = new SimpleTextView(context);
@@ -195,19 +193,51 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         }
         lastWidth = width;
 
-        int valueWidth;
+        // A 20dp EXACT spec crops tall ascenders/descenders and fallback runs. The
+        // SimpleTextViews already compute their own line layout; let them report it.
+        final int natural = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+        final int animatedHeight = MeasureSpec.makeMeasureSpec(
+                Math.max(dp(20), valueTextView.getTextHeight()), MeasureSpec.EXACTLY);
+        final int valueMode = LocaleController.isRTL ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY;
+        final int labelSpace = Math.max(0, width - dp(71 + leftPadding));
+        final boolean hasValue = valueTextView.getVisibility() == VISIBLE && !TextUtils.isEmpty(valueTextView.getText())
+                || valueSpoilersTextView.getVisibility() == VISIBLE && !TextUtils.isEmpty(valueSpoilersTextView.getText());
         if (prioritizeTitleOverValue) {
-            textView.measure(MeasureSpec.makeMeasureSpec(width - dp(71 + leftPadding), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
-            subtitleView.measure(MeasureSpec.makeMeasureSpec(width - dp(71 + leftPadding), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
-            valueTextView.measure(MeasureSpec.makeMeasureSpec(width - dp(103 + leftPadding) - textView.getTextWidth(), LocaleController.isRTL ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
-            valueSpoilersTextView.measure(MeasureSpec.makeMeasureSpec(width - dp(103 + leftPadding) - textView.getTextWidth(), LocaleController.isRTL ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
+            int pairSpace = Math.max(0, width - dp(103 + leftPadding));
+            int labelBudget = hasValue ? Math.min(labelSpace, pairSpace - Math.min(dp(48), pairSpace / 3)) : labelSpace;
+            int labelSpec = MeasureSpec.makeMeasureSpec(labelBudget, MeasureSpec.AT_MOST);
+            textView.measure(labelSpec, natural);
+            subtitleView.measure(labelSpec, natural);
+            int valueSpec = MeasureSpec.makeMeasureSpec(
+                    Math.max(0, width - dp(103 + leftPadding) - textView.getTextWidth()), valueMode);
+            valueTextView.measure(valueSpec, animatedHeight);
+            valueSpoilersTextView.measure(valueSpec, natural);
         } else {
-            valueTextView.measure(MeasureSpec.makeMeasureSpec(width - dp(leftPadding), LocaleController.isRTL ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
-            valueSpoilersTextView.measure(MeasureSpec.makeMeasureSpec(width - dp(leftPadding), LocaleController.isRTL ? MeasureSpec.AT_MOST : MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
-            valueWidth = Math.max(valueTextView.width(), valueSpoilersTextView.getTextWidth());
-            textView.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width - dp(71 + leftPadding) - valueWidth), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
-            subtitleView.measure(MeasureSpec.makeMeasureSpec(width - dp(71 + leftPadding) - valueWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
+            int valueBudget = TextUtils.isEmpty(textView.getText()) ? Math.max(0, width - dp(leftPadding))
+                    : labelSpace - Math.min(dp(48), labelSpace / 3);
+            int valueSpec = MeasureSpec.makeMeasureSpec(valueBudget, valueMode);
+            valueTextView.measure(valueSpec, animatedHeight);
+            valueSpoilersTextView.measure(valueSpec, natural);
+            int valueWidth = Math.min(valueBudget, Math.max(valueTextView.getVisibility() == VISIBLE ? valueTextView.width() : 0,
+                    valueSpoilersTextView.getVisibility() == VISIBLE ? valueSpoilersTextView.getTextWidth() : 0));
+            int labelSpec = MeasureSpec.makeMeasureSpec(Math.max(0, labelSpace - valueWidth), MeasureSpec.AT_MOST);
+            textView.measure(labelSpec, natural);
+            subtitleView.measure(labelSpec, natural);
         }
+        if (valueTextView.getVisibility() == VISIBLE) {
+            int drawnHeight = (int) Math.ceil(valueTextView.getDrawable().getHeight());
+            if (drawnHeight > valueTextView.getMeasuredHeight()) {
+                valueTextView.measure(MeasureSpec.makeMeasureSpec(valueTextView.getMeasuredWidth(), MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(drawnHeight, MeasureSpec.EXACTLY));
+            }
+        }
+        int labelsHeight = textView.getMeasuredHeight();
+        if (subtitleView.getVisibility() == VISIBLE && !TextUtils.isEmpty(subtitleView.getText())) {
+            labelsHeight += dp(2) + subtitleView.getMeasuredHeight();
+        }
+        if (valueTextView.getVisibility() == VISIBLE) labelsHeight = Math.max(labelsHeight, valueTextView.getMeasuredHeight());
+        if (valueSpoilersTextView.getVisibility() == VISIBLE) labelsHeight = Math.max(labelsHeight, valueSpoilersTextView.getMeasuredHeight());
+        height = Math.max(height, labelsHeight + dp(8));
         if (imageView.getVisibility() == VISIBLE) {
             if (isM3ColorfulIcon()) {
                 imageView.setPadding(dp(6), dp(6), dp(6), dp(6));
@@ -270,13 +300,14 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         int height = bottom - top;
         int width = right - left;
 
-        int viewTop = (height - Math.max(valueSpoilersTextView.getTextHeight(), valueTextView.getTextHeight())) / 2 + 1;
+        int viewTop = (height - valueTextView.getMeasuredHeight()) / 2;
         int viewLeft = LocaleController.isRTL ? dp(leftPadding - 6) : width - valueTextView.getMeasuredWidth() - dp(leftPadding - 6);
         if (prioritizeTitleOverValue && !LocaleController.isRTL) {
             viewLeft = width - valueTextView.getMeasuredWidth() - dp(leftPadding);
         }
         valueTextView.layout(viewLeft, viewTop, viewLeft + valueTextView.getMeasuredWidth(), viewTop + valueTextView.getMeasuredHeight());
         viewLeft = LocaleController.isRTL ? dp(leftPadding - 6) : width - valueSpoilersTextView.getMeasuredWidth() - dp(leftPadding - 6);
+        viewTop = (height - valueSpoilersTextView.getMeasuredHeight()) / 2;
         valueSpoilersTextView.layout(viewLeft, viewTop, viewLeft + valueSpoilersTextView.getMeasuredWidth(), viewTop + valueSpoilersTextView.getMeasuredHeight());
 
         if (LocaleController.isRTL) {

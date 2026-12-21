@@ -36,8 +36,10 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        if (maxHeight != 0) {
-            heightMeasureSpec = MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST);
+        if (maxHeight > 0 && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
+            int cap = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED
+                    ? maxHeight : Math.min(maxHeight, MeasureSpec.getSize(heightMeasureSpec));
+            heightMeasureSpec = MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST);
         }
         // the popup window is first measured with a narrower preferred width and only widened when content reports it's too small
         boolean tooSmall = false;
@@ -135,7 +137,7 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
         if (tooSmall) {
             setMeasuredDimension(getMeasuredWidthAndState() | MEASURED_STATE_TOO_SMALL, getMeasuredHeightAndState());
         }
-        maxHeight = getMeasuredHeight();
+        // A previous measurement is not a permanent constraint (font, rows or window can change).
     }
 
     private void updatePopupTranslation() {
@@ -191,7 +193,11 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
     }
 
     public void setMaxHeight(int maxHeight) {
-        this.maxHeight = maxHeight;
+        int limit = Math.max(0, maxHeight);
+        if (this.maxHeight != limit) {
+            this.maxHeight = limit;
+            requestLayout();
+        }
     }
 
     public void setExpandSize(float expandSize) {

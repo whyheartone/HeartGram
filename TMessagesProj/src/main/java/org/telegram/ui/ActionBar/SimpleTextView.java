@@ -310,7 +310,11 @@ public class SimpleTextView extends View implements Drawable.Callback {
     }
 
     public void setTypeface(Typeface typeface) {
+        if (textPaint.getTypeface() == typeface) return;
         textPaint.setTypeface(typeface);
+        // StaticLayout caches line widths and baselines; paint changes alone do not update them.
+        requestLayout();
+        invalidate();
     }
 
     public int getSideDrawablesSize() {
@@ -745,12 +749,14 @@ public class SimpleTextView extends View implements Drawable.Callback {
 
     private boolean recreateLayoutMaybe() {
         if (wasLayout && getMeasuredHeight() != 0 && !buildFullLayout) {
+            final int previousHeight = textHeight;
             boolean result = createLayout(getMaxTextWidth() - getPaddingLeft() - getPaddingRight() - minusWidth);
             if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.CENTER_VERTICAL) {
-                offsetY = (getMeasuredHeight() - textHeight) / 2;
+                offsetY = getPaddingTop() + (getMeasuredHeight() - getPaddingTop() - getPaddingBottom() - textHeight) / 2;
             } else {
                 offsetY = getPaddingTop();
             }
+            if (textHeight != previousHeight) requestLayout();
             return result;
         } else {
             requestLayout();
