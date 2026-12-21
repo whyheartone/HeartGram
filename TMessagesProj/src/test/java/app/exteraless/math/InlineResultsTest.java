@@ -87,9 +87,9 @@ public class InlineResultsTest {
 
     @Test
     public void botFallbackHonorsExplicitAndDefaultTargets() {
-        assertNull(InlineCurrencies.botQuery("100 RUB", "RUB"));
-        assertNull(InlineCurrencies.botQuery("100₽", "RUB"));
-        assertNull(InlineCurrencies.botQuery("120 рублей", "RUB"));
+        assertEquals("100 RUB to USD", InlineCurrencies.botQuery("100 RUB", "RUB"));
+        assertEquals("100₽ to USD", InlineCurrencies.botQuery("100₽", "RUB"));
+        assertEquals("120 рублей to USD", InlineCurrencies.botQuery("120 рублей", "RUB"));
         assertEquals("100 RUB to USD", InlineCurrencies.botQuery("100 RUB to USD", "RUB"));
         assertEquals("138 SGD to RUB", InlineCurrencies.botQuery("138 SGD", "RUB"));
         assertEquals("138 SGD в EUR", InlineCurrencies.botQuery("138 SGD в EUR", "RUB"));
@@ -108,7 +108,11 @@ public class InlineResultsTest {
         assertEquals("74 073.6 ₽", highlighted("1 234,56 SGD!", o));
         assertEquals("74 073.6 ₽", run("1234,56 SGD =", o));
         assertEquals("74 073.6 ₽", highlighted("Price: 1,234.56 SGD.", o));
-        assertEquals(2, InlineHighlights.find("138 SGD, 120 € и 100 ₽", o).size());
+        assertEquals(3, InlineHighlights.find("138 SGD, 120 € и 100 ₽", o).size());
+        assertEquals("1 $", highlighted("80 ₽", o));
+        assertEquals(run("80 RUB =", o), highlighted("80 рублей", o));
+        assertEquals("80 ₽", highlighted("$1", o));
+        assertEquals("80 ₽", run("40 RUB + 40 RUB =", o));
     }
 
     @Test
@@ -119,6 +123,17 @@ public class InlineResultsTest {
         assertEquals(0, InlineHighlights.find("1,234 SGD, -12,345 SGD, SGD 123,456", o).size());
         assertEquals(run("0,125 SGD =", o), highlighted("0,125 SGD", o));
         assertEquals(run("1234.56 SGD =", o), highlighted("1,234.56 SGD", o));
+    }
+
+    @Test
+    public void unsupportedUnitDoesNotAbortMessageLayout() {
+        InlineOptions o = options();
+        for (boolean imperial : new boolean[]{true, false}) {
+            o.imperial = imperial;
+            for (String unit : new String[]{"мин", "часов", "дней", "ms", "sec", "weeks", "months", "years", "м/с", "knots", "kelvin"}) {
+                assertEquals(unit, "138 SGD", InlineHighlights.find("12 " + unit + " и 138 SGD", o).get(0).raw());
+            }
+        }
     }
 
     @Test

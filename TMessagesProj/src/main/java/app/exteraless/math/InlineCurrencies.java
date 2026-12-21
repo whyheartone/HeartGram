@@ -113,6 +113,10 @@ final class InlineCurrencies {
         return code != null ? code : WORDS.get(raw.toLowerCase(Locale.ROOT).replace('ё', 'е'));
     }
 
+    static String targetFor(String source, String local) {
+        return "RUB".equals(source) && "RUB".equals(local) ? "USD" : local;
+    }
+
     /** The optional bot must respect the same destination as local conversions. */
     static String botQuery(String query, String target) {
         if (query == null || target == null || TARGET.matcher(query).find()) return query;
@@ -121,13 +125,18 @@ final class InlineCurrencies {
             if (Character.isLetter(c)) {
                 int start = i++;
                 while (i < query.length() && Character.isLetter(query.charAt(i))) i++;
-                if (target.equals(word(query.substring(start, i)))) return null;
+                if (target.equals(word(query.substring(start, i)))) return sameCurrencyQuery(query, target);
             } else {
-                if (target.equals(symbol(c))) return null;
+                if (target.equals(symbol(c))) return sameCurrencyQuery(query, target);
                 i++;
             }
         }
         return query + " to " + target;
+    }
+
+    private static String sameCurrencyQuery(String query, String local) {
+        String to = targetFor(local, local);
+        return local.equals(to) ? null : query + " to " + to;
     }
 
     static String label(String code) {

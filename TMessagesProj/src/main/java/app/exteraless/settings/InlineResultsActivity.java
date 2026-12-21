@@ -5,7 +5,11 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Context;
+import android.graphics.Typeface;
 import android.text.SpannableString;
+import android.text.style.ForegroundColorSpan;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.text.Spanned;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -62,7 +66,6 @@ public class InlineResultsActivity extends BaseFragment {
     private static final int ID_HIGHLIGHTS = 11;
     private static final int ID_FORMAT = 12;
     private static final int ID_GROUP_BASE = 50;
-    private static final int ID_EXAMPLE_BASE = 100;
 
     private static final String[] KEYS = {null, "inlineMathResult", "inlineCalculator", "inlineCurrencyRates",
             "inlineUnitConversion", "inlineTimeZones", "inlineDigitGrouping", "inlineDegrees", "inlineTargetCurrency",
@@ -165,7 +168,7 @@ public class InlineResultsActivity extends BaseFragment {
         FrameLayout contentView = new FrameLayout(context);
         contentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
-        listView.setSections();
+        listView.setSettingsSections(true);
         listView.adapter.setApplyBackground(false);
         listView.setClipToPadding(false);
         contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -202,7 +205,7 @@ public class InlineResultsActivity extends BaseFragment {
     }
 
     private static UItem check(int id, ConfigItem item, int icon) {
-        return UItem.asCheck(id, title(id), icon).setChecked(item.Bool());
+        return UItem.asCheck(id, title(id), icon).accentIcon().setChecked(item.Bool());
     }
 
     private String[] choices(int id) {
@@ -233,9 +236,13 @@ public class InlineResultsActivity extends BaseFragment {
     private String currencyInfo() {
         String info = tr("В режиме «Авто» валюта определяется по номеру телефона, затем по региону устройства.",
                 "Auto uses the account phone number, then the device region.");
+        if ("RUB".equals(InlineResults.localCurrency(currentAccount))) {
+            info += tr("\nРубли переводятся в доллары США, другие валюты — в рубли.",
+                    "\nRubles convert to US dollars. Other currencies convert to rubles.");
+        }
         long updated = ExchangeRates.updatedAt();
         if (updated > 0) {
-            info += tr(" Курсы Coinbase обновлены ", " Coinbase rates updated ")
+            info += tr("\nКурсы Coinbase обновлены ", "\nCoinbase rates updated ")
                     + LocaleController.getInstance().getFormatterDay().format(new Date(updated)) + ".";
         }
         return info;
@@ -281,19 +288,55 @@ public class InlineResultsActivity extends BaseFragment {
             arrow.setSpan(new ColoredImageSpan(expanded[group] ? R.drawable.baseline_keyboard_arrow_up_24
                     : R.drawable.baseline_keyboard_arrow_down_24), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             items.add(UItem.asButtonWithSubtext(ID_GROUP_BASE + group, ICONS[group], getString(GROUP_TITLES[group]),
-                    description(group), 0, 60).setValue(arrow));
+                    description(group), 0, 60).accentIcon().setValue(arrow));
             if (!expanded[group]) continue;
             if (options == null) options = InlineResults.options(decimalSeparator(), this::update, true, currentAccount);
-            for (int i = 0; i < examples[group].length; i++) {
-                String example = examples[group][i];
-                MathExpression.Suggestion result = MathExpression.suggestionAt(example, example.length(), options);
-                items.add(UItem.asButton(ID_EXAMPLE_BASE + group * 10 + i, example, result == null ? "" : result.value));
-            }
+            items.add(UItem.asCustom(exampleBlock(group, examples[group], options), LayoutHelper.WRAP_CONTENT));
         }
         items.add(UItem.asShadow(getString(R.string.OEInlineTapToCopy)));
         items.add(check(ID_BOT, ChatsConfig.inlineMathCalcmula, 0));
         items.add(UItem.asShadow(tr("Если курс недоступен, выражение из поля ввода будет отправлено @calcmulabot. Подсветка сообщений работает без бота.",
                 "If a rate is unavailable, the expression you typed will be sent to @calcmulabot. Highlights never use the bot.")));
+    }
+
+    private View exampleBlock(int group, String[] expressions, InlineOptions options) {
+        LinearLayout block = new LinearLayout(getContext());
+        block.setOrientation(LinearLayout.VERTICAL);
+        block.setPaddingRelative(dp(63), 0, dp(16), dp(12));
+        int muted = getThemedColor(Theme.key_windowBackgroundWhiteGrayText);
+        for (int i = 0; i < expressions.length; i++) {
+            if (group == 0 && (i == 2 || i == 4)) {
+                TextView note = new TextView(getContext());
+                note.setTextColor(muted);
+                note.setTextSize(13);
+                note.setPadding(0, dp(6), 0, dp(6));
+                note.setText(i == 2 ? tr("Аргументы функций разделяйте запятой с пробелом или точкой с запятой.",
+                        "Separate function arguments with a comma and space or a semicolon.")
+                        : tr("bin, oct и hex меняют систему счисления. dec переводит число в десятичную.",
+                        "bin, oct and hex change the number base. dec converts back to decimal."));
+                block.addView(note);
+            }
+            String expression = expressions[i];
+            MathExpression.Suggestion result = MathExpression.suggestionAt(expression, expression.length(), options);
+            String input = expression.substring(0, expression.length() - 1);
+            SpannableString line = new SpannableString(expression + (result == null ? "" : " " + result.value));
+            line.setSpan(new ForegroundColorSpan(muted), input.length(), line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            TextView chip = new TextView(getContext());
+            chip.setText(line);
+            chip.setTypeface(Typeface.MONOSPACE);
+            chip.setTextSize(13);
+            chip.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+            chip.setPadding(dp(7), dp(4), dp(7), dp(4));
+            chip.setBackground(Theme.createRoundRectDrawable(dp(6), Theme.multAlpha(chip.getCurrentTextColor(), .08f)));
+            chip.setOnClickListener(v -> {
+                AndroidUtilities.addToClipboard(expression);
+                BulletinFactory.of(this).createCopyBulletin(getString(R.string.TextCopied)).show();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
+            lp.bottomMargin = dp(6);
+            block.addView(chip, lp);
+        }
+        return block;
     }
 
     private UItem choice(int id) {
@@ -371,9 +414,6 @@ public class InlineResultsActivity extends BaseFragment {
             int group = item.id - ID_GROUP_BASE;
             expanded[group] = !expanded[group];
             update();
-        } else if (item.id >= ID_EXAMPLE_BASE && item.text != null) {
-            AndroidUtilities.addToClipboard(item.text);
-            BulletinFactory.of(this).createCopyBulletin(getString(R.string.TextCopied)).show();
         }
     }
 

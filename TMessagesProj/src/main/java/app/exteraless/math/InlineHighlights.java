@@ -21,12 +21,13 @@ public final class InlineHighlights {
         /** Resolved on tap, using the same display currency and formatter as the composer. */
         public String result(InlineOptions options) {
             if (currency == null) return converted;
-            if (options.rates == null || options.localCurrency == null || currency.equals(options.localCurrency)) return null;
-            Double rate = options.rates.rate(currency, options.localCurrency);
+            String target = InlineCurrencies.targetFor(currency, options.localCurrency);
+            if (options.rates == null || target == null || currency.equals(target)) return null;
+            Double rate = options.rates.rate(currency, target);
             if (rate == null || !Double.isFinite(rate) || rate <= 0) return null;
-            String value = MathExpression.formatMoney(amount * rate, InlineCurrencies.fractionDigits(options.localCurrency),
+            String value = MathExpression.formatMoney(amount * rate, InlineCurrencies.fractionDigits(target),
                     displaySeparator(raw, options), options.grouping);
-            return value == null ? null : value + " " + InlineCurrencies.label(options.localCurrency);
+            return value == null ? null : value + " " + InlineCurrencies.label(target);
         }
     }
 
@@ -73,7 +74,7 @@ public final class InlineHighlights {
         // An uppercase unit like MPH can also look like a three-letter currency.
         if (code != null && (options.rates == null || !options.rates.supports(code))) code = null;
         if (code != null) {
-            if (code.equals(options.localCurrency)) return null;
+            if (code.equals(InlineCurrencies.targetFor(code, options.localCurrency))) return null;
         } else {
             if (prefix || !options.units) return null;
             int slash = unit.indexOf('/');

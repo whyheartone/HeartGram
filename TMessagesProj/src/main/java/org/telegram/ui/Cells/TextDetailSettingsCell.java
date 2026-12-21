@@ -117,6 +117,10 @@ public class TextDetailSettingsCell extends FrameLayout {
         setWillNotDraw(!divider);
     }
 
+    public void setIconColorKey(int key) {
+        ThemeBind.colorFilter(imageView, key, PorterDuff.Mode.SRC_IN);
+    }
+
     public void setTextAndValueAndIcon(String text, CharSequence value, int resId, boolean divider) {
         textView.setText(text);
         valueTextView.setText(value);

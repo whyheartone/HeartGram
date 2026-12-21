@@ -152,6 +152,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     private int aiChatRow = -1;
     private int chatSettingsRow = -1;
     private int linksDividerRow = -1;
+    private int shortcutsDividerRow = -1;
 
     // Stickers and Emoji
     private int stickersHeaderRow = -1;
@@ -448,6 +449,12 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         stickerShapeRow = addRow("stickerShape");
         stickerShapeDividerRow = addRow();
 
+        aiChatRow = addRow("aiChat");
+        inlineMathSettingsRow = addRow("inlineMathSettings");
+        messageMenuRow = addRow("messageMenu");
+        chatSettingsRow = addRow("chatSettings");
+        shortcutsDividerRow = addRow();
+
         stickersHeaderRow = addRow("stickersHeader");
         lockedEmojiAsStickerRow = addRow(NaConfig.INSTANCE.getSendLockedCustomEmojiAsSticker().getKey());
         unlimitedGroupRow = addRow("unlimited", "unlimitedRecentStickers");
@@ -460,12 +467,8 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         stickersDividerRow = addRow();
 
         linksHeaderRow = addRow("linksHeader");
-        inlineMathSettingsRow = addRow("inlineMathSettings");
-        messageMenuRow = addRow("messageMenu");
         menusRow = addRow("menus");
         mediaRow = addRow("media");
-        aiChatRow = addRow("aiChat");
-        chatSettingsRow = addRow("chatSettings");
         linksDividerRow = addRow();
 
         doubleTapHeaderRow = addRow("doubleTapHeader");
@@ -2869,6 +2872,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         }
 
         private void bindText(TextCell cell, int position) {
+            cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlackText);
             if (position == inlineMathSettingsRow) {
                 cell.setTextAndIcon(getString(R.string.OEInlineTitle), R.drawable.msg_calculator, true);
                 cell.setSubtitle(getString(R.string.OEInlineTitleInfo));
@@ -2879,7 +2883,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 cell.setTextAndIcon(getString(R.string.OEChatsMenus), R.drawable.msg_list, true);
                 cell.setSubtitle(getString(R.string.OEChatsMenusInfo));
             } else if (position == mediaRow) {
-                cell.setTextAndIcon(getString(R.string.OEChatsMedia), R.drawable.msg_camera, true);
+                cell.setTextAndIcon(getString(R.string.OEChatsMedia), R.drawable.msg_camera, false);
                 cell.setSubtitle(getString(R.string.OEChatsMediaInfo));
             } else if (position == aiChatRow) {
                 cell.setTextAndIcon(getString(R.string.OEChatsAiChat), aiChatIcon(), true);
@@ -3038,7 +3042,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
 
         private boolean isDivider(int position) {
             return position == stickerSizeDividerRow || position == stickerShapeDividerRow
-                    || position == linksDividerRow || position == stickersDividerRow
+                    || position == shortcutsDividerRow || position == linksDividerRow || position == stickersDividerRow
                     || position == doubleTapDividerRow || position == chatsDividerRow
                     || position == messagesDividerRow
                     || position == channelPostsDividerRow

@@ -536,7 +536,8 @@ public final class MathExpression {
         }
 
         private String moneyResult(double value, String code, String target) {
-            String to = target != null ? target : options.localCurrency;
+            String to = target != null ? target : hasOperation ? options.localCurrency
+                    : InlineCurrencies.targetFor(code, options.localCurrency);
             if (to == null || (to.equals(code) && !hasOperation)) {
                 return null;
             }

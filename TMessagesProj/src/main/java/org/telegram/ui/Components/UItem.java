@@ -42,7 +42,7 @@ public class UItem extends AdapterWithDiffUtils.Item implements Cloneable {
     public CharSequence text, subtext, textValue;
     public CharSequence animatedText;
     public String[] texts;
-    public boolean accent, red, transparent, locked;
+    public boolean accent, accentIcon, red, transparent, locked;
     /** Подпись строки переносится на несколько строк, а не обрезается. */
     public boolean multiline;
     public int spanCount = MAX_SPAN_COUNT;
@@ -774,6 +774,11 @@ public class UItem extends AdapterWithDiffUtils.Item implements Cloneable {
         return this;
     }
 
+    public UItem accentIcon() {
+        accentIcon = true;
+        return this;
+    }
+
     public UItem accent() {
         this.accent = true;
         return this;
@@ -884,7 +889,7 @@ public class UItem extends AdapterWithDiffUtils.Item implements Cloneable {
             transparent == item.transparent &&
             red == item.red &&
             locked == item.locked &&
-            accent == item.accent &&
+            accent == item.accent && accentIcon == item.accentIcon &&
             view == item.view &&
             TextUtils.equals(text, item.text) &&
             TextUtils.equals(subtext, item.subtext) &&
@@ -919,7 +924,7 @@ public class UItem extends AdapterWithDiffUtils.Item implements Cloneable {
                         TextUtils.equals(text, item.text) &&
                         TextUtils.equals(textValue, item.textValue) &&
                         iconResId == item.iconResId &&
-                        accent == item.accent &&
+                        accent == item.accent && accentIcon == item.accentIcon &&
                         red == item.red
                     );
             }

@@ -631,6 +631,10 @@ public class TextCheckCell extends FrameLayout {
      * переиспользуются, и без сброса иконка «залипала» бы на соседней строке.
      */
     public void setIcon(int resId) {
+        setIcon(resId, false);
+    }
+
+    public void setIcon(int resId, boolean accent) {
         if (resId == 0) {
             if (imageView != null) {
                 imageView.setVisibility(GONE);
@@ -666,9 +670,8 @@ public class TextCheckCell extends FrameLayout {
         imageView.setImageResource(resId);
         imageView.setPadding(0, 0, 0, 0);
         imageView.setBackground(null);
-        imageView.setColorFilter(new PorterDuffColorFilter(
-                Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider),
-                PorterDuff.Mode.MULTIPLY));
+        ThemeBind.colorFilter(imageView, accent ? Theme.key_windowBackgroundWhiteBlueText4
+                : Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
         imageView.setAlpha(isEnabled() ? 1.0f : 0.5f);
     }
 

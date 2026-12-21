@@ -766,7 +766,8 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 } else if (item.red) {
                     cell.setColors(Theme.key_text_RedBold, Theme.key_text_RedRegular);
                 } else {
-                    cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
+                    cell.setColors(item.accentIcon ? Theme.key_windowBackgroundWhiteBlueText4
+                            : Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
                 }
                 cell.setDrawLoading(item.locked, 45, true);
                 cell.setEnabled(item.enabled, true);
@@ -794,7 +795,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                 checkCell.setEnabled(item.enabled, null);
                 // Иконка и подпись — как у exteraGram: setIcon(0) обязателен, иначе
                 // переиспользованная ячейка сохранит иконку соседней строки.
-                checkCell.setIcon(item.iconResId);
+                checkCell.setIcon(item.iconResId, item.accentIcon);
                 if (TextUtils.isEmpty(item.textValue)) {
                     checkCell.setTextAndCheck(item.text, item.checked, divider);
                 } else {
