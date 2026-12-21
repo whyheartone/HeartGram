@@ -121,14 +121,18 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
         fragmentView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
         SizeNotifierFrameLayout frameLayout = (SizeNotifierFrameLayout) fragmentView;
 
-        listView = new app.exteraless.appearance.SectionCardRecyclerView(context);
+        listView = new app.exteraless.appearance.SectionCardRecyclerView(context) {
+            @Override protected int measureBlurTopPadding() {
+                // SimpleGlass captures the list directly. Legacy negative margins clip the bottom.
+                return 0;
+            }
+        };
         listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
                 frameLayout.invalidate();
             }
         });
-        listView.additionalClipBottom = dp(200);
         listView.setLayoutManager(layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
         listView.setVerticalScrollBarEnabled(false);
 

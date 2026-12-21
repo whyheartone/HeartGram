@@ -78,7 +78,7 @@ public abstract class GlassMenuHelper {
                                                                   View view) {
         return factory.create(view, true)
             .setColorProvider(scrimMenuBackground(resourcesProvider))
-            .setRadius(AndroidUtilities.dp(20.0f))
+            .setRadius(AndroidUtilities.dp(24.0f))
             .setPadding(AndroidUtilities.dp(8.0f))
             .setHasPadding(true);
     }

@@ -20,6 +20,13 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.util.TypedValue;
 import android.view.Gravity;
+import org.telegram.messenger.MediaDataController;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.Components.AnimatedEmojiDrawable;
+import org.telegram.ui.Components.BackupImageView;
+import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
+import org.telegram.ui.Components.chat.ViewPositionWatcher;
+import org.telegram.utils.glass.source.GlassSourceBitmap;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -46,6 +53,11 @@ final class MessageMenuPreview extends FrameLayout {
     private Bitmap source;
     private boolean blurred;
     private int panelColor;
+    private final FrameLayout backdrop;
+    private final LinearLayout conversation;
+    private final GlassSourceBitmap sourceGlass = new GlassSourceBitmap();
+    private final BlurredBackgroundDrawableViewFactory factory;
+    private boolean capture;
 
     MessageMenuPreview(Context context, Theme.ResourcesProvider resources) {
         super(context);
@@ -70,7 +82,14 @@ final class MessageMenuPreview extends FrameLayout {
             }
         };
         wallpaper.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        card.addView(wallpaper, createFrame(MATCH_PARENT, MATCH_PARENT));
+        backdrop = new FrameLayout(context);
+        card.addView(backdrop, createFrame(MATCH_PARENT, MATCH_PARENT));
+        backdrop.addView(wallpaper, createFrame(MATCH_PARENT, MATCH_PARENT));
+        conversation = new LinearLayout(context);
+        conversation.setOrientation(LinearLayout.VERTICAL);
+        conversation.setPadding(dp(10), dp(14), dp(10), 0);
+        backdrop.addView(conversation, createFrame(MATCH_PARENT, MATCH_PARENT));
+        factory = new BlurredBackgroundDrawableViewFactory(new ViewPositionWatcher(card), card, sourceGlass);
         scene = new LinearLayout(context);
         scene.setOrientation(LinearLayout.VERTICAL);
         scene.setPadding(dp(10), dp(12), dp(10), dp(12));
@@ -112,36 +131,58 @@ final class MessageMenuPreview extends FrameLayout {
         boolean canBlur = GlassMenuHelper.blurAvailable(account, resources);
         boolean glass = style == MessageMenuStyle.GLASS && canBlur;
         boolean group = NaConfig.INSTANCE.getGroupedMessageMenu().Bool();
-        updateWallpaper((elevate || glass) && canBlur);
+        updateWallpaper(elevate && canBlur);
+        capture = glass;
+        sourceGlass.setBitmap(null);
+        conversation.removeAllViews();
+        scene.setPadding(dp(10), dp(elevate ? 12 : 102), dp(10), dp(14));
         panelColor = glass ? GlassMenuHelper.panelColor(resources, resources == null ? Theme.isCurrentThemeDark() : resources.isDark())
                 : color(Theme.key_actionBarDefaultSubmenuBackground);
 
-        if (!elevate) addMessage(false);
+        if (!elevate) {
+            bubble(conversation, true, tr("Как новое меню?", "How is the new menu?"), 3);
+            bubble(conversation, false, tr("Всё в одном месте", "Everything in one place"), 3);
+            bubble(conversation, true, tr("А что с реакциями?", "What about reactions?"), 2);
+            bubble(conversation, false, tr("Можно выбрать свои", "You can choose your own"), 2);
+            bubble(conversation, true, tr("Удобно!", "Nice!"), 1);
+            bubble(conversation, false, tr("Попробуй пролистать", "Try scrolling"), 1);
+            bubble(conversation, true, tr("Получилось", "It works"), 0);
+        }
         if (NaConfig.INSTANCE.getShowReactions().Bool()) {
             LinearLayout reactions = row(panelColor, 24);
             reactions.setPadding(dp(6), 0, dp(6), 0);
-            for (String emoji : new String[]{"👍", "💯", "🏆", "😭", "💋", "👌", "❤️"}) {
-                TextView text = new EmojiTextView(getContext());
-                text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 21);
-                text.setGravity(Gravity.CENTER);
-                text.setSingleLine();
-                text.setText(emoji);
-                reactions.addView(text, createLinear(0, MATCH_PARENT, 1f));
-            }
+            if (glass) reactions.setBackground(factory.create(reactions)
+                    .setColorProvider(GlassMenuHelper.scrimMenuBackground(resources)).setRadius(dp(24)));
+            addReactions(reactions, account);
             ImageView more = icon(R.drawable.msg_reactions_expand);
             more.setBackground(Theme.createCircleDrawable(dp(26), Theme.multAlpha(color(Theme.key_actionBarDefaultSubmenuItem), .1f)));
             reactions.addView(more, createLinear(26, 26));
-            scene.addView(reactions, createLinear(272, 44, Gravity.START, 0, 0, 0, 6));
+            scene.addView(reactions, createLinear(MATCH_PARENT, 48, Gravity.START, 0, 0, 0, 6));
         }
-        if (elevate) addMessage(true);
+        if (elevate) bubble(scene, false, tr("Всё в одном месте", "Everything in one place"), 0);
         ActionBarPopupWindowLayout menu = new ActionBarPopupWindowLayout(getContext(), R.drawable.popup_fixed_alert4,
-                resources, ActionBarPopupWindowLayout.FLAG_DONT_USE_SCROLLVIEW, style.tiles(), style == MessageMenuStyle.SEPARATE);
+                resources, 0, style.tiles(), style == MessageMenuStyle.SEPARATE) {
+            @Override protected void onMeasure(int width, int height) {
+                super.onMeasure(width, MeasureSpec.makeMeasureSpec(dp(196), MeasureSpec.AT_MOST));
+            }
+            @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && getMeasuredHeight() >= dp(196)) {
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                }
+                return super.dispatchTouchEvent(event);
+            }
+        };
         menu.setAnimationEnabled(false);
-        if (glass) menu.setBackground(Theme.createRoundRectDrawable(dp(20), panelColor));
+        if (glass) menu.setBackground(factory.create(menu)
+                .setColorProvider(GlassMenuHelper.scrimMenuBackground(resources))
+                .setRadius(dp(24)).setPadding(dp(8)).setHasPadding(true));
         if (NaConfig.INSTANCE.getShowCopyLink().Bool()) item(menu, R.string.CopyLink, R.drawable.msg_link);
         if (NekoConfig.showDeleteDownloadedFile.Bool()) item(menu, R.string.OEChatsMenuClear, R.drawable.msg_clear);
         if (NaConfig.INSTANCE.getShowCopyPhoto().Bool()) item(menu, R.string.OEChatsMenuCopyPhoto, R.drawable.msg_copy_photo);
         if (NekoConfig.showAddToSavedMessages.Bool()) item(menu, R.string.OEChatsMenuSave, R.drawable.msg_saved);
+        if (NekoConfig.showTranslate.Bool()) item(menu, R.string.Translate, R.drawable.msg_translate);
+        if (ChatsConfig.messageMenuPin.Bool()) item(menu, R.string.PinMessage, R.drawable.msg_pin);
+        if (NekoConfig.showMessageDetails.Bool()) item(menu, R.string.OEChatsMenuDetails, R.drawable.msg_info);
         if (!group) {
             if (ChatsConfig.messageMenuReply.Bool()) item(menu, R.string.Reply, R.drawable.menu_reply);
             if (ChatsConfig.messageMenuCopy.Bool()) item(menu, R.string.Copy, R.drawable.msg_copy);
@@ -154,26 +195,85 @@ final class MessageMenuPreview extends FrameLayout {
         if (group) {
             LinearLayout actions = row(panelColor, 24);
             if (ChatsConfig.messageMenuReply.Bool()) actions.addView(icon(R.drawable.menu_reply));
-            if (ChatsConfig.messageMenuCopy.Bool()) actions.addView(icon(R.drawable.msg_copy));
             if (ChatsConfig.messageMenuDelete.Bool()) actions.addView(icon(R.drawable.msg_delete));
+            if (ChatsConfig.messageMenuCopy.Bool()) actions.addView(icon(R.drawable.msg_copy));
             if (ChatsConfig.messageMenuForward.Bool()) actions.addView(icon(R.drawable.msg_forward));
             tw.nekomimi.nekogram.ui.components.GroupedIconsView.styleActions(style, actions, resources);
-            if (actions.getChildCount() > 0) panel.addView(actions, createLinear(MATCH_PARENT, 48, Gravity.START, 0, menu.getItemsCount() > 0 ? 6 : 0, 0, 0));
+            if (glass) actions.setBackground(factory.create(actions)
+                    .setColorProvider(GlassMenuHelper.scrimMenuBackground(resources)).setRadius(dp(30)));
+            int inset = glass && menu.getItemsCount() > 0 ? 8 : 0;
+            if (actions.getChildCount() > 0) panel.addView(actions, createLinear(MATCH_PARENT, glass ? 60 : 48,
+                    Gravity.START, inset, menu.getItemsCount() > 0 && !glass ? 6 : 0, inset, 0));
         }
         if (panel.getChildCount() > 0) scene.addView(panel, createLinear(WRAP_CONTENT, WRAP_CONTENT, Gravity.START));
     }
 
-    private void addMessage(boolean raised) {
-        LinearLayout bubble = row(color(Theme.key_chat_inBubble), 16);
+    @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        super.onLayout(changed, l, t, r, b);
+        int width = backdrop.getWidth(), height = backdrop.getHeight();
+        if (!capture || width == 0 || height == 0 || (!changed && sourceGlass.getBitmap() != null)) return;
+        // Only sample the preview. Never capture the settings page or a real conversation.
+        Bitmap sample = Bitmap.createBitmap(Math.max(1, width / 8), Math.max(1, height / 8), Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(sample);
+        canvas.scale((float) sample.getWidth() / width, (float) sample.getHeight() / height);
+        canvas.drawColor(color(Theme.key_windowBackgroundGray));
+        if (Build.VERSION.SDK_INT < 26 || source == null || source.getConfig() != Bitmap.Config.HARDWARE) {
+            backdrop.draw(canvas);
+        }
+        Utilities.stackBlurBitmap(sample, 6);
+        sourceGlass.getMatrix().setScale((float) width / sample.getWidth(), (float) height / sample.getHeight());
+        sourceGlass.setBitmap(sample);
+        factory.invalidateAllLinkedViews();
+    }
+
+    private void addReactions(LinearLayout row, int account) {
+        MediaDataController media = MediaDataController.getInstance(account);
+        java.util.LinkedHashSet<Object> choices = new java.util.LinkedHashSet<>();
+        for (var list : java.util.Arrays.asList(media.getTopReactions(), media.getRecentReactions())) {
+            if (list == null) continue;
+            for (TLRPC.Reaction reaction : list) {
+                if (choices.size() >= 7) break;
+                if (reaction instanceof TLRPC.TL_reactionCustomEmoji custom) choices.add(custom.document_id);
+                else if (reaction instanceof TLRPC.TL_reactionEmoji emoji) choices.add(emoji.emoticon);
+            }
+        }
+        java.util.Collections.addAll(choices, "👍", "❤️", "🔥", "🥰", "👏", "😁", "🤔");
+        for (Object choice : choices) {
+            if (row.getChildCount() == 7) break;
+            if (choice instanceof Long id) {
+                BackupImageView image = new BackupImageView(getContext());
+                image.setAnimatedEmojiDrawable(new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, account, id));
+                row.addView(image, createLinear(0, 34, 1f));
+            } else {
+                TextView text = new EmojiTextView(getContext());
+                text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 25);
+                text.setGravity(Gravity.CENTER);
+                text.setSingleLine();
+                text.setText((String) choice);
+                row.addView(text, createLinear(0, MATCH_PARENT, 1f));
+            }
+        }
+    }
+
+    private void bubble(LinearLayout parent, boolean out, String text, int minutesAgo) {
+        LinearLayout bubble = row(color(out ? Theme.key_chat_outBubble : Theme.key_chat_inBubble), 17);
         bubble.setPadding(dp(10), dp(6), dp(10), dp(6));
-        bubble.setAlpha(raised ? 1f : .65f);
-        bubble.addView(label(tr("Всё под рукой", "Everything in one place"), 14, Theme.key_chat_messageTextIn));
-        bubble.addView(label("00:00", 11, Theme.key_chat_inTimeText), createLinear(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM, 6, 0, 0, 0));
-        scene.addView(bubble, createLinear(WRAP_CONTENT, WRAP_CONTENT, Gravity.START, 0, 0, 0, 6));
+        if (out || (minutesAgo < 3 && parent == conversation)) bubble.setAlpha(.72f);
+        TextView message = label(text, 16, out ? Theme.key_chat_messageTextOut : Theme.key_chat_messageTextIn);
+        message.setSingleLine();
+        message.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        bubble.addView(message, createLinear(WRAP_CONTENT, WRAP_CONTENT, 1f));
+        String time = org.telegram.messenger.LocaleController.getInstance().getFormatterDay()
+                .format(System.currentTimeMillis() - minutesAgo * 60000L);
+        bubble.addView(label(time + (out ? " ✓✓" : ""), 12, out ? Theme.key_chat_outTimeText : Theme.key_chat_inTimeText),
+                createLinear(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM, 6, 0, 0, 0));
+        parent.addView(bubble, createLinear(WRAP_CONTENT, WRAP_CONTENT, out ? Gravity.END : Gravity.START, 0, 0, 0, 9));
     }
 
     private TextView label(String text, int size, int key) {
         TextView view = new TextView(getContext());
+        view.setIncludeFontPadding(false);
+        view.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
         view.setTextColor(color(key));
         SettingsLabel.set(view, text);
@@ -198,7 +298,7 @@ final class MessageMenuPreview extends FrameLayout {
     private void item(ActionBarPopupWindowLayout menu, int label, int icon) {
         ActionBarMenuSubItem item = new ActionBarMenuSubItem(getContext(), false, false, resources);
         item.setTextAndIcon(getString(label), icon);
-        item.setItemHeight(42);
+        item.setItemHeight(50);
         item.setMinimumWidth(dp(224));
         item.setClickable(false);
         menu.addView(item, createLinear(MATCH_PARENT, WRAP_CONTENT));

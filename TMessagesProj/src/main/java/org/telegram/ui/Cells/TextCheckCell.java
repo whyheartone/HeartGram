@@ -169,14 +169,11 @@ public class TextCheckCell extends FrameLayout {
             final int exactWidth = MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY);
             final int freeHeight = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
             super.onMeasure(exactWidth, freeHeight);
-            // Подпись прибита к 35dp сверху, а название в этой ветке переносится:
-            // на двух строках оно доезжало до подписи и налезало на неё. Ниже
-            // 35dp не опускаем — на однострочном названии верстка остаётся прежней.
+            // Position the subtitle relative to the measured title, including custom fonts.
             if (valueTextView.getVisibility() == VISIBLE) {
                 final LayoutParams valueParams = (LayoutParams) valueTextView.getLayoutParams();
                 final LayoutParams titleParams = (LayoutParams) textView.getLayoutParams();
-                final int wanted = Math.max(AndroidUtilities.dp(35),
-                        titleParams.topMargin + textView.getMeasuredHeight() + AndroidUtilities.dp(2));
+                final int wanted = titleParams.topMargin + textView.getMeasuredHeight() + AndroidUtilities.dp(2);
                 if (valueParams.topMargin != wanted) {
                     valueParams.topMargin = wanted;
                     super.onMeasure(exactWidth, freeHeight);

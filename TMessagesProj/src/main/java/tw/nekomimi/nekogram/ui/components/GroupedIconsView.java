@@ -115,6 +115,7 @@ public class GroupedIconsView extends FrameLayout {
             options.add(new OptionConfig(R.drawable.msg_forward_noquote, OPTION_FORWARD, OPTION_FORWARD_NOQUOTE, allowForward, allowForward && NaConfig.INSTANCE.getShowNoQuoteForward().Bool()));
         }
 
+        if (allowDelete) java.util.Collections.swap(options, 1, 2);
         for (OptionConfig config : options) {
             if (config.isEnabled) addOption(config);
         }
@@ -126,7 +127,7 @@ public class GroupedIconsView extends FrameLayout {
     }
 
     public static void styleActions(MessageMenuStyle style, LinearLayout bar, Theme.ResourcesProvider resources) {
-        boolean round = ChatsConfig.messageMenuRoundBar.Bool();
+        boolean round = !style.tiles() || ChatsConfig.messageMenuRoundBar.Bool();
         int fill = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resources);
         bar.setMinimumWidth(dp(48 * bar.getChildCount()));
         int outer = dp(round ? 24 : 12);
@@ -136,7 +137,10 @@ public class GroupedIconsView extends FrameLayout {
         } else if (style.tiles()) {
             fill = ColorUtils.blendARGB(fill, Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resources), .10f);
         }
-        bar.setBackground(Theme.createRoundRectDrawable(outer, fill));
+        // The live glass popup already draws a separate blurred section for this row.
+        if (style != MessageMenuStyle.GLASS || !(bar instanceof ActionBarRow)) {
+            bar.setBackground(Theme.createRoundRectDrawable(outer, fill));
+        }
         bar.setClipToOutline(true);
         for (int i = 0; i < bar.getChildCount(); i++) {
             bar.getChildAt(i).setLayoutParams(new LinearLayout.LayoutParams(0, dp(48), 1f));

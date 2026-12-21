@@ -26,42 +26,42 @@ import xyz.nextalone.nagram.NaConfig;
 
 public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity {
     private static final int TYPE_PREVIEW = 100;
-    private record Action(String key, int label, ConfigItem option) {}
+    private record Action(String key, int label, int icon, ConfigItem option) {}
 
     // Use the very same switches as ChatActivity.fillMessageMenu, including existing backups.
     private static final Action[] ACTIONS = {
-            new Action("menuReactions", R.string.Reactions, NaConfig.INSTANCE.getShowReactions()),
-            new Action("messageMenuReply", R.string.Reply, ChatsConfig.messageMenuReply),
-            new Action("messageMenuCopy", R.string.Copy, ChatsConfig.messageMenuCopy),
-            new Action("messageMenuForward", R.string.Forward, ChatsConfig.messageMenuForward),
-            new Action("messageMenuDelete", R.string.Delete, ChatsConfig.messageMenuDelete),
-            new Action("messageMenuEdit", R.string.Edit, ChatsConfig.messageMenuEdit),
-            new Action("messageMenuPin", R.string.PinMessage, ChatsConfig.messageMenuPin),
-            new Action("messageMenuPlugins", R.string.OpenExteraPlugins, ChatsConfig.messageMenuPlugins),
-            new Action("messageMenuAskAi", R.string.OEAiAsk, ChatsConfig.messageMenuAskAi),
-            new Action("menuReplyInPrivate", R.string.ReplyInPrivate, NaConfig.INSTANCE.getShowReplyInPrivate()),
-            new Action("menuCopyLink", R.string.CopyLink, NaConfig.INSTANCE.getShowCopyLink()),
-            new Action("menuCopyFrame", R.string.CopyVideoFrame, NaConfig.INSTANCE.getShowCopyFrame()),
-            new Action("menuCopyPhoto", R.string.OEChatsMenuCopyPhoto, NaConfig.INSTANCE.getShowCopyPhoto()),
-            new Action("menuCopyAsSticker", R.string.CopyPhotoAsSticker, NaConfig.INSTANCE.getShowCopyAsSticker()),
-            new Action("menuAddToStickers", R.string.AddToStickers, NaConfig.INSTANCE.getShowAddToStickers()),
-            new Action("menuAddToFavorites", R.string.AddToFavorites, NaConfig.INSTANCE.getShowAddToFavorites()),
-            new Action("menuNoQuoteForward", R.string.NoQuoteForward, NaConfig.INSTANCE.getShowNoQuoteForward()),
-            new Action("menuSetReminder", R.string.SetReminder, NaConfig.INSTANCE.getShowSetReminder()),
-            new Action("menuSave", R.string.OEChatsMenuSave, NekoConfig.showAddToSavedMessages),
-            new Action("menuBookmark", R.string.AddBookmark, NaConfig.INSTANCE.getShowAddToBookmark()),
-            new Action("menuRepeat", R.string.OEChatsMenuRepeat, NekoConfig.showRepeat),
-            new Action("menuRepeatAsCopy", R.string.RepeatAsCopy, NaConfig.INSTANCE.getShowRepeatAsCopy()),
-            new Action("menuClear", R.string.OEChatsMenuClear, NekoConfig.showDeleteDownloadedFile),
-            new Action("menuHistory", R.string.OEChatsMenuHistory, NekoConfig.showViewHistory),
-            new Action("menuTranslate", R.string.Translate, NekoConfig.showTranslate),
-            new Action("menuTranslateLlm", R.string.TranslateMessageLLM, NaConfig.INSTANCE.getShowTranslateMessageLLM()),
-            new Action("menuShare", R.string.ShareMessages, NekoConfig.showShareMessages),
-            new Action("menuHide", R.string.Hide, NekoConfig.showMessageHide),
-            new Action("menuReport", R.string.OEChatsMenuReport, NekoConfig.showReport),
-            new Action("menuAdminActions", R.string.EditAdminRights, NekoConfig.showAdminActions),
-            new Action("menuPermissions", R.string.ChangePermissions, NekoConfig.showChangePermissions),
-            new Action("menuDetails", R.string.OEChatsMenuDetails, NekoConfig.showMessageDetails)
+            new Action("menuReactions", R.string.Reactions, R.drawable.msg_reactions, NaConfig.INSTANCE.getShowReactions()),
+            new Action("messageMenuReply", R.string.Reply, R.drawable.menu_reply, ChatsConfig.messageMenuReply),
+            new Action("messageMenuCopy", R.string.Copy, R.drawable.msg_copy, ChatsConfig.messageMenuCopy),
+            new Action("messageMenuForward", R.string.Forward, R.drawable.msg_forward, ChatsConfig.messageMenuForward),
+            new Action("messageMenuDelete", R.string.Delete, R.drawable.msg_delete, ChatsConfig.messageMenuDelete),
+            new Action("messageMenuEdit", R.string.Edit, R.drawable.msg_edit, ChatsConfig.messageMenuEdit),
+            new Action("messageMenuPin", R.string.PinMessage, R.drawable.msg_pin, ChatsConfig.messageMenuPin),
+            new Action("messageMenuPlugins", R.string.OpenExteraPlugins, R.drawable.msg_plugins, ChatsConfig.messageMenuPlugins),
+            new Action("messageMenuAskAi", R.string.OEAiAsk, R.drawable.ai_chat, ChatsConfig.messageMenuAskAi),
+            new Action("menuReplyInPrivate", R.string.ReplyInPrivate, R.drawable.msg_message, NaConfig.INSTANCE.getShowReplyInPrivate()),
+            new Action("menuCopyLink", R.string.CopyLink, R.drawable.msg_link, NaConfig.INSTANCE.getShowCopyLink()),
+            new Action("menuCopyFrame", R.string.CopyVideoFrame, R.drawable.msg_video, NaConfig.INSTANCE.getShowCopyFrame()),
+            new Action("menuCopyPhoto", R.string.OEChatsMenuCopyPhoto, R.drawable.msg_copy_photo, NaConfig.INSTANCE.getShowCopyPhoto()),
+            new Action("menuCopyAsSticker", R.string.CopyPhotoAsSticker, R.drawable.msg_sticker, NaConfig.INSTANCE.getShowCopyAsSticker()),
+            new Action("menuAddToStickers", R.string.AddToStickers, R.drawable.msg_add, NaConfig.INSTANCE.getShowAddToStickers()),
+            new Action("menuAddToFavorites", R.string.AddToFavorites, R.drawable.stickers_favorites, NaConfig.INSTANCE.getShowAddToFavorites()),
+            new Action("menuNoQuoteForward", R.string.NoQuoteForward, R.drawable.msg_forward_noquote, NaConfig.INSTANCE.getShowNoQuoteForward()),
+            new Action("menuSetReminder", R.string.SetReminder, R.drawable.msg_recent, NaConfig.INSTANCE.getShowSetReminder()),
+            new Action("menuSave", R.string.OEChatsMenuSave, R.drawable.msg_saved, NekoConfig.showAddToSavedMessages),
+            new Action("menuBookmark", R.string.AddBookmark, R.drawable.baseline_bookmark_24, NaConfig.INSTANCE.getShowAddToBookmark()),
+            new Action("menuRepeat", R.string.OEChatsMenuRepeat, R.drawable.msg_repeat, NekoConfig.showRepeat),
+            new Action("menuRepeatAsCopy", R.string.RepeatAsCopy, R.drawable.msg_copy, NaConfig.INSTANCE.getShowRepeatAsCopy()),
+            new Action("menuClear", R.string.OEChatsMenuClear, R.drawable.msg_clear, NekoConfig.showDeleteDownloadedFile),
+            new Action("menuHistory", R.string.OEChatsMenuHistory, R.drawable.msg_recent, NekoConfig.showViewHistory),
+            new Action("menuTranslate", R.string.Translate, R.drawable.msg_translate, NekoConfig.showTranslate),
+            new Action("menuTranslateLlm", R.string.TranslateMessageLLM, R.drawable.ai_chat, NaConfig.INSTANCE.getShowTranslateMessageLLM()),
+            new Action("menuShare", R.string.ShareMessages, R.drawable.msg_share, NekoConfig.showShareMessages),
+            new Action("menuHide", R.string.Hide, R.drawable.msg_archive_hide, NekoConfig.showMessageHide),
+            new Action("menuReport", R.string.OEChatsMenuReport, R.drawable.msg_report, NekoConfig.showReport),
+            new Action("menuAdminActions", R.string.EditAdminRights, R.drawable.msg_admins, NekoConfig.showAdminActions),
+            new Action("menuPermissions", R.string.ChangePermissions, R.drawable.msg_permissions, NekoConfig.showChangePermissions),
+            new Action("menuDetails", R.string.OEChatsMenuDetails, R.drawable.msg_info, NekoConfig.showMessageDetails)
     };
 
     private int preview, appearance, style, elevated, grouped, roundBar, items, start, all;
@@ -107,7 +107,8 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
         style = addRow("messageMenuStyle", "glassMessageMenu", "messageMenu");
         elevated = addRow("elevatedMessageMenu");
         grouped = addRow("groupedMessageMenu");
-        roundBar = addRow("messageMenuRoundBar");
+        roundBar = MessageMenuStyle.current().tiles() && NaConfig.INSTANCE.getGroupedMessageMenu().Bool()
+                ? addRow("messageMenuRoundBar") : -1;
         items = addRow();
         start = rowCount;
         for (Action action : ACTIONS) addRow(action.key);
@@ -134,8 +135,8 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
                     labels, MessageMenuStyle.current().ordinal(), index -> {
                 MessageMenuStyle option = styles[index];
                 option.select();
-                listAdapter.notifyItemChanged(style);
-                listAdapter.notifyItemChanged(preview);
+                updateRows();
+                listAdapter.notifyDataSetChanged();
                 if (option == MessageMenuStyle.GLASS) offerBlur();
             });
             return;
@@ -151,7 +152,10 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
                 MessageMenuStyle.setElevated(on);
                 if (on) offerBlur();
             } else if (position == grouped) {
-                on = NaConfig.INSTANCE.getGroupedMessageMenu().toggleConfigBool();
+                NaConfig.INSTANCE.getGroupedMessageMenu().toggleConfigBool();
+                updateRows();
+                listAdapter.notifyDataSetChanged();
+                return;
             } else if (position == roundBar) {
                 on = ChatsConfig.messageMenuRoundBar.toggleConfigBool();
             } else if (position >= start && position < all) {
@@ -189,10 +193,13 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
             @Override
             public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position, boolean partial) {
                 View view = holder.itemView;
+                if (view instanceof TextCheckCell check) {
+                    check.setIcon(position >= start && position < all ? ACTIONS[position - start].icon : 0);
+                }
                 if (position == preview) {
                     ((MessageMenuPreview) view).refresh(currentAccount);
                 } else if (position == appearance || position == items) {
-                    ((HeaderCell) view).setText(position == appearance ? tr("Оформление", "Appearance") : tr("Пункты меню", "Menu items"));
+                    ((HeaderCell) view).setText(position == appearance ? tr("Внешний вид", "Appearance") : tr("Пункты меню", "Menu items"));
                 } else if (position == style) {
                     ((TextSettingsCell) view).setTextAndValue(rowTitle("messageMenuStyle"), MessageMenuStyle.current().shortLabel(), false, true, true);
                 } else if (position == elevated) {

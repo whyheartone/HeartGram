@@ -50,6 +50,7 @@ public final class FontLibrary {
         AndroidUtilities.clearTypefaceCache();
         Theme.refreshDialogTypefaces();
         if (Theme.chat_msgTextPaint != null) Theme.chat_msgTextPaint.setTypeface(face(400, false));
+        if (Theme.chat_botButtonPaint != null) Theme.chat_botButtonPaint.setTypeface(AndroidUtilities.bold());
         if (Theme.chat_msgBotButtonPaint != null) Theme.chat_msgBotButtonPaint.setTypeface(AndroidUtilities.bold());
     }
 

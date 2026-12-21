@@ -8,15 +8,15 @@ object M3ListItems {
     fun enabled(): Boolean = AppearanceConfig.m3ListItems() || app.heartgram.HeartGramPrefs.prefs().getBoolean("md3_expressive", false)
 
     @JvmStatic
-    fun rowHeight(stockDp: Int): Int = if (stockDp == 50 && enabled()) 56 else stockDp
+    fun rowHeight(stockDp: Int): Int = stockDp
 
     @JvmStatic
-    fun detailRowHeight(stockDp: Int): Int = if (stockDp == 64 && enabled()) 72 else stockDp
+    fun detailRowHeight(stockDp: Int): Int = if (stockDp == 64 && enabled()) 60 else stockDp
 
     @JvmStatic
     fun shadowHeight(nextIsHeader: Boolean, stockDp: Int): Int {
         if (!enabled()) return stockDp
-        return if (nextIsHeader) 10 else 16
+        return if (nextIsHeader) 4 else 10
     }
 
     @JvmStatic

@@ -175,7 +175,11 @@ public class HintView2 extends View {
     }
 
     public HintView2 setDirection(int direction) {
-        this.direction = direction;
+        if (this.direction != direction) {
+            this.direction = direction;
+            pathSet = false;
+            invalidate();
+        }
         return this;
     }
 

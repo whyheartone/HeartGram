@@ -15570,6 +15570,11 @@ public class ChatActivity extends BaseFragment implements
         return cellY - glassHintLocation[1] + y;
     }
 
+    private float inlineHintTopLimit() {
+        float header = actionBar == null ? 0 : actionBar.getY() + actionBar.getHeight();
+        return Math.max(header, AndroidUtilities.statusBarHeight + ActionBar.getCurrentActionBarHeight()) + dp(88);
+    }
+
     private void showInlineResult(ChatMessageCell cell, app.heartgram.chat.InlineValue value) {
         int request = ++inlineRequest;
         MessageObject anchorMessage = cell.getMessageObject();
@@ -15579,7 +15584,7 @@ public class ChatActivity extends BaseFragment implements
             if (bounds == null) return;
             float x = glassHintCellX(cell, bounds.centerX());
             float y = glassHintCellY(cell, bounds.top);
-            boolean below = y < AndroidUtilities.statusBarHeight + dp(125);
+            boolean below = y < inlineHintTopLimit();
             if (below) y = glassHintCellY(cell, bounds.bottom);
             if (inlineResultHint != null) inlineResultHint.hide(false);
             HintView2 hint = addGlassHint(below ? HintView2.DIRECTION_TOP : HintView2.DIRECTION_BOTTOM, 260, false, -1, true)
@@ -15588,6 +15593,7 @@ public class ChatActivity extends BaseFragment implements
             inlineResultHint = hint;
             // IME transitions move the list without necessarily scrolling its adapter.
             android.view.ViewTreeObserver.OnPreDrawListener follow = new android.view.ViewTreeObserver.OnPreDrawListener() {
+                boolean onBottom = below;
                 float lastX = Float.NaN, lastY = Float.NaN;
                 @Override public boolean onPreDraw() {
                     if (!hint.shown()) return true;
@@ -15596,7 +15602,15 @@ public class ChatActivity extends BaseFragment implements
                         return true;
                     }
                     float newX = glassHintCellX(cell, bounds.centerX());
-                    float newY = glassHintCellY(cell, below ? bounds.bottom : bounds.top);
+                    float top = glassHintCellY(cell, bounds.top);
+                    boolean moveBelow = top < inlineHintTopLimit();
+                    if (moveBelow != onBottom) {
+                        onBottom = moveBelow;
+                        hint.setDirection(onBottom ? HintView2.DIRECTION_TOP : HintView2.DIRECTION_BOTTOM);
+                        hint.requestLayout();
+                        lastY = Float.NaN;
+                    }
+                    float newY = onBottom ? top + bounds.height() : top;
                     if (newX != lastX || newY != lastY) {
                         lastX = newX;
                         lastY = newY;

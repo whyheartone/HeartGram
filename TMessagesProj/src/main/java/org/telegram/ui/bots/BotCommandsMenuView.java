@@ -381,6 +381,7 @@ public class BotCommandsMenuView extends View implements Theme.Colorable {
                 }
             };
             NotificationCenter.listenEmojiLoading(description);
+            description.setTypeface(AndroidUtilities.regular());
             description.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
             ThemeBind.textColor(description, Theme.key_windowBackgroundWhiteBlackText);
             description.setTag(Theme.key_windowBackgroundWhiteBlackText);
@@ -389,6 +390,7 @@ public class BotCommandsMenuView extends View implements Theme.Colorable {
             addView(description, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL, 0, 0, AndroidUtilities.dp(8), 0));
 
             command = new TextView(context);
+            command.setTypeface(AndroidUtilities.regular());
             command.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             ThemeBind.textColor(command, Theme.key_windowBackgroundWhiteGrayText);
             command.setTag(Theme.key_windowBackgroundWhiteGrayText);

@@ -40,7 +40,7 @@ public class TextInfoPrivacyCell extends FrameLayout implements Theme.Colorable 
     private int linkTextColorKey = Theme.key_windowBackgroundWhiteLinkText;
     private Integer linkTextRippleColor;
     private int topPadding = 10;
-    private int bottomPadding = 17;
+    private int bottomPadding = 10;
     private int fixedSize;
     private boolean isRTL;
 
@@ -82,7 +82,7 @@ public class TextInfoPrivacyCell extends FrameLayout implements Theme.Colorable 
         textView.setTypeface(AndroidUtilities.regular());
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         textView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
-        textView.setPadding(0, AndroidUtilities.dp(10), 0, AndroidUtilities.dp(17));
+        textView.setPadding(0, AndroidUtilities.dp(topPadding), 0, AndroidUtilities.dp(bottomPadding));
         textView.setMovementMethod(LinkMovementMethod.getInstance());
         ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteGrayText4, resourcesProvider);
         textView.setEmojiColor(emojiColor = getThemedColor(Theme.key_windowBackgroundWhiteGrayText4));

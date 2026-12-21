@@ -209,8 +209,8 @@
     <string name="OELocalPremiumInfo">Premium emoji are sent as links that HeartGram and other clients that support this show as the real emoji. Other Premium features work only on this device.</string>
     <string name="OELocalPremiumEmojiHint">You don\'t have **Telegram Premium**, so this emoji is sent as a link: only users of **HeartGram** and clients that support this will see it.</string>
     <string name="OEChatsSections">Sections</string>
-    <string name="OEChatsMenus">Menus and Buttons</string>
-    <string name="OEChatsMenusInfo">Chat, message and media viewer menus</string>
+    <string name="OEChatsMenus">Chat buttons</string>
+    <string name="OEChatsMenusInfo">Chat header, input and media viewer</string>
     <string name="OEChatsMedia">Media and Camera</string>
     <string name="OEChatsMediaInfo">Camera, photos, videos and voice messages</string>
     <string name="OEChatsInputHeader">Input Field</string>

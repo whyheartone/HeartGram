@@ -702,7 +702,7 @@ def test_support_view_fallback_lifecycle(support_palettes):
     assert set(support_palettes) == {"dark-red", "monet-blue", "light-rose", "dark-rose", "transparent-rose"}
     sheet = (SUPPORT/"HeartGramSupportSheet.java").read_text()
     assert "new HeartGramSupportHeartView(context, fragment.getResourceProvider())" in sheet
-    assert "SUPPORT_HEART_DP = 160" in sheet and "SUPPORT_HEADER_DP = 168" in sheet
+    assert "SUPPORT_HEART_DP = 160" in sheet and "SUPPORT_HEADER_DP = 128" in sheet
     assert "dp(customBadge ? 106 : SUPPORT_HEADER_DP)" in sheet
     assert "HeartGramBadgeSheet.createEmojiView" in sheet
     assert "ThemeBind.backgroundColor(root, Theme.key_dialogBackground, fragment.getResourceProvider())" in sheet

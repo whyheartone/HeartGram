@@ -37,7 +37,7 @@ public final class HeartGramSupportSheet {
     // At 160dp the HeartGram mesh has the same ~98dp visible width as the
     // exteraGram support model. No extra headroom for its surrounding particles.
     private static final int SUPPORT_HEART_DP = 160;
-    private static final int SUPPORT_HEADER_DP = 168;
+    private static final int SUPPORT_HEADER_DP = 128;
 
     private HeartGramSupportSheet() {
     }
@@ -140,7 +140,7 @@ public final class HeartGramSupportSheet {
         tiersTrack.addView(tiers, new FrameLayout.LayoutParams(-1, dp(34)));
 
         LinearLayout.LayoutParams tiersLp = new LinearLayout.LayoutParams(-1, dp(40));
-        tiersLp.topMargin = dp(16);
+        tiersLp.topMargin = dp(12);
         root.addView(tiersTrack, tiersLp);
 
         final LinearLayout steps = new LinearLayout(context);
@@ -248,7 +248,7 @@ public final class HeartGramSupportSheet {
             }
         });
         LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(-1, dp(50));
-        closeLp.topMargin = dp(18);
+        closeLp.topMargin = dp(12);
         root.addView(close, closeLp);
 
         org.telegram.tgnet.TLRPC.User selfUser = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
@@ -307,7 +307,7 @@ public final class HeartGramSupportSheet {
     private static StepHolder createStepHolder(Context context, int iconRes, String title, String basicText, String coolText, String contact, boolean ton) {
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, dp(14), 0, 0);
+        row.setPadding(0, dp(10), 0, 0);
         ImageView icon = new ImageView(context);
         icon.setImageResource(iconRes);
         icon.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_dialogTextBlack), PorterDuff.Mode.SRC_IN));
@@ -377,6 +377,8 @@ public final class HeartGramSupportSheet {
         tv.setText(value);
         tv.setTextSize(sp);
         tv.setTextColor(color);
+        tv.setIncludeFontPadding(false);
+        tv.setTypeface(AndroidUtilities.regular());
         tv.setGravity(gravity);
         if (bold) {
             tv.setTypeface(AndroidUtilities.bold());

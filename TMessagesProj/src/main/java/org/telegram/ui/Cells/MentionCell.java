@@ -68,6 +68,7 @@ public class MentionCell extends LinearLayout {
             }
         };
         ThemeBind.textColor(nameTextView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+        nameTextView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         nameTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         nameTextView.setSingleLine(true);
         nameTextView.setGravity(Gravity.LEFT);
@@ -76,6 +77,7 @@ public class MentionCell extends LinearLayout {
 
         usernameTextView = new EmojiTextView(context);
         ThemeBind.textColor(usernameTextView, Theme.key_windowBackgroundWhiteGrayText3, resourcesProvider);
+        usernameTextView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         usernameTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         usernameTextView.setSingleLine(true);
         usernameTextView.setGravity(Gravity.LEFT);

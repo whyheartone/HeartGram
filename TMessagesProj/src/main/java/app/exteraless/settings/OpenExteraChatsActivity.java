@@ -597,7 +597,6 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             chatMenuHideTitleRow = chatMenuViewDeletedRow = chatMenuClearDeletedRow = -1;
             chatMenuDeleteOwnRow = -1;
         }
-        messageMenuRow = addRow("messageMenu");
         textStyleRow = addRow("textStyle", "TextStyle");
         mediaViewerMenuGroupRow = addRow("mediaViewerMenu");
         if (mediaViewerMenuExpanded) {
@@ -2217,16 +2216,19 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             LinearLayout header = new LinearLayout(context);
             header.setOrientation(LinearLayout.HORIZONTAL);
             header.setGravity(Gravity.CENTER_VERTICAL);
+            header.setBaselineAligned(false);
 
             TextView title = new TextView(context);
             title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
             title.setTypeface(org.telegram.messenger.AndroidUtilities.bold());
             title.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlueHeader));
             title.setText(getString(R.string.StickerSize));
-            header.addView(title, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT,
-                    LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
+            title.setIncludeFontPadding(false);
+            header.addView(title, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
 
             headerValue = new TextView(context);
+            headerValue.setIncludeFontPadding(false);
+            headerValue.setGravity(Gravity.CENTER);
             headerValue.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             headerValue.setTypeface(org.telegram.messenger.AndroidUtilities.bold());
             headerValue.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlueHeader));
@@ -2234,26 +2236,30 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             headerValue.setBackground(Theme.createRoundRectDrawable(dp(4),
                     Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhiteBlueHeader), 0.15f)));
             header.addView(headerValue, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT,
-                    LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 6, 1, 0, 0));
+                    18, Gravity.CENTER_VERTICAL, 6, 0, 0, 0));
 
             addView(header, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT,
                     LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 21, 17, 21, 0));
 
             FrameLayout edges = new FrameLayout(context);
             TextView left = new TextView(context);
+            left.setTypeface(AndroidUtilities.regular());
+            left.setIncludeFontPadding(false);
             left.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             left.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
             left.setText(getString(R.string.OEStickerSizeSmall));
             edges.addView(left, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT,
                     LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL));
             TextView right = new TextView(context);
+            right.setTypeface(AndroidUtilities.regular());
+            right.setIncludeFontPadding(false);
             right.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             right.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
             right.setText(getString(R.string.OEStickerSizeLarge));
             edges.addView(right, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT,
                     LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
             addView(edges, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT,
-                    LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 21, 52, 21, 0));
+                    LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 21, 43, 21, 0));
 
             sizeBar = new SeekBarView(context);
             sizeBar.setReportChanges(true);
@@ -2266,11 +2272,11 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 showResetItem();
             });
             addView(sizeBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38,
-                    Gravity.LEFT | Gravity.TOP, 9, 78, 9, 0));
+                    Gravity.LEFT | Gravity.TOP, 9, 65, 9, 0));
 
             messagesCell = new StickerSizePreviewMessagesCell(context, OpenExteraChatsActivity.this);
             addView(messagesCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT,
-                    LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 126, 0, 0));
+                    LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 110, 0, 0));
 
             updateValueText();
         }
@@ -2877,7 +2883,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 cell.setTextAndIcon(MessageMenuSettingsActivity.title(), R.drawable.msg_list, true);
                 cell.setSubtitle(app.heartgram.HeartGramLabels.tr("Стиль, группировка и действия", "Style, grouping and actions"));
             } else if (position == menusRow) {
-                cell.setTextAndIcon(getString(R.string.OEChatsMenus), R.drawable.msg_list, true);
+                cell.setTextAndIcon(getString(R.string.OEChatsMenus), R.drawable.msg_permissions, true);
                 cell.setSubtitle(getString(R.string.OEChatsMenusInfo));
             } else if (position == mediaRow) {
                 cell.setTextAndIcon(getString(R.string.OEChatsMedia), R.drawable.msg_camera, true);
@@ -2892,7 +2898,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             // Обе строки двухстрочные: подпись под заголовком, высота 64,
             // отступ текста от иконки 60. Ставится после setTextAndIcon —
             // тот сбрасывает offsetFromImage.
-            cell.heightDp = 64;
+            cell.heightDp = 58;
             cell.offsetFromImage = 60;
         }
 
@@ -2906,8 +2912,6 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             } else if (position == inputHeightRow) {
                 int height = app.heartgram.HeartGramPrefs.chatInputHeight();
                 cell.setTextAndValue(getString(R.string.HGInputHeight), getString(height == 44 ? R.string.HGInputSmall : height == 52 ? R.string.HGInputLarge : R.string.HGInputNormal), true);
-            } else if (position == messageMenuRow) {
-                cell.setTextAndValue(MessageMenuSettingsActivity.title(), MessageMenuSettingsActivity.summary(), false, true, true);
             } else if (position == textStyleRow) {
                 cell.setText(getString(R.string.TextStyle), true);
             } else if (position == trackingFilterRow) {

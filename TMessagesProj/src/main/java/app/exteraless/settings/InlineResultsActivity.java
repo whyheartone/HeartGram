@@ -153,11 +153,15 @@ public class InlineResultsActivity extends BaseFragment {
     }
 
     @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
+    @Override
     public View createView(Context context) {
-        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
-        actionBar.setAllowOverlayTitle(true);
-        actionBar.setTitle(getString(R.string.OEInlineTitle));
-        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+        simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
+        simpleActionBar.setTitle(getString(R.string.OEInlineTitle));
+        simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
@@ -170,7 +174,12 @@ public class InlineResultsActivity extends BaseFragment {
         contentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setSettingsSections(true);
-        listView.setItemAnimator(null);
+        androidx.recyclerview.widget.DefaultItemAnimator animator = new androidx.recyclerview.widget.DefaultItemAnimator();
+        animator.setSupportsChangeAnimations(false);
+        animator.setAddDuration(180);
+        animator.setRemoveDuration(150);
+        animator.setMoveDuration(200);
+        listView.setItemAnimator(animator);
         listView.adapter.setApplyBackground(false);
         listView.setClipToPadding(false);
         contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -304,11 +313,13 @@ public class InlineResultsActivity extends BaseFragment {
     private View exampleBlock(int group, String[] expressions, InlineOptions options) {
         LinearLayout block = new LinearLayout(getContext());
         block.setOrientation(LinearLayout.VERTICAL);
-        block.setPaddingRelative(dp(16), dp(12), dp(16), dp(16));
+        block.setPaddingRelative(dp(16), dp(4), dp(16), dp(10));
         int muted = getThemedColor(Theme.key_windowBackgroundWhiteGrayText);
         for (int i = 0; i < expressions.length; i++) {
             if (group == 0 && (i == 2 || i == 4)) {
                 TextView note = new TextView(getContext());
+                note.setTypeface(AndroidUtilities.regular());
+                note.setIncludeFontPadding(false);
                 note.setTypeface(AndroidUtilities.regular());
                 note.setIncludeFontPadding(false);
                 note.setTextColor(muted);
@@ -414,8 +425,8 @@ public class InlineResultsActivity extends BaseFragment {
             int group = item.id - ID_GROUP_BASE;
             int offset = view.getTop() - listView.getPaddingTop();
             expanded[group] = !expanded[group];
-            listView.adapter.update(false);
-            listView.layoutManager.scrollToPositionWithOffset(listView.findPositionByItemId(item.id), Math.max(0, offset));
+            listView.adapter.update(true);
+            if (offset < 0) listView.smoothScrollBy(0, offset);
         }
     }
 

@@ -206,8 +206,8 @@
     <string name="OELocalPremiumInfo">Премиум-эмодзи уходят ссылками, которые HeartGram и поддерживающие это клиенты показывают как настоящие эмодзи. Остальные функции Premium работают только на этом устройстве.</string>
     <string name="OELocalPremiumEmojiHint">У вас нет **Telegram Premium**, поэтому эмодзи уйдёт ссылкой: увидят его только пользователи **HeartGram** и клиентов, поддерживающих это.</string>
     <string name="OEChatsSections">Разделы</string>
-    <string name="OEChatsMenus">Меню и кнопки</string>
-    <string name="OEChatsMenusInfo">Меню чата, сообщений и просмотра медиа</string>
+    <string name="OEChatsMenus">Кнопки чата</string>
+    <string name="OEChatsMenusInfo">Шапка чата, ввод и просмотр медиа</string>
     <string name="OEChatsMedia">Медиа и камера</string>
     <string name="OEChatsMediaInfo">Камера, фото, видео и голосовые</string>
     <string name="OEChatsInputHeader">Поле ввода</string>
