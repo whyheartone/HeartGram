@@ -81,7 +81,7 @@ public final class InlineMathController {
     }
 
     private InlineOptions options() {
-        return InlineResults.options(decimalSeparator(), refresh);
+        return InlineResults.options(decimalSeparator(), refresh, false, delegate == null ? org.telegram.messenger.UserConfig.selectedAccount : delegate.account());
     }
 
     private char decimalSeparator() {
@@ -122,6 +122,11 @@ public final class InlineMathController {
         view.invalidate();
     }
 
+    private String botQueryAt(CharSequence text, int caret) {
+        String query = CalcmulaCurrency.queryAt(text, caret);
+        return query == null ? null : InlineCurrencies.botQuery(query, InlineResults.localCurrency(delegate.account()));
+    }
+
     private void markPendingAccept() {
         pendingQuery = null;
         pendingEquals = -1;
@@ -133,10 +138,10 @@ public final class InlineMathController {
         if (text == null || caret != view.getSelectionEnd()) {
             return;
         }
-        if (MathExpression.suggestionAt(text, caret, options()) != null) {
+        if (MathExpression.suggestionAt(text, caret, options()) != null || InlineResults.ratesPending()) {
             return;
         }
-        String query = CalcmulaCurrency.queryAt(text, caret);
+        String query = botQueryAt(text, caret);
         if (query == null || CalcmulaCurrency.isKnown(query)) {
             return;
         }
@@ -157,7 +162,7 @@ public final class InlineMathController {
         if (value == null || editable == null || !view.isFocused() || caret != view.getSelectionEnd()
                 || equals < 0 || caret != equals + 2 || caret > editable.length()
                 || editable.charAt(equals) != '=' || editable.charAt(caret - 1) != ' '
-                || !query.equals(CalcmulaCurrency.queryAt(editable, equals + 1))) {
+                || !botAllowed() || delegate == null || !query.equals(botQueryAt(editable, equals + 1))) {
             return false;
         }
         BaseInputConnection.removeComposingSpans(editable);
@@ -290,7 +295,7 @@ public final class InlineMathController {
         if (local != null || !botAllowed() || delegate == null || InlineResults.ratesPending()) {
             return local;
         }
-        String query = CalcmulaCurrency.queryAt(text, caret);
+        String query = botQueryAt(text, caret);
         if (query == null) {
             return null;
         }

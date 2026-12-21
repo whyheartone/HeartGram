@@ -162,7 +162,7 @@ object ChatsConfig {
     val hideVoiceHint = addConfig("OEChatsHideVoiceHint", ConfigItem.configTypeBool, true)
 
     @JvmField
-    val inlineMathResult = addConfig("OEChatsInlineMathResult", ConfigItem.configTypeBool, true)
+    val inlineMathResult = addConfig("OEChatsInlineMathResult", ConfigItem.configTypeBool, false)
 
     @JvmField
     val inlineMathCurrency = addConfig("OEChatsInlineMathCurrency", ConfigItem.configTypeBool, true)
@@ -172,7 +172,7 @@ object ChatsConfig {
 
     /** Валюты, которых нет в кэше курсов, спрашивать у @calcmulabot. */
     @JvmField
-    val inlineMathCalcmula = addConfig("OEChatsInlineMathCalcmula", ConfigItem.configTypeBool, true)
+    val inlineMathCalcmula = addConfig("OEChatsInlineMathCalcmula", ConfigItem.configTypeBool, false)
 
     @JvmField
     val inlineMathUnits = addConfig("OEChatsInlineMathUnits", ConfigItem.configTypeBool, true)
@@ -182,6 +182,10 @@ object ChatsConfig {
 
     @JvmField
     val inlineMathGrouping = addConfig("OEChatsInlineMathGrouping", ConfigItem.configTypeBool, false)
+
+    /** 0 follows input/locale, 1 decimal comma, 2 decimal point. */
+    @JvmField
+    val inlineMathNumberFormat = addConfig("HGInlineNumberFormat", ConfigItem.configTypeInt, 0)
 
     @JvmField
     val inlineMathDegrees = addConfig("OEChatsInlineMathDegrees", ConfigItem.configTypeBool, true)

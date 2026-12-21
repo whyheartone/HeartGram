@@ -1,26 +1,37 @@
 package app.exteraless.settings;
 
+import static app.heartgram.HeartGramLabels.tr;
+import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Context;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.view.View;
 import android.widget.FrameLayout;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.ColoredImageSpan;
+import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalRecyclerView;
 
+import java.text.Collator;
 import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Currency;
+import java.util.Date;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.function.IntConsumer;
 
@@ -29,7 +40,11 @@ import app.exteraless.math.InlineOptions;
 import app.exteraless.math.InlineResults;
 import app.exteraless.math.MathExpression;
 import app.exteraless.pillstack.ExchangeRates;
+import app.exteraless.settings.utils.SettingsRowMenu;
+import app.heartgram.chat.InlineValue;
+import app.heartgram.settings.HeartGramOption;
 import tw.nekomimi.nekogram.config.ConfigItem;
+import tw.nekomimi.nekogram.helpers.SettingsHelper;
 
 /** Settings and a live cheat sheet for the results shown after "=" in the message field. */
 public class InlineResultsActivity extends BaseFragment {
@@ -44,19 +59,48 @@ public class InlineResultsActivity extends BaseFragment {
     private static final int ID_TARGET_CURRENCY = 8;
     private static final int ID_MEASURE = 9;
     private static final int ID_BOT = 10;
+    private static final int ID_HIGHLIGHTS = 11;
+    private static final int ID_FORMAT = 12;
+    private static final int ID_GROUP_BASE = 50;
     private static final int ID_EXAMPLE_BASE = 100;
+
+    private static final String[] KEYS = {null, "inlineMathResult", "inlineCalculator", "inlineCurrencyRates",
+            "inlineUnitConversion", "inlineTimeZones", "inlineDigitGrouping", "inlineDegrees", "inlineTargetCurrency",
+            "inlineMeasureSystem", "inlineCurrencyBot", "inline_highlights", "inlineNumberFormat"};
+
+    public static String linkKey(int id) {
+        return id > 0 && id < KEYS.length ? KEYS[id] : null;
+    }
+
+    public static String title(int id) {
+        return switch (id) {
+            case ID_MASTER -> getString(R.string.OEInlineShow);
+            case ID_CALCULATOR -> getString(R.string.OEInlineCalculator);
+            case ID_CURRENCIES -> getString(R.string.OEInlineCurrencies);
+            case ID_UNITS -> getString(R.string.OEInlineUnits);
+            case ID_TIME_ZONES -> getString(R.string.OEInlineTimeZones);
+            case ID_GROUPING -> getString(R.string.OEInlineGrouping);
+            case ID_ANGLE -> getString(R.string.OEInlineAngle);
+            case ID_TARGET_CURRENCY -> getString(R.string.OEInlineTargetCurrency);
+            case ID_MEASURE -> getString(R.string.OEInlineMeasure);
+            case ID_BOT -> getString(R.string.OEChatsInlineMathCurrency);
+            case ID_HIGHLIGHTS -> HeartGramOption.INLINE_HIGHLIGHTS.title();
+            case ID_FORMAT -> tr("Формат чисел", "Number format");
+            default -> null;
+        };
+    }
 
     private static final String[][] EXAMPLES = {
             {"(120 + 80) / 4 =", "√144 + 2^3 =", "max(12, 40, 7) =", "sin(30) =", "hex(255) =", "dec(ff, 16) =", "0xff + 1 ="},
             {"2300 - 15% =", "12% of 1200 =", "300k / 12 ="},
-            {"100€ =", "500 stars =", "100 dollars to euros =", "5k ₽ to $ ="},
+            {"138 SGD =", "100€ =", "500 stars =", "100 dollars to euros =", "5k ₽ to $ ="},
             {"72°F =", "10 miles =", "5 kg to lb =", "100 km/h to mph =", "90 min =", "2 h + 45 min ="},
             {"6pm est =", "12:00 in tokyo =", "now in new york ="},
     };
     private static final String[][] EXAMPLES_CYRILLIC = {
             {"(120 + 80) / 4 =", "√144 + 2^3 =", "max(12, 40, 7) =", "sin(30) =", "hex(255) =", "dec(ff, 16) =", "0xff + 1 ="},
             {"2300 - 15% =", "12% от 1200 =", "300к / 12 ="},
-            {"100€ =", "500 звёзд =", "100 долларов в евро =", "5к ₽ в $ ="},
+            {"138 SGD =", "100€ =", "500 звёзд =", "100 долларов в евро =", "5к ₽ в $ ="},
             {"72°F =", "10 миль =", "5 кг в фунтах =", "100 км/ч в mph =", "90 мин =", "2 ч + 45 мин ="},
             {"18:00 utc =", "12:00 в токио =", "сейчас в нью-йорке ="},
     };
@@ -68,7 +112,41 @@ public class InlineResultsActivity extends BaseFragment {
             R.string.OEInlineTimeZones,
     };
 
+    private static final int[] ICONS = {R.drawable.msg_calculator, R.drawable.hg_percent,
+            R.drawable.hg_currency, R.drawable.hg_ruler, R.drawable.msg_language};
+    private final boolean[] expanded = new boolean[GROUP_TITLES.length];
     private UniversalRecyclerView listView;
+
+    private static String description(int index) {
+        return switch (index) {
+            case 0 -> tr("Скобки, степени и системы счисления", "Brackets, powers and number bases");
+            case 1 -> tr("Скидки, наценки, тысячи и миллионы", "Discounts, markups, thousands and millions");
+            case 2 -> tr("Валюты, криптовалюты и звёзды", "Money, cryptocurrency and Stars");
+            case 3 -> tr("Длина, вес, температура и скорость", "Length, weight, temperature and speed");
+            default -> tr("Города, сокращения и смещения", "Cities, abbreviations and offsets");
+        };
+    }
+
+    public void scrollToRow(String key, Runnable unknown) {
+        int id = Arrays.asList(KEYS).indexOf(key);
+        int position = id <= 0 || listView == null ? -1 : listView.findPositionByItemId(id);
+        if (position < 0) {
+            if (unknown != null) unknown.run();
+            return;
+        }
+        listView.highlightRow(() -> {
+            listView.layoutManager.scrollToPositionWithOffset(position, dp(60));
+            return position;
+        });
+    }
+
+    private boolean onLongClick(UItem item, View view, int position, float x, float y) {
+        String key = item == null ? null : linkKey(item.id);
+        if (key == null) return false;
+        SettingsRowMenu.show(this, view, "https://" + getMessagesController().linkPrefix + "/"
+                + SettingsHelper.linkPathFor("inlineResults") + "?r=" + key);
+        return true;
+    }
 
     @Override
     public View createView(Context context) {
@@ -86,14 +164,23 @@ public class InlineResultsActivity extends BaseFragment {
 
         FrameLayout contentView = new FrameLayout(context);
         contentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
-        listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, (item, view, position, x, y) -> false);
+        listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setSections();
         listView.adapter.setApplyBackground(false);
         listView.setClipToPadding(false);
         contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         actionBar.setAdaptiveBackground(listView);
         fragmentView = contentView;
+        refreshRates();
         return fragmentView;
+    }
+
+    private void refreshRates() {
+        if (ChatsConfig.inlineMathCurrency.Bool() && (ChatsConfig.inlineMathResult.Bool() || HeartGramOption.INLINE_HIGHLIGHTS.checked())) {
+            ExchangeRates.fetch(state -> {
+                if (getParentActivity() != null) update();
+            });
+        }
     }
 
     @Override
@@ -114,98 +201,127 @@ public class InlineResultsActivity extends BaseFragment {
         }
     }
 
-    private static UItem check(int id, int title, ConfigItem item) {
-        return UItem.asCheck(id, getString(title)).setChecked(item.Bool());
+    private static UItem check(int id, ConfigItem item, int icon) {
+        return UItem.asCheck(id, title(id), icon).setChecked(item.Bool());
     }
 
-    private String angleValue() {
-        return getString(ChatsConfig.inlineMathDegrees.Bool() ? R.string.OEInlineAngleDegrees : R.string.OEInlineAngleRadians);
+    private String[] choices(int id) {
+        String auto = getString(R.string.OEInlineAuto);
+        return switch (id) {
+            case ID_FORMAT -> new String[]{auto, "1 234,56", "1 234.56"};
+            case ID_ANGLE -> new String[]{getString(R.string.OEInlineAngleDegrees), getString(R.string.OEInlineAngleRadians)};
+            case ID_MEASURE -> new String[]{auto, getString(R.string.OEInlineMeasureMetric), getString(R.string.OEInlineMeasureImperial)};
+            default -> throw new IllegalArgumentException();
+        };
     }
 
-    private String measureValue() {
-        switch (ChatsConfig.inlineMathMeasureSystem.Int()) {
-            case InlineResults.MEASURE_METRIC:
-                return getString(R.string.OEInlineMeasureMetric);
-            case InlineResults.MEASURE_IMPERIAL:
-                return getString(R.string.OEInlineMeasureImperial);
-            default:
-                return getString(R.string.OEInlineAuto);
-        }
+    private int selection(int id) {
+        int value = switch (id) {
+            case ID_ANGLE -> ChatsConfig.inlineMathDegrees.Bool() ? 0 : 1;
+            case ID_MEASURE -> ChatsConfig.inlineMathMeasureSystem.Int();
+            default -> ChatsConfig.inlineMathNumberFormat.Int();
+        };
+        return value >= 0 && value <= 2 ? value : 0;
     }
 
     private String currencyValue() {
-        String selected = ChatsConfig.inlineMathTargetCurrency.String();
-        return selected == null || selected.isEmpty() ? getString(R.string.OEInlineAuto) : selected;
+        String currency = InlineResults.localCurrency(currentAccount);
+        return ChatsConfig.inlineMathTargetCurrency.String().isEmpty()
+                ? getString(R.string.OEInlineAuto) + " · " + currency : currency;
+    }
+
+    private String currencyInfo() {
+        String info = tr("В режиме «Авто» валюта определяется по номеру телефона, затем по региону устройства.",
+                "Auto uses the account phone number, then the device region.");
+        long updated = ExchangeRates.updatedAt();
+        if (updated > 0) {
+            info += tr(" Курсы Coinbase обновлены ", " Coinbase rates updated ")
+                    + LocaleController.getInstance().getFormatterDay().format(new Date(updated)) + ".";
+        }
+        return info;
     }
 
     private String[][] examples() {
-        Locale locale = org.telegram.messenger.LocaleController.getInstance().getCurrentLocale();
+        Locale locale = LocaleController.getInstance().getCurrentLocale();
         String language = locale == null ? "" : locale.getLanguage();
         return language.equals("ru") || language.equals("uk") || language.equals("be") ? EXAMPLES_CYRILLIC : EXAMPLES;
     }
 
     private char decimalSeparator() {
-        Locale locale = org.telegram.messenger.LocaleController.getInstance().getCurrentLocale();
+        Locale locale = LocaleController.getInstance().getCurrentLocale();
         return DecimalFormatSymbols.getInstance(locale == null ? Locale.US : locale).getDecimalSeparator();
     }
 
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         ChatsConfig.ensureLoaded();
-        items.add(UItem.asRippleCheck(ID_MASTER, getString(R.string.OEInlineShow)).setChecked(ChatsConfig.inlineMathResult.Bool()));
+        items.add(UItem.asRippleCheck(ID_MASTER, title(ID_MASTER)).setChecked(ChatsConfig.inlineMathResult.Bool()));
         items.add(UItem.asShadow(getString(R.string.OEChatsInlineMathInfo)));
+        items.add(UItem.asHeader(getString(R.string.OEInlineFeatures)));
+        items.add(check(ID_CALCULATOR, ChatsConfig.inlineMathCalculator, ICONS[0]));
+        items.add(check(ID_CURRENCIES, ChatsConfig.inlineMathCurrency, ICONS[2]));
+        items.add(check(ID_UNITS, ChatsConfig.inlineMathUnits, ICONS[3]));
+        items.add(check(ID_TIME_ZONES, ChatsConfig.inlineMathTimeZones, ICONS[4]));
+        items.add(UItem.asShadow());
+        items.add(UItem.asCheck(ID_HIGHLIGHTS, title(ID_HIGHLIGHTS)).setChecked(HeartGramOption.INLINE_HIGHLIGHTS.checked()));
+        items.add(UItem.asShadow(HeartGramOption.INLINE_HIGHLIGHTS.description()));
 
-        if (ChatsConfig.inlineMathResult.Bool()) {
-            items.add(UItem.asHeader(getString(R.string.OEInlineFeatures)));
-            items.add(check(ID_CALCULATOR, R.string.OEInlineCalculator, ChatsConfig.inlineMathCalculator));
-            items.add(check(ID_CURRENCIES, R.string.OEInlineCurrencies, ChatsConfig.inlineMathCurrency));
-            items.add(check(ID_UNITS, R.string.OEInlineUnits, ChatsConfig.inlineMathUnits));
-            items.add(check(ID_TIME_ZONES, R.string.OEInlineTimeZones, ChatsConfig.inlineMathTimeZones));
-            items.add(UItem.asShadow(null));
+        items.add(UItem.asHeader(getString(R.string.Settings)));
+        items.add(check(ID_GROUPING, ChatsConfig.inlineMathGrouping, 0));
+        items.add(choice(ID_FORMAT));
+        items.add(choice(ID_ANGLE));
+        items.add(UItem.asButton(ID_TARGET_CURRENCY, title(ID_TARGET_CURRENCY), currencyValue()));
+        items.add(choice(ID_MEASURE));
+        items.add(UItem.asShadow(currencyInfo()));
 
-            items.add(UItem.asHeader(getString(R.string.Settings)));
-            items.add(check(ID_GROUPING, R.string.OEInlineGrouping, ChatsConfig.inlineMathGrouping));
-            items.add(UItem.asButton(ID_ANGLE, getString(R.string.OEInlineAngle), angleValue()));
-            if (ChatsConfig.inlineMathUnits.Bool()) {
-                items.add(UItem.asButton(ID_MEASURE, getString(R.string.OEInlineMeasure), measureValue()));
-            }
-            if (ChatsConfig.inlineMathCurrency.Bool()) {
-                items.add(UItem.asButton(ID_TARGET_CURRENCY, getString(R.string.OEInlineTargetCurrency), currencyValue()));
-                items.add(check(ID_BOT, R.string.OEChatsInlineMathCurrency, ChatsConfig.inlineMathCalcmula));
-                items.add(UItem.asShadow(getString(R.string.OEChatsInlineMathCurrencyInfo)));
-            } else {
-                items.add(UItem.asShadow(null));
-            }
-        }
-
+        items.add(UItem.asHeader(tr("Возможности", "Examples")));
         String[][] examples = examples();
-        InlineOptions options = InlineResults.options(decimalSeparator(), this::update, true);
+        InlineOptions options = null;
         for (int group = 0; group < examples.length; group++) {
-            items.add(UItem.asHeader(getString(GROUP_TITLES[group])));
+            SpannableString arrow = new SpannableString(expanded[group] ? "⌃" : "⌄");
+            arrow.setSpan(new ColoredImageSpan(expanded[group] ? R.drawable.baseline_keyboard_arrow_up_24
+                    : R.drawable.baseline_keyboard_arrow_down_24), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            items.add(UItem.asButtonWithSubtext(ID_GROUP_BASE + group, ICONS[group], getString(GROUP_TITLES[group]),
+                    description(group), 0, 60).setValue(arrow));
+            if (!expanded[group]) continue;
+            if (options == null) options = InlineResults.options(decimalSeparator(), this::update, true, currentAccount);
             for (int i = 0; i < examples[group].length; i++) {
                 String example = examples[group][i];
                 MathExpression.Suggestion result = MathExpression.suggestionAt(example, example.length(), options);
                 items.add(UItem.asButton(ID_EXAMPLE_BASE + group * 10 + i, example, result == null ? "" : result.value));
             }
-            items.add(UItem.asShadow(group == examples.length - 1 ? getString(R.string.OEInlineTapToCopy) : null));
         }
+        items.add(UItem.asShadow(getString(R.string.OEInlineTapToCopy)));
+        items.add(check(ID_BOT, ChatsConfig.inlineMathCalcmula, 0));
+        items.add(UItem.asShadow(tr("Если курс недоступен, выражение из поля ввода будет отправлено @calcmulabot. Подсветка сообщений работает без бота.",
+                "If a rate is unavailable, the expression you typed will be sent to @calcmulabot. Highlights never use the bot.")));
+    }
+
+    private UItem choice(int id) {
+        return UItem.asButton(id, title(id), choices(id)[selection(id)]);
+    }
+
+    private void changed() {
+        InlineValue.settingsChanged();
+        update();
     }
 
     private void toggle(ConfigItem item) {
         item.setConfigBool(!item.Bool());
-        update();
+        changed();
+        if (item.Bool() && (item == ChatsConfig.inlineMathResult || item == ChatsConfig.inlineMathCurrency)) refreshRates();
     }
 
-    private void pick(CharSequence title, CharSequence[] options, IntConsumer onPick) {
-        if (getParentActivity() == null) {
-            return;
+    private void pick(View view, int id, IntConsumer onPick) {
+        ItemOptions popup = ItemOptions.makeOptions(this, view);
+        String[] options = choices(id);
+        for (int i = 0; i < options.length; i++) {
+            int index = i;
+            popup.addChecked(selection(id) == i, options[i], () -> {
+                onPick.accept(index);
+                changed();
+            });
         }
-        showDialog(new AlertDialog.Builder(getParentActivity())
-                .setTitle(title)
-                .setItems(options, (dialog, which) -> {
-                    onPick.accept(which);
-                    update();
-                })
-                .create());
+        popup.show();
     }
 
     private void onClick(UItem item, View view, int position, float x, float y) {
@@ -231,13 +347,19 @@ public class InlineResultsActivity extends BaseFragment {
             case ID_BOT:
                 toggle(ChatsConfig.inlineMathCalcmula);
                 return;
+            case ID_HIGHLIGHTS:
+                boolean enabled = HeartGramOption.INLINE_HIGHLIGHTS.toggle();
+                changed();
+                if (enabled) refreshRates();
+                return;
+            case ID_FORMAT:
+                pick(view, item.id, which -> ChatsConfig.inlineMathNumberFormat.setConfigInt(which));
+                return;
             case ID_ANGLE:
-                pick(getString(R.string.OEInlineAngle), new CharSequence[]{getString(R.string.OEInlineAngleDegrees), getString(R.string.OEInlineAngleRadians)},
-                        which -> ChatsConfig.inlineMathDegrees.setConfigBool(which == 0));
+                pick(view, item.id, which -> ChatsConfig.inlineMathDegrees.setConfigBool(which == 0));
                 return;
             case ID_MEASURE:
-                pick(getString(R.string.OEInlineMeasure), new CharSequence[]{getString(R.string.OEInlineAuto), getString(R.string.OEInlineMeasureMetric), getString(R.string.OEInlineMeasureImperial)},
-                        which -> ChatsConfig.inlineMathMeasureSystem.setConfigInt(which));
+                pick(view, item.id, which -> ChatsConfig.inlineMathMeasureSystem.setConfigInt(which));
                 return;
             case ID_TARGET_CURRENCY:
                 pickCurrency();
@@ -245,22 +367,54 @@ public class InlineResultsActivity extends BaseFragment {
             default:
                 break;
         }
-        if (item.id >= ID_EXAMPLE_BASE && item.text != null) {
+        if (item.id >= ID_GROUP_BASE && item.id < ID_GROUP_BASE + expanded.length) {
+            int group = item.id - ID_GROUP_BASE;
+            expanded[group] = !expanded[group];
+            update();
+        } else if (item.id >= ID_EXAMPLE_BASE && item.text != null) {
             AndroidUtilities.addToClipboard(item.text);
             BulletinFactory.of(this).createCopyBulletin(getString(R.string.TextCopied)).show();
         }
     }
 
     private void pickCurrency() {
-        ArrayList<String> codes = new ArrayList<>(Arrays.asList(ExchangeRates.MAIN_CURRENCIES));
+        if (getParentActivity() == null) return;
+        Locale locale = LocaleController.getInstance().getCurrentLocale();
+        if (locale == null) locale = Locale.getDefault();
+        ArrayList<String> codes = new ArrayList<>(ExchangeRates.currencyCodes());
         codes.remove("TON");
         codes.add("GRAM");
-        CharSequence[] options = new CharSequence[codes.size() + 1];
-        options[0] = getString(R.string.OEInlineAuto);
-        for (int i = 0; i < codes.size(); i++) {
-            options[i + 1] = codes.get(i);
+        HashMap<String, String> labels = new HashMap<>();
+        for (String code : codes) {
+            String name;
+            try {
+                name = Currency.getInstance(code).getDisplayName(locale);
+            } catch (IllegalArgumentException ignored) {
+                name = code;
+            }
+            labels.put(code, name);
         }
-        pick(getString(R.string.OEInlineTargetCurrency), options,
-                which -> ChatsConfig.inlineMathTargetCurrency.setConfigString(which == 0 ? "" : codes.get(which - 1)));
+        Collator collator = Collator.getInstance(locale);
+        codes.sort((a, b) -> collator.compare(labels.get(a), labels.get(b)));
+        String selected = ChatsConfig.inlineMathTargetCurrency.String();
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+        UniversalRecyclerView choices = new UniversalRecyclerView(getContext(), currentAccount, classGuid, true,
+                (items, adapter) -> {
+                    items.add(UItem.asRadio(0, getString(R.string.OEInlineAuto), ExchangeRates.accountCurrency(currentAccount))
+                            .setChecked(selected.isEmpty()));
+                    for (int i = 0; i < codes.size(); i++) {
+                        String code = codes.get(i);
+                        String name = labels.get(code);
+                        items.add(UItem.asRadio(i + 1, name, name.equals(code) ? null : code).setChecked(code.equals(selected)));
+                    }
+                }, (item, cell, position, x, y) -> {
+                    ChatsConfig.inlineMathTargetCurrency.setConfigString(item.id == 0 ? "" : codes.get(item.id - 1));
+                    builder.getDismissRunnable().run();
+                    changed();
+                }, null, getResourceProvider());
+        int height = Math.min(420, (int) (AndroidUtilities.displaySize.y * .55f / AndroidUtilities.density));
+        showDialog(builder.setTitle(title(ID_TARGET_CURRENCY)).setView(choices, height)
+                .setNegativeButton(getString(R.string.Cancel), null).create());
+        if (!selected.isEmpty()) choices.layoutManager.scrollToPositionWithOffset(codes.indexOf(selected) + 1, dp(54));
     }
 }

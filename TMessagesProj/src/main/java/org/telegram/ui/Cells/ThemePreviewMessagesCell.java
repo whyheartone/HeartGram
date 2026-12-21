@@ -50,6 +50,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
     public final static int TYPE_REACTIONS_DOUBLE_TAP = 2;
     public final static int TYPE_PEER_COLOR = 3;
     public final static int TYPE_GROUP_PEER_COLOR = 4;
+    private static final int TYPE_FONT = 5;
 
     private final Runnable invalidateRunnable = this::invalidate;
 
@@ -86,8 +87,18 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         this(context, layout, type, dialogId, null);
     }
 
-    @SuppressLint("ClickableViewAccessibility")
     public ThemePreviewMessagesCell(Context context, INavigationLayout layout, int type, long dialogId, Theme.ResourcesProvider resourcesProvider) {
+        this(context, layout, type, dialogId, resourcesProvider, null, null);
+    }
+
+    public ThemePreviewMessagesCell(Context context, INavigationLayout layout, Theme.ResourcesProvider resourcesProvider,
+                                    CharSequence incoming, CharSequence outgoing) {
+        this(context, layout, TYPE_FONT, 0, resourcesProvider, incoming, outgoing);
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private ThemePreviewMessagesCell(Context context, INavigationLayout layout, int type, long dialogId,
+                                     Theme.ResourcesProvider resourcesProvider, CharSequence incoming, CharSequence outgoing) {
         super(context);
         this.type = type;
         int currentAccount = UserConfig.selectedAccount;
@@ -103,7 +114,10 @@ public class ThemePreviewMessagesCell extends LinearLayout {
 
         MessageObject message1 = null;
         MessageObject message2 = null;
-        if (type == TYPE_PEER_COLOR) {
+        if (type == TYPE_FONT) {
+            message2 = fontSample(currentAccount, incoming, false, date);
+            message1 = fontSample(currentAccount, outgoing, true, date + 60);
+        } else if (type == TYPE_PEER_COLOR) {
             final boolean isChannel = dialogId < 0;
 
             TLRPC.Message message = new TLRPC.TL_message();
@@ -442,6 +456,47 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         }
     }
 
+    private static MessageObject fontSample(int account, CharSequence text, boolean out, int date) {
+        long self = UserConfig.getInstance(account).getClientUserId();
+        TLRPC.Message message = new TLRPC.TL_message();
+        message.id = out ? 2 : 1;
+        message.date = date;
+        message.out = out;
+        message.message = text.toString();
+        message.dialog_id = 1;
+        message.flags = 259;
+        message.media = new TLRPC.TL_messageMediaEmpty();
+        message.from_id = new TLRPC.TL_peerUser();
+        message.from_id.user_id = out ? self : 1;
+        message.peer_id = new TLRPC.TL_peerUser();
+        message.peer_id.user_id = out ? 1 : self;
+        MessageObject sample = new MessageObject(account, message, false, false);
+        sample.preview = true;
+        sample.messageText = text;
+        sample.resetLayout();
+        return sample;
+    }
+
+    @Override
+    protected void onMeasure(int widthSpec, int heightSpec) {
+        if (type == TYPE_FONT) {
+            int width = MeasureSpec.getSize(widthSpec);
+            for (ChatMessageCell cell : cells) {
+                MessageObject sample = cell.getMessageObject();
+                if (width > 0 && sample != null && sample.parentWidth != width) {
+                    sample.parentWidth = width;
+                    sample.resetLayout();
+                }
+            }
+        }
+        super.onMeasure(widthSpec, heightSpec);
+        if (type == TYPE_FONT) {
+            for (ChatMessageCell cell : cells) {
+                cell.setParentViewSize(getMeasuredWidth(), getMeasuredHeight());
+            }
+        }
+    }
+
     public ChatMessageCell[] getCells() {
         return cells;
     }
@@ -578,7 +633,7 @@ public class ThemePreviewMessagesCell extends LinearLayout {
             }
         }
         // inside a section the preview has no shadow edge
-        if (!(getParent() instanceof RecyclerListView && ((RecyclerListView) getParent()).hasSections())) {
+        if (type != TYPE_FONT && !(getParent() instanceof RecyclerListView && ((RecyclerListView) getParent()).hasSections())) {
             shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
             shadowDrawable.draw(canvas);
         }

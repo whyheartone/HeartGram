@@ -206,6 +206,11 @@ public final class MathExpression {
         SYMBOL_CHARS.add(';');
     }
 
+    // Both the chat and the composer skip "1,234" rather than guessing between 1234 and 1.234.
+    static boolean ambiguousComma(CharSequence source, int start, int comma, int end) {
+        return end - comma == 4 && comma > start && comma - start <= 3 && source.charAt(start) != '0';
+    }
+
     private static void addMultiplier(double value, String... names) {
         for (String name : names) {
             MULTIPLIERS.put(name, value);
@@ -397,7 +402,7 @@ public final class MathExpression {
         }
 
         private char separator() {
-            return separator != 0 ? separator : defaultSeparator;
+            return separator != 0 && (options == null || !options.fixedSeparator) ? separator : defaultSeparator;
         }
 
         Result parse() {
@@ -803,7 +808,7 @@ public final class MathExpression {
                     i++;
                 }
                 fractionDigits = i - fractionStart;
-                if (mark == ',' && fractionDigits == 3 && integerDigits >= 1 && integerDigits <= 3 && source.charAt(from) != '0') {
+                if (mark == ',' && ambiguousComma(source, from, fractionStart - 1, i)) {
                     throw ERROR;
                 }
                 if (separator == 0) {

@@ -16,7 +16,6 @@ import java.util.Set;
 
 import app.exteraless.chats.ChatsConfig;
 import app.exteraless.pillstack.ExchangeRates;
-import app.exteraless.pillstack.PillCurrencies;
 
 /** Turns the settings into {@link InlineOptions} and feeds them cached exchange rates. */
 public final class InlineResults {
@@ -42,7 +41,10 @@ public final class InlineResults {
     private static final class CachedRates implements InlineOptions.Rates {
         private final Runnable onUpdated;
 
-        CachedRates(Runnable onUpdated) {
+        private final int account;
+
+        CachedRates(Runnable onUpdated, int account) {
+            this.account = account;
             this.onUpdated = onUpdated;
         }
 
@@ -60,10 +62,10 @@ public final class InlineResults {
 
         private Double usdPrice(String code) {
             if ("XTR".equals(code)) {
-                double rate = MessagesController.getInstance(UserConfig.selectedAccount).config.starsUsdSellRate1000.get();
+                double rate = MessagesController.getInstance(account).config.starsUsdSellRate1000.get();
                 return rate > 0 ? rate / 100000d : null;
             }
-            requestRates(onUpdated);
+            if (onUpdated != null) requestRates(onUpdated);
             ExchangeRates.State state = ExchangeRates.getCached();
             BigDecimal price = state == null ? null : state.getUsdRate(rateCode(code));
             return price == null ? null : price.doubleValue();
@@ -99,12 +101,13 @@ public final class InlineResults {
         return system == MEASURE_IMPERIAL;
     }
 
-    private static String localCurrency(InlineOptions.Rates rates) {
+    public static String localCurrency(int account) {
+        ChatsConfig.ensureLoaded();
         String selected = ChatsConfig.inlineMathTargetCurrency.String();
-        if (!TextUtils.isEmpty(selected) && rates.supports(selected)) {
+        if (!TextUtils.isEmpty(selected) && ExchangeRates.isSupportedCurrency(rateCode(selected))) {
             return selected;
         }
-        return ExchangeRates.resolveTargetCurrency(PillCurrencies.AUTO);
+        return ExchangeRates.accountCurrency(account);
     }
 
     private static boolean cyrillicLabels() {
@@ -118,9 +121,15 @@ public final class InlineResults {
 
     /** {@code everything} ignores the feature switches, the settings screen uses it for its examples. */
     public static InlineOptions options(char decimalSeparator, Runnable onRatesUpdated, boolean everything) {
+        return options(decimalSeparator, onRatesUpdated, everything, UserConfig.selectedAccount);
+    }
+
+    public static InlineOptions options(char decimalSeparator, Runnable onRatesUpdated, boolean everything, int account) {
         ChatsConfig.ensureLoaded();
         InlineOptions options = new InlineOptions();
-        options.decimalSeparator = decimalSeparator;
+        int format = ChatsConfig.inlineMathNumberFormat.Int();
+        options.fixedSeparator = format == 1 || format == 2;
+        options.decimalSeparator = format == 1 ? ',' : format == 2 ? '.' : decimalSeparator;
         options.arithmetic = everything || ChatsConfig.inlineMathCalculator.Bool();
         options.units = everything || ChatsConfig.inlineMathUnits.Bool();
         options.degrees = ChatsConfig.inlineMathDegrees.Bool();
@@ -128,8 +137,8 @@ public final class InlineResults {
         options.imperial = isImperial();
         options.cyrillicLabels = cyrillicLabels();
         if (everything || ChatsConfig.inlineMathCurrency.Bool()) {
-            options.rates = new CachedRates(onRatesUpdated);
-            options.localCurrency = localCurrency(options.rates);
+            options.rates = new CachedRates(onRatesUpdated, account);
+            options.localCurrency = localCurrency(account);
         }
         if (everything || ChatsConfig.inlineMathTimeZones.Bool()) {
             options.localZone = ZoneId.systemDefault();

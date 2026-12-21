@@ -6,8 +6,13 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.StyleSpan;
+import android.text.style.UnderlineSpan;
 import android.view.*;
 import android.widget.*;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Locale;
 import app.heartgram.HeartGramPrefs;
@@ -20,10 +25,14 @@ import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.ThemePreviewMessagesCell;
 import org.telegram.ui.Components.BulletinFactory;
-import org.telegram.ui.LaunchActivity;
+import org.telegram.ui.Components.TypefaceSpan;
+import org.telegram.ui.Components.ItemOptions;
+import org.telegram.ui.ActionBar.BottomSheet;
+import org.telegram.ui.Cells.CheckBoxCell;
+import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 import tw.nekomimi.nekogram.NekoConfig;
-import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 import static app.heartgram.HeartGramLabels.tr;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
@@ -40,7 +49,8 @@ public final class FontsActivity extends BaseFragment {
     private String query="";
     private int filter;
     private boolean loading;
-    private final String[] filters={tr("Все","All"),tr("Кириллица","Cyrillic"),tr("Установленные","Installed"),"Sans Serif","Serif","Monospace","Display","Handwriting"};
+    private final String[] filters={tr("Все","All"),tr("Кириллица","Cyrillic"),tr("Установленные","Installed"),
+            category("Sans Serif"),category("Serif"),category("Monospace"),category("Display"),category("Handwriting")};
 
     public FontsActivity() { this(MAIN,null); }
     private FontsActivity(int page,Family family) { this.page=page; this.family=family; }
@@ -79,8 +89,11 @@ public final class FontsActivity extends BaseFragment {
                 public View getView(int i,View recycled,ViewGroup parent){
                     Family f=getItem(i);
                     boolean local=has(f.id());
-                    return row(f.name(),local ? tr("Установлен","Installed") : f.category(),local ? preview(f) : Typeface.DEFAULT,
-                        null,i==0,i==getCount()-1,()->presentFragment(new FontsActivity(DETAIL,f)));
+                    return row(f.name(),local ? tr("Установлен","Installed") : category(f.category()),local ? preview(f) : Typeface.DEFAULT,
+                        null,i==0,i==getCount()-1,()->{
+                            if (local) presentFragment(new FontsActivity(DETAIL, f));
+                            else showInstallSheet(f);
+                        });
                 }
             });
             fragmentView=list;
@@ -92,7 +105,19 @@ public final class FontsActivity extends BaseFragment {
         }
         fragmentView.setBackgroundColor(color(Theme.key_windowBackgroundGray));
         fragmentView.setPadding(dp(12),dp(8),dp(12),dp(20));
+        ((ViewGroup) fragmentView).setClipToPadding(false);
         return fragmentView;
+    }
+
+    private String category(String key) {
+        return switch (key) {
+            case "Sans Serif" -> tr("Без засечек","Sans Serif");
+            case "Serif" -> tr("С засечками","Serif");
+            case "Monospace" -> tr("Моноширинный","Monospace");
+            case "Display" -> tr("Декоративный","Display");
+            case "Handwriting" -> tr("Рукописный","Handwriting");
+            default -> key;
+        };
     }
 
     private int color(int key){return Theme.getColor(key,getResourceProvider());}
@@ -139,7 +164,8 @@ public final class FontsActivity extends BaseFragment {
         labels.setPadding(dp(12),0,dp(8),0);
         labels.addView(text(title,16,face==null ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_windowBackgroundWhiteBlackText,
                 face==null ? AndroidUtilities.regular() : face));
-        if (subtitle!=null) labels.addView(text(subtitle,13,Theme.key_windowBackgroundWhiteGrayText));
+        if (subtitle!=null) labels.addView(text(subtitle,13,page == GOOGLE && face != Typeface.DEFAULT
+                ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_windowBackgroundWhiteGrayText));
         line.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
         if (selected!=null) {
             RadioButton radio=new RadioButton(getParentActivity());
@@ -149,7 +175,7 @@ public final class FontsActivity extends BaseFragment {
             radio.setFocusable(false);
             line.addView(radio);
         }
-        line.setOnClickListener(v->click.run());
+        if (click != null) line.setOnClickListener(v -> click.run());
         LinearLayout wrapper=column();
         wrapper.addView(line);
         wrapper.setPadding(0,0,0,dp(2));
@@ -166,46 +192,34 @@ public final class FontsActivity extends BaseFragment {
         }
         return t;
     }
-    private void bubbles(Typeface face){
-        LinearLayout chat=column();
-        chat.setBackground(shape(color(Theme.key_windowBackgroundWhite),22,22));
-        chat.setPadding(dp(10),dp(10),dp(10),dp(10));
-        for (int i=0;i<2;i++) {
-            boolean out=i==1;
-            String value=out ? tr("Съешь ещё этих мягких французских булок  12:48","The quick brown fox jumps over the lazy dog  12:48")
-                : tr("Как тебе новый шрифт? Здесь есть жирный, курсив и ссылка.","How do you like the new font? Here is bold, italic and a link.");
-            android.text.SpannableString span=new android.text.SpannableString(value);
-            if (!out) {
-                String[] words={tr("жирный","bold"),tr("курсив","italic"),tr("ссылка","link")};
-                for(int j=0;j<3;j++){
-                    int start=value.indexOf(words[j]);
-                    if(start>=0) span.setSpan(j==2 ? new android.text.style.UnderlineSpan() : new android.text.style.StyleSpan(j+1),start,start+words[j].length(),33);
-                }
-            }
-            TextView t=text("",16,out?Theme.key_chat_messageTextOut:Theme.key_chat_messageTextIn);
-            if (out) span=new android.text.SpannableString(value.replace("  12:48","\n0123456789"));
-            t.setText(span);
-            t.setTypeface(face);
-            t.setPadding(dp(12),dp(7),dp(12),dp(7));
-            FrameLayout bubble=new FrameLayout(getParentActivity());
-            bubble.setBackground(shape(color(out?Theme.key_chat_outBubble:Theme.key_chat_inBubble),15,15));
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
-            lp.gravity=out?Gravity.RIGHT:Gravity.LEFT;
-            lp.setMargins(out?dp(30):0,out?dp(5):0,out?0:dp(30),0);
-            android.text.SpannableStringBuilder message=new android.text.SpannableStringBuilder(t.getText());
-            int end=message.length();
-            message.append("\uFFFC");
-            android.graphics.drawable.ColorDrawable spacer=new android.graphics.drawable.ColorDrawable(0);
-            spacer.setBounds(0,0,dp(out?54:39),1);
-            message.setSpan(new android.text.style.ImageSpan(spacer),end,end+1,33);
-            SettingsLabel.set(t, message);
-            bubble.addView(t,new FrameLayout.LayoutParams(-2,-2));
-            TextView time=text(out?"23:09 ✓✓":"23:08",11,out?Theme.key_chat_messageTextOut:Theme.key_chat_messageTextIn);
-            time.setAlpha(.72f);
-            time.setPadding(0,0,dp(9),dp(5));
-            bubble.addView(time,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT));
-            chat.addView(bubble,lp);
+    private static void style(SpannableString text, String word, Object span) {
+        int start = text.toString().indexOf(word);
+        if (start >= 0) text.setSpan(span, start, start + word.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
+    private void bubbles(Typeface face) {
+        // Keep the sample local. The chat text paint is shared by all open chats.
+        SpannableString incoming = new SpannableString(tr(
+                "Как тебе новый шрифт? Вот жирный, вот курсив, а вот ссылка\nt.me/HeartGramSettings",
+                "How do you like the new font? Here is bold, italic and a link\nt.me/HeartGramSettings"));
+        SpannableString outgoing = new SpannableString(tr(
+                "Съешь ещё этих мягких французских булок\n0123456789",
+                "The quick brown fox jumps over the lazy dog\n0123456789"));
+        for (SpannableString sample : new SpannableString[]{incoming, outgoing}) {
+            sample.setSpan(new TypefaceSpan(face), 0, sample.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
+        style(incoming, tr("жирный", "bold"), new StyleSpan(Typeface.BOLD));
+        style(incoming, tr("курсив", "italic"), new StyleSpan(Typeface.ITALIC));
+        String link = "t.me/HeartGramSettings";
+        style(incoming, link, new TypefaceSpan(null, 0, Theme.key_chat_messageLinkIn, getResourceProvider()));
+        style(incoming, link, new UnderlineSpan());
+        ThemePreviewMessagesCell chat = new ThemePreviewMessagesCell(getParentActivity(), parentLayout,
+                getResourceProvider(), incoming, outgoing);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(color(Theme.key_windowBackgroundWhite));
+        background.setCornerRadius(dp(22));
+        chat.setBackground(background);
+        chat.setClipToOutline(true);
         body.addView(chat);
     }
 
@@ -220,10 +234,25 @@ public final class FontsActivity extends BaseFragment {
             AndroidUtilities.runOnUIThread(()->{if(getParentActivity()!=null) refreshList();});
         });
     }
+    private static String[] legacyFontNames() {
+        return new String[]{"",tr("Импортированный шрифт","Imported font"),"Inter","Roboto","Montserrat","Open Sans","Nunito","Lobster","Rubik","Oswald","Raleway","Manrope"};
+    }
+
+    public static String activeFontName() {
+        int id = FontLibrary.choice();
+        if (id > 0) {
+            String[] legacy = legacyFontNames();
+            if (id < legacy.length) return legacy[id];
+            String name = HeartGramPrefs.prefs().getString("font_name_" + id, "");
+            if (!name.isEmpty()) return name;
+        }
+        return NekoConfig.typeface.Bool() ? tr("Системный","System") : tr("Встроенный","Built-in");
+    }
+
     private void readInstalled(){
         installed.clear();
         var prefs=HeartGramPrefs.prefs();
-        String[] old={"",tr("Импортированный шрифт","Imported font"),"Inter","Roboto","Montserrat","Open Sans","Nunito","Lobster","Rubik","Oswald","Raleway","Manrope"};
+        String[] old=legacyFontNames();
         for(int i=1;i<old.length;i++) if(FontLibrary.file(i,0).exists())
             installed.add(new Family(i,old[i],"",false,null));
         for(String key:prefs.getAll().keySet()) if(key.startsWith("font_name_")){
@@ -243,7 +272,7 @@ public final class FontsActivity extends BaseFragment {
         visible.clear();
         for(Family f:FontLibrary.catalog){
             if(!f.name().toLowerCase(Locale.ROOT).contains(query)) continue;
-            if(filter==1&&!f.cyrillic() || filter==2&&!has(f.id()) || filter>=3&&!f.category().equals(filters[filter])) continue;
+            if(filter==1&&!f.cyrillic() || filter==2&&!has(f.id()) || filter>=3&&!category(f.category()).equals(filters[filter])) continue;
             visible.add(f);
         }
         actionBar.setTitle(filter==0 ? "Google Fonts" : filters[filter]+" · "+visible.size());
@@ -256,36 +285,28 @@ public final class FontsActivity extends BaseFragment {
         int fallback=FontLibrary.fallback();
         if(page==DETAIL){
             boolean local=has(family.id());
-            if(local) bubbles(preview(family));
+            if (!local) return;
+            bubbles(preview(family));
             heading(tr("Начертания","Styles"));
-            if(local){
-                for(int i=0;i<8;i++){
-                    java.io.File file=FontLibrary.file(family.id(),i);
-                    if(!file.exists()) continue;
-                    try{
-                        Typeface style=Typeface.createFromFile(file);
-                        String label=style.isBold() ? (style.isItalic() ? "Bold Italic" : "Bold") : (style.isItalic() ? "Italic" : "Regular");
-                        TextView t=text(label+"  Aa Бб 0123",19,Theme.key_windowBackgroundWhiteBlackText,style);
-                        t.setPadding(dp(16),dp(10),dp(16),dp(10));
-                        body.addView(t);
-                        if(Build.VERSION.SDK_INT>=26 && FontLibrary.variable(family.id(),i)){
-                            Typeface bold=new Typeface.Builder(file).setFontVariationSettings("'wght' 700").setWeight(700).setItalic(style.isItalic()).build();
-                            TextView b=text((style.isItalic()?"Bold Italic":"Bold")+"  Aa Бб 0123",19,Theme.key_windowBackgroundWhiteBlackText,bold);
-                            b.setPadding(dp(16),dp(10),dp(16),dp(10));
-                            body.addView(b);
-                        }
-                    }catch(RuntimeException ignored){}
-                }
-                body.addView(row(tr("Применить","Apply"),null,preview(family),id==family.id(),true,false,()->choose(family.id(),false)));
-                body.addView(row(tr("Удалить","Remove"),null,preview(family),null,false,true,this::remove));
-            } else {
-                for(String path:family.paths()){
-                    TextView t=text(path.contains("Italic") ? (path.contains("Bold") ? "Bold Italic" : "Italic") : path.contains("Bold") ? "Bold" : path.contains("wght") ? "Regular · Bold" : "Regular",15,Theme.key_windowBackgroundWhiteBlackText);
-                    t.setPadding(dp(12),dp(8),dp(12),dp(8));
+            for(int i=0;i<8;i++){
+                java.io.File file=FontLibrary.file(family.id(),i);
+                if(!file.exists()) continue;
+                try{
+                    Typeface style=Typeface.createFromFile(file);
+                    String label=style.isBold() ? (style.isItalic() ? "Bold Italic" : "Bold") : (style.isItalic() ? "Italic" : "Regular");
+                    TextView t=text(label+"  Aa Бб 0123",19,Theme.key_windowBackgroundWhiteBlackText,style);
+                    t.setPadding(dp(16),dp(10),dp(16),dp(10));
                     body.addView(t);
-                }
-                body.addView(row(loading?tr("Загрузка…","Downloading…"):tr("Установить","Install"),"Google Fonts",null,null,true,true,()->install(family,null)));
+                    if(Build.VERSION.SDK_INT>=26 && FontLibrary.variable(family.id(),i)){
+                        Typeface bold=new Typeface.Builder(file).setFontVariationSettings("'wght' 700").setWeight(700).setItalic(style.isItalic()).build();
+                        TextView b=text((style.isItalic()?"Bold Italic":"Bold")+"  Aa Бб 0123",19,Theme.key_windowBackgroundWhiteBlackText,bold);
+                        b.setPadding(dp(16),dp(10),dp(16),dp(10));
+                        body.addView(b);
+                    }
+                }catch(RuntimeException ignored){}
             }
+            body.addView(row(tr("Применить","Apply"),null,preview(family),id==family.id(),true,false,()->choose(family.id(),false)));
+            body.addView(row(tr("Удалить","Remove"),null,preview(family),null,false,true,this::remove));
             return;
         }
         if(page==MAIN){
@@ -295,7 +316,7 @@ public final class FontsActivity extends BaseFragment {
             body.addView(row(tr("Встроенный","Built-in"),null,builtIn,id==0&&!system,true,false,()->choose(0,false)));
             body.addView(row(tr("Системный","System"),null,Typeface.DEFAULT,id==0&&system,false,true,()->choose(0,true)));
         } else body.addView(row(tr("Системный","System"),null,Typeface.DEFAULT,fallback==0,true,true,()->backup(0)));
-        heading(tr("Мои шрифты","My fonts"));
+        heading(tr("Свои шрифты","Custom fonts"));
         String backupName=tr("Системный","System");
         for(Family f:installed){
             if(f.id()==fallback) backupName=f.name();
@@ -309,9 +330,9 @@ public final class FontsActivity extends BaseFragment {
             ((ViewGroup)v).getChildAt(0).setOnLongClickListener(x->{presentFragment(new FontsActivity(DETAIL,f));return true;});
             body.addView(v);
         }
-        body.addView(row(tr("Добавить шрифт","Add font"),"TTF · OTF",null,null,installed.isEmpty(),false,()->startActivityForResult(
-            new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true),PICK)));
-        body.addView(row("Google Fonts",tr("Выбрать из каталога","Browse catalog"),null,null,false,true,()->presentFragment(new FontsActivity(GOOGLE,null))));
+        View addFont = row(tr("Добавить шрифт","Add font"),null,null,null,installed.isEmpty(),true,null);
+        ((ViewGroup) addFont).getChildAt(0).setOnClickListener(this::showAddFont);
+        body.addView(addFont);
         TextView help=text(tr("Выберите до 8 файлов одного семейства за раз. Удерживайте шрифт, чтобы посмотреть начертания или удалить его.","Pick up to 8 styles from one family at a time. Hold a font to view styles or remove it."),13,Theme.key_windowBackgroundWhiteGrayText);
         help.setPadding(dp(12),dp(8),dp(12),0);
         body.addView(help);
@@ -328,7 +349,96 @@ public final class FontsActivity extends BaseFragment {
         }
     }
 
+    private void showAddFont(View anchor) {
+        ItemOptions.makeOptions(this, anchor)
+                .add(R.drawable.msg2_folder, tr("Из файла", "From file"), "TTF · OTF", () -> startActivityForResult(
+                        new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+                                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK))
+                .add(R.drawable.hg_fonts, tr("Из Google Fonts", "From Google Fonts"),
+                        () -> presentFragment(new FontsActivity(GOOGLE, null)))
+                .show();
+    }
+
+    private void showInstallSheet(Family f) {
+        if (loading || getParentActivity() == null) return;
+        LinearLayout content = column();
+        content.setPadding(dp(16), dp(12), dp(16), dp(4));
+        LinearLayout sample = column();
+        sample.setGravity(Gravity.CENTER);
+        sample.setPadding(dp(12), dp(18), dp(12), dp(18));
+        sample.setBackground(shape(Theme.multAlpha(color(Theme.key_windowBackgroundWhiteBlackText), .06f), 18, 18));
+        TextView letters = text("Aa", 40, Theme.key_windowBackgroundWhiteBlackText);
+        TextView phrase = text(tr("Съешь ещё этих мягких французских булок, да выпей чаю. 0123456789",
+                "The quick brown fox jumps over the lazy dog. 0123456789"), 15, Theme.key_windowBackgroundWhiteBlackText);
+        phrase.setGravity(Gravity.CENTER);
+        sample.addView(letters, -2, -2);
+        sample.addView(phrase);
+        content.addView(sample);
+        TextView name = text(f.name(), 20, Theme.key_windowBackgroundWhiteBlackText, AndroidUtilities.bold());
+        name.setGravity(Gravity.CENTER);
+        name.setPadding(0, dp(14), 0, dp(6));
+        content.addView(name);
+        TextView styles = text(tr("Начертаний · ", "Styles · ") + FontLibrary.styleCount(f), 14, Theme.key_windowBackgroundWhiteGrayText);
+        styles.setGravity(Gravity.CENTER);
+        styles.setPadding(0, 0, 0, dp(20));
+        content.addView(styles);
+        ButtonWithCounterView button = new ButtonWithCounterView(getParentActivity(), getResourceProvider());
+        button.setText(tr("Установить шрифт", "Install font"));
+        button.setLoading(true);
+        content.addView(button, -1, dp(48));
+        CheckBoxCell apply = new CheckBoxCell(getParentActivity(), CheckBoxCell.TYPE_CHECK_BOX_ROUND, 16, getResourceProvider());
+        apply.setText(tr("Применить после установки", "Apply after installation"), "", true, false);
+        apply.setOnClickListener(v -> apply.setChecked(!apply.isChecked(), true));
+        content.addView(apply);
+        ScrollView scroll = new ScrollView(getParentActivity());
+        scroll.addView(content);
+        BottomSheet sheet = new BottomSheet.Builder(getParentActivity(), true, getResourceProvider())
+                .setCustomView(scroll).create();
+        showDialog(sheet);
+        Utilities.externalNetworkQueue.postRunnable(() -> {
+            try {
+                File file = FontLibrary.readFont(f, null, 0);
+                Typeface face = Typeface.createFromFile(file);
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (!sheet.isShowing() || getParentActivity() == null) {
+                        file.delete();
+                        return;
+                    }
+                    letters.setTypeface(face);
+                    phrase.setTypeface(face);
+                    button.setLoading(false);
+                    sheet.setOnHideListener(dialog -> file.delete());
+                    button.setOnClickListener(v -> {
+                        if (loading) return;
+                        sheet.setOnHideListener(null);
+                        sheet.dismiss();
+                        install(f, null, file, apply.isChecked());
+                    });
+                });
+            } catch (Exception e) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (!sheet.isShowing()) return;
+                    sheet.dismiss();
+                    error();
+                });
+            }
+        });
+    }
+
     private void choose(int id,boolean system){
+        int previous = FontLibrary.choice();
+        boolean wasSystem = NekoConfig.typeface.Bool();
+        if (previous == id && system == wasSystem) return;
+        int previousFallback = FontLibrary.fallback();
+        applyChoice(id, system);
+        BulletinFactory.of(this).createUndoBulletin(tr("Шрифт изменён", "Font changed"), () -> {
+            if (previous != 0 && !FontLibrary.file(previous, 0).isFile()) return;
+            HeartGramPrefs.prefs().edit().putInt("font_fallback", previousFallback).apply();
+            applyChoice(previous, wasSystem);
+        }, null).show();
+    }
+
+    private void applyChoice(int id, boolean system) {
         NekoConfig.typeface.setConfigBool(system);
         var editor=HeartGramPrefs.prefs().edit().putInt("font_choice",id);
         if(id==FontLibrary.fallback()) editor.remove("font_fallback");
@@ -341,12 +451,9 @@ public final class FontsActivity extends BaseFragment {
     }
     private void changed(){
         FontLibrary.reset();
-        refresh();
-        BulletinFactory.of(this).createSimpleBulletin(R.raw.info,org.telegram.messenger.LocaleController.getString(R.string.OEAppearanceNeedRestart),
-                org.telegram.messenger.LocaleController.getString(R.string.OEAppearanceRestartNow),()->{
-                    var activity=getParentActivity();
-                    if(activity!=null) AppRestartHelper.triggerRebirth(activity,new Intent(activity,LaunchActivity.class));
-                }).show();
+        if (getParentActivity() == null) return;
+        if (page != GOOGLE) refresh();
+        if (parentLayout != null) parentLayout.rebuildAllFragmentViews(false, false);
     }
     private void remove(){
         showDialog(new AlertDialog.Builder(getParentActivity(),getResourceProvider()).setTitle(family.name())
@@ -358,7 +465,9 @@ public final class FontsActivity extends BaseFragment {
                 if(FontLibrary.choice()==id) editor.remove("font_choice");
                 if(FontLibrary.fallback()==id) editor.remove("font_fallback");
                 editor.apply();
+                samples.remove(id);
                 FontLibrary.reset();
+                if (parentLayout != null) parentLayout.rebuildAllFragmentViews(false, false);
                 finishFragment();
             }).setNegativeButton(tr("Отмена","Cancel"),null).create());
     }
@@ -380,21 +489,27 @@ public final class FontsActivity extends BaseFragment {
         } catch (RuntimeException ignored) {}
         if(name==null) name="Font";
         name=name.substring(name.lastIndexOf('/')+1).replaceFirst("(?i)[.](otf|ttf)$","");
-        install(new Family(id,name,"",false,null),uris);
+        install(new Family(id,name,"",false,null), uris, null, false);
     }
-    private void install(Family f,ArrayList<Uri> uris){
-        if(loading) return;
-        loading=true;
-        refresh();
+
+    private void install(Family f, ArrayList<Uri> uris, File sample, boolean apply) {
+        if (loading) return;
+        loading = true;
         Utilities.externalNetworkQueue.postRunnable(()->{
             try{
-                FontLibrary.install(f,uris);
+                FontLibrary.install(f, uris, sample);
                 AndroidUtilities.runOnUIThread(()->{
                     loading=false;
                     if(getParentActivity()==null) return;
                     readInstalled();
-                    refresh();
-                    if(page!=DETAIL) presentFragment(new FontsActivity(DETAIL,f));
+                    if (page == GOOGLE) {
+                        ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
+                        if (apply) choose(f.id(), false);
+                        else BulletinFactory.of(this).createSimpleBulletin(R.raw.info, tr("Шрифт установлен", "Font installed")).show();
+                    } else {
+                        refresh();
+                        presentFragment(new FontsActivity(DETAIL, f));
+                    }
                 });
             }catch(Exception e){AndroidUtilities.runOnUIThread(this::error);}
         });

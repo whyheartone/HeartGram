@@ -16,6 +16,8 @@ public class InlineResultsTest {
 
     static {
         USD.put("USD", 1d);
+        USD.put("SGD", .75d);
+        USD.put("BHD", 2.65d);
         USD.put("EUR", 1.1);
         USD.put("UAH", 0.025);
         USD.put("RUB", 0.0125);
@@ -52,6 +54,96 @@ public class InlineResultsTest {
 
     private static String run(String text) {
         return run(text, options());
+    }
+
+    private static String highlighted(String text, InlineOptions options) {
+        var hits = InlineHighlights.find(text, options);
+        assertEquals(text, 1, hits.size());
+        var hit = hits.get(0);
+        assertEquals(text.substring(hit.start(), hit.end()), hit.raw());
+        String result = hit.result(options);
+        return result == null ? null : result.replace('\u00a0', ' ');
+    }
+
+    @Test
+    public void highlightedPriceUsesSameTargetAsInput() {
+        InlineOptions o = options();
+        o.localCurrency = "RUB";
+        o.grouping = true;
+        String text = "🙂 Так 138 SGD поймёт или нет";
+        assertEquals("138 SGD", InlineHighlights.find(text, o).get(0).raw());
+        assertEquals("8 280 ₽", highlighted(text, o));
+        assertEquals(run("138 SGD =", o), highlighted(text, o));
+        assertEquals(run("138 SGD =", o), highlighted("SGD 138", o));
+        assertEquals(run("138 SGD =", o), highlighted("S$138", o));
+        assertEquals(run("138 SGD =", o), highlighted("pay 138 sgd", o));
+        assertEquals(run("50 BHD =", o), highlighted("всего 50 BHD", o));
+        o.localCurrency = "EUR";
+        assertEquals(run("138 SGD =", o), highlighted(text, o));
+        o.localCurrency = "SGD";
+        assertEquals(0, InlineHighlights.find(text, o).size());
+        assertNull(run("138 SGD =", o));
+    }
+
+    @Test
+    public void botFallbackHonorsExplicitAndDefaultTargets() {
+        assertNull(InlineCurrencies.botQuery("100 RUB", "RUB"));
+        assertNull(InlineCurrencies.botQuery("100₽", "RUB"));
+        assertNull(InlineCurrencies.botQuery("120 рублей", "RUB"));
+        assertEquals("100 RUB to USD", InlineCurrencies.botQuery("100 RUB to USD", "RUB"));
+        assertEquals("138 SGD to RUB", InlineCurrencies.botQuery("138 SGD", "RUB"));
+        assertEquals("138 SGD в EUR", InlineCurrencies.botQuery("138 SGD в EUR", "RUB"));
+    }
+
+    @Test
+    public void formattingAndPunctuation() {
+        InlineOptions o = options();
+        o.localCurrency = "RUB";
+        o.grouping = true;
+        o.fixedSeparator = true;
+        o.decimalSeparator = ',';
+        assertEquals("74 073,6 ₽", highlighted("1\u202f234.56 SGD!", o));
+        assertEquals("74 073,6 ₽", run("1234.56 SGD =", o));
+        o.decimalSeparator = '.';
+        assertEquals("74 073.6 ₽", highlighted("1 234,56 SGD!", o));
+        assertEquals("74 073.6 ₽", run("1234,56 SGD =", o));
+        assertEquals("74 073.6 ₽", highlighted("Price: 1,234.56 SGD.", o));
+        assertEquals(2, InlineHighlights.find("138 SGD, 120 € и 100 ₽", o).size());
+    }
+
+    @Test
+    public void skipAmbiguousThousandsInBothPlaces() {
+        InlineOptions o = options();
+        o.localCurrency = "RUB";
+        assertNull(run("1,234 SGD =", o));
+        assertEquals(0, InlineHighlights.find("1,234 SGD, -12,345 SGD, SGD 123,456", o).size());
+        assertEquals(run("0,125 SGD =", o), highlighted("0,125 SGD", o));
+        assertEquals(run("1234.56 SGD =", o), highlighted("1,234.56 SGD", o));
+    }
+
+    @Test
+    public void highlightOnlyMeasuresAndTimesThatNeedConversion() {
+        InlineOptions o = options();
+        o.localZone = ZoneId.of("Europe/Moscow");
+        assertEquals("16.09 km", highlighted("ещё 10 миль, затем 15 км", o));
+        assertEquals("22.22 °C", highlighted("72°F и 18°C", o));
+        assertEquals("160.93 km/h", highlighted("100 MPH", o));
+        assertEquals("01:00 (+1)", highlighted("Завтра в 22:00 UTC", o));
+        assertEquals(0, InlineHighlights.find("22:00 МСК, 20 кг и 45 км/ч", o).size());
+        o.imperial = true;
+        assertEquals("6.21 mi", highlighted("10 km", o));
+        assertEquals("62.14 mph", highlighted("100 км/ч", o));
+    }
+
+    @Test
+    public void highlightBoundariesAndDisabledOptions() {
+        InlineOptions o = options();
+        assertEquals(0, InlineHighlights.find("3SGDollars, a100 USD, 22:83 UTC, 1.2.3 USD, 33 XXX", o).size());
+        assertEquals(0, InlineHighlights.find("тут 100 гривен и 30 ₴", o).size());
+        o.rates = null;
+        o.localZone = null;
+        o.units = false;
+        assertEquals(0, InlineHighlights.find("100 USD, 60 миль, 72°F, 5:45 UTC", o).size());
     }
 
     @Test

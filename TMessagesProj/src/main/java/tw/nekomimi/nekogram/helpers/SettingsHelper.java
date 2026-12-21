@@ -32,6 +32,7 @@ import app.exteraless.plugins.ui.PluginsActivity;
 import app.exteraless.plugins.ui.PluginsInfoActivity;
 import app.heartgram.settings.HeartGramOption;
 import app.heartgram.settings.MessageMenuSettingsActivity;
+import app.exteraless.settings.InlineResultsActivity;
 import tw.nekomimi.nekogram.settings.GhostModeActivity;
 import app.exteraless.settings.OpenExteraAppNavigationActivity;
 import app.exteraless.settings.OpenExteraAppearanceActivity;
@@ -104,6 +105,7 @@ public class SettingsHelper {
         MOVED_ROWS.put("appearance:monetSeed", "chatstyle");
         MOVED_ROWS.put("other:unlimitedPinnedDialogs", "general");
         MOVED_ROWS.put("other:glyph", "general");
+        moveRows("chats", "inlineResults", "inline_highlights", "inlineMathResult");
         moveRows("chats", "messageMenu", "messageMenu", "groupedMessageMenu");
         moveRows("menus", "messageMenu", "messageMenu", "groupedMessageMenu");
         moveRows("appearance", "messageMenu", "glassMessageMenu");
@@ -156,7 +158,7 @@ public class SettingsHelper {
 
     private static final Set<String> EXTERALESS_SCREENS = new HashSet<>(Arrays.asList(
             "settings", "general", "appearance", "md3", "chats", "chatstyle", "tools", "ghost", "plugins", "pillstack", "other",
-            "ayumoments", "navigation", "menus", "messageMenu", "media", "hiding", "bypass"));
+            "ayumoments", "navigation", "menus", "messageMenu", "inlineResults", "media", "hiding", "bypass"));
 
     public static boolean isDeepLink(String path) {
         if (path == null) {
@@ -195,6 +197,9 @@ public class SettingsHelper {
                 return HOST_EXTERALESS + "/ghost";
             case "exteraless_menus":
                 return HOST_EXTERALESS + "/menus";
+            case "inlineResults":
+            case "exteraless_inlineResults":
+                return HOST_EXTERALESS + "/inlineResults";
             case "messageMenu":
                 return HOST_EXTERALESS + "/messageMenu";
             case "exteraless_media":
@@ -328,6 +333,9 @@ public class SettingsHelper {
                 case "ghost":
                     fragment = neko_fragment = new GhostModeActivity();
                     break;
+                case "inlineResults":
+                    fragment = new InlineResultsActivity();
+                    break;
                 case "messageMenu":
                     fragment = neko_fragment = new MessageMenuSettingsActivity();
                     break;
@@ -446,6 +454,8 @@ public class SettingsHelper {
             if (neko_fragment != null) {
                 BaseNekoSettingsActivity finalNeko_fragment = neko_fragment;
                 AndroidUtilities.runOnUIThread(() -> finalNeko_fragment.scrollToRow(rowFinal, unknown));
+            } else if (fragment instanceof InlineResultsActivity results) {
+                AndroidUtilities.runOnUIThread(() -> results.scrollToRow(rowFinal, unknown));
             } else if (navigation_fragment != null) {
                 OpenExteraAppNavigationActivity finalNavigation_fragment = navigation_fragment;
                 AndroidUtilities.runOnUIThread(() -> finalNavigation_fragment.scrollToRow(rowFinal, unknown));
@@ -489,6 +499,7 @@ public class SettingsHelper {
 
     private static String rowTitle(BaseNekoSettingsActivity fragment, String key) {
         if (fragment instanceof MessageMenuSettingsActivity) return MessageMenuSettingsActivity.rowTitle(key);
+        if ("inlineMathSettings".equals(key)) return getString(R.string.OEInlineTitle);
         if ("messageMenu".equals(key)) return MessageMenuSettingsActivity.title();
         if ("glassMessageMenu".equals(key)) return null; // Duplicate shortcut in Appearance.
         HeartGramOption option = HeartGramOption.find(key);
@@ -563,6 +574,15 @@ public class SettingsHelper {
         exteralessFragments.add(new AiSettingsActivity());
 
         String e_title = getString(R.string.OpenExtera);
+        for (int id = 1; InlineResultsActivity.linkKey(id) != null; id++) {
+            String key = InlineResultsActivity.linkKey(id);
+            items.add(new SettingsSearchResult(29500 + id, InlineResultsActivity.title(id), e_title,
+                    getString(R.string.OEInlineTitle), R.drawable.msg_calculator, () -> {
+                InlineResultsActivity results = new InlineResultsActivity();
+                callback.presentFragment(results);
+                AndroidUtilities.runOnUIThread(() -> results.scrollToRow(key, null));
+            }));
+        }
         for (BaseNekoSettingsActivity fragment : exteralessFragments) {
             try {
                 fragment.buildRowsForSearch();

@@ -36,6 +36,7 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.Typeface;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
@@ -7257,7 +7258,10 @@ public class ChatActivityEnterView extends FrameLayout implements
                 botCommandsMenuContainer.dismiss();
             }
         });
-        messageEditTextContainer.addView(botCommandsMenuButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 32, Gravity.BOTTOM | Gravity.LEFT, 8, 6, 8, 6));
+        // Stay centered on the last input line when the composer grows to multiple lines.
+        int menuInset = (DEFAULT_HEIGHT - 32) / 2;
+        messageEditTextContainer.addView(botCommandsMenuButton, LayoutHelper.createFrame(
+                LayoutHelper.WRAP_CONTENT, 32, Gravity.BOTTOM | Gravity.LEFT, 8, menuInset, 8, menuInset));
         AndroidUtilities.updateViewVisibilityAnimated(botCommandsMenuButton, false, 1f, false);
         botCommandsMenuButton.setExpanded(true, false);
     }
@@ -9321,6 +9325,8 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (isKeyboardSupportIncognitoMode() && encryptedChat != null) {
             flags |= EditorInfoCompat.IME_FLAG_NO_PERSONALIZED_LEARNING;
         }
+        Typeface chatFace = app.heartgram.settings.FontLibrary.face(400, false);
+        if (chatFace != null) messageEditText.setTypeface(chatFace);
         messageEditText.setIncludeFontPadding(false);
         messageEditText.setImeOptions(flags);
         messageEditText.setInputType(commonInputType = (messageEditText.getInputType() | EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES | EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE));

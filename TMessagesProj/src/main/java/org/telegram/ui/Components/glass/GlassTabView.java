@@ -171,10 +171,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         final float viewWidth = hasVisualWidth ? visualWidth : getWidth();
         final float selectedFactor = hasGestureSelectedOverride ? gestureSelectedOverride : isSelectedAnimator.getFloatValue();
         if (expressiveAttachment && selectedFactor > 0) {
-            float inset = AndroidUtilities.dp(2);
-            float radius = getHeight() * (.22f + .28f * selectedFactor);
-            paintCounterBackground.setColor(Theme.multAlpha(colorSelected, .20f * selectedFactor));
-            canvas.drawRoundRect(inset, inset, viewWidth - inset, getHeight() - inset, radius, radius, paintCounterBackground);
+            float radius = getHeight() * .5f;
+            paintCounterBackground.setColor(Theme.multAlpha(colorSelected, selectedFactor));
+            canvas.drawRoundRect(0, 0, viewWidth, getHeight(), radius, radius, paintCounterBackground);
         } else if (selectedFactor > 0 && !skipDrawSelector) {
             final float alpha = mainTabMaterial3
                     ? selectedIndicatorAlphaAnimator.getFloatValue()
@@ -267,18 +266,6 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     }
 
     public void setSelected(boolean selected, boolean animated) {
-        if (expressiveAttachment && (!attachmentLaidOut || selected != isTabSelected())) {
-            attachmentLaidOut = true;
-            textView.setVisibility(selected ? VISIBLE : INVISIBLE);
-            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            textView.setPadding(0,0,0,0);
-            textView.setSingleLine(true);
-            textView.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            textView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 38,0,10,0));
-            View icon = backupImageView == null ? imageView : backupImageView;
-            icon.setLayoutParams(LayoutHelper.createFrame(24,24,selected ? Gravity.LEFT | Gravity.CENTER_VERTICAL : Gravity.CENTER,selected ? 10 : 0,0,0,0));
-            requestLayout();
-        }
         if (mainTabMaterial3) {
             MainTabsUiHelper.setMaterial3MainTabSelected(isSelectedAnimator, selectedIndicatorAlphaAnimator, selected, animated);
         } else {
@@ -286,9 +273,11 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         }
         checkPlayAnimation(animated);
 
-        textView.setTypeface(!selected || mainTabMaterial3
-                ? AndroidUtilities.bold()
-                : AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_EXTRA_BOLD));
+        if (!expressiveAttachment) {
+            textView.setTypeface(!selected || mainTabMaterial3
+                    ? AndroidUtilities.bold()
+                    : AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_EXTRA_BOLD));
+        }
     }
 
     public boolean isTabSelected() {
@@ -298,6 +287,10 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     @Override
     public void onFactorChanged(int id, float factor, float fraction, FactorAnimator callee) {
         if (id == ANIMATOR_ID_IS_SELECTED) {
+            if (expressiveAttachment) {
+                textView.setAlpha(Math.max(0, 2 * factor - 1));
+                requestLayout();
+            }
             applyColors();
         }
         invalidate();
@@ -306,8 +299,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private boolean needUpdateBackupViewColor;
 
     private void applyColors() {
-        final int color = ColorUtils.blendARGB(colorDefault, colorSelected, isSelectedAnimator.getFloatValue());
-        final int colorText = ColorUtils.blendARGB(colorDefault, colorSelectedText, isSelectedAnimator.getFloatValue());
+        final float progress = isSelectedAnimator.getFloatValue();
+        final int color = ColorUtils.blendARGB(colorDefault, expressiveAttachment ? attachmentContentColor : colorSelected, progress);
+        final int colorText = expressiveAttachment ? attachmentContentColor : ColorUtils.blendARGB(colorDefault, colorSelectedText, progress);
 
         final PorterDuffColorFilter filter = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN);
         if (backupImageView != null && needUpdateBackupViewColor) {
@@ -339,6 +333,10 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
         colorSelected = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
         colorSelectedText = Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider);
+        if (expressiveAttachment) {
+            attachmentContentColor = ColorUtils.calculateContrast(Color.WHITE, colorSelected | 0xff000000) >= 3
+                    ? Color.WHITE : Color.BLACK;
+        }
         applyColors();
         invalidate();
     }
@@ -581,11 +579,45 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         backupImageView.setForUserOrChat(user, avatarDrawable);
     }
 
-    private boolean expressiveAttachment, attachmentLaidOut;
+    private boolean expressiveAttachment;
+    private int attachmentContentColor;
+    private int attachmentExpansion;
+
+    private void configureAttachment() {
+        expressiveAttachment = app.heartgram.settings.HeartGramOption.MD3_EXPRESSIVE.checked();
+        if (expressiveAttachment) {
+            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            textView.setIncludeFontPadding(false);
+            textView.setPadding(0, 0, 0, 0);
+            textView.setAlpha(0f);
+            textView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                    Gravity.CENTER_VERTICAL, LocaleController.isRTL ? 12 : 44, 0, LocaleController.isRTL ? 44 : 12, 0));
+            if (backupImageView == null) imageView.setLayoutParams(LayoutHelper.createFrame(24, 24, Gravity.CENTER));
+        }
+        updateColorsLottie();
+    }
+
+    /** Extra width beyond the centered icon, measured once when a tab gets its label. */
+    public int attachmentExpansion() {
+        return attachmentExpansion;
+    }
+
+    public static int attachmentIconWidth() {
+        return dp(52);
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (expressiveAttachment) {
+            View icon = backupImageView == null ? imageView : backupImageView;
+            float offset = Math.round(attachmentExpansion * isSelectedAnimator.getFloatValue()) * .5f;
+            icon.setTranslationX(LocaleController.isRTL ? offset : -offset);
+        }
+    }
 
     public static GlassTabView createAttachTab(Context context, Theme.ResourcesProvider resourcesProvider) {
         GlassTabView tab = new GlassTabView(context);
-        tab.expressiveAttachment = app.heartgram.HeartGramPrefs.prefs().getBoolean("md3_expressive", false);
         tab.resourcesProvider = resourcesProvider;
         tab.iconJumpsWithoutAnimation = true;
         tab.selfMeasure = true;
@@ -593,16 +625,12 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tab.textView.setPadding(dp(8), 0, dp(8), 0);
         tab.checkPlayAnimation(false);
         tab.imageView.setLayoutParams(LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 4, 0, 0));
-        tab.colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
-        tab.colorSelected = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
-        tab.colorSelectedText = Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider);
-        tab.applyColors();
+        tab.configureAttachment();
         return tab;
     }
 
     public static GlassTabView createAttachBotTab(Context context, Theme.ResourcesProvider resourcesProvider) {
         GlassTabView tab = new GlassTabView(context);
-        tab.expressiveAttachment = app.heartgram.HeartGramPrefs.prefs().getBoolean("md3_expressive", false);
         tab.resourcesProvider = resourcesProvider;
         tab.selfMeasure = true;
         tab.textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
@@ -611,10 +639,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tab.checkPlayAnimation(false);
         tab.backupImageView = new BackupImageView(context);
         tab.addView(tab.backupImageView, LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 4, 0, 0));
-        tab.colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
-        tab.colorSelected = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
-        tab.colorSelectedText = Theme.getColor(Theme.key_glass_tabSelectedText, resourcesProvider);
-        tab.applyColors();
+        tab.configureAttachment();
         return tab;
     }
 
@@ -631,7 +656,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     }
 
     public float measureAttachTabWidth() {
-        if (expressiveAttachment) return dp(isTabSelected() ? 108 : 48);
+        if (expressiveAttachment) return attachmentIconWidth() + Math.round(attachmentExpansion * isSelectedAnimator.getFloatValue());
         final float textWidth = measureTextWidth();
         final float padding = lerp(dpf2(16), dp(8), MathUtils.clamp((textWidth - dp(40)) / dp(16), 0, 1));
         return Math.min(dp(84), (int) (textWidth + padding * 2));
@@ -801,6 +826,11 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     public void setText(CharSequence text) {
         textView.setText(text);
+        if (expressiveAttachment) {
+            setContentDescription(text);
+            int width = (int) Math.ceil(android.text.Layout.getDesiredWidth(textView.getText(), textView.getPaint()));
+            attachmentExpansion = Math.min(dp(128), dp(8) + width);
+        }
     }
 
 
@@ -814,11 +844,12 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tabAnimationBot = bot;
         lastIconAnimationRaw = 0;
         lastBotIconId = 0;
-        textView.setText(bot.short_name);
+        setText(bot.short_name);
 
         backupImageView.setRoundRadius(0);
         backupImageView.setSize(dp(24), dp(24));
-        backupImageView.setLayoutParams(LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 4, 0, 0));
+        backupImageView.setLayoutParams(expressiveAttachment ? LayoutHelper.createFrame(24, 24, Gravity.CENTER)
+                : LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 4, 0, 0));
         needUpdateBackupViewColor = true;
         checkPlayAnimation(false);
         applyColors();
@@ -834,7 +865,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         lastIconAnimationRaw = 0;
         lastBotIconId = 0;
 
-        textView.setText(ContactsController.formatName(user.first_name, user.last_name));
+        setText(ContactsController.formatName(user.first_name, user.last_name));
         if (avatarDrawable == null) {
             avatarDrawable = new AvatarDrawable();
         }
@@ -842,7 +873,8 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         backupImageView.setForUserOrChat(user, avatarDrawable);
         backupImageView.setSize(-1, -1);
         backupImageView.setRoundRadius(dp(11.33f));
-        backupImageView.setLayoutParams(LayoutHelper.createFrame(22, 22, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 5, 0, 0));
+        backupImageView.setLayoutParams(expressiveAttachment ? LayoutHelper.createFrame(22, 22, Gravity.CENTER)
+                : LayoutHelper.createFrame(22, 22, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 5, 0, 0));
         backupImageView.setColorFilter(null);
         needUpdateBackupViewColor = false;
         invalidate();

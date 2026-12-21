@@ -6,6 +6,7 @@ import android.net.Uri;
 import app.heartgram.HeartGramPrefs;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.ui.ActionBar.Theme;
 import java.io.*;
 import java.util.*;
 import java.net.URL;
@@ -41,11 +42,16 @@ public final class FontLibrary {
 
     static int choice() { return HeartGramPrefs.prefs().getInt("font_choice",0); }
     static int fallback() { return HeartGramPrefs.prefs().getInt("font_fallback",0); }
-    static synchronized void reset() {
-        loaded = false;
-        active = null;
+    static void reset() {
+        synchronized (FontLibrary.class) {
+            loaded = false;
+            active = null;
+        }
         AndroidUtilities.clearTypefaceCache();
+        if (Theme.chat_msgTextPaint != null) Theme.chat_msgTextPaint.setTypeface(face(400, false));
+        if (Theme.chat_msgBotButtonPaint != null) Theme.chat_msgBotButtonPaint.setTypeface(AndroidUtilities.bold());
     }
+
     @android.annotation.TargetApi(29)
     private static android.graphics.fonts.FontFamily family(int id) throws IOException {
         android.graphics.fonts.FontFamily.Builder result = null;
@@ -101,37 +107,54 @@ public final class FontLibrary {
         return Typeface.create(face, (weight >= 500 ? Typeface.BOLD : 0) | (italic ? Typeface.ITALIC : 0));
     }
 
-    static void install(Family family, List<Uri> uris) throws IOException {
+    static int styleCount(Family family) {
+        int count = 0;
+        for (String path : family.paths) count += Build.VERSION.SDK_INT >= 26 && path.contains("wght") ? 2 : 1;
+        return count;
+    }
+
+    // Only the regular face is needed for the sheet. The installer takes ownership on confirmation.
+    static File readFont(Family family, List<Uri> uris, int index) throws IOException {
+        File tmp = File.createTempFile("font", ".tmp", file(family.id, 0).getParentFile());
+        try {
+            InputStream source;
+            if (uris != null) {
+                source = ApplicationLoader.applicationContext.getContentResolver().openInputStream(uris.get(index));
+            } else {
+                URL url = new URL("https://raw.githubusercontent.com/google/fonts/main/" + Uri.encode(family.paths[index], "/,"));
+                java.net.URLConnection conn = url.openConnection();
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(20000);
+                source = conn.getInputStream();
+            }
+            try (InputStream in = source; FileOutputStream out = new FileOutputStream(tmp)) {
+                if (in == null) throw new IOException();
+                byte[] buf = new byte[16384];
+                int total = 0;
+                for (int n; (n = in.read(buf)) != -1;) {
+                    if ((total += n) > 16777216) throw new IOException();
+                    out.write(buf, 0, n);
+                }
+            }
+            try (DataInputStream in = new DataInputStream(new FileInputStream(tmp))) {
+                int magic = in.readInt();
+                if (magic != 0x10000 && magic != 0x4f54544f) throw new IOException();
+            }
+            Typeface.createFromFile(tmp);
+            return tmp;
+        } catch (IOException | RuntimeException e) {
+            tmp.delete();
+            throw e;
+        }
+    }
+
+    static void install(Family family, List<Uri> uris, File sample) throws IOException {
         int count = uris==null ? family.paths.length : uris.size();
         if (count<1 || count>8) throw new IOException();
         ArrayList<File> pending = new ArrayList<>();
         try {
-            for (int i=0;i<count;i++) {
-                File tmp = File.createTempFile("font",".tmp",file(family.id,0).getParentFile());
-                pending.add(tmp);
-                InputStream source;
-                if (uris!=null) source=ApplicationLoader.applicationContext.getContentResolver().openInputStream(uris.get(i));
-                else {
-                    URL url=new URL("https://raw.githubusercontent.com/google/fonts/main/"+Uri.encode(family.paths[i],"/,"));
-                    java.net.URLConnection conn=url.openConnection();
-                    conn.setConnectTimeout(10000);
-                    conn.setReadTimeout(20000);
-                    source=conn.getInputStream();
-                }
-                try (InputStream in=source; FileOutputStream out=new FileOutputStream(tmp)) {
-                    if (in==null) throw new IOException();
-                    byte[] buf=new byte[16384];
-                    int total=0;
-                    for (int n;(n=in.read(buf))!=-1;) {
-                        if ((total+=n)>16777216) throw new IOException();
-                        out.write(buf,0,n);
-                    }
-                }
-                try (DataInputStream in=new DataInputStream(new FileInputStream(tmp))) {
-                    int magic=in.readInt();
-                    if (magic!=0x10000 && magic!=0x4f54544f) throw new IOException();
-                }
-                Typeface.createFromFile(tmp);
+            for (int i = 0; i < count; i++) {
+                pending.add(i == 0 && sample != null ? sample : readFont(family, uris, i));
             }
             for (int i=count-1;i>=0;i--) if (!pending.get(i).renameTo(file(family.id,i))) throw new IOException();
             int axes=0;

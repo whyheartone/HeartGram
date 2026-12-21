@@ -174,6 +174,16 @@ final class InlineUnits {
         return c == '℃' ? UNITS.get("C") : c == '℉' ? UNITS.get("F") : null;
     }
 
+    static Unit foreignTarget(Unit unit, boolean imperial) {
+        Ladder ladder = LADDERS.get(unit.code);
+        Boolean fromImperial = ladder != null ? ladder.imperial : switch (unit.code) {
+            case "F", "mph" -> true;
+            case "C", "kmh" -> false;
+            default -> null;
+        };
+        return fromImperial == null || fromImperial == imperial ? null : UNITS.get(COUNTERPARTS.get(unit.code));
+    }
+
     static Unit implicitTarget(Unit unit, double value, boolean imperial) {
         Ladder ladder = LADDERS.get(unit.code);
         if (ladder != null && ladder.imperial == imperial) {

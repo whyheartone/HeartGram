@@ -372,6 +372,9 @@ public class MessageObject {
     private float generatedWithDensity;
     private boolean generatedWithCompactMode;
     private float generatedWithFontSize;
+    private Typeface generatedWithTypeface;
+    private int inlineRevision;
+    private boolean hasInlineValues;
     private boolean generatedWithWideChannelPosts;
     public boolean wasJustSent;
     public boolean isBotPendingDraft;
@@ -1055,6 +1058,7 @@ public class MessageObject {
 
         public AtomicReference<Layout> spoilersPatchedTextLayout = new AtomicReference<>();
         public StaticLayout textLayout;
+        public app.heartgram.chat.InlineValue.Highlight[] inlineHighlights;
         public int padTop, padBottom;
         public int charactersOffset;
         public int charactersEnd;
@@ -7319,6 +7323,8 @@ public class MessageObject {
             if (Math.abs(generatedWithMinSize - newMinSize) > tolerance
                     || generatedWithDensity != AndroidUtilities.density
                     || generatedWithFontSize != newFontSize
+                    || inlineRevision != app.heartgram.chat.InlineValue.revision()
+                    || generatedWithTypeface != (Theme.chat_msgTextPaint == null ? null : Theme.chat_msgTextPaint.getTypeface())
                     || generatedWithCompactMode != isCompactMode()
                     || generatedWithWideChannelPosts != isWideChannelPost()) {
                 layoutCreated = false;
@@ -9050,6 +9056,7 @@ public class MessageObject {
         }
         generatedWithDensity = AndroidUtilities.density;
         generatedWithFontSize = Theme.chat_msgTextPaint != null ? Theme.chat_msgTextPaint.getTextSize() : 0;
+        generatedWithTypeface = Theme.chat_msgTextPaint != null ? Theme.chat_msgTextPaint.getTypeface() : null;
         generatedWithWideChannelPosts = wideChannelPost;
         generatedWithCompactMode = isCompactMode();
         // compact mode: incoming messages span the whole chat with 16dp on each side
@@ -9195,7 +9202,8 @@ public class MessageObject {
             removeLinks(messageText);
             return false;
         }
-        return app.heartgram.chat.InlineValue.mark((Spannable) messageText) || hasUrls;
+        hasInlineValues = !preview && app.heartgram.chat.InlineValue.mark((Spannable) messageText, currentAccount);
+        return hasInlineValues || hasUrls;
     }
 
     public static StaticLayout makeStaticLayout(CharSequence text_, TextPaint paint, int width, float lineSpacingMult, float lineSpacingAdd, boolean dontIncludePad) {
@@ -9285,6 +9293,8 @@ public class MessageObject {
     }
 
     public void generateLayout(TLRPC.User fromUser) {
+        inlineRevision = app.heartgram.chat.InlineValue.revision();
+        hasInlineValues = false;
         if (type == TYPE_ARTICLE) {
             final int maxWidth = getMaxMessageTextWidth();
             if (richLayout == null || messageOwner != null && richLayout.needsUpdate(getDisplayRichMessage(), maxWidth)) {
@@ -9350,10 +9360,13 @@ public class MessageObject {
             paint = Theme.chat_msgTextPaint;
         }
 
+        // Downloaded families such as Google Sans can reserve a full extra line of
+        // font padding, including when only a bold span uses that face.
+        boolean trimFontPadding = preview || paint.getTypeface() != null;
         CharSequence text = messageText;
         try {
             textLayoutOriginalWidth = maxWidth;
-            textLayout = makeStaticLayout(text, paint, maxWidth, 1f, totalAnimatedEmojiCount >= 4 ? -1 : 0, emojiOnlyCount > 0);
+            textLayout = makeStaticLayout(text, paint, maxWidth, 1f, totalAnimatedEmojiCount >= 4 ? -1 : 0, emojiOnlyCount > 0 || trimFontPadding);
         } catch (Exception e) {
             FileLog.e(e);
             return;
@@ -9399,7 +9412,7 @@ public class MessageObject {
 
                 try {
                     textLayoutOriginalWidth = maxWidth;
-                    textLayout = makeStaticLayout(text, paint, maxWidth, 1f, totalAnimatedEmojiCount >= 4 ? -1 : 0, emojiOnlyCount > 0);
+                    textLayout = makeStaticLayout(text, paint, maxWidth, 1f, totalAnimatedEmojiCount >= 4 ? -1 : 0, emojiOnlyCount > 0 || trimFontPadding);
                 } catch (Exception e) {
                     FileLog.e(e);
                     return;
@@ -9536,7 +9549,7 @@ public class MessageObject {
                         sb = new SpannableString(blockText.toString());
                     }
                     block.originalWidth = textLayoutOriginalWidth = blockMaxWidth;
-                    textLayout = makeStaticLayout(sb, layoutPaint, blockMaxWidth, 1f, totalAnimatedEmojiCount >= 4 ? -1 : 0, emojiOnlyCount > 0);
+                    textLayout = makeStaticLayout(sb, layoutPaint, blockMaxWidth, 1f, totalAnimatedEmojiCount >= 4 ? -1 : 0, emojiOnlyCount > 0 || trimFontPadding);
                 } else {
                     block.originalWidth = textLayoutOriginalWidth;
                 }
@@ -9576,7 +9589,7 @@ public class MessageObject {
                         sb = SpannableString.valueOf(blockText);
                     }
                     block.originalWidth = blockMaxWidth;
-                    block.textLayout = makeStaticLayout(sb, layoutPaint, blockMaxWidth, 1f, totalAnimatedEmojiCount >= 4 ? -1 : 0, false);
+                    block.textLayout = makeStaticLayout(sb, layoutPaint, blockMaxWidth, 1f, totalAnimatedEmojiCount >= 4 ? -1 : 0, trimFontPadding && !block.code);
 
                     block.height = block.textLayout.getHeight();//Math.max(block.height, block.textLayout.getLineBottom(block.textLayout.getLineCount() - 1));
                     block.collapsedHeight = (int) Math.min(paint.getTextSize() * 1.4f * 3, block.height);
@@ -9586,6 +9599,7 @@ public class MessageObject {
                 }
             }
 
+            if (hasInlineValues) block.inlineHighlights = app.heartgram.chat.InlineValue.layout(block.textLayout);
             textLayoutBlocks.add(block);
 
             final int currentBlockLinesCount = block.textLayout.getLineCount();

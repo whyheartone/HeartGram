@@ -14,6 +14,7 @@ public final class InlineOptions {
     }
 
     public char decimalSeparator = '.';
+    public boolean fixedSeparator;
     public boolean arithmetic = true;
     public boolean units;
     public boolean degrees;

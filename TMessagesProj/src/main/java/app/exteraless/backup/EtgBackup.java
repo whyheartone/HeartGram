@@ -429,6 +429,12 @@ public final class EtgBackup {
         bool(list, "inlineUnitConversion", ChatsConfig.inlineMathUnits);
         bool(list, "inlineTimeZones", ChatsConfig.inlineMathTimeZones);
         bool(list, "inlineDigitGrouping", ChatsConfig.inlineMathGrouping);
+        integer(list, "inlineNumberFormat", ChatsConfig.inlineMathNumberFormat, 0, 2);
+        integer(list, "inlineMeasureSystem", ChatsConfig.inlineMathMeasureSystem, 0, 2);
+        bool(list, "inlineDegrees", ChatsConfig.inlineMathDegrees);
+        bool(list, "inlineCurrencyBot", ChatsConfig.inlineMathCalcmula);
+        text(list, SECTION_EXTERA, "inlineTargetCurrency", ChatsConfig.inlineMathTargetCurrency,
+                code -> code.isEmpty() || "GRAM".equals(code) || app.exteraless.pillstack.ExchangeRates.isSupportedCurrency(code));
         bool(list, "hideSendAsPeer", NekoConfig.hideSendAsChannel);
         bool(list, "removeMessageTail", ChatsConfig.removeMessageTail);
         bool(list, "replaceEditedWithIcon", NaConfig.INSTANCE.getUseEditedIcon());

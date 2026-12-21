@@ -189,7 +189,6 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     private int searchHashtagChatRow = -1;
     private int searchHashtagChannelRow = -1;
     private int addCommaRow = -1;
-    private int inlineMathRow = -1;
     private int inlineMathSettingsRow = -1;
     private int hideSendAsPeerRow = -1;
     private int tapToSwitchRecordRow = -1;
@@ -461,6 +460,8 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         stickersDividerRow = addRow();
 
         linksHeaderRow = addRow("linksHeader");
+        inlineMathSettingsRow = addRow("inlineMathSettings");
+        messageMenuRow = addRow("messageMenu");
         menusRow = addRow("menus");
         mediaRow = addRow("media");
         aiChatRow = addRow("aiChat");
@@ -481,7 +482,6 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
 
         chatsHeaderRow = addRow("chatsHeader");
         addRow("panel_pinch");
-        addRow("inline_highlights");
         addRow("jump_undo");
         addRow("personal_chat_pin");
         quickTransitionGroupRow = addRow("quickTransition");
@@ -499,8 +499,6 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         waveRow = addRow("recordingWave");
         inputHeightRow = addRow("inputHeight");
         addCommaRow = addRow("addCommaAfterMention");
-        inlineMathRow = addRow("inlineMathResult");
-        inlineMathSettingsRow = addRow("inlineMathSettings");
         tapToSwitchRecordRow = addRow("tapToSwitchRecord", "UseChatAttachEnterMenu");
         keepAttachButtonRow = addRow("keepAttachButton");
         inputDividerRow = addRow();
@@ -2094,7 +2092,6 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         if (position == hideKeyboardOnScrollRow) return NekoConfig.hideKeyboardOnChatScroll;
         if (position == disableGlobalSearchRow) return NaConfig.INSTANCE.getDisableGlobalSearch();
         if (position == addCommaRow) return OpenExteraConfig.addCommaAfterMention;
-        if (position == inlineMathRow) return ChatsConfig.inlineMathResult;
         if (position == hideSendAsPeerRow) return NekoConfig.hideSendAsChannel;
         if (position == keepAttachButtonRow) return ChatsConfig.keepAttachButton;
         if (position == removeMessageTailRow) return ChatsConfig.removeMessageTail;
@@ -2741,10 +2738,6 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 cell.setTextAndCheck(getString(R.string.OEChatsDisableGlobalSearch), NaConfig.INSTANCE.getDisableGlobalSearch().Bool(), true);
             } else if (position == addCommaRow) {
                 cell.setTextAndCheck(getString(R.string.AddCommaAfterMention), OpenExteraConfig.addCommaAfterMention.Bool(), true);
-            } else if (position == inlineMathRow) {
-                cell.setTextAndValueAndCheck(getString(R.string.OEChatsInlineMath),
-                        getString(R.string.OEChatsInlineMathInfo),
-                        ChatsConfig.inlineMathResult.Bool(), true, true);
             } else if (position == hideSendAsPeerRow) {
                 cell.setTextAndCheck(getString(R.string.OEChatsHideSendAsPeer), NekoConfig.hideSendAsChannel.Bool(), true);
             } else if (position == tapToSwitchRecordRow) {
@@ -2877,8 +2870,11 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
 
         private void bindText(TextCell cell, int position) {
             if (position == inlineMathSettingsRow) {
-                cell.setTextAndIcon(getString(R.string.OEInlineTitle), R.drawable.msg_settings, true);
+                cell.setTextAndIcon(getString(R.string.OEInlineTitle), R.drawable.msg_calculator, true);
                 cell.setSubtitle(getString(R.string.OEInlineTitleInfo));
+            } else if (position == messageMenuRow) {
+                cell.setTextAndIcon(MessageMenuSettingsActivity.title(), R.drawable.msg_list, true);
+                cell.setSubtitle(app.heartgram.HeartGramLabels.tr("Стиль, группировка и действия", "Style, grouping and actions"));
             } else if (position == menusRow) {
                 cell.setTextAndIcon(getString(R.string.OEChatsMenus), R.drawable.msg_list, true);
                 cell.setSubtitle(getString(R.string.OEChatsMenusInfo));
@@ -3014,7 +3010,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             if (position == doubleTapReactionRow) return TYPE_SET_REACTION;
             if (isHeader(position)) return TYPE_HEADER;
             if (isDivider(position)) return TYPE_INFO_PRIVACY;
-            if (position == inlineMathSettingsRow || position == aiChatRow || position == chatSettingsRow || position == menusRow || position == mediaRow) {
+            if (position == inlineMathSettingsRow || (screen == SCREEN_CHATS && position == messageMenuRow) || position == aiChatRow || position == chatSettingsRow || position == menusRow || position == mediaRow) {
                 return TYPE_TEXT;
             }
             if (isGroupHeader(position)) return TYPE_EXPANDABLE_SWITCH;

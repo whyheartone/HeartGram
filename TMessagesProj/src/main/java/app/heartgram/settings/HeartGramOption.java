@@ -18,10 +18,10 @@ public enum HeartGramOption {
             "Размер эмодзи, стикеров и GIF", "Emoji, sticker and GIF sizes",
             "Сведите или разведите два пальца на эмодзи, стикерах или GIF. Размер можно выбрать и кнопкой слева внизу панели.",
             "Pinch emojis, stickers or GIFs. You can also select a size at the bottom left of the panel."),
-    INLINE_HIGHLIGHTS("inline_highlights", "chats", false,
-            "Цены, единицы и время", "Prices, units and time",
-            "Нажмите на подсвеченное значение для пересчёта. Курсы валют загружаются с Coinbase.",
-            "Tap a highlighted value to convert it. Currency rates come from Coinbase."),
+    INLINE_HIGHLIGHTS("inline_highlights", "inlineResults", false,
+            "Подсветка в сообщениях", "Highlights in messages",
+            "Нажмите на цену в другой валюте, единицу другой системы мер или время в другом часовом поясе для пересчёта. Используются функции, включённые выше.",
+            "Tap a foreign price, a value in another measurement system or a time in another time zone to convert it. Uses the features enabled above."),
     JUMP_UNDO("jump_undo", "chats", false,
             "Вернуться после перехода", "Undo a jump",
             "После перехода к ответу или вниз можно вернуть прежнее место на экране.",
@@ -70,8 +70,8 @@ public enum HeartGramOption {
             "Monet Expressive", "Monet Expressive",
             "Контрастные оттенки на основе выбранного цвета Monet.", "Bolder hues derived from your Monet color."),
     MD3_EXPRESSIVE("md3_expressive", "md3", false,
-            "M3 Expressive", "M3 Expressive",
-            "Скруглённые секции настроек и цветные вкладки вложений.", "Rounded settings sections and colorful attachment tabs."),
+            "Скругление секций и цветные вкладки", "Rounded sections and colored tabs",
+            "Скруглять блоки настроек и выделять цветом вкладки в меню вложений.", "Round settings groups and highlight attachment tabs with color."),
     MONET_ACCENTS("monet_accents", "appearance", true,
             "Monet: акценты", "Monet: accents",
             "Динамические акценты в темах Monet на Android 12+.",
@@ -115,12 +115,23 @@ public enum HeartGramOption {
         return HeartGramPrefs.prefs().getBoolean(key, fallback);
     }
 
+    public String description() {
+        return tr(detailRu, detailEn);
+    }
+
+    public boolean toggle() {
+        boolean next = !checked();
+        HeartGramPrefs.prefs().edit().putBoolean(key, next).apply();
+        if (key.startsWith("monet_")) MonetHelper.refreshPalette();
+        return next;
+    }
+
     public static boolean bind(String key, TextCheckCell cell) {
         HeartGramOption option = find(key);
         if (option == null) return false;
         cell.setEnabled(true, null);
         cell.setIcon(0);
-        cell.setTextAndValueAndCheck(option.title(), tr(option.detailRu, option.detailEn),
+        cell.setTextAndValueAndCheck(option.title(), option.description(),
                 option.checked(), true, true);
         return true;
     }
@@ -128,10 +139,7 @@ public enum HeartGramOption {
     public static boolean toggle(String key, View view) {
         HeartGramOption option = find(key);
         if (option == null || !(view instanceof TextCheckCell cell)) return false;
-        boolean next = !option.checked();
-        HeartGramPrefs.prefs().edit().putBoolean(option.key, next).apply();
-        cell.setChecked(next);
-        if (option.key.startsWith("monet_")) MonetHelper.refreshPalette();
+        cell.setChecked(option.toggle());
         return true;
     }
 }

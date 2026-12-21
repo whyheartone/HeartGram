@@ -15097,6 +15097,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     }
 
                     if (needDrawTextDefault) {
+                        if (block.inlineHighlights != null) {
+                            int color = block.textLayout.getPaint().getColor();
+                            for (var highlight : block.inlineHighlights) highlight.draw(canvas, color, alpha);
+                        }
                         SpoilerEffect.renderWithRipple(this, invalidateSpoilersParent, blockSpoilersColor, 0, block.spoilersPatchedTextLayout, 0, block.textLayout, block.spoilers, canvas, currentPosition != null);
                     }
                     Emoji.emojiDrawingYOffset = 0;
@@ -25380,6 +25384,24 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             return AndroidUtilities.lerp(transitionParams.animateFromMediaOffsetY, mediaOffsetY, transitionParams.animateChangeProgress);
         }
         return mediaOffsetY;
+    }
+
+    public RectF inlineValueBounds(app.heartgram.chat.InlineValue span) {
+        if (currentMessageObject == null || currentMessageObject.textLayoutBlocks == null) return null;
+        RectF closest = null;
+        for (MessageObject.TextLayoutBlock block : currentMessageObject.textLayoutBlocks) {
+            if (block.inlineHighlights == null) continue;
+            for (var highlight : block.inlineHighlights) {
+                if (highlight.span() != span) continue;
+                RectF rect = new RectF(highlight.bounds());
+                rect.offset(textX - (block.isRtl() ? currentMessageObject.textXOffset : 0) + (block.quote ? dp(10) : 0),
+                        textY + block.textYOffset(currentMessageObject.textLayoutBlocks, transitionParams) + block.padTop);
+                if (closest == null || Math.abs(rect.centerY() - getLastTouchY()) < Math.abs(closest.centerY() - getLastTouchY())) {
+                    closest = rect;
+                }
+            }
+        }
+        return closest;
     }
 
     public int getTextX() {

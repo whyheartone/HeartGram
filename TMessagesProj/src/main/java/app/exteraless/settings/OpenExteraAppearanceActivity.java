@@ -236,6 +236,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         appNavigationRow = addRow("appNavigation");
         iconPacksRow = addRow("iconPacks");
         emojiSetsRow = addRow("emojiSets", "EmojiSets");
+        fontsRow = addRow("fonts");
         pillStackRow = addRow("pillStack");
         playerStyleRow = addRow("playerStyle");
         md3EditorRow = addRow("hgMd3Editor");
@@ -244,7 +245,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
 
         appearanceHeaderRow = addRow("appearanceHeader");
         fabShapeRow = addRow("fabShape");
-        fontsRow = addRow("fonts");
         useSystemFontsRow = -1;
         // All of these controls live in the dedicated MD3 screen with its preview.
         md3GroupRow = md3LoadingRow = md3SliderRow = md3SwitchRow = md3ChatHeaderRow = md3NavBarRow = md3ListItemsRow = -1;
@@ -1292,7 +1292,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     } else if (position == pillStackRow) {
                         cell.setTextAndValueAndIcon(getString(R.string.OEAppearancePillStack), getString(R.string.OEAppearancePillStackInfo), R.drawable.outline_header_search, true);
                     } else if (position == fontsRow) {
-                        cell.setTextAndValueAndIcon(app.heartgram.HeartGramLabels.tr("Шрифты", "Fonts"), "TTF, OTF · Google Fonts", R.drawable.msg_edit, true);
+                        cell.setTextAndValueAndIcon(app.heartgram.HeartGramLabels.tr("Шрифты", "Fonts"), app.heartgram.settings.FontsActivity.activeFontName(), R.drawable.hg_fonts, true);
                     } else if (position == playerStyleRow) {
                         cell.setTextAndValueAndIcon(getString(R.string.PlayerSettings), getString(R.string.OEPlayerStyleInfo), R.drawable.msg_filled_data_music, true);
                     } else if (position == md3EditorRow) {

@@ -1,5 +1,6 @@
 """Host-side visual feature regressions. Device permission dialogs/rendering need Android."""
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
@@ -194,3 +195,54 @@ class Fixture {
     }
 }
 """)
+
+
+def test_menu_adapter_binds_every_created_row(tmp_path):
+    """Run the actual row selection and casts, preserving the factory's package names."""
+    source = (JAVA / "app/heartgram/settings/MessageMenuSettingsActivity.java").read_text(encoding="utf8")
+    base = (JAVA / "tw/nekomimi/nekogram/settings/BaseNekoSettingsActivity.java").read_text(encoding="utf8")
+    factory = base.split("onCreateViewHolder(@NonNull ViewGroup parent, int viewType)", 1)[1]
+    fixtures = {}
+    create = ["case TYPE_PREVIEW: return new MessageMenuPreview();"]
+    for kind in ("HEADER", "CHECK", "SETTINGS"):
+        name = re.search(r"new (\w+)\(", factory.split("case TYPE_" + kind + ":", 1)[1]).group(1)
+        for owner in (base, source):
+            qualified = re.search(r"import ([\w.]+\." + name + ");", owner).group(1)
+            if qualified not in fixtures:
+                stub = tmp_path / (qualified.replace(".", "/") + ".java")
+                stub.parent.mkdir(exist_ok=True, parents=True)
+                stub.write_text("package " + qualified.rsplit(".", 1)[0] + "; public class " + name + " {}")
+                fixtures[qualified] = stub
+            if owner is base:
+                create.append("case TYPE_" + kind + ": return new " + qualified + "();")
+            else:
+                source = source.replace("(" + name + ") view", "(" + qualified + ") view")
+    rows = source.split("super.updateRows();", 1)[1].split("\n    }", 1)[0]
+    types = source.split("int getItemViewType(int position) {", 1)[1].split("\n            }", 1)[0]
+    loader = source.split("View view = holder.itemView;", 1)[1].split("\n            }", 1)[0]
+    # Replace UI calls with the cast alone, so a wrong import reproduces ClassCastException.
+    loader = re.sub(r"\(\(([\w.]+)\) view\)\.\w+\(.*?;", r"Object cell = (\1) view;", loader, flags=re.S)
+    run_fixture(tmp_path, """
+class Fixture {
+    static final int TYPE_PREVIEW=100, TYPE_CHECK=3, TYPE_SETTINGS=2, TYPE_HEADER=4;
+    static class MessageMenuPreview {}
+    record Action(String key) {}
+    Action[] ACTIONS = new Action[SIZE];
+    int rowCount, preview, appearance, style, elevated, grouped, items, start, all;
+    int addRow(String... keys) { return rowCount++; }
+    void updateRows() { java.util.Arrays.fill(ACTIONS, new Action("")); ROWS }
+    int type(int position) { TYPES }
+    Object create(int kind) { switch(kind) { CREATE default: throw new AssertionError(); } }
+    void bind(int position, Object view) { BIND }
+    public static void main(String[] args) {
+        Fixture f = new Fixture();
+        f.updateRows();
+        assert f.rowCount == f.ACTIONS.length + 7;
+        java.util.Map<Integer, Object> pool = new java.util.HashMap<>();
+        for (int p=0; p<f.rowCount; ++p) f.bind(p, pool.computeIfAbsent(f.type(p), f::create));
+        assert pool.size() == 4;
+    }
+}
+""".replace("SIZE", str(source.count("new Action("))).replace("ROWS", rows)
+        .replace("TYPES", types).replace("CREATE", "\n".join(create)).replace("BIND", loader),
+        *fixtures.values())

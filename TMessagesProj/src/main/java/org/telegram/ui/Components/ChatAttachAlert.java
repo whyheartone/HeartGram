@@ -2898,7 +2898,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
             int left = view.getLeft();
             int right = view.getRight();
-            int extra = dp(70);
+            int extra = view instanceof AttachButtonBase tab
+                    ? Math.max(dp(70), tab.glassTabView.attachmentExpansion() + dp(11)) : dp(70);
             if (left - extra < 0) {
                 buttonsRecyclerView.smoothScrollBy(left - extra, 0);
             } else if (right + extra > buttonsRecyclerView.getMeasuredWidth()) {
@@ -8631,10 +8632,21 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         /** Spreads what is left of {@code targetWidth} over all the tabs; the rest of the division goes to the last. */
         void spreadWidth(int targetWidth) {
             final int count = getItemCount();
-            boolean expressive = app.heartgram.HeartGramPrefs.prefs().getBoolean("md3_expressive", false);
-            int total = expressive ? dp(60) : 0;
-            for (int i = 0; i < count; i++) {
-                total += expressive ? dp(48) : getNaturalWidth(i);
+            int total = 0;
+            if (app.heartgram.settings.HeartGramOption.MD3_EXPRESSIVE.checked()) {
+                total = GlassTabView.attachmentIconWidth() * count;
+                if (total < targetWidth) {
+                    int expansion = dp(60);
+                    for (int i = 0; i < buttonsRecyclerView.getChildCount(); i++) {
+                        if (buttonsRecyclerView.getChildAt(i) instanceof AttachButtonBase tab && tab.glassTabView.isTabSelected()) {
+                            expansion = tab.glassTabView.attachmentExpansion();
+                            break;
+                        }
+                    }
+                    total += expansion;
+                }
+            } else {
+                for (int i = 0; i < count; i++) total += getNaturalWidth(i);
             }
             spreadCount = count;
             if (count > 0 && total < targetWidth) {

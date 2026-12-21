@@ -6,10 +6,12 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** Names people use for money. Rates themselves come through {@link InlineOptions.Rates}. */
 final class InlineCurrencies {
 
+    private static final Pattern TARGET = Pattern.compile("(?iu)\\s+(?:to|in|в|у|до)\\s+|→");
     private static final Map<Character, String> SYMBOLS = new HashMap<>();
     private static final Map<String, String> LABELS = new HashMap<>();
     private static final Map<String, String> WORDS = new HashMap<>();
@@ -103,7 +105,29 @@ final class InlineCurrencies {
             return null;
         }
         String code = WORDS.get(raw.toLowerCase(Locale.ROOT));
+        // Other ISO codes are accepted in capitals only. The rates provider validates them.
+        if (code == null && raw.length() == 3 && raw.charAt(0) >= 'A' && raw.charAt(0) <= 'Z'
+                && raw.charAt(1) >= 'A' && raw.charAt(1) <= 'Z' && raw.charAt(2) >= 'A' && raw.charAt(2) <= 'Z') {
+            return raw;
+        }
         return code != null ? code : WORDS.get(raw.toLowerCase(Locale.ROOT).replace('ё', 'е'));
+    }
+
+    /** The optional bot must respect the same destination as local conversions. */
+    static String botQuery(String query, String target) {
+        if (query == null || target == null || TARGET.matcher(query).find()) return query;
+        for (int i = 0; i < query.length();) {
+            char c = query.charAt(i);
+            if (Character.isLetter(c)) {
+                int start = i++;
+                while (i < query.length() && Character.isLetter(query.charAt(i))) i++;
+                if (target.equals(word(query.substring(start, i)))) return null;
+            } else {
+                if (target.equals(symbol(c))) return null;
+                i++;
+            }
+        }
+        return query + " to " + target;
     }
 
     static String label(String code) {

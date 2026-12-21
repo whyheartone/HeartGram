@@ -37,7 +37,16 @@ def test_tools_match_portable_schema_and_search():
     hosts = {screen: (HOST / f"OpenExtera{suffix}Activity.java").read_text()
              for screen, suffix in mapping.items()}
     hosts["md3"] = OPT.with_name("HeartGramMd3Activity.java").read_text()
+    links = LINKS.read_text()
     for key, screen, _ in rows:
+        if screen == "inlineResults":
+            target = (HOST / "InlineResultsActivity.java").read_text()
+            assert key == "inline_highlights" and f'"{key}"' in target
+            assert "HeartGramOption.INLINE_HIGHLIGHTS.toggle()" in target
+            assert "HeartGramOption.INLINE_HIGHLIGHTS.checked()" in target
+            assert "SettingsRowMenu.show" in target and "InlineResultsActivity.linkKey(id)" in links
+            assert f'addRow("{key}")' not in hosts["chats"]
+            continue
         host = hosts[screen]
         assert host.count(f'addRow("{key}")') == 1
         assert 'HeartGramOption.toggle(rowMapReverse.get(position), view)' in host
@@ -52,7 +61,6 @@ def test_tools_match_portable_schema_and_search():
     assert 'storyPrivacyAlwaysRow = addRow("storyPrivacyAlways")' in ghost
     assert 'app.heartgram.StoryPrivacy.setAlwaysEnabled(enabled)' in ghost
     assert 'return "exteraless_ghost";' in ghost
-    links = LINKS.read_text()
     assert 'exteralessFragments.add(new GhostModeActivity());' in links
     assert 'if (option != null) return option.title();' in links
     assert 'finalNeko_fragment.scrollToRow(rowFinal, unknown)' in links
@@ -128,7 +136,7 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
         files.append(dest)
     classes = sorted(set(re.findall(r'new (\w+Activity)\(', route)) - {"OpenExteraChatsActivity", "NekoTranslatorSettingsActivity", "ThemeActivity"})
     fragments = "\n".join(f"static class {name} extends BaseNekoSettingsActivity {{}}" for name in classes)
-    destinations = {"media": "OpenExteraChatsActivity:media", "chats": "OpenExteraChatsActivity:chats",
+    destinations = {"inlineResults": "InlineResultsActivity", "media": "OpenExteraChatsActivity:media", "chats": "OpenExteraChatsActivity:chats",
                     "appearance": "OpenExteraAppearanceActivity", "general": "OpenExteraGeneralActivity",
                     "ayumoments": "OpenExteraAyuMomentsActivity", "md3": "HeartGramMd3Activity"}
     cases = "\n".join(f'check("{key}", "{screen}", "{destinations[screen]}", {default});'
@@ -243,6 +251,10 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
                     "extera/monet_reset","monet_apply","other")) {
               open(settings,other,"OpenExteraSettingsActivity",other);
             }
+            for(String key:List.of("inline_highlights","inlineMathResult"))
+              open("HeartGramSettings/chats",key,"InlineResultsActivity",key);
+            for(String key:List.of("inlineNumberFormat","inlineTargetCurrency","inlineUnitConversion","inlineTimeZones"))
+              open("HeartGramSettings/inlineResults",key,"InlineResultsActivity",key);
             String menu=linkPathFor("messageMenu");
             assert menu.equals("HeartGramSettings/messageMenu")&&isDeepLink(menu);
             String menuScreen="MessageMenuSettingsActivity";

@@ -17,6 +17,10 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Currency;
 import java.util.HashMap;
 import java.util.Locale;
@@ -111,7 +115,9 @@ public class ExchangeRates {
                 String raw = PillStackConfig.ratesCache.String();
                 if (!TextUtils.isEmpty(raw)) {
                     cacheValue = deserialize(raw);
-                    cacheTimestamp = PillStackConfig.ratesCacheTime.Long();
+                    // Older builds stored only MAIN_CURRENCIES. Refresh once after upgrading.
+                    cacheTimestamp = cacheValue != null && cacheValue.usdRates().size() > MAIN_CURRENCIES.length
+                            ? PillStackConfig.ratesCacheTime.Long() : 0;
                 }
             } catch (Exception e) {
                 FileLog.e(e);
@@ -192,7 +198,7 @@ public class ExchangeRates {
         try {
             JSONObject rates = new JSONObject(json).getJSONObject("data").getJSONObject("rates");
             HashMap<String, BigDecimal> result = new HashMap<>();
-            for (String code : MAIN_CURRENCIES) {
+            for (String code : currencyCodes()) {
                 BigDecimal usdRate = parseUsdRate(code, rates);
                 if (usdRate != null) {
                     result.put(code, usdRate);
@@ -216,7 +222,7 @@ public class ExchangeRates {
         }
         try {
             BigDecimal decimal = new BigDecimal(value);
-            if (decimal.signum() == 0) {
+            if (decimal.signum() <= 0) {
                 return null;
             }
             return BigDecimal.ONE.divide(decimal, 16, RoundingMode.HALF_UP);
@@ -260,14 +266,35 @@ public class ExchangeRates {
         return result.isEmpty() ? null : new State(result);
     }
 
-    public static boolean isSupportedCurrency(String code) {
-        String normalized = PillCurrencies.normalize(code);
-        for (String candidate : MAIN_CURRENCIES) {
-            if (candidate.equals(normalized)) {
-                return true;
+    // The short list for the currency pills must not limit conversions in a message.
+    private static final class Currencies {
+        static final Set<String> all = load();
+
+        private static Set<String> load() {
+            HashSet<String> codes = new HashSet<>(Arrays.asList(MAIN_CURRENCIES));
+            Collections.addAll(codes, "USDC", "USDT");
+            for (String country : Locale.getISOCountries()) {
+                try {
+                    Currency currency = Currency.getInstance(new Locale("", country));
+                    if (currency != null) codes.add(currency.getCurrencyCode());
+                } catch (IllegalArgumentException ignored) {
+                    // Android may know a region without an active currency.
+                }
             }
+            return Collections.unmodifiableSet(codes);
         }
-        return false;
+    }
+
+    public static Set<String> currencyCodes() {
+        return Currencies.all;
+    }
+
+    public static long updatedAt() {
+        return cacheTimestamp;
+    }
+
+    public static boolean isSupportedCurrency(String code) {
+        return currencyCodes().contains(PillCurrencies.normalize(code));
     }
 
     /** AUTO → валюта страны номера телефона аккаунта, если она нам известна, иначе USD. */
@@ -281,18 +308,34 @@ public class ExchangeRates {
     }
 
     private static String phoneCountry() {
+        return phoneCountry(UserConfig.selectedAccount);
+    }
+
+    public static String accountCurrency(int account) {
+        String code = currencyOfCountry(phoneCountry(account));
+        if (code != null) return code;
+        Locale locale = org.telegram.messenger.LocaleController.getInstance().getSystemDefaultLocale();
+        code = currencyOfCountry(locale == null ? null : locale.getCountry());
+        if (code != null) return code;
+        Locale appLocale = org.telegram.messenger.LocaleController.getInstance().getCurrentLocale();
+        code = currencyOfCountry(appLocale == null ? null : appLocale.getCountry());
+        if (code != null) return code;
+        return appLocale != null && "ru".equals(appLocale.getLanguage()) ? "RUB" : "USD";
+    }
+
+    private static String phoneCountry(int account) {
         try {
-            TLRPC.User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
+            TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
             if (user == null || TextUtils.isEmpty(user.phone)) {
                 return null;
             }
             String phone = PhoneFormat.stripExceptNumbers(user.phone);
+            if (phone.startsWith("7") && phone.length() == 11) {
+                return phone.startsWith("76") || phone.startsWith("77") ? "KZ" : "RU";
+            }
             CallingCodeInfo info = PhoneFormat.getInstance().findCallingCodeInfo(phone);
             if (info == null) {
                 return null;
-            }
-            if ("7".equals(info.callingCode)) {
-                return phone.startsWith("76") || phone.startsWith("77") ? "KZ" : "RU";
             }
             return info.countries.isEmpty() ? null : info.countries.get(0).toUpperCase(Locale.US);
         } catch (Exception ignore) {

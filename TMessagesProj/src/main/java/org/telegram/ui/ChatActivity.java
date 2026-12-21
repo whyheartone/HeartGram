@@ -703,6 +703,8 @@ public class ChatActivity extends BaseFragment implements
     private AlertDialog scheduleNowDialog;
 
     private HintView2 timeHint;
+    private HintView2 inlineResultHint;
+    private int inlineRequest;
     private HintView2 savedMessagesHint;
 	private HintView2 savedMessagesSearchHint;
     private HintView2 savedMessagesTagHint;
@@ -7917,6 +7919,10 @@ public class ChatActivity extends BaseFragment implements
                 } else {
                     AndroidUtilities.cancelRunOnUIThread(ChatActivity.this::checkBotMessageHint);
                     AndroidUtilities.runOnUIThread(ChatActivity.this::checkBotMessageHint, 2000);
+                }
+                if (dy != 0 || dx != 0) {
+                    inlineRequest++;
+                    if (inlineResultHint != null && inlineResultHint.shown()) inlineResultHint.hide();
                 }
                 if (timeHint != null && timeHint.shown()) {
                     timeHint.hide();
@@ -15558,6 +15564,29 @@ public class ChatActivity extends BaseFragment implements
         final int cellY = glassHintLocation[1];
         contentView.getLocationInWindow(glassHintLocation);
         return cellY - glassHintLocation[1] + y;
+    }
+
+    private void showInlineResult(ChatMessageCell cell, app.heartgram.chat.InlineValue value) {
+        int request = ++inlineRequest;
+        value.convert(cell, result -> {
+            if (request != inlineRequest || contentView == null || getContext() == null) return;
+            RectF bounds = cell.inlineValueBounds(value);
+            if (bounds == null) return;
+            float x = glassHintCellX(cell, bounds.centerX());
+            float y = glassHintCellY(cell, bounds.top);
+            boolean below = y < AndroidUtilities.statusBarHeight + dp(125);
+            if (below) y = glassHintCellY(cell, bounds.bottom);
+            if (inlineResultHint != null) inlineResultHint.hide(false);
+            HintView2 hint = addGlassHint(below ? HintView2.DIRECTION_TOP : HintView2.DIRECTION_BOTTOM, 260, false, -1)
+                    .setTextAlign(Layout.Alignment.ALIGN_CENTER).setDuration(2800).setTextSize(16)
+                    .setRounding(10).setText(result);
+            inlineResultHint = hint;
+            hint.setOnHiddenListener(() -> {
+                AndroidUtilities.removeFromParent(hint);
+                if (inlineResultHint == hint) inlineResultHint = null;
+            });
+            hint.showAt(x, y, true);
+        });
     }
 
     private ChatMessageCell noSoundHintCell;
@@ -46467,7 +46496,7 @@ public class ChatActivity extends BaseFragment implements
         @Override
         public void didPressUrl(ChatMessageCell cell, final CharacterStyle url, boolean longPress) {
             if (url instanceof app.heartgram.chat.InlineValue value) {
-                if (!longPress) value.onClick(cell);
+                if (!longPress) showInlineResult(cell, value);
                 return;
             }
             if (!longPress && messageMetricsView != null) messageMetricsView.feedLink(cell.getMessageObject(), feedUrl(url));
