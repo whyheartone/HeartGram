@@ -132,6 +132,10 @@ public class ActionBarPopupWindow extends PopupWindow {
         private final Rect bgPaddings = new Rect();
         private onSizeChangedListener onSizeChangedListener;
         private float reactionsEnterProgress = 1f;
+        private boolean messageGroupMotion, messageGroupClosing;
+        private float messageGroupProgress = 1f;
+        private ValueAnimator messageGroupEnter;
+        private View messageGroupActions;
 
         private PopupSwipeBackLayout swipeBackLayout;
         @Nullable
@@ -634,6 +638,50 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         Path path;
 
+        // A grouped chat menu has its own motion. The reaction strip, dimmed chat and
+        // submenu pages are not part of this transform. Keep the two original glass surfaces.
+        public boolean prepareMessageGroupMotion() {
+            if (sectionBreak == null || gapStartY != -1000000) return false;
+            int bar = linearLayout.indexOfChild(sectionBreak) + 1;
+            if (bar <= 0 || bar >= linearLayout.getChildCount()) return false;
+            messageGroupActions = linearLayout.getChildAt(bar);
+            messageGroupMotion = true;
+            messageGroupClosing = false;
+            setMessageGroupProgress(0f);
+            return true;
+        }
+
+        private void setMessageGroupProgress(float p) {
+            messageGroupProgress = p;
+            // Do not show the quick icons at full brightness before the first main labels.
+            if (!messageGroupClosing && messageGroupActions != null) {
+                messageGroupActions.setAlpha(Math.max(0f, Math.min(1f, (p - 0.18f) / 0.82f)));
+            }
+            invalidate();
+        }
+
+        private ValueAnimator messageGroupAnimation(float target) {
+            // On close, keep the current row brightness; the entire window already fades.
+            messageGroupClosing = target == 0f;
+            ValueAnimator a = ValueAnimator.ofFloat(messageGroupProgress, target);
+            a.addUpdateListener(v -> setMessageGroupProgress((float) v.getAnimatedValue()));
+            return a;
+        }
+
+        public void startMessageGroupMotion() {
+            messageGroupEnter = messageGroupAnimation(1f);
+            messageGroupEnter.setDuration(270L);
+            messageGroupEnter.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+            messageGroupEnter.start();
+        }
+
+        private void stopMessageGroupEnter() {
+            if (messageGroupEnter != null) {
+                messageGroupEnter.cancel();
+                messageGroupEnter = null;
+            }
+        }
+
         private int getSwipeBackScaledLeft(int scaledWidth) {
             if (swipeBackLayout != null && swipeBackLayout.stickToRight) {
                 return getMeasuredWidth() - scaledWidth;
@@ -662,6 +710,26 @@ public class ActionBarPopupWindow extends PopupWindow {
             final boolean split = backgroundDrawable != null && sectionBreak != null && gapStartY == -1000000
                     && (swipeBackLayout == null || swipeBackLayout.transitionProgress == 0)
                     && sectionBreak.getHeight() > 0;
+            if (split && messageGroupMotion) {
+                // Both the text and the two plates share one stationary upper corner.
+                // Draw the existing split even on the first frame; never resize actual rows.
+                float p = messageGroupProgress;
+                if (p <= 0f) return;
+                if (p < 1f) {
+                    int alpha = Math.min(255, Math.round(255f * p * 3f));
+                    int save = alpha == 255 ? canvas.save() :
+                            canvas.saveLayerAlpha(0f, 0f, getWidth(), getHeight(), alpha);
+                    int width = (int) (getMeasuredWidth() * backScaleX);
+                    int left = getSwipeBackScaledLeft(width);
+                    canvas.scale(0.44f + 0.56f * p, 0.40f + 0.60f * p,
+                            org.telegram.messenger.LocaleController.isRTL ? left : left + width, 0f);
+                    drawPopupContents(canvas, true, 1f);
+                    canvas.restoreToCount(save);
+                    return;
+                }
+                drawPopupContents(canvas, true, 1f);
+                return;
+            }
             if (split && reactionsEnterProgress != 1f) {
                 // Keep the two final shapes for EVERY frame. Scale/fade both surfaces and their
                 // children around one anchor, rather than building one long panel then cutting it.
@@ -987,6 +1055,12 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         public void setParentWindow(ActionBarPopupWindow popupWindow) {
             window = popupWindow;
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            stopMessageGroupEnter();
+            super.onDetachedFromWindow();
         }
 
         public void setReactionsTransitionProgress(float transitionEnterProgress) {
@@ -1452,6 +1526,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                 }
             }
             if (content != null) {
+                content.stopMessageGroupEnter();
                 if (content.itemAnimators != null && !content.itemAnimators.isEmpty()) {
                     for (int a = 0, N = content.itemAnimators.size(); a < N; a++) {
                         AnimatorSet animatorSet = content.itemAnimators.get(a);
@@ -1465,6 +1540,15 @@ public class ActionBarPopupWindow extends PopupWindow {
             if (outEmptyTime > 0) {
                 windowAnimatorSet.playTogether(ValueAnimator.ofFloat(0, 1f));
                 windowAnimatorSet.setDuration(outEmptyTime);
+            } else if (content != null && content.messageGroupMotion &&
+                    (content.swipeBackLayout == null || content.swipeBackLayout.transitionProgress == 0f)) {
+                // An early Back reverses from what is on screen, not from the finished size.
+                ValueAnimator contract = content.messageGroupAnimation(0f);
+                contract.setInterpolator(CubicBezierInterpolator.EASE_IN);
+                windowAnimatorSet.playTogether(contract,
+                        ObjectAnimator.ofFloat(viewGroup, View.TRANSLATION_Y, viewGroup.getTranslationY() - dp(5)),
+                        ObjectAnimator.ofFloat(viewGroup, View.ALPHA, 0f));
+                windowAnimatorSet.setDuration(dismissAnimationDuration);
             } else if (scaleOut) {
                 windowAnimatorSet.playTogether(
                         ObjectAnimator.ofFloat(viewGroup, View.SCALE_Y, 0.8f),

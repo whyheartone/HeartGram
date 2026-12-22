@@ -94,6 +94,15 @@ public class TextSettingsCell extends FrameLayout {
         valueTextView = new AnimatedTextView(context, true, true, !LocaleController.isRTL);
         valueTextView.setAnimationProperties(.55f, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
         valueTextView.setTextSize(AndroidUtilities.dp(16));
+        // Both sides of a plain setting share the same 16dp baseline. Preserve the
+        // stock metrics; only imported faces with excessive top/bottom padding
+        // need the same unpadded line as the adjacent native label.
+        if (app.heartgram.settings.FontLibrary.face(400, false) != null) {
+            Paint.FontMetricsInt fm = textView.getPaint().getFontMetricsInt();
+            if (fm.bottom - fm.top > (fm.descent - fm.ascent) * 1.5f) {
+                valueTextView.setIncludeFontPadding(false);
+            }
+        }
         valueTextView.setGravity((LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL);
         ThemeBind.textColor(valueTextView, Theme.key_windowBackgroundWhiteValueText, resourcesProvider);
         addView(valueTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP, padding - 4, 0, padding - 4, 0));
@@ -169,8 +178,29 @@ public class TextSettingsCell extends FrameLayout {
             if (betterLayout) width -= valueBackupImageView.getMeasuredWidth() + AndroidUtilities.dp(8);
         }
         if (valueTextView.getVisibility() == VISIBLE) {
-            valueTextView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
+            int valueLimit = Math.max(0, width);
+            if (betterLayout && !TextUtils.isEmpty(textView.getText())) {
+                // Keep room for a title prefix and ellipsis when a long end value
+                // would otherwise consume the entire row. Do not divide normal
+                // rows into fixed columns.
+                int content = Math.max(0, valueLimit - AndroidUtilities.dp(8));
+                int titleNeeded = (int) Math.ceil(android.text.Layout.getDesiredWidth(
+                        textView.getText(), textView.getPaint()));
+                int prefixAndEllipsis = (int) Math.ceil(textView.getTextSize()
+                        + textView.getPaint().measureText("…"));
+                valueLimit = content - Math.min(content / 2, Math.min(titleNeeded, prefixAndEllipsis));
+            }
+            valueTextView.measure(MeasureSpec.makeMeasureSpec(valueLimit,
+                            valueLimit == 0 ? MeasureSpec.EXACTLY : MeasureSpec.AT_MOST),
+                    MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
             if (betterLayout) {
+                // In-flight AnimatedTextDrawable parts can report more than
+                // AT_MOST. Keep this cap local to flexible title/value rows:
+                // the identical max width preserves the active layout/animation.
+                if (valueTextView.getMeasuredWidth() > valueLimit) {
+                    valueTextView.measure(MeasureSpec.makeMeasureSpec(valueLimit, MeasureSpec.EXACTLY),
+                            MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
+                }
                 width -= valueTextView.getMeasuredWidth() + AndroidUtilities.dp(8);
             } else {
                 width = availableWidth - valueTextView.getMeasuredWidth() - AndroidUtilities.dp(8);
@@ -187,7 +217,7 @@ public class TextSettingsCell extends FrameLayout {
         } else {
             width = availableWidth;
         }
-        textView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
+        textView.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
     }
 
     @Override

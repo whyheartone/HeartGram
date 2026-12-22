@@ -36996,12 +36996,6 @@ public class ChatActivity extends BaseFragment implements
             scrimPopupWindow.setDismissAnimationDuration(220);
             scrimPopupWindow.setOutsideTouchable(true);
             scrimPopupWindow.setClippingEnabled(true);
-            if (animateMessagePopup && !noMenuBacking && (!isReactionsAvailable || reactionsLayout == null
-                    || !ReactionsContainerLayout.allowSmoothEnterTransition())) {
-                scrimPopupWindow.setAnimationStyle(R.style.PopupContextAnimation);
-            } else {
-                scrimPopupWindow.setAnimationStyle(0);
-            }
             scrimPopupWindow.setFocusable(true);
             // Position against the viewport the user actually tapped, with the final row-width policy.
             popupLayout.setFitItems(true);
@@ -37059,13 +37053,25 @@ public class ChatActivity extends BaseFragment implements
             final int finalPopupY = scrimPopupY = popupY;
             scrimPopupContainerLayout.setMaxHeight(maxY + height - popupY);
             scrimPopupContainerLayout.measure(popupWidthSpec, popupHeightSpec);
+            final boolean groupMotion = glassMenu && animateMessagePopup
+                    && (reactionsLayout == null || ReactionsContainerLayout.allowSmoothEnterTransition())
+                    && popupLayout.prepareMessageGroupMotion();
+            if (glassMenu && !animateMessagePopup) scrimPopupWindow.setAnimationEnabled(false);
+            if (animateMessagePopup && !groupMotion && !noMenuBacking && (!isReactionsAvailable || reactionsLayout == null
+                    || !ReactionsContainerLayout.allowSmoothEnterTransition())) {
+                scrimPopupWindow.setAnimationStyle(R.style.PopupContextAnimation);
+            } else {
+                scrimPopupWindow.setAnimationStyle(0);
+            }
             ReactionsContainerLayout finalReactionsLayout = reactionsLayout;
             Runnable showMenu = () -> {
                 if (scrimPopupWindow == null || fragmentView == null || scrimPopupWindow.isShowing() || !AndroidUtilities.isActivityRunning(getParentActivity())) {
                     return;
                 }
                 scrimPopupWindow.showAtLocation(chatListView, Gravity.LEFT | Gravity.TOP, finalPopupX, finalPopupY);
-                if (animateMessagePopup && noMenuBacking) {
+                if (groupMotion) {
+                    popupLayout.startMessageGroupMotion();
+                } else if (animateMessagePopup && noMenuBacking) {
                     ActionBarPopupWindow.startAnimation(popupLayout);
                 }
                 if (isReactionsAvailableFinal && finalReactionsLayout != null) {

@@ -771,6 +771,7 @@ public abstract class BaseFragment {
      * (a search of the menu) keeps the keys, so the press reaches the screen (or its sheet) instead of the overlay.
      */
     public boolean closeOpenMenuOverlay(boolean invoked) {
+        if (app.exteraless.appearance.SettingsChoiceOptions.closeOpen(fragmentView, invoked)) return true;
         if (simpleMenuOverlay != null && simpleMenuOverlay.isOpened()) {
             if (invoked) simpleMenuOverlay.close(true);
             return true;

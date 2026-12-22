@@ -296,7 +296,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         return app.exteraless.privacy.BotAccountRouter.accountName(app.exteraless.privacy.BotAccountRouter.configuredAccount());
     }
 
-    private void showBotPrivacyDialog() {
+    private void showBotPrivacyDialog(View anchor) {
         if (getParentActivity() == null) {
             return;
         }
@@ -317,27 +317,6 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         java.util.Arrays.fill(icons, R.drawable.msg_openprofile);
         icons[0] = R.drawable.msg_cancel;
         icons[1] = R.drawable.msg_help;
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(getString(R.string.OEBotPrivacyAccount));
-        builder.setItems(titles.toArray(new CharSequence[0]), icons, (dialog, which) -> {
-            if (which == 0) {
-                setBotPrivacyMode(false, false);
-            } else if (which == 1) {
-                setBotPrivacyMode(false, true);
-            } else {
-                int index = which - 2;
-                int account = accounts.get(index);
-                if (org.telegram.messenger.UserConfig.isValidAccount(account)
-                        && !tw.nekomimi.nekogram.helpers.PasscodeHelper.isAccountHidden(account)
-                        && org.telegram.messenger.UserConfig.getInstance(account).getClientUserId() == identities.get(index)) {
-                    GeneralConfig.botPrivacyUserId.setConfigLong(identities.get(index));
-                    setBotPrivacyMode(true, false);
-                }
-            }
-        });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        AlertDialog dialog = builder.create();
-        showDialog(dialog);
         int selected = 0;
         if (GeneralConfig.botPrivacyAlwaysAsk.Bool()) {
             selected = 1;
@@ -345,10 +324,27 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
             int configured = accounts.indexOf(app.exteraless.privacy.BotAccountRouter.configuredAccount());
             selected = configured >= 0 ? configured + 2 : -1;
         }
-        if (selected >= 0) {
-            int accent = getThemedColor(Theme.key_windowBackgroundWhiteBlueText);
-            dialog.setItemColor(selected, accent, accent);
+        var menu = app.exteraless.appearance.GlassMenuHelper.newChoiceMenu(this, anchor);
+        for (int i = 0; i < titles.size(); i++) {
+            final int which = i;
+            menu.addChecked(i == selected, icons[i], titles.get(i), () -> {
+                if (which == 0) {
+                    setBotPrivacyMode(false, false);
+                } else if (which == 1) {
+                    setBotPrivacyMode(false, true);
+                } else {
+                    int index = which - 2;
+                    int account = accounts.get(index);
+                    if (org.telegram.messenger.UserConfig.isValidAccount(account)
+                            && !tw.nekomimi.nekogram.helpers.PasscodeHelper.isAccountHidden(account)
+                            && org.telegram.messenger.UserConfig.getInstance(account).getClientUserId() == identities.get(index)) {
+                        GeneralConfig.botPrivacyUserId.setConfigLong(identities.get(index));
+                        setBotPrivacyMode(true, false);
+                    }
+                }
+            });
         }
+        menu.show();
     }
 
     /** Перерисовать экраны под нами. */
@@ -366,7 +362,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         }
         if (HeartGramOption.toggle(rowMapReverse.get(position), view)) return;
         if (position == botPrivacyAccountRow) {
-            showBotPrivacyDialog();
+            showBotPrivacyDialog(view);
             return;
         }
         if (position == translatorRow) {

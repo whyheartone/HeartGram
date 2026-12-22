@@ -178,6 +178,34 @@ public class GiftMarketMorphMenu extends FrameLayout {
         return this;
     }
 
+    // A settings chooser retains its original scrolling rows, accessibility nodes and tile decoration.
+    // The existing gift renderer supplies the spring, moving clip and stagger, not a second window animation.
+    private ActionBarPopupWindow.ActionBarPopupWindowLayout choiceRows;
+    private Runnable choiceGeometry;
+    private boolean choiceGlass, choiceMotion;
+    private final RectF choiceRoom = new RectF();
+
+    public void setChoiceRows(ActionBarPopupWindow.ActionBarPopupWindowLayout rows, boolean glass, boolean motion,
+                              Runnable geometry) {
+        choiceRows = rows;
+        choiceGeometry = geometry;
+        choiceGlass = glass;
+        if (glass && backdrop == null) tintAlpha = 255;
+        choiceMotion = motion;
+        removeView(scroll);
+        if (glass) {
+            rows.setBackgroundDrawable(null);
+            rows.setPadding(0, dp(6), 0, dp(6));
+        }
+        addView(rows, new FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+    }
+
+    /** Coordinates in the overlay, supplied by the settings host (window insets and visible value). */
+    public void setChoiceGeometry(RectF origin, RectF room) {
+        if (!origin.isEmpty()) from.set(origin);
+        choiceRoom.set(room);
+    }
+
     private boolean growFromAnchor;
 
     /** [MENU-FROM-ANCHOR] growing up: the menu's bottom edge stays on the anchor's bottom (it grows OUT of the anchor,
@@ -371,6 +399,20 @@ public class GiftMarketMorphMenu extends FrameLayout {
 
     private void computeRects() {
         computeFrom();
+        if (choiceRows != null) {
+            if (choiceRoom.isEmpty()) return;
+            final int width = Math.max(1, (int) choiceRoom.width());
+            final int height = Math.max(1, Math.min(maxHeight, (int) choiceRoom.height()));
+            choiceRows.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST),
+                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
+            final int w = Math.min(width, Math.max(minWidth, choiceRows.getMeasuredWidth()));
+            final int h = Math.min(height, choiceRows.getMeasuredHeight());
+            final float l = Math.max(choiceRoom.left, Math.min(choiceRoom.right - w,
+                    from.centerX() > choiceRoom.centerX() ? from.right - w : from.left));
+            final float t = Math.max(choiceRoom.top, Math.min(choiceRoom.bottom - h, from.top));
+            to.set(l, t, l + w, t + h);
+            return;
+        }
         column.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
         int maxH = maxHeight;
         if (growUp && overlapBottom > 0) maxH = Math.min(maxH, overlapBottom - overlapTop); // [MENU-OVERLAP] may cover what's below
@@ -409,6 +451,10 @@ public class GiftMarketMorphMenu extends FrameLayout {
     /** The anchor's resting rect. Re-read every frame while closing: the action may have changed the anchor (the sort
      *  pill's label "Date" → "Price" changes its width), and the fold must land on its NEW size, not jump at the end. */
     private void computeFrom() {
+        if (choiceGeometry != null) {
+            choiceGeometry.run();
+            return;
+        }
         // [MENU-ANCHOR-SYNC] a moving anchor (the voice field grew) is re-placed — only while folding back: on open a layout
         // pass mid-spring re-anchored the whole menu to the moved pill (user 11-25: a sharp shift in the last frames)
         if (anchorSync != null && closing) anchorSync.run();
@@ -425,15 +471,22 @@ public class GiftMarketMorphMenu extends FrameLayout {
 
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-        if (pageAnimator == null) computeRects(); // a page sliding in sets the size itself
-        scroll.measure(MeasureSpec.makeMeasureSpec((int) to.width(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((int) to.height(), MeasureSpec.EXACTLY));
-        scroll.layout((int) to.left, (int) to.top, (int) to.right, (int) to.bottom);
+        if (choiceRows != null && closing && !to.isEmpty()) computeFrom();
+        else if (pageAnimator == null) computeRects(); // a page sliding in sets the size itself
+        final View panel = choiceRows != null ? choiceRows : scroll;
+        panel.measure(MeasureSpec.makeMeasureSpec((int) to.width(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((int) to.height(), MeasureSpec.EXACTLY));
+        panel.layout((int) to.left, (int) to.top, (int) to.right, (int) to.bottom);
+        if (choiceRows != null) applyProgress(progress);
     }
 
     public void open() {
         // the morphing shape IS the anchor from frame 0: the anchor's own background and view are hidden at once, its
         // label / icon are drawn inside the shape (same place) and cross-fade out as the rows come in
         anchorBg = anchor.getBackground();
+        if (choiceRows != null && !choiceMotion) {
+            applyProgress(1f);
+            return;
+        }
         applyProgress(progress); // rows start hidden, anchor fully visible
         openSpring(); // [GIFT-MARKET-NEW] soft spring with a hint of overshoot: the glass "breathes" out of the button
     }
@@ -454,17 +507,18 @@ public class GiftMarketMorphMenu extends FrameLayout {
         progress = value;
         // [GIFT-MARKET-NEW] the whole content view also grows from the anchor (90% → 100%, rides the spring's overshoot)
         if (!to.isEmpty()) {
-            scroll.setPivotX(Math.max(0f, Math.min(to.width(), from.centerX() - to.left)));
-            scroll.setPivotY(Math.max(0f, Math.min(to.height(), from.centerY() - to.top)));
+            final View panel = choiceRows != null ? choiceRows : scroll;
+            panel.setPivotX(Math.max(0f, Math.min(to.width(), from.centerX() - to.left)));
+            panel.setPivotY(Math.max(0f, Math.min(to.height(), from.centerY() - to.top)));
             final float s = .90f + .10f * Math.max(0f, value);
-            scroll.setScaleX(s);
-            scroll.setScaleY(s);
+            panel.setScaleX(s);
+            panel.setScaleY(s);
         }
         // rows cascade top → bottom: each fades + slides 6 dp + scales from 96%, ~22 ms apart in progress terms; the delay
         // stops growing after the 7th row, or the rows further down (a scrolling list) never got fully opaque at value 1
-        final int n = column.getChildCount();
+        final int n = choiceRows != null ? choiceRows.getItemsCount() : column.getChildCount();
         for (int i = 0; i < n; ++i) {
-            final View child = column.getChildAt(i);
+            final View child = choiceRows != null ? choiceRows.getItemAt(i) : column.getChildAt(i);
             final float local = Math.max(0f, Math.min(1f, (value - .30f - Math.min(i, 6) * .045f) / .42f));
             final float e = 1f - (1f - local) * (1f - local); // ease-out
             child.setAlpha(e);
@@ -474,7 +528,7 @@ public class GiftMarketMorphMenu extends FrameLayout {
         }
         // the REAL anchor fades (not a copy drawn in here): a glass button's OVERLAY / COLOR_BURN rims only look right
         // composited over the actual cover, so the first / last frames are the resting button itself, nothing to jump
-        anchor.setAlpha(1f - Math.max(0f, Math.min(1f, (value - .10f) / .45f)));
+        if (choiceRows == null) anchor.setAlpha(1f - Math.max(0f, Math.min(1f, (value - .10f) / .45f)));
         // [GIFT-MARKET-NEW] the anchor's OWN background fades with the shape (under the menu) instead of a stand-in fill
         // painted over it: the stand-in covered the island's text / avatar and they popped back on the last frame
         if (anchorBg != null && !keepAnchorBg) anchorBg.setAlpha(Math.round(255 * (1f - Math.max(0f, Math.min(1f, value)))));
@@ -485,12 +539,14 @@ public class GiftMarketMorphMenu extends FrameLayout {
         if (closing) return;
         closing = true;
         if (after != null) after.run(); // e.g. the pill label updates as the menu folds back into it
-        closeSpring(() -> { // exact reverse: rows fade first, then the shape settles into the anchor (no overshoot)
+        Runnable finish = () -> { // exact reverse: rows fade first, then the shape settles into the anchor
             if (anchorBg != null && !keepAnchorBg) anchorBg.setAlpha(255);
-            anchor.setAlpha(1f);
+            if (choiceRows == null) anchor.setAlpha(1f);
             if (getParent() instanceof ViewGroup) ((ViewGroup) getParent()).removeView(this);
             if (onClosed != null) onClosed.run();
-        });
+        };
+        if (choiceRows != null && !choiceMotion) finish.run();
+        else closeSpring(finish);
     }
 
     /** [GIFT-MARKET-NEW] fold-back on a critically damped spring: a continuous deceleration into the anchor's exact rect,
@@ -571,6 +627,14 @@ public class GiftMarketMorphMenu extends FrameLayout {
         final float r = AndroidUtilities.lerp(from.height() / 2f, dp(16), pc0);
         path.rewind();
         path.addRoundRect(cur, r, r, Path.Direction.CW);
+        // Ordinary and MD3 rows retain their native backing (or explicitly no backing).
+        if (choiceRows != null && !choiceGlass) {
+            final int save = canvas.save();
+            canvas.clipPath(path);
+            super.dispatchDraw(canvas);
+            canvas.restoreToCount(save);
+            return;
+        }
         // soft shadow outside the shape only (the glass is translucent)
         if (pc > 0) {
             canvas.save();

@@ -298,7 +298,7 @@ public class ItemOptions {
                 app.heartgram.tiles.ChatTiles.menuNoBacking(), true);
     }
 
-    private ItemOptions(BaseFragment fragment, View scrimView, boolean swipeback, boolean useScrollView, boolean shownFromBottom,
+    protected ItemOptions(BaseFragment fragment, View scrimView, boolean swipeback, boolean useScrollView, boolean shownFromBottom,
                         boolean useTiles, boolean separateTiles, boolean inheritGlass) {
         if (fragment == null || fragment.getContext() == null) {
             return;

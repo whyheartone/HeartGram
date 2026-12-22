@@ -48,7 +48,8 @@ import java.util.List;
 public class StickerSetNameCell extends FrameLayout {
     public int position;
 
-    private final TextView textView;
+    private final StickerPackTitleView textView;
+    private final LinearLayout titleGroup;
     private final TextView urlTextView;
     private final TextView editView;
     private final ImageView buttonView;
@@ -75,11 +76,11 @@ public class StickerSetNameCell extends FrameLayout {
 
         LayoutParams lp;
 
-        LinearLayout layout = new LinearLayout(context);
+        LinearLayout layout = titleGroup = new LinearLayout(context);
         layout.setOrientation(LinearLayout.HORIZONTAL);
         layout.setGravity(Gravity.CENTER);
 
-        textView = new TextView(context);
+        textView = new StickerPackTitleView(context, 0);
         ThemeBind.textColor(textView, isGlassDesign ? ThemeBind.alpha(Theme.key_glass_defaultIcon, (int) (255 * 0.6f)) : ThemeBind.of(Theme.key_chat_emojiPanelStickerSetName), resourcesProvider);
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         textView.setTypeface(AndroidUtilities.bold());
@@ -250,7 +251,12 @@ public class StickerSetNameCell extends FrameLayout {
         if (empty) {
             super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(1, MeasureSpec.EXACTLY));
         } else {
-            super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(27), MeasureSpec.EXACTLY));
+            int height = dp(27);
+            final int line = textView.compactLineHeight;
+            // Spend only the label's own inset first. Ordinary titles preserve the 27dp row.
+            ((LayoutParams) titleGroup.getLayoutParams()).topMargin = Math.max(0, Math.min(dp(5), height - line));
+            height = Math.max(height, line);
+            super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
         }
     }
 

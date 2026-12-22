@@ -54,6 +54,18 @@ public final class FontLibrary {
 
     @android.annotation.TargetApi(29)
     private static android.graphics.fonts.FontFamily family(int id) throws IOException {
+        // A modern platform matches a variable face at the requested weight. Adding
+        // a second instance pinned at 700 can win the nearest-style match at 600,
+        // turning the user's SemiBold into Bold. Keep older and mixed families as-is.
+        boolean useNativeWeights = Build.VERSION.SDK_INT >= 36;
+        if (useNativeWeights) {
+            for (int i = 0; i < 8; i++) {
+                if (file(id, i).isFile() && !variable(id, i)) {
+                    useNativeWeights = false;
+                    break;
+                }
+            }
+        }
         android.graphics.fonts.FontFamily.Builder result = null;
         HashSet<android.graphics.fonts.FontStyle> seen = new HashSet<>();
         for (int i=0;i<8;i++) {
@@ -63,7 +75,7 @@ public final class FontLibrary {
             if (!seen.add(font.getStyle())) continue;
             if (result==null) result = new android.graphics.fonts.FontFamily.Builder(font);
             else result.addFont(font);
-            if (variable(id,i)) {
+            if (!useNativeWeights && variable(id,i)) {
                 android.graphics.fonts.Font bold = new android.graphics.fonts.Font.Builder(f)
                         .setFontVariationSettings("'wght' 700").setWeight(700)
                         .setSlant(font.getStyle().getSlant()).build();

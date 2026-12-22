@@ -81,7 +81,7 @@ public abstract class BasePreferencesActivity extends BaseFragment {
         if (ctx == null) {
             return;
         }
-        PopupUtils.showDialog(options, icons, title, currentValue, ctx, i -> {
+        PopupUtils.OnItemClickListener choose = i -> {
             if (currentValue == i) {
                 return;
             }
@@ -95,7 +95,19 @@ public abstract class BasePreferencesActivity extends BaseFragment {
                     listView.adapter.update(true);
                 }
             }
-        }, resourceProvider, icons == null);
+        };
+        View anchor = listView != null && item != null ? listView.findViewByItemId(item.id) : null;
+        if (anchor == null || !anchor.isShown() || !anchor.isAttachedToWindow()) {
+            PopupUtils.showDialog(options, icons, title, currentValue, ctx, choose, resourceProvider, icons == null);
+            return;
+        }
+        var menu = app.exteraless.appearance.GlassMenuHelper.newChoiceMenu(this, anchor);
+        for (int i = 0; i < options.length; i++) {
+            final int index = i;
+            menu.add(icons != null && i < icons.length ? icons[i] : 0, options[i], () -> choose.onClick(index));
+            if (i == currentValue) menu.putCheck();
+        }
+        menu.show();
     }
 
     public boolean hasWhiteActionBar() {

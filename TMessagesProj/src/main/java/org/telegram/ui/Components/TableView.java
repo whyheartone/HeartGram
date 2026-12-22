@@ -68,8 +68,15 @@ public class TableView extends TableLayout implements Theme.Colorable {
     private final float w = Math.max(1, dp(.66f));
     private final float hw = w / 2f;
 
+    private final boolean alignGiftLabels;
+
     public TableView(Context context, Theme.ResourcesProvider resourcesProvider) {
+        this(context, resourcesProvider, false);
+    }
+
+    public TableView(Context context, Theme.ResourcesProvider resourcesProvider, boolean alignGiftLabels) {
         super(context);
+        this.alignGiftLabels = alignGiftLabels;
         this.resourcesProvider = resourcesProvider;
         setClipToPadding(false);
         setColumnStretchable(1, true);
@@ -514,6 +521,12 @@ public class TableView extends TableLayout implements Theme.Colorable {
             setTypeface(AndroidUtilities.bold());
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             setText(title);
+        }
+
+        @Override
+        protected void onTextChanged(CharSequence text, int start, int before, int count) {
+            super.onTextChanged(text, start, before, count);
+            if (table != null && table.alignGiftLabels) GiftLabelMetrics.bind(this, dp(9.33f));
         }
 
         private boolean first, last;

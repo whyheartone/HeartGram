@@ -301,13 +301,13 @@ public class OpenExteraAyuMomentsActivity extends BaseNekoSettingsActivity {
         } else if (position == saveDeletedRow) {
             toggleAyuConfig(view, NaConfig.INSTANCE.getEnableSaveDeletedMessages(), true);
         } else if (position == deletedExceptionsModeRow) {
-            showSaveExceptionsModeDialog(NaConfig.INSTANCE.getSaveDeletedExceptionsMode(), deletedExceptionsModeRow);
+            showSaveExceptionsModeDialog(view, NaConfig.INSTANCE.getSaveDeletedExceptionsMode(), deletedExceptionsModeRow);
         } else if (position == deletedExceptionsListRow) {
             showSaveExclusionsSheet(false);
         } else if (position == saveEditsRow) {
             toggleAyuConfig(view, NaConfig.INSTANCE.getEnableSaveEditsHistory(), true);
         } else if (position == editedExceptionsModeRow) {
-            showSaveExceptionsModeDialog(NaConfig.INSTANCE.getSaveEditedExceptionsMode(), editedExceptionsModeRow);
+            showSaveExceptionsModeDialog(view, NaConfig.INSTANCE.getSaveEditedExceptionsMode(), editedExceptionsModeRow);
         } else if (position == editedExceptionsListRow) {
             showSaveExclusionsSheet(true);
         } else if (position == saveFormattingRow) {
@@ -540,7 +540,7 @@ public class OpenExteraAyuMomentsActivity extends BaseNekoSettingsActivity {
                 ? NaConfig.INSTANCE.getSaveEditedExceptionsMode()
                 : NaConfig.INSTANCE.getSaveDeletedExceptionsMode();
         final int row = position;
-        org.telegram.ui.Components.ItemOptions options = org.telegram.ui.Components.ItemOptions.makeOptions(this, view);
+        org.telegram.ui.Components.ItemOptions options = app.exteraless.appearance.GlassMenuHelper.newChoiceMenu(this, view);
         options.addChecked(config.Int() != 1, getString(R.string.SaveExceptionsAllExceptSelected), () -> {
             config.setConfigInt(0);
             if (listAdapter != null) {
@@ -560,7 +560,7 @@ public class OpenExteraAyuMomentsActivity extends BaseNekoSettingsActivity {
         return true;
     }
 
-    private void showSaveExceptionsModeDialog(ConfigItem config, int row) {
+    private void showSaveExceptionsModeDialog(View anchor, ConfigItem config, int row) {
         Context context = getParentActivity();
         if (context == null) {
             return;
@@ -569,16 +569,10 @@ public class OpenExteraAyuMomentsActivity extends BaseNekoSettingsActivity {
                 getString(R.string.SaveExceptionsAllExceptSelected),
                 getString(R.string.SaveExceptionsOnlySelected)
         };
-        new AlertDialog.Builder(context, getResourceProvider())
-                .setTitle(getString(saveExceptionsTitle(config)))
-                .setItems(modes, (dialog, which) -> {
-                    config.setConfigInt(which);
-                    if (listAdapter != null) {
-                        listAdapter.notifyItemChanged(row);
-                    }
-                })
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .show();
+        app.exteraless.appearance.GlassMenuHelper.showChoices(this, anchor, modes, config.Int() == 1 ? 1 : 0, which -> {
+            config.setConfigInt(which);
+            if (listAdapter != null) listAdapter.notifyItemChanged(row);
+        }, false);
     }
 
     private int saveExceptionsTitle(ConfigItem config) {

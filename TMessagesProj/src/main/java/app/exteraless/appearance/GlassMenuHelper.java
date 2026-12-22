@@ -33,10 +33,9 @@ public abstract class GlassMenuHelper {
             if (value != null && value.isShown() && value.getWidth() > 0) anchor = value;
         }
         var style = app.heartgram.settings.MessageMenuStyle.current();
-        var options = org.telegram.ui.Components.ItemOptions.makeStyledOptions(fragment, anchor, style.tiles(),
-                style == app.heartgram.settings.MessageMenuStyle.SEPARATE);
+        var options = new SettingsChoiceOptions(fragment, row, anchor, style);
         if (style == app.heartgram.settings.MessageMenuStyle.GLASS && blurAvailable(fragment.getCurrentAccount(), fragment.getResourceProvider())) {
-            // The popup is a separate window. Capture beneath its final bounds rather than sampling the settings row.
+            // Keep the detached fallback styled too; the inline chooser draws its own live glass.
             options.setMenuGlassLook(scrimMenuBackground(fragment.getResourceProvider()));
         }
         // ItemOptions.setMinWidth also makes every row exactly that wide; let long localized labels measure.

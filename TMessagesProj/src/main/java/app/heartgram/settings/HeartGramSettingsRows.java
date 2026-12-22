@@ -6,7 +6,6 @@ import android.view.View;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.R;
-import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCheckCell;
@@ -210,17 +209,14 @@ public final class HeartGramSettingsRows {
             }
             rebuild.run();
         } else if (row.kind == Kind.CHOICE && fragment.getParentActivity() != null) {
-            new AlertDialog.Builder(fragment.getParentActivity())
-                    .setTitle(row.title)
-                    .setItems(row.options, (d, which) -> {
-                        p().edit().putInt(row.key, which).apply();
-                        if (row.onPick != null) {
-                            row.onPick.accept(which);
-                        }
-                        rebuild.run();
-                    })
-                    .setNegativeButton(tr("Отмена", "Cancel"), null)
-                    .show();
+            int selected = Math.max(0, Math.min(row.options.length - 1, p().getInt(row.key, row.def)));
+            app.exteraless.appearance.GlassMenuHelper.showChoices(fragment, view, row.options, selected, which -> {
+                p().edit().putInt(row.key, which).apply();
+                if (row.onPick != null) {
+                    row.onPick.accept(which);
+                }
+                rebuild.run();
+            }, false);
         }
     }
 }

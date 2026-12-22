@@ -193,7 +193,7 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
             }
         });
 
-        textView = new TextView(context) {
+        textView = new StickerPackTitleView(context, dp(23)) {
             @Override
             public void setText(CharSequence text, BufferType type) {
                 text = Emoji.replaceEmoji(text, getPaint().getFontMetricsInt(), false);

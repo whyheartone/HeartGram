@@ -48,6 +48,7 @@ public final class FontsActivity extends BaseFragment {
     private ListView list;
     private String query="";
     private int filter;
+    private ActionBarMenuItem filterButton;
     private boolean loading;
     private final String[] filters={tr("Все","All"),tr("Кириллица","Cyrillic"),tr("Установленные","Installed"),
             category("Sans Serif"),category("Serif"),category("Monospace"),category("Display"),category("Handwriting")};
@@ -67,8 +68,8 @@ public final class FontsActivity extends BaseFragment {
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick(){
             @Override public void onItemClick(int id) {
                 if (id==-1) finishFragment();
-                if (id==2) showDialog(new AlertDialog.Builder(getParentActivity(),getResourceProvider())
-                    .setTitle(tr("Фильтр","Filter")).setItems(filters,(d,i)->{filter=i; refreshList();}).create());
+                if (id==2 && filterButton != null) app.exteraless.appearance.GlassMenuHelper.showChoices(
+                        FontsActivity.this, filterButton, filters, filter, i -> {filter=i; refreshList();}, false);
             }
         });
         if (page==GOOGLE) {
@@ -78,7 +79,7 @@ public final class FontsActivity extends BaseFragment {
                     @Override public void onSearchCollapse(){query=""; refreshList();}
                     @Override public void onTextChanged(EditText field){query=field.getText().toString().trim().toLowerCase(Locale.ROOT);refreshList();}
                 }).setSearchFieldHint(tr("Поиск шрифтов","Search fonts"));
-            menu.addItem(2,R.drawable.msg_customize);
+            filterButton=menu.addItem(2,R.drawable.msg_customize);
             list=new ListView(context);
             list.setDivider(null);
             list.setSelector(android.R.color.transparent);
@@ -106,7 +107,9 @@ public final class FontsActivity extends BaseFragment {
         fragmentView.setBackgroundColor(color(Theme.key_windowBackgroundGray));
         fragmentView.setPadding(dp(12),dp(8),dp(12),dp(20));
         ((ViewGroup) fragmentView).setClipToPadding(false);
-        return fragmentView;
+        FrameLayout host = new FrameLayout(context);
+        host.addView(fragmentView, new FrameLayout.LayoutParams(-1, -1));
+        return fragmentView = host;
     }
 
     private String category(String key) {
@@ -151,6 +154,10 @@ public final class FontsActivity extends BaseFragment {
         body.addView(t);
     }
     private View row(String title,String subtitle,Typeface face,Boolean selected,boolean first,boolean last,Runnable click){
+        return row(title, subtitle, face, selected, first, last, click, null);
+    }
+    private View row(String title,String subtitle,Typeface face,Boolean selected,boolean first,boolean last,Runnable click,
+                     java.util.function.Consumer<View> chooseValue){
         LinearLayout line=new LinearLayout(getParentActivity());
         line.setGravity(Gravity.CENTER_VERTICAL);
         line.setMinimumHeight(dp(60));
@@ -164,8 +171,12 @@ public final class FontsActivity extends BaseFragment {
         labels.setPadding(dp(12),0,dp(8),0);
         labels.addView(text(title,16,face==null ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_windowBackgroundWhiteBlackText,
                 face==null ? AndroidUtilities.regular() : face));
-        if (subtitle!=null) labels.addView(text(subtitle,13,page == GOOGLE && face != Typeface.DEFAULT
-                ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_windowBackgroundWhiteGrayText));
+        if (subtitle!=null) {
+            TextView value = text(subtitle,13,page == GOOGLE && face != Typeface.DEFAULT
+                    ? Theme.key_windowBackgroundWhiteBlueText : Theme.key_windowBackgroundWhiteGrayText);
+            labels.addView(value);
+            if (chooseValue != null) line.setOnClickListener(v -> chooseValue.accept(value));
+        }
         line.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
         if (selected!=null) {
             RadioButton radio=new RadioButton(getParentActivity());
@@ -338,13 +349,16 @@ public final class FontsActivity extends BaseFragment {
         body.addView(help);
         if(page==MAIN && id>0){
             heading(tr("Отображение","Rendering"));
-            body.addView(row(tr("Насыщенность","Weight"),String.valueOf(HeartGramPrefs.prefs().getInt("font_weight",400)),Typeface.DEFAULT,null,true,Build.VERSION.SDK_INT<29,()->{
-                showDialog(new AlertDialog.Builder(getParentActivity(),getResourceProvider()).setTitle(tr("Насыщенность","Weight"))
-                    .setItems(new String[]{"Light · 300","Regular · 400","Medium · 500","SemiBold · 600","Bold · 700"},(d,i)->{
+            int weight = HeartGramPrefs.prefs().getInt("font_weight",400);
+            View weightRow = row(tr("Насыщенность","Weight"), String.valueOf(weight), Typeface.DEFAULT, null,
+                    true, Build.VERSION.SDK_INT<29, null,
+                    value -> app.exteraless.appearance.GlassMenuHelper.showChoices(this, value,
+                    new String[]{"Light · 300","Regular · 400","Medium · 500","SemiBold · 600","Bold · 700"},
+                    (weight-300)/100, i -> {
                         HeartGramPrefs.prefs().edit().putInt("font_weight",300+i*100).apply();
                         changed();
-                    }).create());
-            }));
+                    }, false));
+            body.addView(weightRow);
             if(Build.VERSION.SDK_INT>=29) body.addView(row(tr("Запасной шрифт","Fallback font"),backupName,Typeface.DEFAULT,null,false,true,()->presentFragment(new FontsActivity(FALLBACK,null))));
         }
     }
