@@ -47,6 +47,8 @@ public class NotificationsCheckCell extends FrameLayout {
     private boolean isMultiline;
     private int currentHeight;
     private boolean animationsEnabled;
+    private final int compactTitleInset, compactPrimaryLineHeight;
+    private int fallbackExtra;
     private Theme.ResourcesProvider resourcesProvider;
 
     public NotificationsCheckCell(Context context) {
@@ -116,28 +118,35 @@ public class NotificationsCheckCell extends FrameLayout {
         checkBox.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
         addView(checkBox, LayoutHelper.createFrame(37, 40, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL, 21, 0, 21, 0));
         checkBox.setFocusable(false);
-    }
 
-    /**
-     * The two compact chat-settings rows reserve separate bands for the title and animated value.
-     * Some imported fonts have very large top/bottom bounds even at the normal text size. Trim
-     * only that extra padding if the title box would enter the value's natural line band.
-     * Call once, before binding the first text (AnimatedTextView caches layouts per text part).
-     */
-    public void fitCompactTextPair() {
+        // These cells are also used by data, notification, and account settings. Calculate
+        // once, before AnimatedTextView creates/caches its per-part layouts.
         final LayoutParams title = (LayoutParams) textView.getLayoutParams();
         final LayoutParams value = (LayoutParams) valueTextView.getLayoutParams();
         final android.graphics.Paint.FontMetricsInt fm = textView.getPaint().getFontMetricsInt();
         final int valueLineTop = value.topMargin
                 + (dp(currentHeight) - value.topMargin - valueTextView.getTextHeight()) / 2;
-        if (title.topMargin + fm.bottom - fm.top <= valueLineTop) {
-            return;
+        compactTitleInset = title.topMargin + fm.bottom - fm.top > valueLineTop
+                ? Math.min(dp(1), Math.max(0, fm.ascent - fm.top)) : -1;
+        compactPrimaryLineHeight = fm.descent - fm.ascent + Math.max(0, compactTitleInset);
+        if (compactTitleInset >= 0) {
+            valueTextView.setIncludeFontPadding(false);
         }
-        textView.setIncludeFontPadding(false);
-        // Keep a small top inset above capitals instead of the font-wide bounding box.
-        textView.setPadding(textView.getPaddingLeft(), Math.min(dp(1), Math.max(0, fm.ascent - fm.top)),
-                textView.getPaddingRight(), textView.getPaddingBottom());
-        valueTextView.setIncludeFontPadding(false);
+    }
+
+    public void fitCompactTextPair() {
+        setCompactTitlePadding(true);
+    }
+
+    private void setCompactTitlePadding(boolean hasValue) {
+        if (compactTitleInset < 0) return;
+        // A recycled holder without a subtitle must retain its normal single-label geometry.
+        textView.setIncludeFontPadding(!hasValue);
+        int inset = hasValue ? compactTitleInset : 0;
+        if (textView.getPaddingTop() != inset) {
+            textView.setPadding(textView.getPaddingLeft(), inset,
+                    textView.getPaddingRight(), textView.getPaddingBottom());
+        }
     }
 
     public Switch getCheckBox() {
@@ -150,10 +159,25 @@ public class NotificationsCheckCell extends FrameLayout {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        int extra = 0;
+        if (compactTitleInset >= 0 && !textView.getIncludeFontPadding()) {
+            // The chosen family may still use a truly taller fallback run (e.g. Arabic
+            // with vocalization). Reserve its measured extra height; do not compress it.
+            LayoutParams params = (LayoutParams) textView.getLayoutParams();
+            int available = Math.max(0, MeasureSpec.getSize(widthMeasureSpec) - params.leftMargin - params.rightMargin);
+            textView.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            extra = Math.max(0, textView.getMeasuredHeight() - compactPrimaryLineHeight - 1);
+        }
+        if (extra != fallbackExtra) {
+            ((LayoutParams) valueTextView.getLayoutParams()).topMargin += extra - fallbackExtra;
+            ((LayoutParams) multilineValueTextView.getLayoutParams()).topMargin += extra - fallbackExtra;
+            fallbackExtra = extra;
+        }
         if (isMultiline) {
             super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
         } else {
-            super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(currentHeight), MeasureSpec.EXACTLY));
+            super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(currentHeight) + extra, MeasureSpec.EXACTLY));
         }
     }
 
@@ -174,6 +198,7 @@ public class NotificationsCheckCell extends FrameLayout {
     }
 
     public void setTextAndValueAndIconAndCheck(CharSequence text, CharSequence value, int iconResId, boolean checked, int iconType, boolean multiline, boolean divider, boolean animated) {
+        setCompactTitlePadding(!TextUtils.isEmpty(value));
         textView.setText(text);
         if (imageView != null) {
             imageView.setImageResource(iconResId);
@@ -205,6 +230,7 @@ public class NotificationsCheckCell extends FrameLayout {
     }
 
     public void setValue(CharSequence value) {
+        setCompactTitlePadding(!TextUtils.isEmpty(value));
         if (isMultiline) {
             multilineValueTextView.setText(value);
         } else {

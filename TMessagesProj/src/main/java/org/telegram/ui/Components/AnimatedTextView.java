@@ -488,59 +488,7 @@ public class AnimatedTextView extends View {
                 oldText = currentText;
                 currentText = text;
 
-                ArrayList<Part> currentParts = new ArrayList<>();
-                ArrayList<Part> oldParts = new ArrayList<>();
-
-                currentWidth = 0;
-                oldWidth = 0;
-                resetCurrentHeight();
-                resetOldHeight();
-                isRTL = AndroidUtilities.isRTL(currentText);
-
-                // order execution matters
-                RegionCallback onEqualRegion = (part, from, to) -> {
-                    StaticLayout layout = makeLayout(part, width - (int) Math.ceil(Math.min(currentWidth, oldWidth)));
-                    final Part currentPart = new Part(layout, currentWidth, oldParts.size());
-                    final Part oldPart = new Part(layout, oldWidth, currentParts.size());
-                    currentParts.add(currentPart);
-                    oldParts.add(oldPart);
-                    float partWidth = currentPart.width;
-                    currentWidth += partWidth;
-                    oldWidth += partWidth;
-                    includeCurrentPartHeight(currentPart);
-                    includeOldPartHeight(oldPart);
-                };
-                RegionCallback onNewPart = (part, from, to) -> {
-                    StaticLayout layout = makeLayout(part, width - (int) Math.ceil(currentWidth));
-                    final Part currentPart = new Part(layout, currentWidth, -1);
-                    currentParts.add(currentPart);
-                    currentWidth += currentPart.width;
-                    includeCurrentPartHeight(currentPart);
-                };
-                RegionCallback onOldPart = (part, from, to) -> {
-                    StaticLayout layout = makeLayout(part, width - (int) Math.ceil(oldWidth));
-                    final Part oldPart = new Part(layout, oldWidth, -1);
-                    oldParts.add(oldPart);
-                    oldWidth += oldPart.width;
-                    includeOldPartHeight(oldPart);
-                };
-
-                CharSequence from = splitByWords ? new WordSequence(oldText) : oldText;
-                CharSequence to = splitByWords ? new WordSequence(currentText) : currentText;
-
-                diff(from, to, onEqualRegion, onNewPart, onOldPart);
-//                betterDiff(from, to, onEqualRegion, onNewPart, onOldPart);
-
-                clearCurrentParts();
-                if (this.currentParts == null || this.currentParts.length != currentParts.size()) {
-                    this.currentParts = new Part[currentParts.size()];
-                }
-                currentParts.toArray(this.currentParts);
-                clearOldParts();
-                if (this.oldParts == null || this.oldParts.length != oldParts.size()) {
-                    this.oldParts = new Part[oldParts.size()];
-                }
-                oldParts.toArray(this.oldParts);
+                buildTransitionParts(width);
                 if (animator != null) {
                     animator.cancel();
                 }
@@ -621,6 +569,81 @@ public class AnimatedTextView extends View {
                     widthUpdatedListener.run();
                 }
             }
+        }
+
+        // A StaticLayout stores the line baseline, advances and ellipsis for its original paint.
+        // Recreate both sides of an active transition without restarting its clock.
+        private void rebuildMetricLayouts() {
+            if (currentText == null) return;
+            final int width = overrideFullWidth > 0 ? overrideFullWidth : bounds.width();
+            if (oldText != null && oldParts != null) {
+                buildTransitionParts(width);
+            } else {
+                clearCurrentParts();
+                final Part part = new Part(makeLayout(currentText, width), 0, -1);
+                currentParts = new Part[]{part};
+                currentWidth = part.width;
+                resetCurrentHeight();
+                includeCurrentPartHeight(part);
+            }
+            invalidateSelf();
+            if (widthUpdatedListener != null) widthUpdatedListener.run();
+        }
+
+        private void buildTransitionParts(int width) {
+            ArrayList<Part> currentParts = new ArrayList<>();
+            ArrayList<Part> oldParts = new ArrayList<>();
+
+            currentWidth = 0;
+            oldWidth = 0;
+            resetCurrentHeight();
+            resetOldHeight();
+            isRTL = AndroidUtilities.isRTL(currentText);
+
+            // order execution matters
+            RegionCallback onEqualRegion = (part, from, to) -> {
+                StaticLayout layout = makeLayout(part, width - (int) Math.ceil(Math.min(currentWidth, oldWidth)));
+                final Part currentPart = new Part(layout, currentWidth, oldParts.size());
+                final Part oldPart = new Part(layout, oldWidth, currentParts.size());
+                currentParts.add(currentPart);
+                oldParts.add(oldPart);
+                float partWidth = currentPart.width;
+                currentWidth += partWidth;
+                oldWidth += partWidth;
+                includeCurrentPartHeight(currentPart);
+                includeOldPartHeight(oldPart);
+            };
+            RegionCallback onNewPart = (part, from, to) -> {
+                StaticLayout layout = makeLayout(part, width - (int) Math.ceil(currentWidth));
+                final Part currentPart = new Part(layout, currentWidth, -1);
+                currentParts.add(currentPart);
+                currentWidth += currentPart.width;
+                includeCurrentPartHeight(currentPart);
+            };
+            RegionCallback onOldPart = (part, from, to) -> {
+                StaticLayout layout = makeLayout(part, width - (int) Math.ceil(oldWidth));
+                final Part oldPart = new Part(layout, oldWidth, -1);
+                oldParts.add(oldPart);
+                oldWidth += oldPart.width;
+                includeOldPartHeight(oldPart);
+            };
+
+            CharSequence from = splitByWords ? new WordSequence(oldText) : oldText;
+            CharSequence to = splitByWords ? new WordSequence(currentText) : currentText;
+
+            diff(from, to, onEqualRegion, onNewPart, onOldPart);
+//                betterDiff(from, to, onEqualRegion, onNewPart, onOldPart);
+
+            clearCurrentParts();
+            if (this.currentParts == null || this.currentParts.length != currentParts.size()) {
+                this.currentParts = new Part[currentParts.size()];
+            }
+            currentParts.toArray(this.currentParts);
+            clearOldParts();
+            if (this.oldParts == null || this.oldParts.length != oldParts.size()) {
+                this.oldParts = new Part[oldParts.size()];
+            }
+            oldParts.toArray(this.oldParts);
         }
 
         private void clearOldParts() {
@@ -1171,7 +1194,9 @@ public class AnimatedTextView extends View {
         }
 
         public void setTypeface(Typeface typeface) {
+            if (textPaint.getTypeface() == typeface) return;
             textPaint.setTypeface(typeface);
+            rebuildMetricLayouts();
         }
 
         public void setGravity(int gravity) {
@@ -1269,7 +1294,9 @@ public class AnimatedTextView extends View {
         }
 
         public void setIncludeFontPadding(boolean includeFontPadding) {
+            if (this.includeFontPadding == includeFontPadding) return;
             this.includeFontPadding = includeFontPadding;
+            rebuildMetricLayouts();
         }
     }
 
@@ -1462,7 +1489,9 @@ public class AnimatedTextView extends View {
     }
 
     public void setTypeface(Typeface typeface) {
+        final float oldWidth = drawable.getWidth();
         drawable.setTypeface(typeface);
+        if (adaptWidth && drawable.getWidth() != oldWidth) requestLayout();
     }
 
     public void setGravity(int gravity) {

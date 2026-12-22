@@ -7783,7 +7783,8 @@ public class Theme {
 
     public static void refreshDialogTypefaces() {
         if (dialogs_messagePaint == null) return;
-        final android.graphics.Typeface regular = AndroidUtilities.regular();
+        // These regular paints used the platform default before custom families were added.
+        final android.graphics.Typeface regular = app.heartgram.settings.FontLibrary.face(400, false);
         final android.graphics.Typeface bold = AndroidUtilities.bold();
         for (int i = 0; i < dialogs_messagePaint.length; i++) {
             dialogs_messagePaint[i].setTypeface(regular);
@@ -7989,6 +7990,27 @@ public class Theme {
         if (profile_verifiedDrawable != null) {
             profile_verifiedDrawable = null;
             createProfileResources(context);
+        }
+    }
+
+    /** Rebind already-created chat paints after an in-app font change, without replacing them. */
+    public static void refreshChatTypefaces() {
+        synchronized (sync) {
+            if (chat_msgTextPaint != null) {
+                chat_msgTextPaint.setTypeface(app.heartgram.settings.FontLibrary.face(400, false));
+            }
+            final android.graphics.Typeface bold = AndroidUtilities.bold();
+            // The same roles that request AndroidUtilities.bold() on cold construction.
+            for (TextPaint paint : new TextPaint[]{
+                chat_actionTextPaint, chat_audioTitlePaint, chat_botButtonPaint,
+                chat_commentTextPaint, chat_contactNamePaint, chat_contextResult_titleTextPaint,
+                chat_docNamePaint, chat_gamePaint, chat_infoBoldPaint,
+                chat_instantViewPaint, chat_locationTitlePaint, chat_msgBotButtonPaint,
+                chat_namePaint, chat_replyNamePaint, chat_stickerCommentCountPaint,
+                chat_topicTextPaint, chat_unlockExtendedMediaTextPaint
+            }) {
+                if (paint != null) paint.setTypeface(bold);
+            }
         }
     }
 

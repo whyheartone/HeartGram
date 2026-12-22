@@ -53,6 +53,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
 import androidx.dynamicanimation.animation.SpringAnimation;
 
+import com.exteragram.messenger.player.ui.PlayerLineMetrics;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.player.CoverColorExtractor;
 import com.exteragram.messenger.player.CoverColorsWait;
@@ -96,7 +97,9 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
     private static final float SWAP_FADE_IN_DELAY = 0.15f;
     private static final int TEXT_LEFT_DP = PADDING_DP + COVER_SIZE_DP + 8;
     private static final int TEXT_RIGHT_DP = PADDING_DP + BUTTON_SIZE_DP * 3 + 8;
-    private final int titleHeightPx, subtitleHeightPx, heightDp;
+    private int titleHeightPx, subtitleHeightPx, heightDp;
+    private MessageObject measuredMessage;
+    private boolean measuredShowArtist, canFadeTitle, canFadeSubtitle;
     private static final int SKIP_ICON_DP = 16;
     private static final int PLAY_ICON_DP = 14;
     private static final int PLACEHOLDER_ICON_DP = 20;
@@ -225,11 +228,11 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
                 return createLine(context, 13, false);
             }
         };
-        titleHeightPx = lineHeight(titleView.getTextView());
-        subtitleHeightPx = lineHeight(subtitleView.getTextView());
+        titleHeightPx = PlayerLineMetrics.heightFor(titleView.getTextView(), "");
+        subtitleHeightPx = PlayerLineMetrics.heightFor(subtitleView.getTextView(), "");
         final int contentHeight = titleHeightPx + subtitleHeightPx + dp(4);
         heightDp = Math.max(HEIGHT_DP, (int) Math.ceil(contentHeight / AndroidUtilities.density));
-        host.addView(coverView, LayoutHelper.createFrame(COVER_SIZE_DP, COVER_SIZE_DP, Gravity.TOP | Gravity.LEFT, PADDING_DP, (heightDp - COVER_SIZE_DP) / 2f, 0, 0));
+        host.addView(coverView, LayoutHelper.createFrame(COVER_SIZE_DP, COVER_SIZE_DP, Gravity.CENTER_VERTICAL | Gravity.LEFT, PADDING_DP, 0, 0, 0));
         host.addView(titleView, lineParams(titleHeightPx, textTop(true)));
         host.addView(subtitleView, lineParams(subtitleHeightPx, textTop(true) + titleHeightPx));
 
@@ -373,10 +376,33 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
         return heightDp;
     }
 
-    private static int lineHeight(TextView line) {
-        final Paint.FontMetricsInt fm = line.getPaint().getFontMetricsInt();
-        return Math.max(line.getLineHeight(), fm.bottom - fm.top)
-                + line.getCompoundPaddingTop() + line.getCompoundPaddingBottom();
+    /** Establish the final height before the host starts its show animation. */
+    public boolean prepareLabelLayout(MessageObject message) {
+        if (!active || message == null) return false;
+        final boolean showArtist = AppearanceConfig.miniPlayerShowArtist.Bool();
+        if (measuredMessage == message && measuredShowArtist == showArtist) return false;
+        measuredMessage = message;
+        measuredShowArtist = showArtist;
+        final int oldTitle = titleHeightPx, oldSubtitle = subtitleHeightPx;
+        boolean voiceLabel = message.isVoice() || message.isRoundVideo();
+        titleHeightPx = PlayerLineMetrics.heightFor(titleView.getTextView(), voiceLabel ? message.getMusicAuthor() : message.getMusicTitle());
+        subtitleHeightPx = PlayerLineMetrics.heightFor(subtitleView.getTextView(), voiceLabel ? message.getMusicTitle() : message.getMusicAuthor());
+        canFadeTitle = titleHeightPx >= oldTitle;
+        canFadeSubtitle = subtitleHeightPx >= oldSubtitle;
+        final int oldHeightDp = heightDp;
+        heightDp = Math.max(HEIGHT_DP, (int) Math.ceil((titleHeightPx + (showArtist ? subtitleHeightPx : 0) + dp(4)) / AndroidUtilities.density));
+        positionLine(titleView, titleHeightPx, textTop(showArtist));
+        positionLine(subtitleView, subtitleHeightPx, textTop(showArtist) + titleHeightPx);
+        return oldHeightDp != heightDp;
+    }
+
+    private static void positionLine(View line, int height, int top) {
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) line.getLayoutParams();
+        if (lp.height != height || lp.topMargin != top) {
+            lp.height = height;
+            lp.topMargin = top;
+            line.setLayoutParams(lp);
+        }
     }
 
     private int textTop(boolean showArtist) {
@@ -393,11 +419,12 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
 
     private FrameLayout.LayoutParams createSlot(int slot) {
         final int right = PADDING_DP + BUTTON_SIZE_DP * (2 - slot);
-        return LayoutHelper.createFrame(BUTTON_SIZE_DP, BUTTON_SIZE_DP, Gravity.TOP | Gravity.RIGHT, 0, (heightDp - BUTTON_SIZE_DP) / 2f, right, 0);
+        return LayoutHelper.createFrame(BUTTON_SIZE_DP, BUTTON_SIZE_DP, Gravity.CENTER_VERTICAL | Gravity.RIGHT, 0, 0, right, 0);
     }
 
     private TextView createLine(Context context, int textSizeSp, boolean title) {
         final TextView textView = new TextView(context);
+        PlayerLineMetrics.configure(textView);
         textView.setMaxLines(1);
         textView.setLines(1);
         textView.setSingleLine(true);
@@ -471,6 +498,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             silentLegacyFilter = null;
             setOwnViewsVisible(false);
             boundMessage = null;
+            measuredMessage = null;
         }
     }
 
@@ -500,6 +528,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             host.requestLayout();
             host.invalidate();
         }
+        prepareLabelLayout(messageObject);
         final boolean changed = boundMessage != messageObject;
         if (changed) {
             final boolean animate = animated && boundMessage != null;
@@ -507,8 +536,8 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             voice = messageObject.isVoice() || messageObject.isRoundVideo();
             final String author = messageObject.getMusicAuthor();
             final String title = messageObject.getMusicTitle();
-            titleView.setText(voice ? author : title, animate);
-            subtitleView.setText(voice ? title : author, animate);
+            titleView.setText(voice ? author : title, animate && canFadeTitle);
+            subtitleView.setText(voice ? title : author, animate && canFadeSubtitle);
             coverView.set(messageObject, voice, animate);
             updateColors();
             requestCoverColors();

@@ -35,6 +35,7 @@ public class TextRadioCell extends FrameLayout {
     private RadioButton radioButton;
     private boolean needDivider;
     private boolean isMultiline;
+    private final Paint.FontMetricsInt pairMetrics = new Paint.FontMetricsInt();
     private int height = 50;
     private int animatedColorBackground;
     private float animationProgress;
@@ -129,11 +130,36 @@ public class TextRadioCell extends FrameLayout {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        if (isMultiline) {
-            super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-        } else {
-            super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(valueTextView.getVisibility() == VISIBLE ? 64 : height) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
+        final int width = MeasureSpec.getSize(widthMeasureSpec);
+        final int exactWidth = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY);
+        final int freeHeight = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+        final LayoutParams title = (LayoutParams) textView.getLayoutParams();
+        final LayoutParams value = (LayoutParams) valueTextView.getLayoutParams();
+        final int valueAnchor = AndroidUtilities.dp(36);
+        final boolean paired = valueTextView.getVisibility() == VISIBLE && !TextUtils.isEmpty(valueTextView.getText());
+        textView.getPaint().getFontMetricsInt(pairMetrics);
+        final boolean compact = paired && pairMetrics.bottom - pairMetrics.top > valueAnchor - title.topMargin + AndroidUtilities.dp(1);
+        textView.setIncludeFontPadding(!compact);
+        valueTextView.setIncludeFontPadding(!compact);
+        int inset = compact ? Math.min(AndroidUtilities.dp(1), Math.max(0, pairMetrics.ascent - pairMetrics.top)) : 0;
+        if (textView.getPaddingTop() != inset) {
+            textView.setPadding(textView.getPaddingLeft(), inset, textView.getPaddingRight(), textView.getPaddingBottom());
         }
+        if (valueTextView.getPaddingTop() != inset) {
+            valueTextView.setPadding(valueTextView.getPaddingLeft(), inset, valueTextView.getPaddingRight(), valueTextView.getPaddingBottom());
+        }
+        int base = AndroidUtilities.dp(valueTextView.getVisibility() == VISIBLE ? 64 : height);
+        value.topMargin = valueAnchor;
+        if (compact) {
+            // Fixed anchors fit the normal font. Preserve them unless the actual script needs more space.
+            textView.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width - title.leftMargin - title.rightMargin), MeasureSpec.EXACTLY), freeHeight);
+            value.topMargin = Math.max(valueAnchor, title.topMargin + textView.getMeasuredHeight() + AndroidUtilities.dp(2));
+            if (!isMultiline) {
+                valueTextView.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width - value.leftMargin - value.rightMargin), MeasureSpec.AT_MOST), freeHeight);
+                base = Math.max(base + value.topMargin - valueAnchor, value.topMargin + valueTextView.getMeasuredHeight() + AndroidUtilities.dp(3));
+            }
+        }
+        super.onMeasure(exactWidth, isMultiline ? freeHeight : MeasureSpec.makeMeasureSpec(base + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
     }
 
     @Override

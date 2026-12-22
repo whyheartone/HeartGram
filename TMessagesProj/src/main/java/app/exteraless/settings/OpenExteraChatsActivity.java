@@ -34,7 +34,9 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
+import org.telegram.ui.ActionBar.ActionBarLayout;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
+import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.CheckBoxCell;
@@ -84,7 +86,7 @@ import xyz.nextalone.nagram.helper.DoubleTap;
  * Группы-мультивыбор (Replies, Hide Reactions, Quick Swipe Transition,
  * Extended Settings, Auto-Pause) сделаны разворачивающимися: строка «x/y» + чекбоксы.
  */
-public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
+public class OpenExteraChatsActivity extends BaseNekoSettingsActivity implements ActionBarLayout.AnchoredHeaderTransition {
     private static final int REQUEST_CAMERA_DIAGNOSTICS = 8801;
 
     public static final int SCREEN_CHATS = 0;
@@ -797,6 +799,12 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             hidePremiumSectionRow = hideHelpSectionRow = -1;
         }
         hidingSettingsDividerRow = addRow();
+    }
+
+    @Override
+    public boolean fadeHeaderInPlaceFrom(BaseFragment previous) {
+        return screen == SCREEN_MENUS && previous instanceof OpenExteraChatsActivity
+                && ((OpenExteraChatsActivity) previous).screen == SCREEN_CHATS;
     }
 
     @Override

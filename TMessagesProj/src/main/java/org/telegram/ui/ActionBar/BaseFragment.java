@@ -320,7 +320,7 @@ public abstract class BaseFragment {
             if (useFadeDrawableForActionBar() && header != null) {
                 header.setBackground(simpleGlass.createActionBarFadeDrawable(header));
             }
-            BaseFragmentSimpleGlass.setListViewParams(listViewForSimpleGlass, getSimpleGlassTopInset(), mSystemInsets.bottom, ActionBar.getCurrentActionBarHeight(), 0);
+            BaseFragmentSimpleGlass.setListViewParams(listViewForSimpleGlass, getSimpleGlassTopInset(), mSystemInsets.bottom, getSimpleGlassContentTopPadding(), 0);
 
             if (drawEdgeNavigationBar()) {
                 navigationBarFadeView = new View(context);
@@ -333,6 +333,11 @@ public abstract class BaseFragment {
 
         onViewCreated(view);
         return view;
+    }
+
+    /** Space below the safe top inset; a hero under an overlay toolbar can supply its own. */
+    protected int getSimpleGlassContentTopPadding() {
+        return ActionBar.getCurrentActionBarHeight();
     }
 
     protected boolean useFadeDrawableForActionBar() {
@@ -1765,7 +1770,7 @@ public abstract class BaseFragment {
         final Insets insets = AndroidUtilities.getDefaultWindowInsets(windowInsets, false);
         mSystemInsets = insets;
         if (listViewForSimpleGlass != null) {
-            BaseFragmentSimpleGlass.setListViewParams(listViewForSimpleGlass, getSimpleGlassTopInset(), mSystemInsets.bottom, ActionBar.getCurrentActionBarHeight(), 0);
+            BaseFragmentSimpleGlass.setListViewParams(listViewForSimpleGlass, getSimpleGlassTopInset(), mSystemInsets.bottom, getSimpleGlassContentTopPadding(), 0);
         }
         if (navigationBarFadeView != null) {
             final int visibility = mSystemInsets.bottom >= dp(40) ? View.VISIBLE : View.GONE;

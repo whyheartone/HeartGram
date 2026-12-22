@@ -8,7 +8,9 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.text.Layout;
@@ -317,6 +319,8 @@ public class BotCommandsMenuView extends View implements Theme.Colorable {
             }
 
             view.description.setText(newResultHelp.get(position));
+            view.fitLabel(view.description);
+            view.fitLabel(view.command);
             view.commandStr = command;
         }
 
@@ -367,6 +371,10 @@ public class BotCommandsMenuView extends View implements Theme.Colorable {
         TextView command;
         TextView description;
         String commandStr;
+        private final Paint platformPaint = new Paint();
+        private final Rect inkBounds = new Rect();
+        private final Paint.FontMetricsInt metrics = new Paint.FontMetricsInt();
+        private final Paint.FontMetricsInt platform = new Paint.FontMetricsInt();
 
         public BotCommandView(@NonNull Context context) {
             super(context);
@@ -400,6 +408,33 @@ public class BotCommandsMenuView extends View implements Theme.Colorable {
             ThemeBind.textColor(command, Theme.key_windowBackgroundWhiteGrayText);
             command.setTag(Theme.key_windowBackgroundWhiteGrayText);
             addView(command, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0f, Gravity.CENTER_VERTICAL));
+        }
+
+        // A custom font can reserve its entire character repertoire above/below every line.
+        // Match the native row rhythm without scaling glyphs or clipping the marks actually used.
+        // Labels are rebound, so reset both font padding and extra insets on reuse.
+        private void fitLabel(TextView label) {
+            Paint paint = label.getPaint();
+            paint.getFontMetricsInt(metrics);
+            platformPaint.set(paint);
+            platformPaint.setTypeface(Typeface.DEFAULT);
+            platformPaint.getFontMetricsInt(platform);
+
+            String value = label.getText().toString();
+            paint.getTextBounds(value, 0, value.length(), inkBounds);
+            int outer = metrics.ascent - metrics.top + metrics.bottom - metrics.descent;
+            int nativeOuter = platform.ascent - platform.top + platform.bottom - platform.descent;
+            if (outer <= nativeOuter) {
+                label.setIncludeFontPadding(true);
+                label.setPadding(0, Math.max(0, metrics.top - inkBounds.top),
+                        0, Math.max(0, inkBounds.bottom - metrics.bottom));
+                return;
+            }
+
+            label.setIncludeFontPadding(false);
+            label.setPadding(0,
+                    Math.max(0, metrics.ascent - Math.min(platform.top, inkBounds.top)),
+                    0, Math.max(0, Math.max(platform.bottom, inkBounds.bottom) - metrics.descent));
         }
 
         @Override

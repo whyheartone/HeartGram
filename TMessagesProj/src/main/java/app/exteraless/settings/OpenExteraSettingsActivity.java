@@ -88,6 +88,32 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
     }
 
     @Override
+    protected int getSimpleGlassContentTopPadding() {
+        // The centered 72dp logo already has 40dp of headroom inside the hero.
+        // Keep the system/cutout inset, without reserving the toolbar row a second time.
+        return 0;
+    }
+
+    @Override
+    protected void onViewCreated(View view) {
+        super.onViewCreated(view);
+        // BaseFragment has now attached the glass toolbar and its fade drawable.
+        setHeroHeaderAlpha(0f);
+    }
+
+    private void setHeroHeaderAlpha(float alpha) {
+        simpleActionBar.getTitleTextView().setAlpha(alpha);
+        // Keep the side buttons active. The exposed logo still handles taps and long presses.
+        simpleActionBar.setForceSkipTouches(alpha < 1f);
+        android.graphics.drawable.Drawable fade = simpleActionBar.getBackground();
+        int opacity = Math.round(255 * alpha);
+        if (fade != null && fade.getAlpha() != opacity) {
+            fade.setAlpha(opacity);
+            simpleActionBar.invalidate();
+        }
+    }
+
+    @Override
     public View createView(Context context) {
         View view = super.createView(context);
         getMessagesController().getContentSettings(null);
@@ -116,7 +142,7 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
                 float alpha = hero == null ? 1f : Math.max(0f, Math.min(1f,
                         (simpleActionBar.getBottom() - (recyclerView.getTop() + hero.getBottom()))
                         / (float) org.telegram.messenger.AndroidUtilities.dp(18)));
-                simpleActionBar.getTitleTextView().setAlpha(alpha);
+                setHeroHeaderAlpha(alpha);
             }
         });
         return view;

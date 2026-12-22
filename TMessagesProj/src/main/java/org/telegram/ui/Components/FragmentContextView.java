@@ -1997,6 +1997,11 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             }
             int prevStyle = currentStyle;
             updateStyle(STYLE_AUDIO_PLAYER);
+            if (miniPlayer != null && miniPlayer.prepareLabelLayout(messageObject)) {
+                frameLayout.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, getStyleHeight(),
+                        Gravity.TOP | Gravity.LEFT, 0, 0, 0, 0));
+                if (visible && animatorSet == null) setTopPadding(AndroidUtilities.dp2(getStyleHeight()));
+            }
             if (create && topPadding == 0) {
                 setTopPadding(AndroidUtilities.dp2(getStyleHeight()));
                 if (delegate != null) {
@@ -2022,6 +2027,9 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                         public void onAnimationEnd(Animator animation) {
                             notificationsLocker.unlock();
                             if (animatorSet != null && animatorSet.equals(animation)) {
+                                if (visible && currentStyle == STYLE_AUDIO_PLAYER && MiniPlayerUiHelper.isActive(miniPlayer)) {
+                                    setTopPadding(AndroidUtilities.dp2(getStyleHeight()));
+                                }
                                 if (delegate != null) {
                                     delegate.onAnimation(false, true);
                                 }

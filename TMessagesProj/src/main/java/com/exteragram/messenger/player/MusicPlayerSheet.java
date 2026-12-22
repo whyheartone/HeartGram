@@ -55,6 +55,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.media3.common.C;
 
+import com.exteragram.messenger.player.ui.PlayerLineMetrics;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.player.lyrics.Lyrics;
 import com.exteragram.messenger.player.lyrics.LyricsRepository;
@@ -402,6 +403,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         playerLayout.addOwnView(moreButton);
 
         headerTitle = new TextView(context);
+        PlayerLineMetrics.configure(headerTitle);
         headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         headerTitle.setTypeface(AndroidUtilities.bold());
         headerTitle.setSingleLine(true);
@@ -410,6 +412,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         playerLayout.addOwnView(headerTitle);
 
         headerSubtitle = new TextView(context);
+        PlayerLineMetrics.configure(headerSubtitle);
         headerSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         headerSubtitle.setTypeface(AndroidUtilities.regular());
         headerSubtitle.setSingleLine(true);
@@ -561,6 +564,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             @Override
             protected TextView createTextView() {
                 final TextView textView = new TextView(context);
+                PlayerLineMetrics.configure(textView);
                 textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
                 textView.setTypeface(AndroidUtilities.bold());
                 textView.setSingleLine(true);
@@ -578,6 +582,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             @Override
             protected TextView createTextView() {
                 final TextView textView = new TextView(context);
+                PlayerLineMetrics.configure(textView);
                 textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
                 textView.setTypeface(AndroidUtilities.regular());
                 textView.setPadding(dp(ARTIST_PADDING_X_DP), 0, dp(ARTIST_PADDING_X_DP), 0);
@@ -640,6 +645,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         playerLayout.addOwnView(seekBar);
 
         timeView = new TextView(context);
+        PlayerLineMetrics.configure(timeView);
         timeView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
         timeView.setTypeface(AndroidUtilities.regular());
         timeView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
@@ -647,6 +653,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         playerLayout.addOwnView(timeView);
 
         durationView = new TextView(context);
+        PlayerLineMetrics.configure(durationView);
         durationView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
         durationView.setTypeface(AndroidUtilities.regular());
         durationView.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
@@ -1989,6 +1996,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             }
         }
         headerTitle.setText(title);
+        headerTitle.setMinimumHeight(PlayerLineMetrics.heightFor(headerTitle, title));
         CharSequence subtitle = null;
         if (messageObject != null) {
             final ArrayList<MessageObject> playlist = MediaController.getInstance().getPlaylist();
@@ -2009,6 +2017,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             }
         }
         headerSubtitle.setText(subtitle);
+        headerSubtitle.setMinimumHeight(PlayerLineMetrics.heightFor(headerSubtitle, subtitle));
         final int subtitleVisibility = TextUtils.isEmpty(subtitle) ? View.GONE : View.VISIBLE;
         if (headerSubtitle.getVisibility() != subtitleVisibility) {
             headerSubtitle.setVisibility(subtitleVisibility);
@@ -2069,8 +2078,18 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             loadCanvas(animate ? direction : 0);
             loadMotionCover(messageObject);
             loadArtwork(messageObject);
-            titleView.setText(messageObject.getMusicTitle(), animate);
-            artistView.setText(messageObject.getMusicAuthor(), animate);
+            final String title = messageObject.getMusicTitle();
+            final String artist = messageObject.getMusicAuthor();
+            final int newTitle = Math.max(dp(TITLE_HEIGHT_DP), PlayerLineMetrics.heightFor(titleView.getTextView(), title));
+            final int newArtist = Math.max(dp(ARTIST_HEIGHT_DP), PlayerLineMetrics.heightFor(artistView.getTextView(), artist));
+            // Never fade a tall outgoing line inside the shorter incoming box.
+            titleView.setText(title, animate && newTitle >= playerLayout.titleHeightPx);
+            artistView.setText(artist, animate && newArtist >= playerLayout.artistHeightPx);
+            if (newTitle != playerLayout.titleHeightPx || newArtist != playerLayout.artistHeightPx) {
+                playerLayout.titleHeightPx = newTitle;
+                playerLayout.artistHeightPx = newArtist;
+                playerLayout.requestLayout();
+            }
             PlayerCovers.preloadNeighbors(currentAccount);
             lastDuration = (int) messageObject.getDuration();
             lastTime = -1;
@@ -2519,6 +2538,13 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         float coverTop;
         float coverSize;
         int headerBottom;
+        int titleHeightPx = dp(TITLE_HEIGHT_DP);
+        int artistHeightPx = dp(ARTIST_HEIGHT_DP);
+
+        private int extraTextHeight() {
+            return titleHeightPx - dp(TITLE_HEIGHT_DP) + artistHeightPx - dp(ARTIST_HEIGHT_DP);
+        }
+
         int headerHeight;
         int compactCoverSize;
         int textWidth;
@@ -2635,8 +2661,8 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             final int heartSpace = profileButton.getVisibility() != GONE ? dp(ICON_BUTTON_DP + ICON_GAP_DP) : 0;
             final int textWidth = P - dp(SIDE_DP) * 2 - heartSpace;
             this.textWidth = textWidth;
-            measureExact(titleView, textWidth, dp(TITLE_HEIGHT_DP));
-            measureExact(artistView, textWidth + dp(ARTIST_PADDING_X_DP) * 2, dp(ARTIST_HEIGHT_DP + ARTIST_PADDING_Y_DP * 2));
+            measureExact(titleView, textWidth, titleHeightPx);
+            measureExact(artistView, textWidth + dp(ARTIST_PADDING_X_DP) * 2, dp(ARTIST_HEIGHT_DP + ARTIST_PADDING_Y_DP * 2) + artistHeightPx - dp(ARTIST_HEIGHT_DP));
             measureExact(profileButton, icon, icon);
             measureExact(seekBar, P - dp(SIDE_DP) * 2, dp(SEEK_VIEW_HEIGHT_DP));
             measureExact(timeView, dp(120), dp(TIMES_HEIGHT_DP));
@@ -2698,7 +2724,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             stageTop = headerBottom + dp(COMPACT_GAP_DP);
             final int fullCover = W - dp(SIDE_DP) * 2;
             final int coverTopMin = headerBottom + dp(COVER_GAP_DP);
-            final int belowCover = controlsHeight + dp(TITLE_GAP_DP + TITLE_BLOCK_DP + SEEK_GAP_DP + SEEK_HANDLE_HALF_DP + TIMES_GAP_DP + TIMES_HEIGHT_DP + TRANSPORT_GAP_DP + TOOLBAR_GAP_DP);
+            final int belowCover = controlsHeight + extraTextHeight() + dp(TITLE_GAP_DP + TITLE_BLOCK_DP + SEEK_GAP_DP + SEEK_HANDLE_HALF_DP + TIMES_GAP_DP + TIMES_HEIGHT_DP + TRANSPORT_GAP_DP + TOOLBAR_GAP_DP);
             final int toolbarBottom = height - dp(BOTTOM_PADDING_DP + TOOLBAR_HEIGHT_DP);
             final float slack = Math.max(0, toolbarBottom - coverTopMin - belowCover - fullCover);
             toolbarTop = Math.round(toolbarBottom - Math.min(slack * TOOLBAR_LIFT_FRACTION, dp(MAX_TOOLBAR_LIFT_DP)));
@@ -2711,7 +2737,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             transportTop = toolbarTop - dp(TOOLBAR_GAP_DP) - toolbarExtra - controlsHeight;
             timesTop = transportTop - dp(TRANSPORT_GAP_DP) - transportExtra - dp(TIMES_HEIGHT_DP);
             lineCenter = timesTop - dp(TIMES_GAP_DP);
-            titleTop = lineCenter - dp(SEEK_HANDLE_HALF_DP + SEEK_GAP_DP + TITLE_BLOCK_DP);
+            titleTop = lineCenter - extraTextHeight() - dp(SEEK_HANDLE_HALF_DP + SEEK_GAP_DP + TITLE_BLOCK_DP);
             coverTop = headerBottom + (titleTop - headerBottom - coverSize) / 2f;
             compactCoverSize = dp(TITLE_BLOCK_DP);
             stageBottom = keyboardLayout ? height - dp(STAGE_BOTTOM_GAP_DP) : titleTop - dp(STAGE_BOTTOM_GAP_DP);
@@ -2731,7 +2757,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             transportTop = toolbarTop - dp(TOOLBAR_GAP_DP) - controlsHeight;
             timesTop = transportTop - dp(TRANSPORT_GAP_DP) - dp(TIMES_HEIGHT_DP);
             lineCenter = timesTop - dp(TIMES_GAP_DP);
-            titleTop = lineCenter - dp(SEEK_HANDLE_HALF_DP + SEEK_GAP_DP + TITLE_BLOCK_DP);
+            titleTop = lineCenter - extraTextHeight() - dp(SEEK_HANDLE_HALF_DP + SEEK_GAP_DP + TITLE_BLOCK_DP);
             final int lift = Math.max(0, (titleTop - headerBottom) / 2);
             titleTop -= lift;
             lineCenter -= lift;
@@ -2768,8 +2794,8 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             }
             place(coverView, 0, 0);
             place(titleView, left, titleTop);
-            place(artistView, left - dp(ARTIST_PADDING_X_DP), titleTop + dp(ARTIST_TOP_DP - ARTIST_PADDING_Y_DP));
-            place(profileButton, right - icon, titleTop + (dp(TITLE_BLOCK_DP) - icon) / 2);
+            place(artistView, left - dp(ARTIST_PADDING_X_DP), titleTop + dp(ARTIST_TOP_DP - ARTIST_PADDING_Y_DP) + titleHeightPx - dp(TITLE_HEIGHT_DP));
+            place(profileButton, right - icon, titleTop + (dp(TITLE_BLOCK_DP) + extraTextHeight() - icon) / 2);
             place(seekBar, left, lineCenter + dp(SEEK_LINE_BOTTOM_DP) - dp(SEEK_VIEW_HEIGHT_DP));
             place(timeView, left, timesTop);
             place(durationView, right - durationView.getMeasuredWidth(), timesTop);

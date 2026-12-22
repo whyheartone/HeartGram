@@ -212,7 +212,7 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
         miniPlayerHelper = new MiniPlayerUiHelper(miniHost, this.miniResourcesProvider);
         miniPlayerHelper.onStyleApplied(true, null, null, null, null, null, null, miniTintSurface, miniSelectorSurface);
         miniHost.setVisibility(GONE);
-        addView(miniHost, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, MiniPlayerUiHelper.HEIGHT_DP, Gravity.CENTER_VERTICAL, 12, 0, 12, 0));
+        addView(miniHost, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, miniPlayerHelper.getHeightDp(), Gravity.CENTER_VERTICAL, 12, 0, 12, 0));
 
         refresh();
     }
@@ -228,7 +228,7 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
     }
 
     public int getPreferredHeightDp() {
-        return mode == MODE_MINI ? 68 : mode == MODE_LYRICS ? 156 : PlayerPreviewTransport.HEIGHT_DP;
+        return mode == MODE_MINI ? Math.max(68, miniHost.getVisibility() == VISIBLE ? miniPlayerHelper.getHeightDp() + 12 : 68) : mode == MODE_LYRICS ? 156 : PlayerPreviewTransport.HEIGHT_DP;
     }
 
     public void refresh() {
@@ -308,6 +308,13 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
         miniHost.invalidateOutline();
         if (showLiveMini) {
             miniPlayerHelper.bind(rawPlaying, false);
+            final android.view.ViewGroup.LayoutParams lp = miniHost.getLayoutParams();
+            final int height = dp(miniPlayerHelper.getHeightDp());
+            if (lp.height != height) {
+                lp.height = height;
+                miniHost.setLayoutParams(lp);
+                requestLayout();
+            }
             miniPlayerHelper.updateColors();
         }
     }

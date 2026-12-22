@@ -9825,6 +9825,30 @@ public class MessageObject {
             }
         }
 
+        private static boolean canTrimPlainMediaCaption(MessageObject message, CharSequence text, TextPaint paint) {
+            // Other users of TextLayoutBlocks (polls, transcription, previews, rich spans)
+            // have their own vertical geometry. Do not change their layout.
+            if (message == null || (message.type != TYPE_PHOTO && message.type != TYPE_VIDEO)
+                    || message.preview || message.previewForward || message.isRepostPreview || message.isVoiceTranscriptionOpen()
+                    || paint != Theme.chat_msgTextPaint || paint.getTypeface() == null || text.length() == 0
+                    || (text instanceof Spanned && ((Spanned) text).getSpans(0, text.length(), Object.class).length != 0)) {
+                return false;
+            }
+            Paint.FontMetricsInt fm = paint.getFontMetricsInt();
+            Paint systemPaint = new Paint(paint);
+            systemPaint.setTypeface(Typeface.DEFAULT);
+            Paint.FontMetricsInt ref = systemPaint.getFontMetricsInt();
+            if ((fm.ascent - fm.top + fm.bottom - fm.descent)
+                    <= (ref.ascent - ref.top + ref.bottom - ref.descent)) {
+                return false;
+            }
+            android.graphics.Rect ink = new android.graphics.Rect();
+            String value = text.toString();
+            paint.getTextBounds(value, 0, value.length(), ink);
+            // Keep the full box for tall combining marks or fallback-script runs.
+            return ink.top >= fm.ascent && ink.bottom <= fm.descent;
+        }
+
         public TextLayoutBlocks(MessageObject messageObject, @NonNull CharSequence text, TextPaint textPaint, int width) {
             this.text = text;
             textWidth = 0;
@@ -9861,10 +9885,11 @@ public class MessageObject {
                 width -= AndroidUtilities.dp(15);
             }
 
+            final boolean trimPlainCaption = canTrimPlainMediaCaption(messageObject, text, textPaint);
             final boolean simpleBreak = messageObject != null && messageObject.isVoiceTranscriptionOpen();
             int textLayoutOriginalWidth;
             try {
-                textLayout = makeStaticLayout(text, textPaint, textLayoutOriginalWidth = width, 1f, 0f, false, Layout.Alignment.ALIGN_NORMAL, simpleBreak);
+                textLayout = makeStaticLayout(text, textPaint, textLayoutOriginalWidth = width, 1f, 0f, trimPlainCaption, Layout.Alignment.ALIGN_NORMAL, simpleBreak);
             } catch (Exception e) {
                 FileLog.e(e);
                 return;
@@ -10060,7 +10085,7 @@ public class MessageObject {
                             sb = SpannableString.valueOf(text.subSequence(startCharacter, endCharacter));
                         }
                         block.originalWidth = blockMaxWidth;
-                        block.textLayout = makeStaticLayout(sb, layoutPaint, blockMaxWidth, 1f, 0f, false);
+                        block.textLayout = makeStaticLayout(sb, layoutPaint, blockMaxWidth, 1f, 0f, trimPlainCaption);
 
                         block.height = block.textLayout.getHeight();
                         block.collapsedHeight = (int) Math.min(textPaint.getTextSize() * 1.4f * 3, block.height);

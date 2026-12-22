@@ -4272,6 +4272,11 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     private SpringAnimation currentSpringAnimation;
     private MenuDrawable menuDrawable;
 
+    /** A nested screen can keep the shared Back stationary without sliding its title through it. */
+    public interface AnchoredHeaderTransition {
+        boolean fadeHeaderInPlaceFrom(BaseFragment previous);
+    }
+
     private void invalidateActionBars() {
         BaseFragment foregroundFragment = getLastFragment();
         if (foregroundFragment != null && foregroundFragment.getActionBar() != null) {
@@ -4375,16 +4380,24 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 canvas.restore();
             }
 
+            // On an opted-in glass route the title and trailing actions change owners together.
+            // Fade through in their measured slots; keep the existing Back and page animation.
+            final boolean anchored = useBackDrawable && foregroundFragment instanceof AnchoredHeaderTransition
+                    && fgActionBar.getButtonsGlassColorProvider() != null && bgActionBar.getButtonsGlassColorProvider() != null
+                    && ((AnchoredHeaderTransition) foregroundFragment).fadeHeaderInPlaceFrom(backgroundFragment);
+            final float bgContentAlpha = anchored ? Math.max(0f, 2f * swipeProgress - 1f) : swipeProgress;
+            final float fgContentAlpha = anchored ? Math.max(0f, 1f - 2f * swipeProgress) : 1f - swipeProgress;
+
             AndroidUtilities.rectTmp.set(getPaddingLeft(), !AndroidUtilities.isTablet() ? AndroidUtilities.statusBarHeight : getPaddingTop(), getWidth() - getPaddingLeft(),  bgActionBar.getY() + getPaddingTop() + bgActionBar.getHeight() - containerViewBack.fragmentPanTranslationOffset);
-            canvas.saveLayerAlpha(AndroidUtilities.rectTmp, (int) (swipeProgress * 0xFF), Canvas.ALL_SAVE_FLAG);
+            canvas.saveLayerAlpha(AndroidUtilities.rectTmp, (int) (bgContentAlpha * 0xFF), Canvas.ALL_SAVE_FLAG);
             canvas.translate(getPaddingLeft(), bgActionBar.getY() + getPaddingTop() - containerViewBack.fragmentPanTranslationOffset);
-            bgActionBar.onDrawCrossfadeContent(canvas, false, useBackDrawable, swipeProgress);
+            bgActionBar.onDrawCrossfadeContent(canvas, false, useBackDrawable, anchored ? 1f : swipeProgress);
             canvas.restore();
 
             AndroidUtilities.rectTmp.set(getPaddingLeft(), !AndroidUtilities.isTablet() ? AndroidUtilities.statusBarHeight : getPaddingTop(), getWidth() - getPaddingLeft(),  fgActionBar.getY() + getPaddingTop() + fgActionBar.getHeight() - containerView.fragmentPanTranslationOffset);
-            canvas.saveLayerAlpha(AndroidUtilities.rectTmp, (int) ((1 - swipeProgress) * 0xFF), Canvas.ALL_SAVE_FLAG);
+            canvas.saveLayerAlpha(AndroidUtilities.rectTmp, (int) (fgContentAlpha * 0xFF), Canvas.ALL_SAVE_FLAG);
             canvas.translate(getPaddingLeft(), fgActionBar.getY() + getPaddingTop() - containerView.fragmentPanTranslationOffset);
-            fgActionBar.onDrawCrossfadeContent(canvas, true, useBackDrawable, swipeProgress);
+            fgActionBar.onDrawCrossfadeContent(canvas, true, useBackDrawable, anchored ? 0f : swipeProgress);
             canvas.restore();
         }
     }

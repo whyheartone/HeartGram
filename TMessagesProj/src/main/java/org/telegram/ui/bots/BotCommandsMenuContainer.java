@@ -51,6 +51,14 @@ public class BotCommandsMenuContainer extends FrameLayout implements NestedScrol
         nestedScrollingParentHelper = new NestedScrollingParentHelper(this);
         listView = new RecyclerListView(context) {
             @Override
+            protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                super.onLayout(changed, left, top, right, bottom);
+                // Padding/row metrics can move position zero without changing the visible range.
+                // RecyclerView does not guarantee an onScrolled callback for that layout.
+                updateScrollOffset();
+            }
+
+            @Override
             protected void dispatchDraw(Canvas canvas) {
                 if (listView.getLayoutManager() == null || listView.getAdapter() == null || listView.getAdapter().getItemCount() == 0) {
                     super.dispatchDraw(canvas);
@@ -82,17 +90,7 @@ public class BotCommandsMenuContainer extends FrameLayout implements NestedScrol
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
                 super.onScrolled(recyclerView, dx, dy);
 
-                View firstView = listView.getLayoutManager().findViewByPosition(0);
-                float y = 0;
-                if (firstView != null) {
-                    y = firstView.getY();
-                }
-                if (y < 0) {
-                    y = 0;
-                }
-                scrollYOffset = y;
-
-                checkBackgroundBounds();
+                updateScrollOffset();
             }
         });
         addView(listView);
@@ -292,6 +290,16 @@ public class BotCommandsMenuContainer extends FrameLayout implements NestedScrol
         this.backgroundDrawable.setPadding(dp(5));
 
         listView.setOutlineProvider(backgroundDrawable.getViewOutlineProvider());
+    }
+
+    private void updateScrollOffset() {
+        RecyclerView.LayoutManager lm = listView.getLayoutManager();
+        View first = lm == null ? null : lm.findViewByPosition(0);
+        float offset = first == null ? 0 : Math.max(0f, first.getY());
+        if (scrollYOffset != offset) {
+            scrollYOffset = offset;
+            checkBackgroundBounds();
+        }
     }
 
     private void checkBackgroundBounds() {

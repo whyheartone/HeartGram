@@ -14704,7 +14704,8 @@ public class ChatActivityEnterView extends FrameLayout implements
         slowModeButton.setVisibility(visible ? VISIBLE : GONE);
         int padding = visible ? dp(slowModeButton.isPremiumMode ? 26 : 16) : 0;
         if (messageEditText != null && messageEditText.getPaddingRight() != padding) {
-            messageEditText.setPadding(0, dp(9), padding, dp(10));
+            messageEditText.setPadding(messageEditText.getPaddingLeft(), messageEditText.getPaddingTop(),
+                    padding, messageEditText.getPaddingBottom());
         }
     }
 
