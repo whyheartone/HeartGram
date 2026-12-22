@@ -2511,9 +2511,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         }
                     };
                     break;
-                case TYPE_NIGHT_THEME:
-                    view = new NotificationsCheckCell(mContext, 21, 60, true);
+                case TYPE_NIGHT_THEME: {
+                    NotificationsCheckCell compactCell = new NotificationsCheckCell(mContext, 21, 60, true);
+                    compactCell.fitCompactTextPair();
+                    view = compactCell;
                     break;
+                }
                 case TYPE_THEME_LIST:
                     first = true;
                     themesHorizontalListCell = new ThemesHorizontalListCell(mContext, ThemeActivity.this, currentType, defaultThemes, darkThemes) {

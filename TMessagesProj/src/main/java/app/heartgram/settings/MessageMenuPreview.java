@@ -221,8 +221,9 @@ final class MessageMenuPreview extends FrameLayout {
             conversation.draw(canvas);
         }
         Utilities.stackBlurBitmap(sample, 6);
-        sourceGlass.getMatrix().setScale((float) width / sample.getWidth(), (float) height / sample.getHeight());
+        // setBitmap rebuilds its center-crop matrix; install our preview-space scale afterwards.
         sourceGlass.setBitmap(sample);
+        sourceGlass.getMatrix().setScale((float) width / sample.getWidth(), (float) height / sample.getHeight());
         factory.invalidateAllLinkedViews();
     }
 

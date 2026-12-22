@@ -40,18 +40,38 @@ public abstract class GlassMenuHelper {
             options.setMenuGlassLook(scrimMenuBackground(fragment.getResourceProvider()));
         }
         // ItemOptions.setMinWidth also makes every row exactly that wide; let long localized labels measure.
-        return options.setDimAlpha(0)
+        // The value remains drawn in its row. Do not replay it at the old width/position when it changes.
+        return options.setDrawScrim(false).setDimAlpha(0)
                 .setGravity(org.telegram.messenger.LocaleController.isRTL ? android.view.Gravity.LEFT : android.view.Gravity.RIGHT);
     }
 
     public static void showChoices(org.telegram.ui.ActionBar.BaseFragment fragment, View row,
                                    BlurredBackgroundDrawableViewFactory factory, CharSequence[] labels,
                                    int selected, java.util.function.IntConsumer select) {
+        showChoices(fragment, row, labels, selected, select, false);
+    }
+
+    /** The title picker has a compact glass variant; other setting pickers keep their normal row height. */
+    public static void showChoices(org.telegram.ui.ActionBar.BaseFragment fragment, View row,
+                                   CharSequence[] labels, int selected, java.util.function.IntConsumer select,
+                                   boolean compactGlassTitle) {
+        var accessibility = compactGlassTitle ? (android.view.accessibility.AccessibilityManager)
+                row.getContext().getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) : null;
+        final boolean compact = compactGlassTitle
+                && app.heartgram.settings.MessageMenuStyle.current() == app.heartgram.settings.MessageMenuStyle.GLASS
+                && row.getResources().getConfiguration().fontScale <= 1f
+                && accessibility != null && !accessibility.isEnabled();
         var options = newChoiceMenu(fragment, row);
         for (int i = 0; i < labels.length; i++) {
             int index = i;
             options.add(labels[i], () -> select.accept(index));
             if (i == selected) options.putCheck();
+            if (compact) {
+                var item = options.getLast();
+                if (item != null && item.getTextView().getLineHeight() <= AndroidUtilities.dp(36)) {
+                    item.setItemHeight(44);
+                }
+            }
         }
         options.show();
     }

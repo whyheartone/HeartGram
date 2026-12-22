@@ -385,7 +385,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         }
 
         if (position == mapProviderRow) {
-            showMapProviderSelector();
+            showMapProviderSelector(view);
             return;
         }
 
@@ -399,7 +399,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         }
 
         if (position == mapPreviewRow) {
-            showMapPreviewSelector();
+            showMapPreviewSelector(view);
             return;
         }
 
@@ -418,12 +418,12 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         }
 
         if (position == showIdAndDcRow) {
-            showIdAndDcSelector();
+            showIdAndDcSelector(view);
             return;
         }
 
         if (position == defaultProfileTabRow) {
-            showDefaultProfileTabSelector();
+            showDefaultProfileTabSelector(view);
             return;
         }
 
@@ -447,7 +447,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         }
 
         if (position == dnsTypeRow) {
-            showDnsTypeSelector();
+            showDnsTypeSelector(view);
             return;
         }
 
@@ -457,7 +457,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         }
 
         if (position == pushServiceTypeRow) {
-            showPushServiceTypeSelector();
+            showPushServiceTypeSelector(view);
             return;
         }
 
@@ -604,13 +604,26 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                 getString(R.string.MapPreviewProviderNobody)};
     }
 
-    private void showMapProviderSelector() {
+    private void showSingleChoice(View anchor, int title, CharSequence[] labels, int selected,
+                                  java.util.function.IntConsumer onSelected) {
         if (getParentActivity() == null) {
             return;
         }
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(getString(R.string.OEGeneralMapProvider));
-        builder.setItems(mapProviderOptions(), (dialog, which) -> {
+        if (anchor == null || !anchor.isAttachedToWindow()) {
+            showDialog(new AlertDialog.Builder(getParentActivity())
+                    .setTitle(getString(title))
+                    .setItems(labels, (dialog, which) -> onSelected.accept(which))
+                    .setNegativeButton(getString(R.string.Cancel), null).create());
+            return;
+        }
+        int current = selected >= 0 && selected < labels.length ? selected : 0;
+        app.exteraless.appearance.GlassMenuHelper.showChoices(
+                this, anchor, getBaseSimpleGlass().menuFactory, labels, current, onSelected);
+    }
+
+    private void showMapProviderSelector(View anchor) {
+        showSingleChoice(anchor, R.string.OEGeneralMapProvider, mapProviderOptions(),
+                NekoConfig.useOSMDroidMap.Bool() ? 1 : 0, which -> {
             NekoConfig.useOSMDroidMap.setConfigBool(which == 1);
             ApplicationLoader.resetMapsProvider();
             updateRows();
@@ -618,35 +631,23 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                 listAdapter.notifyDataSetChanged();
             }
         });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
     }
 
 
-    private void showMapPreviewSelector() {
-        if (getParentActivity() == null) {
-            return;
-        }
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(getString(R.string.OEGeneralMapPreview));
-        builder.setItems(mapPreviewOptions(), (dialog, which) -> {
+    private void showMapPreviewSelector(View anchor) {
+        showSingleChoice(anchor, R.string.OEGeneralMapPreview, mapPreviewOptions(),
+                NekoConfig.mapPreviewProvider.Int(), which -> {
             NekoConfig.mapPreviewProvider.setConfigInt(which);
             if (listAdapter != null) {
                 listAdapter.notifyItemChanged(mapPreviewRow);
             }
         });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
     }
 
 
-    private void showIdAndDcSelector() {
-        if (getParentActivity() == null) {
-            return;
-        }
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(getString(R.string.OEGeneralShowIdAndDc));
-        builder.setItems(idOptions(), (dialog, which) -> {
+    private void showIdAndDcSelector(View anchor) {
+        showSingleChoice(anchor, R.string.OEGeneralShowIdAndDc, idOptions(),
+                NaConfig.INSTANCE.getIdDcType().Int(), which -> {
             NaConfig.INSTANCE.getIdDcType().setConfigInt(which);
             if (listAdapter != null) {
                 listAdapter.notifyItemChanged(showIdAndDcRow);
@@ -654,8 +655,6 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
             getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
             rebuildAll();
         });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
     }
 
     private CharSequence[] profileTabOptions() {
@@ -666,20 +665,14 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         };
     }
 
-    private void showDefaultProfileTabSelector() {
-        if (getParentActivity() == null) {
-            return;
-        }
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(getString(R.string.DefaultProfileTab));
-        builder.setItems(profileTabOptions(), (dialog, which) -> {
+    private void showDefaultProfileTabSelector(View anchor) {
+        showSingleChoice(anchor, R.string.DefaultProfileTab, profileTabOptions(),
+                GeneralConfig.defaultProfileTab.Int(), which -> {
             GeneralConfig.defaultProfileTab.setConfigInt(which);
             if (listAdapter != null) {
                 listAdapter.notifyItemChanged(defaultProfileTabRow);
             }
         });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
     }
 
 
@@ -774,13 +767,9 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                 getString(R.string.CustomDoH)};
     }
 
-    private void showDnsTypeSelector() {
-        if (getParentActivity() == null) {
-            return;
-        }
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(getString(R.string.DnsType));
-        builder.setItems(dnsTypeOptions(), (dialog, which) -> {
+    private void showDnsTypeSelector(View anchor) {
+        showSingleChoice(anchor, R.string.DnsType, dnsTypeOptions(),
+                NekoConfig.dnsType.Int(), which -> {
             if (NekoConfig.dnsType.Int() == which) {
                 return;
             }
@@ -791,8 +780,6 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
             }
             showRestartHint();
         });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
     }
 
 
@@ -852,13 +839,9 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         }
     }
 
-    private void showPushServiceTypeSelector() {
-        if (getParentActivity() == null) {
-            return;
-        }
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(getString(R.string.PushServiceType));
-        builder.setItems(pushServiceTypeOptions(), (dialog, which) -> {
+    private void showPushServiceTypeSelector(View anchor) {
+        showSingleChoice(anchor, R.string.PushServiceType, pushServiceTypeOptions(),
+                NaConfig.INSTANCE.getPushServiceType().Int(), which -> {
             if (NaConfig.INSTANCE.getPushServiceType().Int() == which) {
                 return;
             }
@@ -875,8 +858,6 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
             }
             showRestartHint();
         });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
     }
 
 

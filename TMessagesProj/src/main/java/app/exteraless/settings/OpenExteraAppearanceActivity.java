@@ -391,7 +391,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     .setNegativeButton(getString(R.string.Cancel), null).create());
             return;
         }
-        app.exteraless.appearance.GlassMenuHelper.showChoices(this, row, getBaseSimpleGlass().menuFactory, items, selected, select);
+        app.exteraless.appearance.GlassMenuHelper.showChoices(this, row, items, selected, select, position == titleTextRow);
     }
 
     private void showSelector(int position, String title, CharSequence[] items, ConfigItem item, Runnable after) {
@@ -428,20 +428,15 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     }
 
     private void showTitleTextSelector(Runnable onChanged) {
-        if (getParentActivity() == null) {
-            return;
-        }
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(getString(R.string.OEAppearanceTitleText));
-        builder.setItems(titleTextOptions(), (dialog, which) -> {
+        CharSequence[] labels = titleTextOptions();
+        showChoices(titleTextRow, getString(R.string.OEAppearanceTitleText), labels,
+                clamp(AppearanceConfig.titleText.Int(), labels.length), which -> {
             if (which == AppearanceConfig.TITLE_TEXT_CUSTOM) {
                 showCustomTitleDialog(onChanged);
             } else {
                 setTitleText(which, onChanged);
             }
         });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
     }
 
     private void setTitleText(int value, Runnable onChanged) {
@@ -530,7 +525,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         return index >= 0 ? startupFolderName(filters.get(index)) : getString(R.string.OEStartupFolderFirst);
     }
 
-    private void showStartupFolderDialog(int position) {
+    private void showStartupFolderChooser(View anchor, int position) {
         if (getParentActivity() == null) {
             return;
         }
@@ -551,22 +546,34 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             titles.add(startupFolderName(filter));
             icons.add(filter.isDefault() ? R.drawable.filter_all : FolderIconHelper.getTabIcon(filter.emoticon));
         }
+        final int selected = modes.indexOf(StartupFolder.getMode(currentAccount));
+        java.util.function.IntConsumer select = which -> {
+            StartupFolder.setMode(currentAccount, modes.get(which));
+            if (listAdapter != null) {
+                listAdapter.notifyItemChanged(position);
+            }
+        };
+        if (anchor != null && anchor.isAttachedToWindow()) {
+            var menu = app.exteraless.appearance.GlassMenuHelper.newChoiceMenu(this, anchor);
+            for (int i = 0; i < titles.size(); i++) {
+                final int index = i;
+                menu.addChecked(i == selected, icons.get(i), titles.get(i), () -> select.accept(index));
+            }
+            menu.show();
+            return;
+        }
+
+        // Without a visible row, keep the same accessible list and folder icons.
         int[] iconIds = new int[icons.size()];
         for (int i = 0; i < iconIds.length; i++) {
             iconIds[i] = icons.get(i);
         }
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
         builder.setTitle(getString(R.string.OEStartupFolder));
-        builder.setItems(titles.toArray(new CharSequence[0]), iconIds, (dialog, which) -> {
-            StartupFolder.setMode(currentAccount, modes.get(which));
-            if (listAdapter != null) {
-                listAdapter.notifyItemChanged(position);
-            }
-        });
+        builder.setItems(titles.toArray(new CharSequence[0]), iconIds, (dialog, which) -> select.accept(which));
         builder.setNegativeButton(getString(R.string.Cancel), null);
         AlertDialog dialog = builder.create();
         showDialog(dialog);
-        int selected = modes.indexOf(StartupFolder.getMode(currentAccount));
         if (selected >= 0) {
             int accent = getThemedColor(Theme.key_windowBackgroundWhiteBlueText);
             dialog.setItemColor(selected, accent, accent);
@@ -856,18 +863,11 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             showHeaderBlurSelector(position);
             return;
         } else if (position == startupFolderRow) {
-            showStartupFolderDialog(position);
+            showStartupFolderChooser(view, position);
             return;
         } else if (position == tabTitleStyleRow) {
-            if (getParentActivity() == null) {
-                return;
-            }
-            // Порядок пунктов диалога свой, значения NekoConfig.tabsTitleType тоже
-            // (0 TEXT, 1 ICON, 2 MIX),
-            // поэтому индекс диалога отображается через TAB_TITLE_ORDER.
-            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-            builder.setTitle(getString(R.string.OEAppearanceTabTitleStyle));
-            builder.setItems(tabTitleOptions(), (dialog, which) -> {
+            showChoices(position, getString(R.string.OEAppearanceTabTitleStyle), tabTitleOptions(),
+                    tabTitleIndex(NekoConfig.tabsTitleType.Int()), which -> {
                 NekoConfig.tabsTitleType.setConfigInt(TAB_TITLE_ORDER[clamp(which, TAB_TITLE_ORDER.length)]);
                 if (listAdapter != null) {
                     listAdapter.notifyItemChanged(position);
@@ -878,8 +878,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                 }
                 getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
             });
-            builder.setNegativeButton(getString(R.string.Cancel), null);
-            showDialog(builder.create());
             return;
         } else if (position == tabCounterRow) {
             showSelector(position, getString(R.string.OEAppearanceTabCounter), new CharSequence[]{
@@ -1003,6 +1001,31 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         }
     }
 
+    /** Preserve the normal detail-row height; grow only when its subtitle or font needs it. */
+    private static final class AppearanceLinkCell extends TextDetailSettingsCell {
+        AppearanceLinkCell(Context context) {
+            super(context);
+            setMultilineDetail(true);
+            getValueTextView().setMaxLines(3);
+            getValueTextView().setEllipsize(TextUtils.TruncateAt.END);
+        }
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            super.onMeasure(widthSpec, heightSpec);
+            int titleTop = ((LayoutParams) getTextView().getLayoutParams()).topMargin;
+            int valueTop = ((LayoutParams) getValueTextView().getLayoutParams()).topMargin;
+            int extra = Math.max(0, titleTop + getTextView().getMeasuredHeight()
+                    + AndroidUtilities.dp(2) - valueTop);
+            int natural = Math.max(getMeasuredHeight(), valueTop + extra + getValueTextView().getMeasuredHeight());
+            int target = Math.max(natural, AndroidUtilities.dp(app.exteraless.appearance.M3ListItems.detailRowHeight(64)));
+            float inset = (target - natural) * .5f;
+            getTextView().setTranslationY(inset);
+            getValueTextView().setTranslationY(inset + extra);
+            setMeasuredDimension(getMeasuredWidth(), target);
+        }
+    }
+
     private class ListAdapter extends BaseListAdapter {
 
         public ListAdapter(Context context) {
@@ -1073,11 +1096,8 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     view = fabShapeCell;
                     break;
                 case TYPE_DETAIL_SETTINGS: {
-                    // Базовый класс делает такую же ячейку, но многострочной; exteraGram
-                    // (asButtonWithSubtext(..., 64, 60) :456-458) держит ровно 64 dp.
-                    TextDetailSettingsCell detailCell = new TextDetailSettingsCell(mContext);
+                    TextDetailSettingsCell detailCell = new AppearanceLinkCell(mContext);
                     detailCell.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
-                    detailCell.setMultilineDetail(false);
                     view = detailCell;
                     break;
                 }

@@ -118,6 +118,28 @@ public class NotificationsCheckCell extends FrameLayout {
         checkBox.setFocusable(false);
     }
 
+    /**
+     * The two compact chat-settings rows reserve separate bands for the title and animated value.
+     * Some imported fonts have very large top/bottom bounds even at the normal text size. Trim
+     * only that extra padding if the title box would enter the value's natural line band.
+     * Call once, before binding the first text (AnimatedTextView caches layouts per text part).
+     */
+    public void fitCompactTextPair() {
+        final LayoutParams title = (LayoutParams) textView.getLayoutParams();
+        final LayoutParams value = (LayoutParams) valueTextView.getLayoutParams();
+        final android.graphics.Paint.FontMetricsInt fm = textView.getPaint().getFontMetricsInt();
+        final int valueLineTop = value.topMargin
+                + (dp(currentHeight) - value.topMargin - valueTextView.getTextHeight()) / 2;
+        if (title.topMargin + fm.bottom - fm.top <= valueLineTop) {
+            return;
+        }
+        textView.setIncludeFontPadding(false);
+        // Keep a small top inset above capitals instead of the font-wide bounding box.
+        textView.setPadding(textView.getPaddingLeft(), Math.min(dp(1), Math.max(0, fm.ascent - fm.top)),
+                textView.getPaddingRight(), textView.getPaddingBottom());
+        valueTextView.setIncludeFontPadding(false);
+    }
+
     public Switch getCheckBox() {
         return checkBox;
     }
