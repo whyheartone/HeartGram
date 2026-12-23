@@ -76,6 +76,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Collections;
 import java.util.List;
+import java.util.WeakHashMap;
 
 import tw.nekomimi.nekogram.utils.AlertUtil;
 import tw.nekomimi.nekogram.utils.ProxyUtil;
@@ -668,6 +669,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
     }
 
     private void updateRows(boolean notify) {
+        int previousRowCount = rowCount;
         rowCount = 0;
         useProxyRow = rowCount++;
         // Условия отключения показываем всегда: в exteraGram они на виду, а у нас
@@ -743,7 +745,8 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
             deleteAllRow = -1;
         }
         checkProxyList();
-        if (notify && listAdapter != null) {
+        // A selection-only update can still insert or remove rotation controls.
+        if (listAdapter != null && (notify || previousRowCount != rowCount)) {
             listAdapter.notifyDataSetChanged();
         }
     }
@@ -910,6 +913,10 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         public static final int PAYLOAD_SELECTION_CHANGED = 1;
         public static final int PAYLOAD_SELECTION_MODE_CHANGED = 2;
 
+        // ProxyInfo uses object identity. Keep IDs across sorts and edits without
+        // retaining deleted proxy objects or deriving identifiers from their settings.
+        private final WeakHashMap<SharedConfig.ProxyInfo, Long> proxyIds = new WeakHashMap<>();
+        private long nextProxyId = 1;
         private Context mContext;
 
         public ListAdapter(Context context) {
@@ -1126,9 +1133,15 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
 
         @Override
         public long getItemId(int position) {
-            // Random stable ids, could be anything non-repeating
-            if (position == useProxyShadowRow) {
-                return -1;
+            // Fixed rows use distinct negative IDs; -1 is RecyclerView.NO_ID.
+            if (position < 0 || position >= rowCount) {
+                return RecyclerView.NO_ID;
+            } else if (position == wsRow) {
+                return -12;
+            } else if (position == disableConditionsRow) {
+                return -7;
+            } else if (position == useProxyShadowRow) {
+                return -5;
             } else if (position == proxyShadowRow) {
                 return -2;
             } else if (position == proxyAddRow) {
@@ -1146,10 +1159,15 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
             } else if (position == rotationTimeoutInfoRow) {
                 return -11;
             } else if (position >= proxyStartRow && position < proxyEndRow) {
-                return proxyList.get(position - proxyStartRow).hashCode();
-            } else {
-                return -7;
+                SharedConfig.ProxyInfo proxy = proxyList.get(position - proxyStartRow);
+                Long id = proxyIds.get(proxy);
+                if (id == null) {
+                    id = nextProxyId++;
+                    proxyIds.put(proxy, id);
+                }
+                return id;
             }
+            return RecyclerView.NO_ID;
         }
 
         @Override

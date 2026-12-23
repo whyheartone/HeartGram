@@ -54,7 +54,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-import kotlin.Unit;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.config.CellGroup;
 import tw.nekomimi.nekogram.config.cell.AbstractConfigCell;
@@ -67,7 +66,6 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheck;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextCheckIcon;
 import tw.nekomimi.nekogram.config.cell.ConfigCellTextInput;
 import tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity;
-import tw.nekomimi.nekogram.ui.PopupBuilder;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 import tw.nekomimi.nekogram.utils.ShareUtil;
 import xyz.nextalone.nagram.NaConfig;
@@ -362,39 +360,17 @@ public class NekoExperimentalSettingsActivity extends BaseNekoXSettingsActivity 
                 }
             }));
         } else if (position == cellGroup.rows.indexOf(customAudioBitrateRow)) {
-            PopupBuilder builder = new PopupBuilder(view);
-            builder.setItems(new String[]{
-                    "32 (" + getString(R.string.Default) + ")",
-                    "64",
-                    "128",
-                    "192",
-                    "256",
-                    "320"
-            }, (i, __) -> {
-                switch (i) {
-                    case 0:
-                        NekoConfig.customAudioBitrate.setConfigInt(32);
-                        break;
-                    case 1:
-                        NekoConfig.customAudioBitrate.setConfigInt(64);
-                        break;
-                    case 2:
-                        NekoConfig.customAudioBitrate.setConfigInt(128);
-                        break;
-                    case 3:
-                        NekoConfig.customAudioBitrate.setConfigInt(192);
-                        break;
-                    case 4:
-                        NekoConfig.customAudioBitrate.setConfigInt(256);
-                        break;
-                    case 5:
-                        NekoConfig.customAudioBitrate.setConfigInt(320);
-                        break;
-                }
+            final int[] rates = {32, 64, 128, 192, 256, 320};
+            String[] labels = new String[rates.length];
+            int selected = -1;
+            for (int i = 0; i < rates.length; i++) {
+                labels[i] = i == 0 ? "32 (" + getString(R.string.Default) + ")" : String.valueOf(rates[i]);
+                if (rates[i] == NekoConfig.customAudioBitrate.Int()) selected = i;
+            }
+            app.exteraless.appearance.GlassMenuHelper.showChoices(this, view, labels, selected, i -> {
+                NekoConfig.customAudioBitrate.setConfigInt(rates[i]);
                 listAdapter.notifyItemChanged(position);
-                return Unit.INSTANCE;
-            });
-            builder.show();
+            }, false);
         }
     }
 

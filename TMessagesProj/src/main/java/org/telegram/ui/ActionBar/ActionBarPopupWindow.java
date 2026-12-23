@@ -135,7 +135,9 @@ public class ActionBarPopupWindow extends PopupWindow {
         private boolean messageGroupMotion, messageGroupClosing;
         private float messageGroupProgress = 1f;
         private ValueAnimator messageGroupEnter;
-        private View messageGroupActions;
+        private View messageGroupLeadRow;
+        private final Rect messageGroupRowBounds = new Rect();
+        private float messageGroupReveal = 1f;
 
         private PopupSwipeBackLayout swipeBackLayout;
         @Nullable
@@ -373,6 +375,8 @@ public class ActionBarPopupWindow extends PopupWindow {
                                 .filter(childAt -> childAt instanceof ActionBarMenuSubItem && childAt.getVisibility() == View.VISIBLE)
                                 .count();
                         child.post(() -> {
+                            // The grouped window owns its row reveal from before the first traversal.
+                            if (messageGroupMotion) return;
                             final android.view.ViewPropertyAnimator anim = child.animate()
                                     .alpha(child.isEnabled() ? 1f : 0.5f)
                                     .translationY(0)
@@ -644,7 +648,15 @@ public class ActionBarPopupWindow extends PopupWindow {
             if (sectionBreak == null || gapStartY != -1000000) return false;
             int bar = linearLayout.indexOfChild(sectionBreak) + 1;
             if (bar <= 0 || bar >= linearLayout.getChildCount()) return false;
-            messageGroupActions = linearLayout.getChildAt(bar);
+            int leadRows = 0;
+            for (int i = 0; i < bar - 1; i++) {
+                View row = linearLayout.getChildAt(i);
+                if (!(row instanceof ActionBarMenuSubItem)) continue;
+                // addView primes the independent posted cascade before we know the final groups.
+                row.setAlpha(row.isEnabled() ? 1f : 0.5f);
+                row.setTranslationY(0f);
+                if (row.getVisibility() == VISIBLE && leadRows++ < 2) messageGroupLeadRow = row;
+            }
             messageGroupMotion = true;
             messageGroupClosing = false;
             setMessageGroupProgress(0f);
@@ -653,11 +665,20 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         private void setMessageGroupProgress(float p) {
             messageGroupProgress = p;
-            // Do not show the quick icons at full brightness before the first main labels.
-            if (!messageGroupClosing && messageGroupActions != null) {
-                messageGroupActions.setAlpha(Math.max(0f, Math.min(1f, (p - 0.18f) / 0.82f)));
-            }
+            // Back contracts exactly the content already on screen, even during a partial open.
+            if (!messageGroupClosing) messageGroupReveal = p;
             invalidate();
+        }
+
+        private int messageGroupRevealBottom(boolean split) {
+            if (!split || !messageGroupMotion || messageGroupLeadRow == null || messageGroupReveal >= 1f) {
+                return Integer.MAX_VALUE;
+            }
+            final int height = getVisibleHeight();
+            messageGroupLeadRow.getDrawingRect(messageGroupRowBounds);
+            offsetDescendantRectToMyCoords(messageGroupLeadRow, messageGroupRowBounds);
+            int start = Math.max(0, Math.min(height, messageGroupRowBounds.bottom));
+            return start + Math.round((height - start) * messageGroupReveal);
         }
 
         private ValueAnimator messageGroupAnimation(float target) {
@@ -749,6 +770,7 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         private void drawPopupContents(Canvas canvas, boolean split, float reactionsEnterProgress) {
+            final int revealBottom = messageGroupRevealBottom(split);
             if (backgroundDrawable != null) {
                 int gapStartY = split ? sectionBreak.getTop() : this.gapStartY;
                 int start = gapStartY - (scrollView == null ? 0 : scrollView.getScrollY());
@@ -785,7 +807,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                         AndroidUtilities.rectTmp2.set(left, (int) (height * (1.0f - backScaleY)), left + scaledWidth, height);
                     } else {
                         if (start > -dp(16)) {
-                            int h = (int) (getMeasuredHeight() * backScaleY);
+                            int h = Math.min(getVisibleHeight(), revealBottom);
                             if (a == 0) {
                                 int scaledWidth = (int) (getMeasuredWidth() * backScaleX);
                                 int left = getSwipeBackScaledLeft(scaledWidth);
@@ -864,6 +886,11 @@ public class ActionBarPopupWindow extends PopupWindow {
                 canvas.scale(scale, scale, AndroidUtilities.rectTmp2.right, AndroidUtilities.rectTmp2.top);
                 super.dispatchDraw(canvas);
                 canvas.restore();
+            } else if (revealBottom != Integer.MAX_VALUE) {
+                int save = canvas.save();
+                canvas.clipRect(0, 0, getWidth(), revealBottom);
+                super.dispatchDraw(canvas);
+                canvas.restoreToCount(save);
             } else {
                 super.dispatchDraw(canvas);
             }
@@ -1544,7 +1571,9 @@ public class ActionBarPopupWindow extends PopupWindow {
                     (content.swipeBackLayout == null || content.swipeBackLayout.transitionProgress == 0f)) {
                 // An early Back reverses from what is on screen, not from the finished size.
                 ValueAnimator contract = content.messageGroupAnimation(0f);
-                contract.setInterpolator(CubicBezierInterpolator.EASE_IN);
+                // Move the labels and footer toward the anchor while the window is still opaque.
+                // Keep the independent reaction strip's existing parent fade unchanged.
+                contract.setInterpolator(CubicBezierInterpolator.EASE_OUT);
                 windowAnimatorSet.playTogether(contract,
                         ObjectAnimator.ofFloat(viewGroup, View.TRANSLATION_Y, viewGroup.getTranslationY() - dp(5)),
                         ObjectAnimator.ofFloat(viewGroup, View.ALPHA, 0f));

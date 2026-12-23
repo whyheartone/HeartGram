@@ -1,8 +1,14 @@
 package com.exteragram.messenger.player.ui;
 
+import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.Typeface;
 import android.os.Build;
 import android.text.Layout;
+import android.text.Spannable;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.LineHeightSpan;
 import android.text.StaticLayout;
 import android.text.TextUtils;
 import android.widget.TextView;
@@ -14,6 +20,37 @@ public final class PlayerLineMetrics {
     public static void configure(TextView label) {
         label.setIncludeFontPadding(false);
         if (Build.VERSION.SDK_INT >= 28) label.setFallbackLineSpacing(true);
+    }
+
+    /** Keep the normal single-line reference baseline when a substituted prefix reserves
+     * unrelated glyph extrema. Do not cap the shaped ascent/descent or change the glyphs. */
+    public static CharSequence playerLabel(CharSequence content, int prefixLength, Paint base, Typeface face) {
+        if (face == null || prefixLength <= 0 || prefixLength > content.length()
+                || app.heartgram.settings.FontLibrary.face(400, false) == null) return content;
+        final Paint styled = new Paint(base);
+        styled.setTypeface(face);
+        final Paint.FontMetricsInt actual = styled.getFontMetricsInt();
+        final Paint reference = new Paint(base);
+        reference.setTypeface(Typeface.DEFAULT);
+        final Paint.FontMetricsInt ref = reference.getFontMetricsInt();
+        if (actual.ascent - actual.top + actual.bottom - actual.descent
+                <= ref.ascent - ref.top + ref.bottom - ref.descent) return content;
+
+        // Test the two runs with their real faces; unusual marks and tall fallback keep full padding.
+        final String text = content.toString();
+        final Rect ink = new Rect();
+        styled.getTextBounds(text, 0, prefixLength, ink);
+        if (ink.top < actual.ascent || ink.bottom > actual.descent) return content;
+        if (prefixLength < text.length()) {
+            reference.getTextBounds(text, prefixLength, text.length(), ink);
+            if (ink.top < ref.ascent || ink.bottom > ref.descent) return content;
+        }
+        final Spannable result = content instanceof Spannable ? (Spannable) content : new SpannableString(content);
+        result.setSpan((LineHeightSpan) (value, start, end, startY, v, fm) -> {
+            fm.top = Math.min(fm.ascent, ref.top);
+            fm.bottom = Math.max(fm.descent, ref.bottom);
+        }, 0, content.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return result;
     }
 
     /** Called on metadata change, not per progress tick or animation frame. */

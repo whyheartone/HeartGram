@@ -90,7 +90,6 @@ import tw.nekomimi.nekogram.llm.utils.ModelUtil;
 import tw.nekomimi.nekogram.llm.utils.UrlNormalizer;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
-import tw.nekomimi.nekogram.ui.PopupBuilder;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -297,7 +296,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
     }
 
     private void showProviderSelectionPopup(View view, ConfigItem configItem, Runnable onSelected) {
-        PopupBuilder builder = new PopupBuilder(view);
+        int selected = -1;
         List<ProviderInfo> filteredProviders = new ArrayList<>();
         for (ProviderInfo provider : ProviderInfo.PROVIDERS) {
             if (configItem == NaConfig.INSTANCE.getArticleTranslationProvider() && provider.providerConstant == Translator.providerLLMTranslator) {
@@ -308,13 +307,12 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
         String[] itemNames = new String[filteredProviders.size()];
         for (int i = 0; i < filteredProviders.size(); i++) {
             itemNames[i] = getString(filteredProviders.get(i).nameResId);
+            if (filteredProviders.get(i).providerConstant == configItem.Int()) selected = i;
         }
-        builder.setItems(itemNames, (i, __) -> {
+        app.exteraless.appearance.GlassMenuHelper.showChoices(this, view, itemNames, selected, i -> {
             configItem.setConfigInt(filteredProviders.get(i).providerConstant);
             onSelected.run();
-            return Unit.INSTANCE;
-        });
-        builder.show();
+        }, false);
     }
 
     public static String getProviderName(int providerConstant) {

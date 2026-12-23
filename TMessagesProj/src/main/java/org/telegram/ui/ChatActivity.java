@@ -897,6 +897,7 @@ public class ChatActivity extends BaseFragment implements
     public String quickReplyShortcut;
     private int chatMode;
     private int scheduledMessagesCount = -1;
+    private long scheduledProbeDialogId;
     public boolean isSubscriberSuggestions;
 
     private String reportTitle;
@@ -3768,6 +3769,7 @@ public class ChatActivity extends BaseFragment implements
             return;
         }
         firstMessagesLoaded = true;
+        scheduledProbeDialogId = 0;
         final Runnable load = () -> {
             waitingForLoad.add(lastLoadIndex);
             if (chatMode == MODE_SEARCH) {
@@ -3790,6 +3792,7 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
             if ((chatMode == 0 || chatMode == MODE_SAVED && getSavedDialogId() == getUserConfig().getClientUserId()) && (!isThreadChat() || isTopic)) {
+                scheduledProbeDialogId = dialog_id;
                 waitingForLoad.add(lastLoadIndex);
                 getMessagesController().loadMessages(dialog_id, mergeDialogId, false, 1, 0, 0, true, 0, classGuid, 2, 0, MODE_SCHEDULED, chatMode == MODE_SAVED ? 0 : threadMessageId, replyMaxReadId, lastLoadIndex++, isTopic);
             }
@@ -27786,8 +27789,13 @@ public class ChatActivity extends BaseFragment implements
                         scheduledMessagesCount = dialogCount;
                         updateScheduledInterface(openAnimationEnded);
                     }
-//                    waitingForLoad.add(lastLoadIndex);
-//                    getMessagesController().loadMessages(dialog_id, mergeDialogId, false, 1, 0, 0, true, 0, classGuid, 2, 0, MODE_SCHEDULED, threadMessageId, replyMaxReadId, lastLoadIndex++, isTopic);
+                    // A storage change is peer-wide, not a count for the open topic. Re-read the
+                    // committed snapshot and let messagesDidLoad apply the existing topic filter.
+                    // Controller probe notifications (fromCache=false) must not enqueue another read.
+                    if (fromCache && dialogCount > 0 && did == scheduledProbeDialogId) {
+                        waitingForLoad.add(lastLoadIndex);
+                        getMessagesController().loadMessages(dialog_id, mergeDialogId, false, 1, 0, 0, true, 0, classGuid, 2, 0, MODE_SCHEDULED, threadMessageId, replyMaxReadId, lastLoadIndex++, isTopic);
+                    }
                 }
             }
         } else if (id == NotificationCenter.diceStickersDidLoad) {
@@ -35014,6 +35022,10 @@ public class ChatActivity extends BaseFragment implements
     }
 
     public static CharSequence getMessageCaption(MessageObject messageObject, MessageObject.GroupedMessages group, int[] msgId) {
+        return getMessageCaption(messageObject, group, msgId, false);
+    }
+
+    private static CharSequence getMessageCaption(MessageObject messageObject, MessageObject.GroupedMessages group, int[] msgId, boolean forCopy) {
         if (messageObject == null) {
             return null;
         }
@@ -35025,7 +35037,7 @@ public class ChatActivity extends BaseFragment implements
             return messageObject.getVoiceTranscription();
         }
         if (messageObject.caption != null) {
-            return messageObject.caption;
+            return forCopy ? messageObject.textForClipboard(messageObject.caption) : messageObject.caption;
         }
         if (group == null) {
             return null;
@@ -35037,7 +35049,7 @@ public class ChatActivity extends BaseFragment implements
                 if (caption != null) {
                     return null;
                 }
-                caption = message.caption;
+                caption = forCopy ? message.textForClipboard(message.caption) : message.caption;
                 if (msgId != null) {
                     msgId[0] = message.getId();
                 }
@@ -37878,9 +37890,9 @@ public class ChatActivity extends BaseFragment implements
         if (!TextUtils.isEmpty(restrictionReason)) {
             str.append(restrictionReason);
         } else if (messageObject.caption != null) {
-            str.append(messageObject.caption);
+            str.append(messageObject.textForClipboard(messageObject.caption));
         } else {
-            str.append(messageObject.messageText);
+            str.append(messageObject.textForClipboard(messageObject.messageText));
         }
         return str;
     }
@@ -38222,7 +38234,7 @@ public class ChatActivity extends BaseFragment implements
                     caption = MessageObject.replaceAnimatedEmoji(caption, textWithEntities.entities, Theme.chat_msgTextPaint.getFontMetricsInt(), false);
                     AndroidUtilities.addToClipboard(caption);
                 } else {
-                    CharSequence caption = getMessageCaption(selectedObject, selectedObjectGroup);
+                    CharSequence caption = getMessageCaption(selectedObject, selectedObjectGroup, null, true);
                     if (caption != null) {
                         AndroidUtilities.addToClipboard(caption);
                     } else {

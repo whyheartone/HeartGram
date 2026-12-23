@@ -8074,6 +8074,10 @@ public class MessageObject {
             return 0;
         }
         int width = AndroidUtilities.displaySize.x - dp(this.needDrawAvatar() ? 147 : 95);
+        if (TextLayoutBlocks.canTrimPlainMediaText(this, voiceTranscription, Theme.chat_msgTextPaint)) {
+            return makeStaticLayout(voiceTranscription, Theme.chat_msgTextPaint, width, 1f, 0f, true,
+                    Layout.Alignment.ALIGN_NORMAL, true).getHeight();
+        }
         StaticLayout captionLayout;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             captionLayout = StaticLayout.Builder.obtain(voiceTranscription, 0, voiceTranscription.length(), Theme.chat_msgTextPaint, width)
@@ -8547,6 +8551,43 @@ public class MessageObject {
         }
         return messageOwner.entities;*/
         return MessageHelper.getEntitiesForText(this, messageText, summarized);
+    }
+
+    /** The layout may omit emoji spans (unlaid-out messages and the display budget).
+     * Restore only explicit entities from the very same visible, untransformed message.
+     * Never rewrite the on-screen text or infer a document from its Unicode fallback. */
+    public CharSequence textForClipboard(CharSequence visible) {
+        if (visible == null || messageOwner == null || isRestrictedMessage || translated || summarized
+                || messageOwner.translated || messageOwner.rich_message != null || messageOwner.action != null
+                || isVoiceTranscriptionOpen()
+                || type == TYPE_STORY || hasExtendedMedia() || messageOwner.entities == null
+                || messageOwner.entities.isEmpty() || !TextUtils.equals(visible, messageOwner.message)) {
+            return visible;
+        }
+        SpannableStringBuilder copy = null;
+        Spanned styled = visible instanceof Spanned ? (Spanned) visible : null;
+        for (TLRPC.MessageEntity raw : messageOwner.entities) {
+            if (!(raw instanceof TLRPC.TL_messageEntityCustomEmoji)) continue;
+            TLRPC.TL_messageEntityCustomEmoji entity = (TLRPC.TL_messageEntityCustomEmoji) raw;
+            int start = entity.offset, length = entity.length;
+            long id = entity.document_id != 0 ? entity.document_id : entity.document != null ? entity.document.id : 0;
+            if (entity.local || id == 0 || start < 0 || length <= 0 || start > visible.length() - length) continue;
+            int end = start + length;
+            // Never replace an actual visible custom emoji or stack duplicate entities.
+            boolean hasCustom = false;
+            if (styled != null) {
+                for (AnimatedEmojiSpan span : styled.getSpans(start, end, AnimatedEmojiSpan.class)) {
+                    if (!span.standard) { hasCustom = true; break; }
+                }
+            }
+            if (hasCustom) continue;
+            if (copy == null) {
+                copy = new SpannableStringBuilder(visible);
+                styled = copy;
+            }
+            copy.setSpan(new AnimatedEmojiSpan(id, null), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return copy == null ? visible : copy;
     }
 
     public Spannable replaceAnimatedEmoji(CharSequence text, Paint.FontMetricsInt fontMetricsInt) {
@@ -9825,11 +9866,17 @@ public class MessageObject {
             }
         }
 
-        private static boolean canTrimPlainMediaCaption(MessageObject message, CharSequence text, TextPaint paint) {
-            // Other users of TextLayoutBlocks (polls, transcription, previews, rich spans)
-            // have their own vertical geometry. Do not change their layout.
-            if (message == null || (message.type != TYPE_PHOTO && message.type != TYPE_VIDEO)
-                    || message.preview || message.previewForward || message.isRepostPreview || message.isVoiceTranscriptionOpen()
+        private static boolean canTrimPlainMediaText(MessageObject message, CharSequence text, TextPaint paint) {
+            if (message == null) return false;
+            final boolean transcription = message.isVoiceTranscriptionOpen();
+            if (transcription) {
+                if ((message.type != TYPE_ROUND_VIDEO && message.type != TYPE_VOICE) ||
+                        message.messageOwner == null || !message.messageOwner.voiceTranscriptionFinal) return false;
+            } else if (message.type != TYPE_PHOTO && message.type != TYPE_VIDEO) {
+                return false;
+            }
+            // Rich, in-progress, unusually tall and preview text retain their original layout.
+            if (message.preview || message.previewForward || message.isRepostPreview
                     || paint != Theme.chat_msgTextPaint || paint.getTypeface() == null || text.length() == 0
                     || (text instanceof Spanned && ((Spanned) text).getSpans(0, text.length(), Object.class).length != 0)) {
                 return false;
@@ -9885,7 +9932,7 @@ public class MessageObject {
                 width -= AndroidUtilities.dp(15);
             }
 
-            final boolean trimPlainCaption = canTrimPlainMediaCaption(messageObject, text, textPaint);
+            final boolean trimPlainCaption = canTrimPlainMediaText(messageObject, text, textPaint);
             final boolean simpleBreak = messageObject != null && messageObject.isVoiceTranscriptionOpen();
             int textLayoutOriginalWidth;
             try {

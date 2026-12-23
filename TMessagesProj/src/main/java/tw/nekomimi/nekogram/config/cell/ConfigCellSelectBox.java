@@ -10,10 +10,8 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.messenger.FileLog;
 import org.telegram.ui.Cells.TextSettingsCell;
 
-import kotlin.Unit;
 import tw.nekomimi.nekogram.config.CellGroup;
 import tw.nekomimi.nekogram.config.ConfigItem;
-import tw.nekomimi.nekogram.ui.PopupBuilder;
 
 // TextSettingsCell, select from a list
 // Can be used without select list（custom）
@@ -84,13 +82,12 @@ public class ConfigCellSelectBox extends AbstractConfigCell implements WithBindC
         }
 
         Context context = cellGroup.thisFragment.getParentActivity();
-        if (context == null) {
+        if (context == null || selectList == null || selectList.length == 0) {
             return;
         }
 
-        PopupBuilder builder = new PopupBuilder(view);
-
-        builder.setItems(this.selectList, (i, __) -> {
+        app.exteraless.appearance.GlassMenuHelper.showChoices(cellGroup.thisFragment, view, selectList,
+                getSelectedIndex(bindConfig.Int()), i -> {
             int selectedValue = getSelectedValue(i);
             bindConfig.setConfigInt(selectedValue);
 
@@ -101,11 +98,7 @@ public class ConfigCellSelectBox extends AbstractConfigCell implements WithBindC
 
             cellGroup.runCallback(bindConfig.getKey(), selectedValue);
 
-            return Unit.INSTANCE;
-        });
-        builder.show();
-
-
+        }, false);
     }
 
     private int getSelectedIndex(int value) {

@@ -435,6 +435,12 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
     public void setSubtext(CharSequence text) {
         if (subtextView == null) {
             subtextView = new TextView(getContext());
+            // The row title already uses the selected app face. Keep the system
+            // subtitle unchanged when there is no custom family.
+            final android.graphics.Typeface custom = app.heartgram.settings.FontLibrary.face(400, false);
+            if (custom != null) {
+                subtextView.setTypeface(custom);
+            }
             subtextView.setLines(1);
             subtextView.setSingleLine(true);
             subtextView.setGravity(Gravity.LEFT);

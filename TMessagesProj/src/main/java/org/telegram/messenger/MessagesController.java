@@ -350,7 +350,9 @@ public class MessagesController extends BaseController implements NotificationCe
     private HashMap<String, ArrayList<MessageObject>> reloadingSavedWebpages = new HashMap<>();
     private LongSparseArray<ArrayList<MessageObject>> reloadingSavedWebpagesPending = new LongSparseArray<>();
 
-    private LongSparseArray<Long> lastScheduledServerQueryTime = new LongSparseArray<>();
+    // Read on storage/stage queues, confirmed on the network callback, reset on UI.
+    private final ConcurrentHashMap<Long, Long> lastScheduledServerQueryTime = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, Object> pendingScheduledProbes = new ConcurrentHashMap<>();
     private LongSparseArray<Long> lastQuickReplyServerQueryTime = new LongSparseArray<>();
     private LongSparseArray<Long> lastWelcomeMessagesServerQueryTime = new LongSparseArray<>();
     private LongSparseArray<Long> lastSavedServerQueryTime = new LongSparseArray<>();
@@ -1059,6 +1061,7 @@ public class MessagesController extends BaseController implements NotificationCe
     public void clearQueryTime() {
         lastServerQueryTime.clear();
         lastScheduledServerQueryTime.clear();
+        pendingScheduledProbes.clear();
         lastQuickReplyServerQueryTime.clear();
         lastWelcomeMessagesServerQueryTime.clear();
         lastSavedServerQueryTime.clear();
@@ -4512,6 +4515,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
 
         lastScheduledServerQueryTime.clear();
+        pendingScheduledProbes.clear();
         lastQuickReplyServerQueryTime.clear();
         lastWelcomeMessagesServerQueryTime.clear();
         lastSavedServerQueryTime.clear();
@@ -10044,7 +10048,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                 });
                 getConnectionsManager().bindRequestToGuid(reqId, classGuid);
-            } else if (threadMessageId != 0) {
+            } else if (threadMessageId != 0 && !(isTopic && mode == ChatActivity.MODE_SCHEDULED)) {
                 if (mode == ChatActivity.MODE_SAVED || ChatObject.isMonoForum(chat)) {
                     TLRPC.TL_messages_getSavedHistory req = new TLRPC.TL_messages_getSavedHistory();
                     req.peer = getInputPeer(threadMessageId);
@@ -10171,16 +10175,27 @@ public class MessagesController extends BaseController implements NotificationCe
                 final TLRPC.TL_messages_getScheduledHistory req = new TLRPC.TL_messages_getScheduledHistory();
                 req.peer = getInputPeer(dialogId);
                 req.hash = hash;
+                // Overlapping composer probes belong to different views. Only the newest may
+                // publish a peer snapshot (including an empty one) after a quick reopen.
+                final Object probe = count == 1 ? new Object() : null;
+                if (probe != null) {
+                    pendingScheduledProbes.put(dialogId, probe);
+                }
                 int reqId = getConnectionsManager().sendRequest(req, (response, error) -> {
+                    if (probe != null && !pendingScheduledProbes.remove(dialogId, probe)) {
+                        return;
+                    }
                     if (response != null) {
                         TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
                         if (res instanceof TLRPC.TL_messages_messagesNotModified) {
+                            lastScheduledServerQueryTime.put(dialogId, SystemClock.elapsedRealtime());
                             return;
                         }
                         if (app.exteraless.chats.ScheduledGuard.stale(currentAccount, dialogId, res)) {
-                            AndroidUtilities.runOnUIThread(() -> lastScheduledServerQueryTime.remove(dialogId));
+                            lastScheduledServerQueryTime.remove(dialogId);
                             return;
                         }
+                        lastScheduledServerQueryTime.put(dialogId, SystemClock.elapsedRealtime());
                         int mid = max_id;
                         if (offset_date != 0 && !res.messages.isEmpty()) {
                             mid = res.messages.get(res.messages.size() - 1).id;
@@ -10456,7 +10471,8 @@ public class MessagesController extends BaseController implements NotificationCe
             chatsDict.put(c.id, c);
         }
         if (mode == ChatActivity.MODE_SCHEDULED) {
-            reload = ((SystemClock.elapsedRealtime() - lastScheduledServerQueryTime.get(dialogId, 0L)) > 60 * 1000);
+            Long lastChecked = lastScheduledServerQueryTime.get(dialogId);
+            reload = lastChecked == null || SystemClock.elapsedRealtime() - lastChecked > 60_000L;
         } else if (mode == ChatActivity.MODE_QUICK_REPLIES) {
             reload = ((SystemClock.elapsedRealtime() - lastQuickReplyServerQueryTime.get(threadMessageId, 0L)) > 60 * 1000);
         } else if (mode == ChatActivity.MODE_WELCOME_MESSAGES) {
@@ -10467,9 +10483,8 @@ public class MessagesController extends BaseController implements NotificationCe
             reload = resCount == 0 && (!isInitialLoading || (SystemClock.elapsedRealtime() - lastServerQueryTime.get(dialogId, 0L)) > 60 * 1000 || (isCache && isTopic));
         }
         if (!DialogObject.isEncryptedDialog(dialogId) && isCache && reload) {
-            if (mode == ChatActivity.MODE_SCHEDULED) {
-                lastScheduledServerQueryTime.put(dialogId, SystemClock.elapsedRealtime());
-            } else if (mode == ChatActivity.MODE_QUICK_REPLIES) {
+            // Starting a guid-bound request is not a cache confirmation: it may fail or be cancelled.
+            if (mode == ChatActivity.MODE_QUICK_REPLIES) {
                 lastQuickReplyServerQueryTime.put(threadMessageId, SystemClock.elapsedRealtime());
             } else if (mode == ChatActivity.MODE_WELCOME_MESSAGES) {
                 lastWelcomeMessagesServerQueryTime.put(dialogId, SystemClock.elapsedRealtime());

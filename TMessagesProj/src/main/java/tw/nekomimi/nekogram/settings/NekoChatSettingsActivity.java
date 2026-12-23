@@ -37,7 +37,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import kotlin.Unit;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.config.CellGroup;
 import tw.nekomimi.nekogram.config.cell.AbstractConfigCell;
@@ -54,7 +53,6 @@ import tw.nekomimi.nekogram.config.cell.ConfigCellTextInput;
 import tw.nekomimi.nekogram.helpers.ChatsHelper;
 import tw.nekomimi.nekogram.helpers.TranscribeHelper;
 import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
-import tw.nekomimi.nekogram.ui.PopupBuilder;
 import tw.nekomimi.nekogram.ui.cells.EmojiSetCell;
 import tw.nekomimi.nekogram.ui.cells.StickerSizePreviewMessagesCell;
 import xyz.nextalone.nagram.NaConfig;
@@ -441,13 +439,11 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
                     .filter(i -> i <= getMessagesController().maxRecentStickersCount)
                     .mapToObj(String::valueOf)
                     .collect(Collectors.toList());
-            PopupBuilder builder = new PopupBuilder(view);
-            builder.setItems(types, (i, str) -> {
-                NekoConfig.maxRecentStickerCount.setConfigInt(Integer.parseInt(str.toString()));
+            app.exteraless.appearance.GlassMenuHelper.showChoices(this, view, types.toArray(new String[0]),
+                    types.indexOf(String.valueOf(NekoConfig.maxRecentStickerCount.Int())), i -> {
+                NekoConfig.maxRecentStickerCount.setConfigInt(Integer.parseInt(types.get(i)));
                 listAdapter.notifyItemChanged(position);
-                return Unit.INSTANCE;
-            });
-            builder.show();
+            }, false);
         } else if (position == cellGroup.rows.indexOf(doubleTapActionRow) || position == cellGroup.rows.indexOf(doubleTapActionOutRow)) {
             ArrayList<String> arrayList = new ArrayList<>();
             ArrayList<Integer> types = new ArrayList<>();
@@ -477,17 +473,16 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
             }
             arrayList.add(getString(R.string.Delete));
             types.add(DoubleTap.DOUBLE_TAP_ACTION_DELETE);
-            PopupBuilder builder = new PopupBuilder(view);
-            builder.setItems(arrayList, (i, str) -> {
+            int current = position == cellGroup.rows.indexOf(doubleTapActionRow)
+                    ? NaConfig.INSTANCE.getDoubleTapAction().Int() : NaConfig.INSTANCE.getDoubleTapActionOut().Int();
+            app.exteraless.appearance.GlassMenuHelper.showChoices(this, view, arrayList.toArray(new String[0]), types.indexOf(current), i -> {
                 if (position == cellGroup.rows.indexOf(doubleTapActionRow)) {
                     NaConfig.INSTANCE.getDoubleTapAction().setConfigInt(types.get(i));
                 } else {
                     NaConfig.INSTANCE.getDoubleTapActionOut().setConfigInt(types.get(i));
                 }
                 listAdapter.notifyItemChanged(position);
-                return Unit.INSTANCE;
-            });
-            builder.show();
+            }, false);
         } else if (position == cellGroup.rows.indexOf(emojiSetsRow)) {
             presentFragment(new NekoEmojiSettingsActivity());
         } else if (position == cellGroup.rows.indexOf(transcribeProviderCfCredentialsRow)) {

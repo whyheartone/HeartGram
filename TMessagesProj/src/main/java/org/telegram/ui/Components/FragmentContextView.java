@@ -2109,8 +2109,13 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                     }
                 }
                 TypefaceSpan span = new TypefaceSpan(AndroidUtilities.bold(), 0, getThemedColor(Theme.key_inappPlayerPerformer));
-                stringBuilder.setSpan(span, 0, messageObject.getMusicAuthor().length(), Spanned.SPAN_INCLUSIVE_INCLUSIVE);
-                titleTextView.setText(stringBuilder, !create && wasVisible && isMusic);
+                final int authorLength = messageObject.getMusicAuthor().length();
+                stringBuilder.setSpan(span, 0, authorLength, Spanned.SPAN_INCLUSIVE_INCLUSIVE);
+                // Voice/round labels use a custom sender span over the default-face timestamp.
+                final CharSequence label = isMusic ? stringBuilder :
+                        com.exteragram.messenger.player.ui.PlayerLineMetrics.playerLabel(stringBuilder,
+                                authorLength, titleTextView.getTextView().getPaint(), span.getTypeface());
+                titleTextView.setText(label, !create && wasVisible && isMusic);
             }
             if (miniPlayer != null) {
                 miniPlayer.bind(messageObject, !create && wasVisible);

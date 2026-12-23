@@ -63,7 +63,8 @@ public class SpeedIconDrawable extends Drawable implements Drawable.Callback {
         String text = formatNumber(value) + "X";
         if (!animated || !TextUtils.equals(textDrawable.getText(), text)) {
             textDrawable.cancelAnimation();
-            textDrawable.setText(text, animated);
+            textDrawable.setText(com.exteragram.messenger.player.ui.PlayerLineMetrics.playerLabel(text,
+                    text.length(), textDrawable.getPaint(), textDrawable.getPaint().getTypeface()), animated);
             invalidateSelf();
         }
     }

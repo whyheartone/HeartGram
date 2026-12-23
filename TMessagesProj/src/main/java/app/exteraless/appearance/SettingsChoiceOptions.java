@@ -72,6 +72,13 @@ public final class SettingsChoiceOptions extends ItemOptions {
         final boolean blur = glass && GlassMenuHelper.blurAvailable(screen.getCurrentAccount(), screen.getResourceProvider());
         final int[] loc = new int[2], origin = new int[2];
         Overlay menu = new Overlay(screen, row, blur ? c -> {
+            // The list paints glyphs and cards, but section headers/gaps need not paint their background.
+            // Blur the same opaque scene the eye sees; otherwise the unblurred letters underneath survive
+            // source-over compositing. Do not invent a fill on deliberately translucent fragment surfaces.
+            if (root.getBackground() instanceof android.graphics.drawable.ColorDrawable background
+                    && android.graphics.Color.alpha(background.getColor()) == 255) {
+                c.drawColor(background.getColor());
+            }
             owner.getLocationInWindow(loc);
             root.getLocationInWindow(origin);
             final int save = c.save();

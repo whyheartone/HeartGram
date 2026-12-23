@@ -176,7 +176,7 @@ public class IconPacksActivity extends BaseNekoSettingsActivity {
             // IconsResources кэширует выбранный набор до перезапуска процесса
             showRestartHint();
         } else if (position == sendButtonRow) {
-            showSendButtonSelector();
+            showSendButtonSelector(view);
         } else if (position == enableRow) {
             boolean value = IconPacksConfig.enabled.toggleConfigBool();
             if (view instanceof TextCheckCell) {
@@ -603,7 +603,7 @@ public class IconPacksActivity extends BaseNekoSettingsActivity {
         return app.heartgram.HeartGramLabels.tr("Официальный Telegram", "Official Telegram");
     }
 
-    private void showSendButtonSelector() {
+    private void showSendButtonSelector(View anchor) {
         Activity activity = getParentActivity();
         if (activity == null) {
             return;
@@ -613,16 +613,13 @@ public class IconPacksActivity extends BaseNekoSettingsActivity {
                 sendButtonLabel(1),
                 sendButtonLabel(2)
         };
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
-        builder.setTitle(app.heartgram.HeartGramLabels.tr("Кнопка отправки", "Send button"));
-        builder.setItems(options, (dialog, which) -> {
+        app.exteraless.appearance.GlassMenuHelper.showChoices(this, anchor, options,
+                app.exteraless.appearance.AppearanceConfig.sendButtonIcon(), which -> {
             app.exteraless.appearance.AppearanceConfig.sendButtonIcon.setConfigInt(which);
             if (listAdapter != null && sendButtonRow >= 0) {
                 listAdapter.notifyItemChanged(sendButtonRow);
             }
             org.telegram.messenger.NotificationCenter.getGlobalInstance().postNotificationName(org.telegram.messenger.NotificationCenter.reloadInterface);
-        });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
+        }, false);
     }
 }

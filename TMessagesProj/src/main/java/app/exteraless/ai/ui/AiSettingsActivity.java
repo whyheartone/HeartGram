@@ -191,7 +191,7 @@ public class AiSettingsActivity extends BaseNekoSettingsActivity {
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
         if (position == providerRow) {
-            showProviderSelector();
+            showProviderSelector(view);
         } else if (position == urlRow) {
             showInput(getString(R.string.OEAiUrl), service().getUrl(),
                     InputType.TYPE_TEXT_VARIATION_URI, value -> {
@@ -219,7 +219,7 @@ public class AiSettingsActivity extends BaseNekoSettingsActivity {
                 Browser.openUrl(getParentActivity(), url);
             }
         } else if (position == reasoningRow) {
-            showReasoningSelector();
+            showReasoningSelector(view);
         } else if (position == presetsRow) {
             showPresets();
         } else if (position == testRow) {
@@ -313,48 +313,58 @@ public class AiSettingsActivity extends BaseNekoSettingsActivity {
         super.onFragmentDestroy();
     }
 
-    private void showProviderSelector() {
+    private void showProviderSelector(View anchor) {
         Context context = getParentActivity();
-        if (context == null) {
-            return;
-        }
-        LinearLayout list = new LinearLayout(context);
-        list.setOrientation(LinearLayout.VERTICAL);
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(context, resourcesProvider);
-        builder.setTitle(getString(R.string.OEAiProvider));
-        builder.setView(list);
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        AlertDialog dialog = builder.create();
-
+        if (context == null) return;
+        var menu = app.exteraless.appearance.GlassMenuHelper.newChoiceMenu(this, anchor);
         Provider current = Provider.matching(service().getUrl());
         for (Provider provider : Provider.PRESETS) {
-            list.addView(providerRow(context, provider.getTitle(), provider.getIconUrl(),
-                    provider == current, v -> {
-                        dialog.dismiss();
-                        Service service = service();
-                        service.setUrl(provider.getUrl());
-                        service.setModel(provider.getModel());
-                        store(service);
-                    }), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50));
+            addProviderChoice(menu, context, provider.getTitle(), provider.getIconUrl(), provider == current, () -> {
+                Service service = service();
+                service.setUrl(provider.getUrl());
+                service.setModel(provider.getModel());
+                store(service);
+            });
         }
-        list.addView(providerRow(context, getString(R.string.OEAiProviderCustom), null,
-                current == null, v -> {
-                    dialog.dismiss();
-                    showInput(getString(R.string.OEAiUrl), service().getUrl(),
-                            InputType.TYPE_TEXT_VARIATION_URI, value -> {
-                                Service service = service();
-                                service.setUrl(value);
-                                store(service);
-                            });
-                }), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50));
-
-        showDialog(dialog);
+        addProviderChoice(menu, context, getString(R.string.OEAiProviderCustom), null, current == null, () ->
+                showInput(getString(R.string.OEAiUrl), service().getUrl(), InputType.TYPE_TEXT_VARIATION_URI, value -> {
+                    Service service = service();
+                    service.setUrl(value);
+                    store(service);
+                }));
+        menu.show();
     }
 
-    private View providerRow(Context context, String title, String iconUrl, boolean selected,
-                             View.OnClickListener listener) {
-        return optionRow(context, title, null, iconUrl, selected, listener, null);
+    private void addProviderChoice(org.telegram.ui.Components.ItemOptions menu, Context context, String title,
+                                   String iconUrl, boolean checked, Runnable choose) {
+        // Reserve the native start-icon slot, then reuse the existing branded badge (including its text fallback).
+        menu.add(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT), title, choose);
+        var item = menu.getLast();
+        if (item != null) {
+            View badge = providerBadge(context, title, iconUrl);
+            badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            item.addView(badge, LayoutHelper.createFrame(28, 28, Gravity.CENTER_VERTICAL | Gravity.START, 16, 0, 16, 0));
+        }
+        if (checked) menu.putCheck();
+    }
+
+    private View providerBadge(Context context, String title, String iconUrl) {
+        if (TextUtils.isEmpty(iconUrl)) {
+            TextView letter = new TextView(context);
+            letter.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            letter.setTypeface(AndroidUtilities.bold());
+            letter.setGravity(Gravity.CENTER);
+            letter.setTextColor(getThemedColor(Theme.key_dialogTextBlue));
+            letter.setBackground(Theme.createRoundRectDrawable(dp(9), Theme.multAlpha(
+                    getThemedColor(Theme.key_dialogTextBlue), 0.12f)));
+            letter.setText(TextUtils.isEmpty(title) ? "?" : title.substring(0, 1).toUpperCase());
+            return letter;
+        } else {
+            BackupImageView image = new BackupImageView(context);
+            image.setRoundRadius(dp(9));
+            image.setImage(ImageLocation.getForPath(iconUrl), "60_60", null, null, null);
+            return image;
+        }
     }
 
     private View optionRow(Context context, String title, String subtitle, String iconUrl,
@@ -367,24 +377,8 @@ public class AiSettingsActivity extends BaseNekoSettingsActivity {
         row.setBackground(Theme.getSelectorDrawable(false));
         row.setOnClickListener(listener);
 
-        if (TextUtils.isEmpty(iconUrl)) {
-            TextView letter = new TextView(context);
-            letter.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-            letter.setTypeface(AndroidUtilities.bold());
-            letter.setGravity(Gravity.CENTER);
-            letter.setTextColor(getThemedColor(Theme.key_dialogTextBlue));
-            letter.setBackground(Theme.createRoundRectDrawable(dp(9), Theme.multAlpha(
-                    getThemedColor(Theme.key_dialogTextBlue), 0.12f)));
-            letter.setText(TextUtils.isEmpty(title) ? "?" : title.substring(0, 1).toUpperCase());
-            row.addView(letter, LayoutHelper.createLinear(32, 32, Gravity.CENTER_VERTICAL,
-                    0, 0, 14, 0));
-        } else {
-            BackupImageView image = new BackupImageView(context);
-            image.setRoundRadius(dp(9));
-            image.setImage(ImageLocation.getForPath(iconUrl), "60_60", null, null, null);
-            row.addView(image, LayoutHelper.createLinear(32, 32, Gravity.CENTER_VERTICAL,
-                    0, 0, 14, 0));
-        }
+        row.addView(providerBadge(context, title, iconUrl), LayoutHelper.createLinear(32, 32,
+                Gravity.CENTER_VERTICAL, 0, 0, 14, 0));
 
         LinearLayout texts = new LinearLayout(context);
         texts.setOrientation(LinearLayout.VERTICAL);
@@ -508,7 +502,7 @@ public class AiSettingsActivity extends BaseNekoSettingsActivity {
         return scrollView;
     }
 
-    private void showReasoningSelector() {
+    private void showReasoningSelector(View anchor) {
         Context context = getParentActivity();
         if (context == null) {
             return;
@@ -518,15 +512,11 @@ public class AiSettingsActivity extends BaseNekoSettingsActivity {
                 getString(R.string.OEAiReasoningLow),
                 getString(R.string.OEAiReasoningMedium),
                 getString(R.string.OEAiReasoningHigh)};
-        AlertDialog.Builder builder = new AlertDialog.Builder(context, resourcesProvider);
-        builder.setTitle(getString(R.string.OEAiReasoning));
-        builder.setItems(items, (dialog, which) -> {
+        app.exteraless.appearance.GlassMenuHelper.showChoices(this, anchor, items, service().getReasoningEffort(), which -> {
             Service service = service();
             service.setReasoningEffort(which);
             store(service);
-        });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
+        }, false);
     }
 
     private String reasoningTitle() {

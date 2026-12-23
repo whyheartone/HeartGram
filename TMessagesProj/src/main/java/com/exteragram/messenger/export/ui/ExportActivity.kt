@@ -219,24 +219,6 @@ class ExportActivity @JvmOverloads constructor(
         listView.adapter?.update(true)
     }
 
-    private fun showListDialog(
-        item: UItem,
-        options: Array<CharSequence>,
-        title: String,
-        selectedIndex: Int,
-        onSelected: (Int) -> Unit,
-    ) {
-        val act = parentActivity ?: return
-        val builder = AlertDialog.Builder(act, resourceProvider)
-        builder.setTitle(title)
-        builder.setItems(options) { _, which ->
-            onSelected(which)
-            listView.adapter?.update(true)
-        }
-        builder.setNegativeButton(getString(R.string.Cancel), null)
-        showDialog(builder.create())
-    }
-
     override fun onInsets(left: Int, top: Int, right: Int, bottom: Int) {
         super.onInsets(left, top, right, bottom)
         buttonContainer?.setPadding(0, 0, 0, bottom)
@@ -431,10 +413,11 @@ class ExportActivity @JvmOverloads constructor(
             }
             ExportItem.DATE_FROM -> pickDate(true)
             ExportItem.DATE_TILL -> pickDate(false)
-            ExportItem.FORMAT -> showListDialog(item, formats(), getString(R.string.ExportFormat), settings.format.ordinal) { i ->
+            ExportItem.FORMAT -> app.exteraless.appearance.GlassMenuHelper.showChoices(this, view, formats(), settings.format.ordinal, { i ->
                 settings.format = ExportSettings.Format.entries[i]
                 exportFormat = settings.format
-            }
+                listView.adapter?.update(true)
+            }, false)
             ExportItem.LOCATION -> chooseLocation()
             else -> {}
         }

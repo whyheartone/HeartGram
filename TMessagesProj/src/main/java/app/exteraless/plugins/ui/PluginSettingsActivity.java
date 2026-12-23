@@ -28,7 +28,6 @@ import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Cells.RadioColorCell;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Components.BulletinFactory;
@@ -850,7 +849,7 @@ public class PluginSettingsActivity extends BasePreferencesActivity {
                 break;
             }
             case "selector":
-                showSelectorDialog(row, key);
+                showSelector(view, row, key);
                 break;
             case "input":
                 showInputDialog(row, key, false);
@@ -889,53 +888,22 @@ public class PluginSettingsActivity extends BasePreferencesActivity {
         }
     }
 
-    /**
-     * Выбор из списка — как у exteraGram
-     * ({@code plugins/ui/PluginSettingsActivity.showSelectorDialog}): строки с
-     * радиокнопками и отмеченным текущим значением, а не голый список.
-     */
-    private void showSelectorDialog(JSONObject item, String key) {
-        Activity activity = getParentActivity();
+    private void showSelector(View anchor, JSONObject item, String key) {
         JSONArray options = item.optJSONArray("items");
-        if (activity == null || options == null) {
-            return;
-        }
-        int selected = item.optInt("value");
-        LinearLayout content = new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);
-        final AlertDialog[] dialog = new AlertDialog[1];
-        for (int i = 0; i < options.length(); i++) {
-            final int index = i;
-            RadioColorCell cell = new RadioColorCell(activity);
-            cell.setPadding(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(4), 0);
-            cell.setCheckColor(Theme.getColor(Theme.key_radioBackground),
-                    Theme.getColor(Theme.key_dialogRadioBackgroundChecked));
-            cell.setTextAndValue(options.optString(i), selected == i);
-            cell.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 2));
-            cell.setOnClickListener(v -> {
-                if (dialog[0] != null) {
-                    dialog[0].dismiss();
-                }
-                try {
-                    item.put("value", index);
-                } catch (JSONException ignore) {
-                }
-                if (key != null) {
-                    PluginsController.getInstance().notifySettingChanged(pluginId, key,
-                            String.valueOf(index));
-                    scheduleVisibilityCheck();
-                }
-                refreshItems();
-            });
-            content.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT,
-                    LayoutHelper.WRAP_CONTENT));
-        }
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
-        builder.setTitle(rowTitle(item));
-        builder.setView(content);
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        dialog[0] = builder.create();
-        showDialog(dialog[0]);
+        if (getParentActivity() == null || options == null || options.length() == 0) return;
+        CharSequence[] labels = new CharSequence[options.length()];
+        for (int i = 0; i < labels.length; i++) labels[i] = options.optString(i);
+        app.exteraless.appearance.GlassMenuHelper.showChoices(this, anchor, labels, item.optInt("value"), index -> {
+            try {
+                item.put("value", index);
+            } catch (JSONException ignore) {
+            }
+            if (key != null) {
+                PluginsController.getInstance().notifySettingChanged(pluginId, key, String.valueOf(index));
+                scheduleVisibilityCheck();
+            }
+            refreshItems();
+        }, false);
     }
 
     /**

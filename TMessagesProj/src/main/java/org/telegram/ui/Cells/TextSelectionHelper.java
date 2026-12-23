@@ -2362,7 +2362,22 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
 
         @Override
         protected boolean onCopyOverride() {
-            if (!isRich || selectedView == null || selectedView.getMessageObject() == null) return false;
+            if (selectedView == null || selectedView.getMessageObject() == null) return false;
+            if (!isRich) {
+                if (isDescription || isFactCheck) return false;
+                final CharSequence visible = getText(selectedView, false);
+                final CharSequence restored = selectedView.getMessageObject().textForClipboard(visible);
+                if (visible == restored) return false;
+                // Do not turn a clipped portion of a selected emoji into a complete entity.
+                final Spanned full = (Spanned) restored;
+                final SpannableStringBuilder slice = new SpannableStringBuilder(full, selectionStart, selectionEnd);
+                for (AnimatedEmojiSpan span : slice.getSpans(0, slice.length(), AnimatedEmojiSpan.class)) {
+                    if (full.getSpanStart(span) < selectionStart || full.getSpanEnd(span) > selectionEnd) {
+                        slice.removeSpan(span);
+                    }
+                }
+                return AndroidUtilities.addToClipboard(slice);
+            }
             final RichMessageLayout rich = selectedView.getMessageObject().richLayout;
             if (rich == null || rich.textBlocks.isEmpty()) return false;
             final CharSequence plain = getSelectedText();
