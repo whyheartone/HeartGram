@@ -16,6 +16,11 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.RectF;
+import android.os.Build;
+import android.text.Layout;
+import android.text.Spanned;
+import android.text.style.ReplacementSpan;
 import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -93,8 +98,8 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
         textView.setEllipsize(TextUtils.TruncateAt.END);
         textView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         textView.setTypeface(AndroidUtilities.regular());
-        textView.setIncludeFontPadding(false);
         textView.setPadding(dp(6), dp(2), dp(6), dp(5));
+        new app.heartgram.settings.SettingsTextRhythm(textView);
         addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, horizPadding - 6, 8 - 2, horizPadding - 6, textMultiline ? 27 : 0));
 
         valueTextView = new LinkSpanDrawable.LinksTextView(context, resourcesProvider) {
@@ -126,8 +131,8 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
         valueTextView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         valueTextView.setEllipsize(TextUtils.TruncateAt.END);
         valueTextView.setTypeface(AndroidUtilities.regular());
-        valueTextView.setIncludeFontPadding(false);
         valueTextView.setPadding(0, dp(1), 0, dp(6));
+        new app.heartgram.settings.SettingsTextRhythm(valueTextView);
         if (textMultiline) {
             addView(valueTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), horizPadding, 33 - 1, horizPadding, 10 - 6));
         } else {
@@ -163,8 +168,8 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
         rightValueTextView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         rightValueTextView.setEllipsize(TextUtils.TruncateAt.END);
         rightValueTextView.setTypeface(AndroidUtilities.regular());
-        rightValueTextView.setIncludeFontPadding(false);
         rightValueTextView.setPadding(0, dp(1), 0, dp(6));
+        new app.heartgram.settings.SettingsTextRhythm(rightValueTextView);
         if (textMultiline) {
             addView(rightValueTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT), horizPadding, 33 - 1, horizPadding, 10 - 6));
         } else {
@@ -195,12 +200,69 @@ public class TextDetailCell extends FrameLayout implements Theme.Colorable {
         return super.onTouchEvent(ev);
     }
 
+    private int detailTextOffset;
+
+    // TextView shapes its own runs. Do not truncate their vertical bounds to a Latin sample or
+    // change the selected family, wrapping, line spacing, clickable spans or copyable text.
+    private static long inkBounds(TextView v) {
+        Layout layout = v.getLayout();
+        if (layout == null || v.length() == 0) return 0L;
+        float first = 0, last = layout.getHeight();
+        CharSequence text = v.getText();
+        // Replacement spans draw arbitrary content, and may deliberately be larger than letters.
+        // On unsupported releases or very long labels, reserve the native shaped line boxes instead.
+        if (Build.VERSION.SDK_INT >= 35 && text.length() <= 1024 && (!(text instanceof Spanned spans)
+                || spans.nextSpanTransition(-1, text.length(), ReplacementSpan.class) == text.length())) {
+            RectF ink = layout.computeDrawingBoundingBox();
+            if (!ink.isEmpty()) {
+                first = ink.top;
+                last = ink.bottom;
+            }
+        }
+        int top = v.getCompoundPaddingTop();
+        return ((long) (top + (int) Math.floor(first)) << 32)
+                | ((top + (int) Math.ceil(last)) & 0xffffffffL);
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        super.onMeasure(
-            MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-            multiline ? heightMeasureSpec : MeasureSpec.makeMeasureSpec(dp(60) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY)
-        );
+        int width = MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY);
+        int height = dp(60) + (needDivider ? 1 : 0);
+        super.onMeasure(width, multiline ? heightMeasureSpec : MeasureSpec.makeMeasureSpec(resolveSize(height, heightMeasureSpec), MeasureSpec.EXACTLY));
+        detailTextOffset = 0;
+        if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY || textView.length() == 0) return;
+        int original = getMeasuredHeight();
+        int required = original;
+        LayoutParams tp = (LayoutParams) textView.getLayoutParams();
+        int titleEnd = tp.topMargin + (int) inkBounds(textView);
+        required = Math.max(required, titleEnd + textView.getCompoundPaddingBottom() + tp.bottomMargin);
+        int topAlignedEnd = 0;
+        for (int i = 0; i < 2; i++) {
+            TextView detail = i == 0 ? valueTextView : rightValueTextView;
+            if (detail.getVisibility() != VISIBLE || detail.length() == 0) continue;
+            LayoutParams vp = (LayoutParams) detail.getLayoutParams();
+            long ink = inkBounds(detail);
+            int top = (int) (ink >> 32), bottom = (int) ink;
+            if ((vp.gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.BOTTOM) {
+                required = Math.max(required, titleEnd + dp(1) - top + vp.bottomMargin + detail.getMeasuredHeight());
+            } else {
+                int shift = Math.max(0, titleEnd + dp(1) - (vp.topMargin + top));
+                detailTextOffset = Math.max(detailTextOffset, shift);
+                topAlignedEnd = Math.max(topAlignedEnd, vp.topMargin + bottom + detail.getCompoundPaddingBottom() + vp.bottomMargin);
+            }
+        }
+        required = resolveSize(Math.max(required, topAlignedEnd + detailTextOffset), heightMeasureSpec);
+        detailTextOffset = Math.min(detailTextOffset, Math.max(0, required - topAlignedEnd));
+        if (required > original) super.onMeasure(width, MeasureSpec.makeMeasureSpec(required, MeasureSpec.EXACTLY));
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (detailTextOffset != 0) {
+            valueTextView.offsetTopAndBottom(detailTextOffset);
+            rightValueTextView.offsetTopAndBottom(detailTextOffset);
+        }
     }
 
     public void setTextAndValue(CharSequence text, CharSequence value, boolean divider) {

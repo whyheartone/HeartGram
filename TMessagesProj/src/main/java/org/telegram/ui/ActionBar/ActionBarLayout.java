@@ -4277,6 +4277,30 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         boolean fadeHeaderInPlaceFrom(BaseFragment previous);
     }
 
+    /** This nested screen keeps both the Back arrow and its existing glass in the shared overlay. */
+    public interface SharedGlassBackTransition {}
+
+    private ActionBar sharedBackPlate() {
+        if (AndroidUtilities.isTablet() || !isActionBarInCrossfade()) return null;
+        final BaseFragment front = getLastFragment(), back = getBackgroundFragment();
+        if (!(front instanceof SharedGlassBackTransition) || back == null
+                || front.getBackButtonState() != BackButtonState.BACK || back.getBackButtonState() != BackButtonState.BACK) return null;
+        final ActionBar fg = front.getActionBar(), bg = back.getActionBar();
+        if (fg == null || bg == null || !fg.hasGlassBack() || !bg.hasGlassBack()
+                || fg.getOccupyStatusBar() != bg.getOccupyStatusBar()) return null;
+        // The source is already displayed when a nested screen opens. Switch to the actual
+        // destination's drawable at the end; no resource allocation, timer or competing animator.
+        final ActionBar owner = swipeProgress > 0f ? bg : fg;
+        if (owner.getHeight() > 0) return owner;
+        final ActionBar other = owner == bg ? fg : bg;
+        return other.getHeight() > 0 ? other : null;
+    }
+
+    boolean drawsSharedBackPlate(ActionBar bar) {
+        return sharedBackPlate() != null
+                && (bar == getLastFragment().getActionBar() || bar == getBackgroundFragment().getActionBar());
+    }
+
     private void invalidateActionBars() {
         BaseFragment foregroundFragment = getLastFragment();
         if (foregroundFragment != null && foregroundFragment.getActionBar() != null) {
@@ -4372,6 +4396,12 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 float bgAlpha = 1f - (bgActionBar.getY() / -(bgActionBar.getHeight() - AndroidUtilities.statusBarHeight));
                 float fgAlpha = 1f - (fgActionBar.getY() / -(fgActionBar.getHeight() - AndroidUtilities.statusBarHeight));
                 canvas.saveLayerAlpha(AndroidUtilities.rectTmp, (int) (AndroidUtilities.lerp(bgAlpha, fgAlpha, 1f - swipeProgress) * 0xFF), Canvas.ALL_SAVE_FLAG);
+                final ActionBar backPlate = sharedBackPlate();
+                if (backPlate != null) {
+                    // Same canvas, clip and opacity as the stationary shared Back glyph. The
+                    // two translating fragment bars omit only this plate during this crossfade.
+                    backPlate.drawSharedBackPlate(canvas);
+                }
                 canvas.translate(AndroidUtilities.dp(16 - 0.5f), AndroidUtilities.dp(16) + (fgActionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0));
                 int color = ColorUtils.blendARGB(bgActionBar.getItemsColor(), fgActionBar.getItemsColor(), backDrawableReverse ? swipeProgress : 1f - swipeProgress);
                 menuDrawable.setIconColor(color);

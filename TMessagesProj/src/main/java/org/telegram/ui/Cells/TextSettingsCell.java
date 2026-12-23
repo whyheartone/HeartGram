@@ -81,7 +81,10 @@ public class TextSettingsCell extends FrameLayout {
 
         textView = new TextView(context);
         textView.setTypeface(AndroidUtilities.regular());
-        textView.setIncludeFontPadding(false);
+        final boolean selectedFont = app.heartgram.settings.FontLibrary.face(400, false) != null;
+        // Stock/system use beta20.8 native leading, like the adjacent animated value.
+        // Retain the existing custom-font route; this is not a scaling change.
+        if (selectedFont) textView.setIncludeFontPadding(false);
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         textView.setLines(1);
         textView.setMaxLines(1);
@@ -97,7 +100,7 @@ public class TextSettingsCell extends FrameLayout {
         // Both sides of a plain setting share the same 16dp baseline. Preserve the
         // stock metrics; only imported faces with excessive top/bottom padding
         // need the same unpadded line as the adjacent native label.
-        if (app.heartgram.settings.FontLibrary.face(400, false) != null) {
+        if (selectedFont) {
             Paint.FontMetricsInt fm = textView.getPaint().getFontMetricsInt();
             if (fm.bottom - fm.top > (fm.descent - fm.ascent) * 1.5f) {
                 valueTextView.setIncludeFontPadding(false);

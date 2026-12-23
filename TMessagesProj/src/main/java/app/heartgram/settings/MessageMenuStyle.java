@@ -49,9 +49,10 @@ public enum MessageMenuStyle {
             for (MessageMenuStyle style : values()) if (style.id == id) return style;
             return STANDARD;
         }
-        // Keep pre-existing choices until the user picks a per-message style.
+        // An explicitly saved legacy glass choice also belongs to this menu, not to the global grid.
+        if (AppearanceConfig.glassMessageMenu()) return GLASS;
         if (ChatTiles.menus()) return ChatTiles.menuNoBacking() ? SEPARATE : MATERIAL;
-        return AppearanceConfig.glassMessageMenu() ? GLASS : STANDARD;
+        return STANDARD;
     }
 
     public void select() {

@@ -18,7 +18,7 @@ public class CopyPopupWrapper {
 
     public CopyPopupWrapper(ChatActivity fragment, MessageObject selectedObject, int fromOption, boolean isPrivate, PopupSwipeBackLayout swipeBackLayout, ActionBarMenuItem.ActionBarMenuItemDelegate delegate, Theme.ResourcesProvider resourcesProvider) {
         var context = fragment.getParentActivity();
-        windowLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(context, 0, resourcesProvider, ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK);
+        windowLayout = ActionBarPopupWindow.ActionBarPopupWindowLayout.forSwipeBackPage(context, resourcesProvider, swipeBackLayout);
         windowLayout.setFitItems(true);
 
         if (swipeBackLayout != null) {

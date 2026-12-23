@@ -133,12 +133,9 @@ public class ActionBarPopupWindow extends PopupWindow {
         private final Rect bgPaddings = new Rect();
         private onSizeChangedListener onSizeChangedListener;
         private float reactionsEnterProgress = 1f;
-        private boolean messageGroupMotion, messageGroupClosing;
-        private float messageGroupProgress = 1f;
+        private boolean messageGroupMotion;
+        private float groupX = 1f, groupY = 1f, groupPlateAlpha = 1f, groupInkAlpha = 1f;
         private ValueAnimator messageGroupEnter;
-        private View messageGroupLeadRow;
-        private final Rect messageGroupRowBounds = new Rect();
-        private float messageGroupReveal = 1f;
 
         private PopupSwipeBackLayout swipeBackLayout;
         @Nullable
@@ -184,11 +181,38 @@ public class ActionBarPopupWindow extends PopupWindow {
             this(context, resId, resourcesProvider, 0);
         }
 
-        private final boolean md3Menus;
-        private final boolean noBacking;
+        private boolean md3Menus;
+        private boolean noBacking;
+        private boolean inheritsMenuStyle, inheritedTiles, inheritedSeparate;
+
+        boolean inheritsMenuStyle() { return inheritsMenuStyle; }
+
+        // A plain header submenu can be built before its fragment installs the glass source.
+        // Explicit popup styles (and non-overlay presentations) retain their own choice.
+        void useHeaderMenuGlass(boolean glass) {
+            if (!inheritsMenuStyle) return;
+            if (glass && md3Menus) restoreHeaderRowSelectors(this);
+            md3Menus = !glass && inheritedTiles;
+            noBacking = !glass && inheritedSeparate;
+        }
+
+        private static void restoreHeaderRowSelectors(ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                final View child = group.getChildAt(i);
+                if (child instanceof ActionBarMenuSubItem row) {
+                    if (row.getBackground() instanceof app.heartgram.tiles.ChatTiles.MenuRipple) row.updateBackground();
+                } else if (child instanceof ViewGroup children && !(child instanceof ActionBarPopupWindowLayout)) {
+                    // Independent popup pages resolve their own style.
+                    restoreHeaderRowSelectors(children);
+                }
+            }
+        }
 
         public ActionBarPopupWindowLayout(Context context, int resId, Theme.ResourcesProvider resourcesProvider, int flags) {
             this(context, resId, resourcesProvider, flags, app.heartgram.tiles.ChatTiles.menus(), app.heartgram.tiles.ChatTiles.menuNoBacking());
+            inheritsMenuStyle = true;
+            inheritedTiles = md3Menus;
+            inheritedSeparate = noBacking;
         }
 
         // A message popup can override the general menu style. Keep one style for
@@ -409,6 +433,18 @@ public class ActionBarPopupWindow extends PopupWindow {
             }
         }
 
+        /** The owning popup draws the foreground plate. Only inherit its row style,
+         * never open a second plate or re-read global preferences mid-navigation. */
+        public static ActionBarPopupWindowLayout forSwipeBackPage(Context context,
+                Theme.ResourcesProvider resources, @Nullable PopupSwipeBackLayout host) {
+            if (host != null && host.getParent() instanceof ActionBarPopupWindowLayout owner) {
+                return new ActionBarPopupWindowLayout(context, 0, resources, FLAG_USE_SWIPEBACK,
+                        owner.md3Menus, owner.noBacking);
+            }
+            // These wrappers can also be constructed outside an existing popup.
+            return new ActionBarPopupWindowLayout(context, 0, resources, FLAG_USE_SWIPEBACK);
+        }
+
         public boolean usesMenuTiles() { return md3Menus; }
 
         public boolean hasSeparateTiles() {
@@ -421,8 +457,9 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         public int addViewToSwipeBack(View v) {
-            View page = !(v instanceof ActionBarPopupWindowLayout) && md3Menus
-                    ? app.heartgram.tiles.ChatTiles.wrapSwipeBackPage(v, resourcesProvider, noBacking)
+            View page = !(v instanceof ActionBarPopupWindowLayout) && (md3Menus || inheritedTiles)
+                    ? app.heartgram.tiles.ChatTiles.wrapSwipeBackPage(v, resourcesProvider,
+                            inheritsMenuStyle ? inheritedSeparate : noBacking, this::usesMenuTiles)
                     : v;
             swipeBackLayout.addView(page, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, shownFromBottom ? Gravity.BOTTOM : Gravity.TOP));
             applyItemsOverrides(page);
@@ -649,80 +686,137 @@ public class ActionBarPopupWindow extends PopupWindow {
             if (sectionBreak == null || gapStartY != -1000000) return false;
             int bar = linearLayout.indexOfChild(sectionBreak) + 1;
             if (bar <= 0 || bar >= linearLayout.getChildCount()) return false;
-            int leadRows = 0;
-            for (int i = 0; i < bar - 1; i++) {
-                View row = linearLayout.getChildAt(i);
-                if (!(row instanceof ActionBarMenuSubItem)) continue;
-                // addView primes the independent posted cascade before we know the final groups.
-                row.setAlpha(row.isEnabled() ? 1f : 0.5f);
-                row.setTranslationY(0f);
-                if (row.getVisibility() == VISIBLE && leadRows++ < 2) messageGroupLeadRow = row;
-            }
             messageGroupMotion = true;
-            messageGroupClosing = false;
-            setMessageGroupProgress(0f);
+            advanceGroupEntrance(0f);
             return true;
         }
 
-        private void setMessageGroupProgress(float p) {
-            messageGroupProgress = p;
-            // Back contracts exactly the content already on screen, even during a partial open.
-            if (!messageGroupClosing) {
-                messageGroupReveal = p;
-                updateRevealedRowInk(p);
+        // Two independent step responses share one animation clock. Width grows from
+        // the upper outer corner; no row is remeasured or moved as the height catches up.
+        private static float springStep(float seconds, float period, float damping) {
+            if (seconds <= 0f) return 0f;
+            double omega = 2 * Math.PI / period;
+            double frequency = Math.sqrt(1 - damping * damping);
+            double angle = seconds * omega * frequency;
+            return (float) (1 - Math.exp(-damping * omega * seconds)
+                    * (Math.cos(angle) + damping / frequency * Math.sin(angle)));
+        }
+
+        private static float unit(float value) {
+            return Math.max(0f, Math.min(1f, value));
+        }
+
+        private static float ramp(float value, float low, float high) {
+            float t = unit((value - low) / (high - low));
+            return t * t * (3f - 2f * t);
+        }
+
+        private void advanceGroupEntrance(float ms) {
+            // Terminal values are exact; a time scale of zero is handled by the caller.
+            boolean complete = ms >= 700f;
+            groupX = complete ? 1f : springStep(ms / 1000f, .30f, .78f);
+            groupY = complete ? 1f : springStep((ms - 20f) / 1000f, .34f, .80f);
+            float progress = (groupX + groupY) * .5f;
+            groupPlateAlpha = ramp(progress, 0f, .65f);
+            groupInkAlpha = ramp(progress, .08f, .65f);
+            int visible = 0;
+            final boolean foreground = swipeBackLayout != null && swipeBackLayout.transitionProgress != 0f;
+            int n = linearLayout.getChildCount();
+            for (int k = 0; k < n; k++) {
+                View row = linearLayout.getChildAt(shownFromBottom ? n - 1 - k : k);
+                if (row.getVisibility() != VISIBLE || row == sectionBreak || row instanceof GapView) continue;
+                float t = complete || foreground ? 1f : unit((ms - 22f * visible) / 320f);
+                visible++;
+                float remaining = 1f - t;
+                remaining *= remaining * remaining * remaining * remaining;
+                row.setAlpha((1f - remaining) * (row.isEnabled() ? 1f : .5f));
+                row.setTranslationY(dp(shownFromBottom ? 12 : -12) * remaining);
             }
             invalidate();
         }
 
-        // Leading labels are legible from the first visible surface. Each later label gains
-        // contrast across its own remaining reveal distance, not on another delayed clock.
-        private void updateRevealedRowInk(float p) {
-            if (messageGroupLeadRow == null) return;
-            final int first = linearLayout.indexOfChild(messageGroupLeadRow) + 1;
-            final int endRow = linearLayout.indexOfChild(sectionBreak);
-            if (first <= 0 || first >= endRow) return;
+        // A canvas transform alone does not move hit targets. Hold the geometry for one
+        // gesture and inverse-map its coordinates; never dispatch to still-hidden rows.
+        private android.graphics.Matrix groupTouchMap;
+        private boolean groupTouchActive, groupTouchBlocked;
 
-            final boolean complete = p >= 1f || (swipeBackLayout != null && swipeBackLayout.transitionProgress != 0f);
-            int end = getVisibleHeight();
-            messageGroupRowBounds.set(0, end, 0, end);
-            offsetRectIntoDescendantCoords(linearLayout, messageGroupRowBounds);
-            end = messageGroupRowBounds.bottom;
-            int lead = messageGroupLeadRow.getBottom();
-            float edge = lead + (end - lead) * p;
-            for (int i = first; i < endRow; i++) {
-                View row = linearLayout.getChildAt(i);
-                if (!(row instanceof ActionBarMenuSubItem)) continue;
-                float ink = complete ? 1f : Math.max(0f, Math.min(1f,
-                        (edge - row.getTop()) / Math.max(1, end - row.getTop())));
-                float alpha = ink * (row.isEnabled() ? 1f : 0.5f);
-                if (row.getAlpha() != alpha) row.setAlpha(alpha);
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent event) {
+            final int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                finishGroupTouch();
+                if (messageGroupMotion && messageGroupEnter != null && messageGroupEnter.isRunning()
+                        && (swipeBackLayout == null || swipeBackLayout.transitionProgress == 0f)
+                        && (groupX != 1f || groupY != 1f)) {
+                    final int p = dp(8);
+                    final int w = (int) (getMeasuredWidth() * backScaleX);
+                    final int left = getSwipeBackScaledLeft(w);
+                    final boolean rtl = org.telegram.messenger.LocaleController.isRTL;
+                    final float anchor = rtl ? left + p : left + w - p;
+                    final float edge = anchor + (rtl ? 1f : -1f) * Math.max(0, w - 2 * p) * groupX;
+                    final float y = event.getY(), x = event.getX();
+                    final float sc = Math.max(.3f, groupX);
+                    groupTouchBlocked = groupInkAlpha <= 0f || x < Math.min(anchor, edge) || x > Math.max(anchor, edge)
+                            || y < p || y > p + Math.max(0, getVisibleHeight() - 2 * p) * groupY;
+                    if (!groupTouchBlocked) {
+                        if (groupTouchMap == null) groupTouchMap = new android.graphics.Matrix();
+                        groupTouchMap.setScale(1f / sc, 1f / sc, anchor, p);
+                        groupTouchActive = true;
+                        messageGroupEnter.pause();
+                    }
+                }
+            }
+            if (!groupTouchActive && !groupTouchBlocked) return super.dispatchTouchEvent(event);
+            final boolean terminal = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
+            try {
+                if (groupTouchBlocked) return true;
+                MotionEvent mapped = MotionEvent.obtain(event);
+                try {
+                    mapped.transform(groupTouchMap);
+                    // Own the rest of the stream even if this point was only a gap.
+                    super.dispatchTouchEvent(mapped);
+                    return true;
+                } finally {
+                    mapped.recycle();
+                }
+            } finally {
+                if (terminal) finishGroupTouch();
             }
         }
 
-        private int messageGroupRevealBottom(boolean split) {
-            if (!split || !messageGroupMotion || messageGroupLeadRow == null || messageGroupReveal >= 1f) {
-                return Integer.MAX_VALUE;
-            }
-            final int height = getVisibleHeight();
-            messageGroupLeadRow.getDrawingRect(messageGroupRowBounds);
-            offsetDescendantRectToMyCoords(messageGroupLeadRow, messageGroupRowBounds);
-            int start = Math.max(0, Math.min(height, messageGroupRowBounds.bottom));
-            return start + Math.round((height - start) * messageGroupReveal);
-        }
-
-        private ValueAnimator messageGroupAnimation(float target) {
-            // Keep the already revealed row brightness while the group contracts and fades.
-            messageGroupClosing = target == 0f;
-            ValueAnimator a = ValueAnimator.ofFloat(messageGroupProgress, target);
-            a.addUpdateListener(v -> setMessageGroupProgress((float) v.getAnimatedValue()));
-            return a;
+        private void finishGroupTouch() {
+            if (groupTouchActive && messageGroupEnter != null && messageGroupEnter.isPaused()) messageGroupEnter.resume();
+            groupTouchActive = groupTouchBlocked = false;
         }
 
         public void startMessageGroupMotion() {
-            messageGroupEnter = messageGroupAnimation(1f);
-            messageGroupEnter.setDuration(270L);
-            messageGroupEnter.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+            stopMessageGroupEnter();
+            messageGroupEnter = ValueAnimator.ofFloat(0f, 700f);
+            messageGroupEnter.setDuration(700L);
+            messageGroupEnter.setInterpolator(new android.view.animation.LinearInterpolator());
+            messageGroupEnter.addUpdateListener(a -> advanceGroupEntrance((float) a.getAnimatedValue()));
             messageGroupEnter.start();
+        }
+
+        private ValueAnimator contractMessageGroup() {
+            // Snapshot both axes and opacities, including an early Back in the first
+            // 20ms. Do not start a second row animation or jump to the full-size panel.
+            final float x = groupX, y = groupY, plate = groupPlateAlpha, ink = groupInkAlpha;
+            final float initial = (x + y) * .5f;
+            final float plateBase = ramp(initial, .1f, .95f), inkBase = ramp(initial, .25f, .95f);
+            ValueAnimator clock = ValueAnimator.ofFloat(0f, 200f);
+            clock.setDuration(200L);
+            clock.setInterpolator(new android.view.animation.LinearInterpolator());
+            clock.addUpdateListener(a -> {
+                float ms = (float) a.getAnimatedValue();
+                groupX = x * (1f - ramp(ms, 0f, 170f));
+                groupY = y * (1f - ramp(ms, 0f, 200f));
+                float progress = (groupX + groupY) * .5f;
+                groupPlateAlpha = plate * (plateBase > 0f ? ramp(progress, .1f, .95f) / plateBase : 1f - ms / 200f);
+                groupInkAlpha = ink * (inkBase > 0f ? ramp(progress, .25f, .95f) / inkBase : 1f - ms / 200f);
+                invalidate();
+            });
+            return clock;
         }
 
         private void stopMessageGroupEnter() {
@@ -730,6 +824,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                 messageGroupEnter.cancel();
                 messageGroupEnter = null;
             }
+            groupTouchActive = groupTouchBlocked = false;
         }
 
         private int getSwipeBackScaledLeft(int scaledWidth) {
@@ -761,23 +856,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                     && (swipeBackLayout == null || swipeBackLayout.transitionProgress == 0)
                     && sectionBreak.getHeight() > 0;
             if (split && messageGroupMotion) {
-                // Both the text and the two plates share one stationary upper corner.
-                // Draw the existing split even on the first frame; never resize actual rows.
-                float p = messageGroupProgress;
-                if (p <= 0f) return;
-                if (p < 1f) {
-                    int alpha = Math.min(255, Math.round(255f * p * 3f));
-                    int save = alpha == 255 ? canvas.save() :
-                            canvas.saveLayerAlpha(0f, 0f, getWidth(), getHeight(), alpha);
-                    int width = (int) (getMeasuredWidth() * backScaleX);
-                    int left = getSwipeBackScaledLeft(width);
-                    canvas.scale(0.44f + 0.56f * p, 0.40f + 0.60f * p,
-                            org.telegram.messenger.LocaleController.isRTL ? left : left + width, 0f);
-                    drawPopupContents(canvas, true, 1f);
-                    canvas.restoreToCount(save);
-                    return;
-                }
-                drawPopupContents(canvas, true, 1f);
+                if (groupX > 0f && groupY > 0f) drawPopupContents(canvas, true, 1f);
                 return;
             }
             if (split && reactionsEnterProgress != 1f) {
@@ -799,7 +878,18 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         private void drawPopupContents(Canvas canvas, boolean split, float reactionsEnterProgress) {
-            final int revealBottom = messageGroupRevealBottom(split);
+            final boolean reveal = split && messageGroupMotion
+                    && (groupX != 1f || groupY != 1f || groupPlateAlpha != 1f || groupInkAlpha != 1f);
+            final int inset = dp(8);
+            final int width = (int) (getMeasuredWidth() * backScaleX);
+            final int groupLeft = getSwipeBackScaledLeft(width);
+            final int groupRight = groupLeft + width;
+            final boolean fromLeft = org.telegram.messenger.LocaleController.isRTL;
+            final float innerW = Math.max(0, width - 2 * inset);
+            final float innerH = Math.max(0, getVisibleHeight() - 2 * inset);
+            final int growingWidth = reveal ? Math.round(innerW * groupX) + 2 * inset : width;
+            final int revealBottom = reveal ? Math.round(innerH * groupY) + 2 * inset : Integer.MAX_VALUE;
+            if (reveal && (innerW * groupX < 2f || innerH * groupY < 2f)) return;
             if (backgroundDrawable != null) {
                 int gapStartY = split ? sectionBreak.getTop() : this.gapStartY;
                 int start = gapStartY - (scrollView == null ? 0 : scrollView.getScrollY());
@@ -828,7 +918,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                         canvas.save();
                         canvas.clipRect(0, bgPaddings.top, getMeasuredWidth(), getMeasuredHeight());
                     }
-                    backgroundDrawable.setAlpha(applyAlpha ? backAlpha : 255);
+                    backgroundDrawable.setAlpha(Math.round((applyAlpha ? backAlpha : 255) * (reveal ? groupPlateAlpha : 1f)));
                     if (shownFromBottom) {
                         final int height = getMeasuredHeight();
                         int scaledWidth = (int) (getMeasuredWidth() * backScaleX);
@@ -836,7 +926,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                         AndroidUtilities.rectTmp2.set(left, (int) (height * (1.0f - backScaleY)), left + scaledWidth, height);
                     } else {
                         if (start > -dp(16)) {
-                            int h = Math.min(getVisibleHeight(), revealBottom);
+                            int h = reveal ? revealBottom : getVisibleHeight();
                             if (a == 0) {
                                 int scaledWidth = (int) (getMeasuredWidth() * backScaleX);
                                 int left = getSwipeBackScaledLeft(scaledWidth);
@@ -857,6 +947,10 @@ public class ActionBarPopupWindow extends PopupWindow {
                             int left = getSwipeBackScaledLeft(scaledWidth);
                             AndroidUtilities.rectTmp2.set(left, (gapStartY < 0 ? 0 : -dp(16)), left + scaledWidth, (int) (getMeasuredHeight() * backScaleY) - subtractBackgroundHeight);
                         }
+                    }
+                    if (reveal) {
+                        if (fromLeft) AndroidUtilities.rectTmp2.right = AndroidUtilities.rectTmp2.left + growingWidth;
+                        else AndroidUtilities.rectTmp2.left = AndroidUtilities.rectTmp2.right - growingWidth;
                     }
                     if (reactionsEnterProgress != 1f) {
                         if (rect == null) {
@@ -915,9 +1009,15 @@ public class ActionBarPopupWindow extends PopupWindow {
                 canvas.scale(scale, scale, AndroidUtilities.rectTmp2.right, AndroidUtilities.rectTmp2.top);
                 super.dispatchDraw(canvas);
                 canvas.restore();
-            } else if (revealBottom != Integer.MAX_VALUE) {
+            } else if (reveal) {
                 int save = canvas.save();
-                canvas.clipRect(0, 0, getWidth(), revealBottom);
+                int startX = fromLeft ? groupLeft : groupRight - growingWidth;
+                canvas.clipRect(startX + inset, inset, startX + growingWidth - inset, revealBottom - inset);
+                if (groupInkAlpha < 1f) {
+                    canvas.saveLayerAlpha(startX, 0, startX + growingWidth, revealBottom, Math.round(255f * groupInkAlpha));
+                }
+                float contentScale = Math.max(.3f, groupX);
+                canvas.scale(contentScale, contentScale, fromLeft ? groupLeft + inset : groupRight - inset, inset);
                 super.dispatchDraw(canvas);
                 canvas.restoreToCount(save);
             } else {
@@ -1599,19 +1699,18 @@ public class ActionBarPopupWindow extends PopupWindow {
             } else if (content != null && content.messageGroupMotion &&
                     (content.swipeBackLayout == null || content.swipeBackLayout.transitionProgress == 0f)) {
                 // An early Back reverses from what is on screen, not from the finished size.
-                ValueAnimator contract = content.messageGroupAnimation(0f);
-                // Move the labels and footer toward the anchor while the window is still opaque.
-                // Keep the independent reaction strip's existing parent fade unchanged.
-                contract.setInterpolator(CubicBezierInterpolator.EASE_OUT);
-                windowAnimatorSet.playTogether(contract,
-                        ObjectAnimator.ofFloat(viewGroup, View.TRANSLATION_Y, viewGroup.getTranslationY() - dp(5)));
-                // A bare host contains nothing else to fade. The panel already fades with its
-                // contraction. Keep the existing outer fade for reactions, hints and other layers.
-                if (viewGroup.getChildCount() != 1 || viewGroup.getBackground() != null
-                        || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && viewGroup.getForeground() != null)) {
-                    windowAnimatorSet.play(ObjectAnimator.ofFloat(viewGroup, View.ALPHA, 0f)).with(contract);
+                ValueAnimator contract = content.contractMessageGroup();
+                windowAnimatorSet.play(contract);
+                // Closing the card must not fade its text twice, nor drift its top corner.
+                // Independently fade the reaction strip and any explanatory companions.
+                for (int i = 0; i < viewGroup.getChildCount(); i++) {
+                    View sibling = viewGroup.getChildAt(i);
+                    if (sibling != content) {
+                        ObjectAnimator fade = ObjectAnimator.ofFloat(sibling, View.ALPHA, 0f);
+                        fade.setDuration(contract.getDuration());
+                        windowAnimatorSet.play(fade).with(contract);
+                    }
                 }
-                windowAnimatorSet.setDuration(dismissAnimationDuration);
             } else if (scaleOut) {
                 windowAnimatorSet.playTogether(
                         ObjectAnimator.ofFloat(viewGroup, View.SCALE_Y, 0.8f),

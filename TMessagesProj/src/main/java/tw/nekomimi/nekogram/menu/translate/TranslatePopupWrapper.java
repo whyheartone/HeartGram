@@ -20,7 +20,7 @@ public class TranslatePopupWrapper {
 
     public TranslatePopupWrapper(ChatActivity fragment, PopupSwipeBackLayout swipeBackLayout, ActionBarMenuItem.ActionBarMenuItemDelegate delegate, Theme.ResourcesProvider resourcesProvider) {
         var context = fragment.getParentActivity();
-        windowLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(context, 0, resourcesProvider, ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK);
+        windowLayout = ActionBarPopupWindow.ActionBarPopupWindowLayout.forSwipeBackPage(context, resourcesProvider, swipeBackLayout);
         windowLayout.setFitItems(true);
 
         if (swipeBackLayout != null) {

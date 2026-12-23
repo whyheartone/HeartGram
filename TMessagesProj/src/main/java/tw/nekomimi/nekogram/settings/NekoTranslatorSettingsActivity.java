@@ -94,7 +94,7 @@ import tw.nekomimi.nekogram.utils.AndroidUtil;
 import xyz.nextalone.nagram.NaConfig;
 
 @SuppressLint("NotifyDataSetChanged")
-public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
+public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity implements org.telegram.ui.ActionBar.ActionBarLayout.SharedGlassBackTransition {
 
     @Override
     protected RecyclerListView.SelectionAdapter getListAdapter() {

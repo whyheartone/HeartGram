@@ -14,12 +14,17 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.Path;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.widget.ScrollView;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
@@ -53,7 +58,6 @@ final class MessageMenuPreview extends FrameLayout {
     private final LinearLayout scene;
     private final ImageView wallpaper;
     private Bitmap source;
-    private boolean blurred;
     private int panelColor;
     private int sampleAccount = -1;
     private final ChatMessageCell[] samples = new ChatMessageCell[7];
@@ -62,7 +66,29 @@ final class MessageMenuPreview extends FrameLayout {
     private final LinearLayout conversation;
     private final GlassSourceBitmap sourceGlass = new GlassSourceBitmap();
     private final BlurredBackgroundDrawableViewFactory factory;
-    private boolean capture;
+    private boolean capture, liftBlur;
+    private Drawable sourceDrawable;
+    private final Paint samplePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Rect sampleBounds = new Rect(), plateBounds = new Rect();
+    private final Path plateClip = new Path();
+    private final RectF plateRect = new RectF();
+    private View reactionsPlate, itemsPlate, actionsPlate;
+
+    // The sample is a small chat viewport, not a document whose length changes with
+    // the configured actions. Reserve four standard rows and the grouped action strip.
+    private int viewportHeight() {
+        int wanted = 102 + 48 + 6 + 4 * 52 + 8 + 60 + 14;
+        int screen = getResources().getConfiguration().screenHeightDp;
+        // Even in landscape leave a full press target below the lifted sample and
+        // above the footer. The outer settings list is still free to scroll outside it.
+        int compact = 12 + 48 + 6 + Math.round(60 * Math.max(1f, getResources().getConfiguration().fontScale))
+                + 52 + 16 + 60 + 16 + 4 + 14;
+        return dp(screen > 0 ? Math.min(wanted, Math.max(compact, screen - 112)) : wanted);
+    }
+
+    @Override protected void dispatchSetPressed(boolean pressed) {
+        // RecyclerListView may press its complete row. Only the touched sample control owns that feedback.
+    }
 
     MessageMenuPreview(Context context, Theme.ResourcesProvider resources) {
         super(context);
@@ -70,73 +96,57 @@ final class MessageMenuPreview extends FrameLayout {
         setLayoutParams(new androidx.recyclerview.widget.RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
+        setTag(org.telegram.ui.Components.RecyclerListView.TAG_NOT_SECTION);
         FrameLayout card = new FrameLayout(context) {
             @Override protected void onMeasure(int width, int height) {
-                // The decorative conversation must not set the row height on the first
-                // RecyclerView pass, then collapse when the real menu is laid out.
-                measureChildWithMargins(scene, width, 0, height, 0);
-                setMeasuredDimension(resolveSizeAndState(scene.getMeasuredWidth(), width, 0),
-                        resolveSizeAndState(scene.getMeasuredHeight(), height, 0));
-                backdrop.measure(MeasureSpec.makeMeasureSpec(getMeasuredWidth(), MeasureSpec.EXACTLY),
-                        MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
+                int w = MeasureSpec.getSize(width), h = resolveSize(viewportHeight(), height);
+                setMeasuredDimension(w, h);
+                int exactW = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY);
+                int exactH = MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY);
+                scene.measure(exactW, exactH);
+                backdrop.measure(exactW, exactH);
+            }
+            @Override protected boolean drawChild(Canvas canvas, View child, long time) {
+                if (child == scene) drawSampleBacking(canvas);
+                return super.drawChild(canvas, child, time);
             }
         };
-        addView(card, createFrame(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP, 12, 6, 12, 8));
-        int base = color(Theme.key_windowBackgroundGray);
-        GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.TR_BL, new int[] {
-                ColorUtils.blendARGB(base, color(Theme.key_chats_actionBackground), .27f), base
-        });
-        gradient.setCornerRadius(dp(24));
-        card.setBackground(gradient);
-        card.setClipToOutline(true);
-        wallpaper = new ImageView(context) {
-            @Override protected void onMeasure(int width, int height) {
-                // Only the scene defines the card height. Ignore the wallpaper's intrinsic size.
-                setMeasuredDimension(MeasureSpec.getSize(width),
-                        MeasureSpec.getMode(height) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(height) : 0);
-            }
-        };
+        addView(card, createFrame(MATCH_PARENT, WRAP_CONTENT));
+        card.setBackgroundColor(color(Theme.key_chat_wallpaper));
+        wallpaper = new ImageView(context);
         wallpaper.setScaleType(ImageView.ScaleType.CENTER_CROP);
         backdrop = new FrameLayout(context);
         card.addView(backdrop, createFrame(MATCH_PARENT, MATCH_PARENT));
         backdrop.addView(wallpaper, createFrame(MATCH_PARENT, MATCH_PARENT));
         conversation = new LinearLayout(context);
         conversation.setOrientation(LinearLayout.VERTICAL);
-        conversation.setPadding(dp(10), dp(14), dp(10), 0);
+        conversation.setPadding(0, dp(14), 0, 0);
         backdrop.addView(conversation, createFrame(MATCH_PARENT, MATCH_PARENT));
         factory = new BlurredBackgroundDrawableViewFactory(new ViewPositionWatcher(card), card, sourceGlass);
         scene = new LinearLayout(context);
         scene.setOrientation(LinearLayout.VERTICAL);
         scene.setPadding(dp(10), dp(12), dp(10), dp(12));
-        card.addView(scene, createFrame(MATCH_PARENT, WRAP_CONTENT));
+        card.addView(scene, createFrame(MATCH_PARENT, MATCH_PARENT));
     }
 
     private int color(int key) {
         return Theme.getColor(key, resources);
     }
 
-    private void updateWallpaper(boolean blur) {
+    private void updateWallpaper() {
         Drawable drawable = Theme.getCachedWallpaperNonBlocking();
         Bitmap bitmap = drawable instanceof BitmapDrawable image ? image.getBitmap()
                 : drawable instanceof MotionBackgroundDrawable motion ? motion.getBitmap() : null;
-        if (bitmap == source && blur == blurred) return;
+        if (drawable == sourceDrawable && bitmap == source) return;
+        sourceDrawable = drawable;
         source = bitmap;
-        blurred = blur;
-        wallpaper.setImageDrawable(null);
-        if (bitmap == null || bitmap.isRecycled()) return;
-        wallpaper.setAlpha(blur ? .65f : .85f);
-        if (!blur || (Build.VERSION.SDK_INT >= 26 && bitmap.getConfig() == Bitmap.Config.HARDWARE)) {
+        if (bitmap != null && !bitmap.isRecycled()) {
             wallpaper.setImageBitmap(bitmap);
-            return;
+        } else {
+            // A plain color or gradient is a real wallpaper too. Don't mutate the shared drawable.
+            var state = drawable == null ? null : drawable.getConstantState();
+            wallpaper.setImageDrawable(state == null ? null : state.newDrawable(getResources()).mutate());
         }
-        // Never mutate or blur the shared chat wallpaper.
-        Bitmap thumb = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
-        int x = (bitmap.getWidth() - Math.min(bitmap.getWidth(), bitmap.getHeight())) / 2;
-        int y = (bitmap.getHeight() - Math.min(bitmap.getWidth(), bitmap.getHeight())) / 2;
-        new Canvas(thumb).drawBitmap(bitmap, new Rect(x, y, bitmap.getWidth() - x, bitmap.getHeight() - y),
-                new Rect(0, 0, 96, 96), new Paint(Paint.FILTER_BITMAP_FLAG));
-        Utilities.stackBlurBitmap(thumb, 8);
-        wallpaper.setImageBitmap(thumb);
     }
 
     void refresh(int account) {
@@ -150,23 +160,35 @@ final class MessageMenuPreview extends FrameLayout {
         boolean canBlur = GlassMenuHelper.blurAvailable(account, resources);
         boolean glass = style == MessageMenuStyle.GLASS && canBlur;
         boolean group = NaConfig.INSTANCE.getGroupedMessageMenu().Bool();
-        updateWallpaper(elevate && canBlur);
-        capture = glass;
+        updateWallpaper();
+        liftBlur = elevate && canBlur;
+        capture = glass || liftBlur;
+        reactionsPlate = itemsPlate = actionsPlate = null;
         sourceGlass.setBitmap(null);
         conversation.removeAllViews();
-        scene.setPadding(dp(10), dp(elevate ? 12 : 102), dp(10), dp(14));
+        int height = viewportHeight();
+        // Keep useful space for scrolling in landscape and on split-screen.
+        int top = elevate ? dp(12) : Math.min(dp(102), Math.max(dp(8), height / 5));
+        scene.setPadding(dp(10), top, dp(10), dp(14));
         panelColor = glass ? GlassMenuHelper.panelColor(resources, resources == null ? Theme.isCurrentThemeDark() : resources.isDark())
                 : color(Theme.key_actionBarDefaultSubmenuBackground);
 
+        bubble(conversation, 0, true, tr("Как новое меню?", "How is the new menu?"), 3);
         if (!elevate) {
-            bubble(conversation, 0, true, tr("Как новое меню?", "How is the new menu?"), 3);
             bubble(conversation, 1, false, tr("Всё в одном месте", "Everything in one place"), 3);
-            bubble(conversation, 2, true, tr("А что с реакциями?", "What about reactions?"), 2);
-            bubble(conversation, 3, false, tr("Можно выбрать свои", "You can choose your own"), 2);
-            bubble(conversation, 4, true, tr("Удобно!", "Nice!"), 1);
-            bubble(conversation, 5, false, tr("Попробуй пролистать", "Try scrolling"), 1);
-            bubble(conversation, 6, true, tr("Получилось", "It works"), 0);
+        } else {
+            // Keep the lifted message's old line empty. It is the same cell, not a second impression on the wallpaper.
+            conversation.addView(new View(getContext()) {
+                @Override protected void onMeasure(int w, int h) {
+                    setMeasuredDimension(MeasureSpec.getSize(w), samples[1].getMeasuredHeight());
+                }
+            }, createLinear(MATCH_PARENT, WRAP_CONTENT));
         }
+        bubble(conversation, 2, true, tr("А что с реакциями?", "What about reactions?"), 2);
+        bubble(conversation, 3, false, tr("Можно выбрать свои", "You can choose your own"), 2);
+        bubble(conversation, 4, true, tr("Удобно!", "Nice!"), 1);
+        bubble(conversation, 5, false, tr("Попробуй пролистать", "Try scrolling"), 1);
+        bubble(conversation, 6, true, tr("Получилось", "It works"), 0);
         if (NaConfig.INSTANCE.getShowReactions().Bool()) {
             LinearLayout reactions = row(style.tiles() ? app.heartgram.tiles.ChatTiles.menuTileColor(
                     resources, style == MessageMenuStyle.SEPARATE) : panelColor, style.tiles() ? 16 : 24);
@@ -177,18 +199,18 @@ final class MessageMenuPreview extends FrameLayout {
             ImageView more = icon(R.drawable.msg_reactions_expand);
             more.setBackground(Theme.createCircleDrawable(dp(26), Theme.multAlpha(color(Theme.key_actionBarDefaultSubmenuItem), .1f)));
             reactions.addView(more, createLinear(26, 26));
+            for (int i = 0; i < reactions.getChildCount(); i++) pressOnly(reactions.getChildAt(i), true);
+            if (glass) reactionsPlate = reactions;
             scene.addView(reactions, createLinear(MATCH_PARENT, 48, Gravity.START, 0, 0, 0, 6));
         }
         if (elevate) bubble(scene, 1, false, tr("Всё в одном месте", "Everything in one place"), 0);
-        ActionBarPopupWindowLayout menu = new ActionBarPopupWindowLayout(getContext(), R.drawable.popup_fixed_alert4,
-                resources, ActionBarPopupWindowLayout.FLAG_DONT_USE_SCROLLVIEW,
-                style.tiles(), style == MessageMenuStyle.SEPARATE);
-        // This is a RecyclerView row, not a second vertically scrollable popup:
-        // measure complete rows and let the settings screen own the gesture.
+        PreviewList menu = new PreviewList(style);
         menu.setAnimationEnabled(false);
-        if (glass) menu.setBackground(factory.create(menu)
-                .setColorProvider(GlassMenuHelper.scrimMenuBackground(resources))
-                .setRadius(dp(24)).setPadding(dp(8)).setHasPadding(true));
+        if (glass) {
+            itemsPlate = menu;
+            menu.setBackground(factory.create(menu).setColorProvider(GlassMenuHelper.scrimMenuBackground(resources))
+                    .setRadius(dp(24)).setPadding(dp(8)).setHasPadding(true));
+        }
         if (NaConfig.INSTANCE.getShowCopyLink().Bool()) item(menu, R.string.CopyLink, R.drawable.msg_link);
         if (NekoConfig.showDeleteDownloadedFile.Bool()) item(menu, R.string.OEChatsMenuClear, R.drawable.msg_clear);
         if (NaConfig.INSTANCE.getShowCopyPhoto().Bool()) item(menu, R.string.OEChatsMenuCopyPhoto, R.drawable.msg_copy_photo);
@@ -202,15 +224,132 @@ final class MessageMenuPreview extends FrameLayout {
             if (ChatsConfig.messageMenuForward.Bool()) item(menu, R.string.Forward, R.drawable.msg_forward);
             if (ChatsConfig.messageMenuDelete.Bool()) item(menu, R.string.Delete, R.drawable.msg_delete);
         }
+        ActionBarPopupWindowLayout footer = null;
         if (group) {
             var actions = new tw.nekomimi.nekogram.ui.components.GroupedIconsView.ActionBarRow(getContext());
             if (ChatsConfig.messageMenuReply.Bool()) actions.addView(icon(R.drawable.menu_reply));
             if (ChatsConfig.messageMenuDelete.Bool()) actions.addView(icon(R.drawable.msg_delete));
             if (ChatsConfig.messageMenuCopy.Bool()) actions.addView(icon(R.drawable.msg_copy));
             if (ChatsConfig.messageMenuForward.Bool()) actions.addView(icon(R.drawable.msg_forward));
-            tw.nekomimi.nekogram.ui.components.GroupedIconsView.appendActions(menu, style, actions, resources, glass);
+            if (actions.getChildCount() != 0) {
+                for (int i = 0; i < actions.getChildCount(); i++) pressOnly(actions.getChildAt(i), true);
+                footer = new ActionBarPopupWindowLayout(getContext(), R.drawable.popup_fixed_alert4, resources,
+                        ActionBarPopupWindowLayout.FLAG_DONT_USE_SCROLLVIEW, style.tiles(), style == MessageMenuStyle.SEPARATE);
+                footer.setAnimationEnabled(false);
+                if (glass) {
+                    actionsPlate = footer;
+                    footer.setBackground(factory.create(footer).setColorProvider(GlassMenuHelper.scrimMenuBackground(resources))
+                            .setRadius(dp(24)).setPadding(dp(8)).setHasPadding(true));
+                }
+                tw.nekomimi.nekogram.ui.components.GroupedIconsView.appendActions(footer, style, actions, resources, glass);
+            }
         }
-        if (menu.getItemsCount() > 0) scene.addView(menu, createLinear(WRAP_CONTENT, WRAP_CONTENT, Gravity.START));
+        if (menu.getItemsCount() != 0 || footer != null) {
+            scene.addView(new MenuColumn(menu, footer), createLinear(WRAP_CONTENT, WRAP_CONTENT, Gravity.START));
+        }
+    }
+
+    private final class MenuColumn extends LinearLayout {
+        final PreviewList list;
+        final View footer;
+        MenuColumn(PreviewList list, View footer) {
+            super(MessageMenuPreview.this.getContext());
+            this.list = list;
+            this.footer = footer;
+            setOrientation(VERTICAL);
+            if (list.getItemsCount() > 0) addView(list, createLinear(WRAP_CONTENT, WRAP_CONTENT));
+            if (footer != null) addView(footer, createLinear(MATCH_PARENT, WRAP_CONTENT, Gravity.START, 0,
+                    list.getItemsCount() == 0 ? 0 : 4, 0, 0));
+        }
+
+        @Override protected void onMeasure(int w, int h) {
+            int room = MeasureSpec.getSize(h);
+            if (footer != null) {
+                footer.measure(w, MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST));
+                room -= footer.getMeasuredHeight() + ((LayoutParams) footer.getLayoutParams()).topMargin;
+            }
+            if (list.getParent() == this) {
+                list.measure(w, MeasureSpec.makeMeasureSpec(Math.max(0, room), MeasureSpec.AT_MOST));
+                list.getLayoutParams().height = list.getMeasuredHeight();
+            }
+            super.onMeasure(w, h);
+        }
+    }
+
+    private final class PreviewList extends ActionBarPopupWindowLayout {
+        private float startY;
+        private boolean tracking, decided;
+        PreviewList(MessageMenuStyle style) {
+            super(MessageMenuPreview.this.getContext(), R.drawable.popup_fixed_alert4, MessageMenuPreview.this.resources,
+                    0, style.tiles(), style == MessageMenuStyle.SEPARATE);
+            if (getChildCount() > 0 && getChildAt(0) instanceof ScrollView inner) inner.setNestedScrollingEnabled(false);
+        }
+        @Override public boolean dispatchTouchEvent(MotionEvent event) {
+            ScrollView inner = getChildCount() > 0 && getChildAt(0) instanceof ScrollView s ? s : null;
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                startY = event.getY();
+                decided = false;
+                tracking = inner != null && (inner.canScrollVertically(-1) || inner.canScrollVertically(1));
+                if (tracking) getParent().requestDisallowInterceptTouchEvent(true);
+            } else if (tracking && !decided && action == MotionEvent.ACTION_MOVE) {
+                float dy = event.getY() - startY;
+                if (Math.abs(dy) > ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
+                    decided = true;
+                    if (!inner.canScrollVertically(dy < 0 ? 1 : -1)) {
+                        tracking = false;
+                        getParent().requestDisallowInterceptTouchEvent(false);
+                    }
+                }
+            }
+            boolean handled = super.dispatchTouchEvent(event);
+            if (tracking && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
+                getParent().requestDisallowInterceptTouchEvent(false);
+                tracking = false;
+            }
+            return handled;
+        }
+    }
+
+    private void pressOnly(View v, boolean icon) {
+        if (icon) {
+            var ripple = Theme.createSelectorDrawable(color(Theme.key_listSelector), Theme.RIPPLE_MASK_CIRCLE_20DP);
+            Drawable existing = v.getBackground();
+            v.setBackground(existing == null ? ripple : new android.graphics.drawable.LayerDrawable(new Drawable[]{existing, ripple}));
+        }
+        v.setClickable(true); // The preview has no action or long-press callbacks.
+        v.setSoundEffectsEnabled(false);
+        v.setFocusable(false);
+    }
+
+    private void drawSampleBacking(Canvas canvas) {
+        Bitmap sample = sourceGlass.getBitmap();
+        if (!capture || sample == null) return;
+        sampleBounds.set(0, 0, getWidth(), getHeight());
+        if (liftBlur) {
+            canvas.drawBitmap(sample, null, sampleBounds, samplePaint);
+        } else {
+            coverPlate(canvas, sample, reactionsPlate, 0);
+            coverPlate(canvas, sample, itemsPlate, dp(8));
+            coverPlate(canvas, sample, actionsPlate, dp(8));
+        }
+    }
+
+    private void coverPlate(Canvas canvas, Bitmap sample, View plate, int inset) {
+        if (plate == null || plate.getParent() == null) return;
+        plate.getDrawingRect(plateBounds);
+        offsetDescendantRectToMyCoords(plate, plateBounds);
+        plateBounds.inset(inset, inset);
+        if (plateBounds.isEmpty()) return;
+        plateRect.set(plateBounds);
+        plateClip.rewind();
+        plateClip.addRoundRect(plateRect, dp(24), dp(24), Path.Direction.CW);
+        int save = canvas.save();
+        canvas.clipPath(plateClip);
+        // Composite the same blurred chat opaquely before the translucent glass. No unfiltered
+        // text or prior foreground/ripple is visible through this plate, while its tint stays live.
+        canvas.drawBitmap(sample, null, sampleBounds, samplePaint);
+        canvas.restoreToCount(save);
     }
 
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
@@ -221,7 +360,7 @@ final class MessageMenuPreview extends FrameLayout {
         Bitmap sample = Bitmap.createBitmap(Math.max(1, width / 8), Math.max(1, height / 8), Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(sample);
         canvas.scale((float) sample.getWidth() / width, (float) sample.getHeight() / height);
-        canvas.drawColor(color(Theme.key_windowBackgroundGray));
+        canvas.drawColor(color(Theme.key_chat_wallpaper));
         if (Build.VERSION.SDK_INT < 26 || source == null || source.getConfig() != Bitmap.Config.HARDWARE) {
             backdrop.draw(canvas);
         } else {
@@ -314,7 +453,7 @@ final class MessageMenuPreview extends FrameLayout {
         item.setTextAndIcon(getString(label), icon);
         item.setItemHeight(previewStyle.rowHeightDp());
         item.setMinimumWidth(dp(MessageMenuStyle.MIN_ROW_WIDTH_DP));
-        item.setClickable(false);
+        pressOnly(item, false);
         menu.addView(item, createLinear(MATCH_PARENT, WRAP_CONTENT));
     }
 }

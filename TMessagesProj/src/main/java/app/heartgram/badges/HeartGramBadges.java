@@ -454,7 +454,11 @@ public final class HeartGramBadges {
                 : HeartGramMarkup.render(fragment.getParentActivity(), info.text);
         if ("official".equals(info.kind)) {
             // официальный ресурс: только подпись, без «Подробнее»
-            raise(BulletinFactory.of(fragment).createOfficialBadgeBulletin(document, text).show());
+            org.telegram.ui.Components.Bulletin bulletin = BulletinFactory.of(fragment).createOfficialBadgeBulletin(document, text);
+            if (bulletin.getLayout() instanceof org.telegram.ui.Components.Bulletin.LottieLayout layout) {
+                alignInlineBadgeEmoji(layout.textView);
+            }
+            raise(bulletin.show());
             return true;
         }
         raise(BulletinFactory.of(fragment)
@@ -462,6 +466,25 @@ public final class HeartGramBadges {
                         HeartGramLabels.tr("Подробнее", "Details"), () -> HeartGramBadgeSheet.show(fragment, object))
                 .show());
         return true;
+    }
+
+    private static void alignInlineBadgeEmoji(android.widget.TextView view) {
+        CharSequence label = view.getText();
+        if (!(label instanceof android.text.Spanned spans) || label.length() > 256
+                || spans.nextSpanTransition(-1, label.length(), org.telegram.messenger.Emoji.EmojiSpan.class) == label.length()) return;
+
+        android.graphics.Paint.FontMetricsInt fm = view.getPaint().getFontMetricsInt();
+        if (fm.bottom - fm.top <= (fm.descent - fm.ascent) * 1.5f) return;
+        // A bottom-aligned ordinary emoji should share the text line, not the font's optional extra padding.
+        // Leave styled or replacement runs which may provide their own extents untouched.
+        for (android.text.style.MetricAffectingSpan span : spans.getSpans(0, label.length(), android.text.style.MetricAffectingSpan.class)) {
+            if (!(span instanceof org.telegram.messenger.Emoji.EmojiSpan)) return;
+        }
+        android.graphics.Rect ink = new android.graphics.Rect();
+        view.getPaint().getTextBounds(label.toString(), 0, label.length(), ink);
+        if (ink.top >= fm.ascent && ink.bottom <= fm.descent) {
+            view.setIncludeFontPadding(false);
+        }
     }
 
     /** Подпись значка выезжает чуть выше, чтобы пилюля была видна целиком (внизу её закрывает край экрана). */

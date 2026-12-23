@@ -2671,6 +2671,31 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
     }
 
+    boolean hasGlassBack() {
+        return glassDrawableBack != null && backButtonImageView != null
+                && backButtonImageView.getVisibility() == View.VISIBLE;
+    }
+
+    private boolean layoutDrawsSharedBackPlate() {
+        return parentFragment != null && parentFragment.getParentLayout() instanceof ActionBarLayout layout
+                && layout.drawsSharedBackPlate(this);
+    }
+
+    private int glassButtonTop(int size, int padding) {
+        return getHeight() - extraHeight - (getCurrentActionBarHeight() + size) / 2 - padding;
+    }
+
+    private void drawBackPlateAt(Canvas canvas, int top, int bottom, int width) {
+        glassDrawableBack.setBounds(0, top, width, bottom);
+        glassDrawableBack.draw(canvas);
+    }
+
+    void drawSharedBackPlate(Canvas canvas) {
+        final int size = dp(46), padding = dp(6), width = size + padding * 2;
+        final int top = glassButtonTop(size, padding);
+        drawBackPlateAt(canvas, top, top + width, width);
+    }
+
     private Path sectionsPath;
 
     @Override
@@ -2722,7 +2747,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
         final boolean hasBackButton = backButtonImageView != null && backButtonImageView.getVisibility() == View.VISIBLE;
 
-        final int t = getHeight() - extraHeight - (getCurrentActionBarHeight() + s) / 2 - p;
+        final int t = glassButtonTop(s, p);
         final int b = t + s + p * 2;
 
         if (glassDrawable != null && drawGlassMiddlePill && !glassOnlyBack && drawGlassTitle) {
@@ -2770,9 +2795,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 }
             }
         }
-        if (glassDrawableBack != null && hasBackButton) {
-            glassDrawableBack.setBounds(0, t, s + p * 2, b);
-            glassDrawableBack.draw(canvas);
+        if (glassDrawableBack != null && hasBackButton && !layoutDrawsSharedBackPlate()) {
+            drawBackPlateAt(canvas, t, b, s + p * 2);
         }
         final float menuAnchorAlpha = isMenuPillInOverlay() ? 0f : 1f;
         if (glassDrawableMenu != null && menuWidth > 0 && !glassOnlyBack && !doNotDrawGlassMenu && menuAnchorAlpha > 0f) {

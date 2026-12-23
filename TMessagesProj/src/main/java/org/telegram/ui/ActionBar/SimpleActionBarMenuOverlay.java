@@ -400,6 +400,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
 
         void restore() {
+            layout.useHeaderMenuGlass(false);
             layout.setBackground(background);
             layout.setBackgroundDrawable(backgroundDrawable);
             if (backgroundDrawable != null) {
@@ -440,6 +441,11 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
     }
 
     private void prepareContent(ActionBarPopupWindow.ActionBarPopupWindowLayout content) {
+        // The global tile default in an eagerly-built submenu is not an explicit choice.
+        // Resolve it against this presentation's header, not against the original owner.
+        final boolean headerGlass = content.inheritsMenuStyle()
+                && bar instanceof SimpleActionBar simple && simple.hasExplicitMenuGlass();
+        content.useHeaderMenuGlass(headerGlass);
         // the glass is drawn by the overlay: no popup background, rows to the edges of the shape
         takeOffPopupLook(content, content.usesMenuTiles() ? 0 : dp(3));
         content.setTranslationX(0);
@@ -463,6 +469,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                 if (swipeBack.getChildAt(i) instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout) {
                     final ActionBarPopupWindow.ActionBarPopupWindowLayout page = (ActionBarPopupWindow.ActionBarPopupWindowLayout) swipeBack.getChildAt(i);
                     // the padding of the popup's background: the rows go to the edges of the glass as on the main page
+                    page.useHeaderMenuGlass(headerGlass);
                     takeOffPopupLook(page, 0);
                     ThemeBind.updateTree(page, false);
                     ItemOptions.setGapBackgroundColor(page, Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, bar.getMenuResourcesProvider()), 0.06f));

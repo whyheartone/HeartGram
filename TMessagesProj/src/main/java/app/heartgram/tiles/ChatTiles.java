@@ -470,6 +470,11 @@ public final class ChatTiles {
     }
 
     public static View wrapSwipeBackPage(View page, Theme.ResourcesProvider rp, boolean noBacking) {
+        return wrapSwipeBackPage(page, rp, noBacking, () -> true);
+    }
+
+    public static View wrapSwipeBackPage(View page, Theme.ResourcesProvider rp, boolean noBacking,
+                                        java.util.function.BooleanSupplier tiles) {
         if (page == null) {
             return page;
         }
@@ -480,7 +485,11 @@ public final class ChatTiles {
 
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                if (page instanceof ViewGroup) {
+                final boolean enabled = tiles.getAsBoolean();
+                final int dx = enabled ? AndroidUtilities.dp(noBacking ? 2 : 6) : 0;
+                final int dy = enabled ? AndroidUtilities.dp(noBacking ? 4 : 6) : 0;
+                if (getPaddingLeft() != dx || getPaddingTop() != dy) setPadding(dx, dy, dx, dy);
+                if (enabled && page instanceof ViewGroup) {
                     styleMenuGroup((ViewGroup) page, 0, rp, noBacking);
                 }
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
@@ -488,7 +497,7 @@ public final class ChatTiles {
 
             @Override
             protected void dispatchDraw(Canvas canvas) {
-                if (page instanceof ViewGroup) {
+                if (tiles.getAsBoolean() && page instanceof ViewGroup) {
                     drawMenuGroupTiles(canvas, (ViewGroup) page, page.getLeft(), page.getTop(), 0, tilePaint, tileRect, tilePath, rp, noBacking);
                 }
                 super.dispatchDraw(canvas);

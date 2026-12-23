@@ -297,6 +297,11 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         menuGlassSource = source;
     }
 
+    /** A dedicated menu source, not the generic glass used for header buttons. */
+    boolean hasExplicitMenuGlass() {
+        return menuGlassFactory != null;
+    }
+
     /** 0 while a menu is the button's glass, 1 once it is open: its frosted glass. */
     @Override
     public void setMenuGlassFrostedProgress(float progress) {

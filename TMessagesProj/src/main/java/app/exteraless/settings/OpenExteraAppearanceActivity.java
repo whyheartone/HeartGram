@@ -666,19 +666,14 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             for (int i = 0; i < heights.length; i++) {
                 names[i] = heights[i] + " dp";
             }
-            if (getParentActivity() != null) {
-                AlertDialog.Builder b = new AlertDialog.Builder(getParentActivity());
-                b.setTitle(app.heartgram.HeartGramLabels.tr("Высота кнопки", "Button height"));
-                b.setItems(names, (d, which) -> {
-                    app.heartgram.HeartGramPrefs.prefs().edit().putInt("folder_pill_h", heights[which]).apply();
-                    if (listAdapter != null) {
-                        listAdapter.notifyDataSetChanged();
-                    }
-                    org.telegram.messenger.NotificationCenter.getGlobalInstance().postNotificationName(org.telegram.messenger.NotificationCenter.reloadInterface);
-                });
-                b.setNegativeButton(getString(R.string.Cancel), null);
-                showDialog(b.create());
-            }
+            showChoices(position, app.heartgram.HeartGramLabels.tr("Высота кнопки", "Button height"), names,
+                    java.util.Arrays.binarySearch(heights, app.heartgram.HeartGramPrefs.folderPillHeight()), which -> {
+                        app.heartgram.HeartGramPrefs.prefs().edit().putInt("folder_pill_h", heights[which]).apply();
+                        if (listAdapter != null) {
+                            listAdapter.notifyDataSetChanged();
+                        }
+                        org.telegram.messenger.NotificationCenter.getGlobalInstance().postNotificationName(org.telegram.messenger.NotificationCenter.reloadInterface);
+                    });
             return;
         }
         if (position == folderTitleRow) {

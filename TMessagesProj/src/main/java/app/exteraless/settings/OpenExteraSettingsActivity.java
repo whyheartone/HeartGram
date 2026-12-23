@@ -265,6 +265,10 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
                     } else if (position == linksHeaderRow) {
                         cell.setText(getString(R.string.OpenExteraLinks));
                     }
+                    var label = cell.getTextView();
+                    if (label != null) {
+                        label.setText(org.telegram.ui.Components.ReferenceHeaderMetrics.plain(label.getText(), label.getPaint(), 0, 0));
+                    }
                     break;
                 }
                 case TYPE_TEXT: {

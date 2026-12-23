@@ -79,21 +79,17 @@ public class AboutHeaderCell extends LinearLayout {
         addView(logo, LayoutHelper.createLinear(72, 72,
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 40, 0, 0));
 
-        // Keep beta20.8's measured header envelope, but center the two compact labels as a
-        // group. Otherwise the bottom/top font pads meet between them (twice for tall fonts).
-        LinearLayout labels = new LinearLayout(context);
-        labels.setOrientation(VERTICAL);
-        labels.setGravity(Gravity.CENTER);
-
+        // Position the two labels from the logo, as in beta20.8. The global bounds of a
+        // downloaded face must not become blank space above the title or underneath the version.
         TextView title = new TextView(context);
         title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         title.setTypeface(AndroidUtilities.bold());
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
         title.setGravity(Gravity.CENTER);
         title.setSingleLine(true);
-        SettingsLabel.set(title, LocaleController.getString(R.string.OpenExtera));
-        labels.addView(title, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT,
-                Gravity.TOP | Gravity.CENTER_HORIZONTAL, 50, 0, 50, 0));
+        bindHeroLabel(title, LocaleController.getString(R.string.OpenExtera));
+        addView(title, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL, 50, 16, 50, 0));
 
         TextView version = new TextView(context);
         version.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
@@ -101,15 +97,18 @@ public class AboutHeaderCell extends LinearLayout {
         version.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         version.setGravity(Gravity.CENTER);
         version.setLineSpacing(AndroidUtilities.dp(2), 1f);
-        SettingsLabel.set(version, buildVersionString());
-        labels.addView(version, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT,
-                Gravity.TOP | Gravity.CENTER_HORIZONTAL, 60, 2, 60, 0));
-        android.graphics.Paint.FontMetricsInt titleMetrics = title.getPaint().getFontMetricsInt();
-        android.graphics.Paint.FontMetricsInt versionMetrics = version.getPaint().getFontMetricsInt();
-        labels.setMinimumHeight(titleMetrics.bottom - titleMetrics.top
-                + AndroidUtilities.dp(2) + versionMetrics.bottom - versionMetrics.top);
-        addView(labels, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
-                Gravity.CENTER_HORIZONTAL, 0, 16, 0, 28));
+        bindHeroLabel(version, buildVersionString());
+        addView(version, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL, 60, 2, 60, 28));
+    }
+
+    private static void bindHeroLabel(TextView label, CharSequence text) {
+        if (org.telegram.ui.Components.ReferenceHeaderMetrics.plainLabel(text)) {
+            label.setText(org.telegram.ui.Components.ReferenceHeaderMetrics.plain(text, label.getPaint(), 0, 0));
+        } else {
+            // A localized/styled build label keeps its existing fallback measurement.
+            SettingsLabel.set(label, text);
+        }
     }
 
     public void setOnLogoClickListener(OnClickListener listener) {

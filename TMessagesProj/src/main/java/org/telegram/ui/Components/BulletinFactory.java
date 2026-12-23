@@ -780,38 +780,27 @@ public final class BulletinFactory {
         return createEmojiBulletin(new Bulletin.LottieLayout(getContext(), resourcesProvider), document, text);
     }
 
-    /** Only an official HeartGram badge: there is no action competing for space on the trailing edge. */
+    /** Preserve the original bulletin and icon widths; center the visible label, not its font's padding. */
     public Bulletin createOfficialBadgeBulletin(TLRPC.Document document, CharSequence text) {
         Bulletin.LottieLayout layout = new Bulletin.LottieLayout(getContext(), resourcesProvider) {
             @Override
-            protected void onMeasure(int widthSpec, int heightSpec) {
-                int outer = dp(16), leading = dp(56), trailing = dp(16);
-                int width = MeasureSpec.getSize(widthSpec);
+            protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                super.onLayout(changed, left, top, right, bottom);
+                if (android.os.Build.VERSION.SDK_INT < 35) return;
+                android.text.Layout lines = textView.getLayout();
                 CharSequence label = textView.getText();
-                if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED
-                        && label.length() > 0 && label.length() <= 256
-                        && TextUtils.indexOf(label, '\n') < 0 && TextUtils.indexOf(label, '\r') < 0) {
-                    int wanted = (int) Math.ceil(android.text.Layout.getDesiredWidth(label, textView.getPaint()))
-                            + textView.getCompoundPaddingLeft() + textView.getCompoundPaddingRight() + 1;
-                    if (wanted > width - outer * 2 - leading - trailing) {
-                        // Keep the 36dp image, the original type size and the largest gutters that fit.
-                        // If it still needs another line, retain the original multiline layout.
-                        int inset = (width - wanted - dp(42) - dp(5)) / 2;
-                        if (inset >= dp(4)) {
-                            outer = Math.min(outer, inset);
-                            leading = dp(42);
-                            trailing = dp(5);
-                        }
-                    }
+                if (lines == null || lines.getLineCount() == 0 || label.length() > 256
+                        || lines.getEllipsisCount(lines.getLineCount() - 1) != 0
+                        || (label instanceof Spanned spans && spans.nextSpanTransition(-1, label.length(),
+                                android.text.style.ReplacementSpan.class) < label.length())) return;
+                android.graphics.RectF ink = lines.computeDrawingBoundingBox();
+                if (ink.isEmpty()) return;
+                float origin = textView.getTop() + textView.getBaseline() - lines.getLineBaseline(0);
+                int shift = Math.round((imageView.getTop() + imageView.getBottom()) * .5f - (origin + ink.centerY()));
+                if (origin + ink.top + shift >= getPaddingTop()
+                        && origin + ink.bottom + shift <= getHeight() - getPaddingBottom()) {
+                    textView.offsetTopAndBottom(shift);
                 }
-                if (getPaddingLeft() != outer || getPaddingRight() != outer) {
-                    setPadding(outer, getPaddingTop(), outer, getPaddingBottom());
-                }
-                imageView.getLayoutParams().width = leading;
-                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) textView.getLayoutParams();
-                lp.leftMargin = LocaleController.isRTL ? trailing : leading;
-                lp.rightMargin = LocaleController.isRTL ? leading : trailing;
-                super.onMeasure(widthSpec, heightSpec);
             }
         };
         return createEmojiBulletin(layout, document, text);

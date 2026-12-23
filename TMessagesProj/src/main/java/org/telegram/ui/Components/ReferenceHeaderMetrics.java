@@ -19,7 +19,7 @@ public final class ReferenceHeaderMetrics {
             // These are short, unstyled UI labels. Leave shaping, spans, emoji and rare marks
             // to Android; their bounds need not match a simple per-run Paint measurement.
             if (!(c >= ' ' && c <= '~' || c >= 'А' && c <= 'я' || c == 'Ё' || c == 'ё'
-                    || c == '…' || c == '–' || c == '—' || c == '\u00a0')) return false;
+                    || c == '·' || c == '…' || c == '–' || c == '—' || c == '\u00a0')) return false;
         }
         return true;
     }
