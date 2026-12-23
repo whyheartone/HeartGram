@@ -285,7 +285,7 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
             return;
         }
         final boolean big = PlayerCovers.setCover(coverReceiver, boundMessage, 180, true);
-        final boolean small = PlayerCovers.setCover(miniCoverReceiver, boundMessage, 72, false);
+        final boolean small = PlayerCovers.setMiniCover(miniCoverReceiver, boundMessage, 72);
         hasRealCover = big || small;
     }
 
@@ -402,6 +402,7 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
         coverReceiver.onAttachedToWindow();
         miniCoverReceiver.onAttachedToWindow();
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.playerColorsChanged);
+        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.playerArtworkReady);
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.messagePlayingSpeedChanged);
         for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
             NotificationCenter nc = NotificationCenter.getInstance(account);
@@ -421,6 +422,7 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
         coverReceiver.onDetachedFromWindow();
         miniCoverReceiver.onDetachedFromWindow();
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.playerColorsChanged);
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.playerArtworkReady);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.messagePlayingSpeedChanged);
         for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
             NotificationCenter nc = NotificationCenter.getInstance(account);
@@ -448,6 +450,11 @@ public class PlayerSettingsPreviewView extends FrameLayout implements Notificati
                 if (mode == MODE_LYRICS) invalidate();
             }
             return;
+        }
+        if (id == NotificationCenter.playerArtworkReady) {
+            final com.exteragram.messenger.player.TrackQuery query = com.exteragram.messenger.player.TrackQuery.forMessage(boundMessage);
+            if (query == null || args.length != 1 || !query.key().equals(args[0])) return;
+            bindArtwork();
         }
         if (id == NotificationCenter.audioInfoLoaded) {
             if (boundMessage == null || args.length == 0 || args[0] != boundMessage) return;

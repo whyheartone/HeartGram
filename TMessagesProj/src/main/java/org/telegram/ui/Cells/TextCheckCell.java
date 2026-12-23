@@ -135,7 +135,7 @@ public class TextCheckCell extends FrameLayout {
         valueTextView.setLines(1);
         valueTextView.setMaxLines(1);
         valueTextView.setSingleLine(true);
-        valueTextView.setPadding(0, 0, 0, 0);
+        setValuePadding(0, 0, 0);
         valueTextView.setEllipsize(TextUtils.TruncateAt.END);
         addView(valueTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, LocaleController.isRTL ? 70 : padding, 35, LocaleController.isRTL ? padding : 70, 0));
 
@@ -161,6 +161,20 @@ public class TextCheckCell extends FrameLayout {
         return checkBox;
     }
 
+    private app.heartgram.settings.SettingsTextRhythm titleRhythm, valueRhythm;
+
+    /** Only the mod settings adapter opts into the beta20.8 row rhythm. */
+    public void useSettingsTextRhythm() {
+        if (titleRhythm != null) return;
+        titleRhythm = new app.heartgram.settings.SettingsTextRhythm(textView);
+        valueRhythm = new app.heartgram.settings.SettingsTextRhythm(valueTextView);
+    }
+
+    private void setValuePadding(int left, int right, int bottom) {
+        if (valueRhythm != null) valueRhythm.setPadding(left, right, bottom);
+        else valueTextView.setPadding(left, 0, right, bottom);
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         if (isMultiline) {
@@ -173,7 +187,9 @@ public class TextCheckCell extends FrameLayout {
             if (valueTextView.getVisibility() == VISIBLE) {
                 final LayoutParams valueParams = (LayoutParams) valueTextView.getLayoutParams();
                 final LayoutParams titleParams = (LayoutParams) textView.getLayoutParams();
-                final int wanted = titleParams.topMargin + textView.getMeasuredHeight() + AndroidUtilities.dp(2);
+                final int titleEnd = titleParams.topMargin + textView.getMeasuredHeight();
+                final int wanted = titleRhythm != null ? Math.max(AndroidUtilities.dp(35), titleEnd)
+                        : titleEnd + AndroidUtilities.dp(2);
                 if (valueParams.topMargin != wanted) {
                     valueParams.topMargin = wanted;
                     super.onMeasure(exactWidth, freeHeight);
@@ -193,10 +209,19 @@ public class TextCheckCell extends FrameLayout {
                 int valueTop = AndroidUtilities.dp(35);
                 if (wrapText) {
                     final LayoutParams titleParams = (LayoutParams) textView.getLayoutParams();
-                    valueTop = Math.max(valueTop, titleParams.topMargin + measureTitle(width) + AndroidUtilities.dp(2));
+                    valueTop = Math.max(valueTop, titleParams.topMargin + measureTitle(width)
+                            + (titleRhythm != null ? 0 : AndroidUtilities.dp(2)));
                 }
                 ((LayoutParams) valueTextView.getLayoutParams()).topMargin = valueTop;
                 wanted += valueTop - AndroidUtilities.dp(35);
+                if (titleRhythm != null) {
+                    LayoutParams valueParams = (LayoutParams) valueTextView.getLayoutParams();
+                    int available = Math.max(0, width - valueParams.leftMargin - valueParams.rightMargin);
+                    valueTextView.measure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST),
+                            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                    wanted = Math.max(wanted, valueTop + valueTextView.getMeasuredHeight()
+                            + (int) Math.ceil(shift) + AndroidUtilities.dp(2));
+                }
             } else if (wrapText) {
                 // Keep wrapped single-detail rows compact without excessive 30dp inflation.
                 final int titleHeight = measureTitle(width);
@@ -397,13 +422,13 @@ public class TextCheckCell extends FrameLayout {
             valueTextView.setMaxLines(0);
             valueTextView.setSingleLine(false);
             valueTextView.setEllipsize(null);
-            valueTextView.setPadding(0, 0, 0, AndroidUtilities.dp(11));
+            setValuePadding(0, 0, AndroidUtilities.dp(11));
         } else {
             valueTextView.setLines(1);
             valueTextView.setMaxLines(1);
             valueTextView.setSingleLine(true);
             valueTextView.setEllipsize(TextUtils.TruncateAt.END);
-            valueTextView.setPadding(0, 0, 0, 0);
+            setValuePadding(0, 0, 0);
             if (wrapTitle) {
                 textView.setLines(0);
                 textView.setMaxLines(Integer.MAX_VALUE);
@@ -439,13 +464,13 @@ public class TextCheckCell extends FrameLayout {
             valueTextView.setMaxLines(0);
             valueTextView.setSingleLine(false);
             valueTextView.setEllipsize(null);
-            valueTextView.setPadding(0, 0, 0, AndroidUtilities.dp(11));
+            setValuePadding(0, 0, AndroidUtilities.dp(11));
         } else {
             valueTextView.setLines(1);
             valueTextView.setMaxLines(1);
             valueTextView.setSingleLine(true);
             valueTextView.setEllipsize(TextUtils.TruncateAt.END);
-            valueTextView.setPadding(0, 0, 0, 0);
+            setValuePadding(0, 0, 0);
         }
         LayoutParams layoutParams = (LayoutParams) textView.getLayoutParams();
         layoutParams.height = LayoutParams.WRAP_CONTENT;

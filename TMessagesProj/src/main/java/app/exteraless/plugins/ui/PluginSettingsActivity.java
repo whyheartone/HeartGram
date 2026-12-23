@@ -145,6 +145,16 @@ public class PluginSettingsActivity extends BasePreferencesActivity {
     private ActionBarMenuItem resetItem;
 
     @Override
+    public boolean isSupportEdgeToEdge() {
+        return true;
+    }
+
+    @Override
+    protected UniversalRecyclerView getListViewForSimpleGlass() {
+        return listView;
+    }
+
+    @Override
     public View createView(Context context) {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
@@ -170,7 +180,6 @@ public class PluginSettingsActivity extends BasePreferencesActivity {
         layoutManager = (LinearLayoutManager) listView.getLayoutManager();
         contentView.addView(listView,
                 LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        actionBar.setAdaptiveBackground(listView);
 
         // Кнопка сброса — как у exteraGram: только на корневом экране плагина и
         // только когда есть что сбрасывать.

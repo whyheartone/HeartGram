@@ -115,8 +115,8 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         MessageObject message1 = null;
         MessageObject message2 = null;
         if (type == TYPE_FONT) {
-            message2 = fontSample(currentAccount, incoming, false, date);
-            message1 = fontSample(currentAccount, outgoing, true, date + 60);
+            message2 = createTextSample(currentAccount, incoming, false, date);
+            message1 = createTextSample(currentAccount, outgoing, true, date + 60);
         } else if (type == TYPE_PEER_COLOR) {
             final boolean isChannel = dialogId < 0;
 
@@ -461,7 +461,8 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         }
     }
 
-    private static MessageObject fontSample(int account, CharSequence text, boolean out, int date) {
+    /** A local example message, never inserted into a dialog or sent. */
+    public static MessageObject createTextSample(int account, CharSequence text, boolean out, int date) {
         long self = UserConfig.getInstance(account).getClientUserId();
         TLRPC.Message message = new TLRPC.TL_message();
         message.id = out ? 2 : 1;

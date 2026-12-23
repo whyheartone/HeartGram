@@ -70,7 +70,24 @@ public class BaseNekoXSettingsActivity extends BaseFragment {
     protected HashMap<Integer, String> rowMapReverse = new HashMap<>(20);
     protected HashMap<Integer, ConfigItem> rowConfigMapReverse = new HashMap<>(20);
 
+    protected boolean useSharedSettingsShell() {
+        return false;
+    }
+
+    @Override
+    protected RecyclerListView getListViewForSimpleGlass() {
+        return useSharedSettingsShell() ? listView : null;
+    }
+
     protected BlurredRecyclerView createListView(Context context) {
+        if (useSharedSettingsShell()) {
+            return new BlurredRecyclerView(context) {
+                @Override
+                protected boolean usesLegacyBlurPadding() {
+                    return false;
+                }
+            };
+        }
         return new BlurredRecyclerView(context);
     }
 
@@ -122,7 +139,7 @@ public class BaseNekoXSettingsActivity extends BaseFragment {
         frameLayout.addView(tooltip, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.LEFT, 8, 0, 8, 8));
 
         listView.setSections(true);
-        actionBar.setAdaptiveBackground(listView);
+        if (!useSharedSettingsShell()) actionBar.setAdaptiveBackground(listView);
         return fragmentView;
     }
 
@@ -145,8 +162,10 @@ public class BaseNekoXSettingsActivity extends BaseFragment {
 
     @Override
     public void onInsets(int left, int top, int right, int bottom) {
-        listView.setPadding(0, 0, 0, bottom);
-        listView.setClipToPadding(false);
+        if (!useSharedSettingsShell()) {
+            listView.setPadding(0, 0, 0, bottom);
+            listView.setClipToPadding(false);
+        }
         FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) tooltip.getLayoutParams();
         layoutParams.setMargins(dp(8), 0, dp(8), dp(8) + bottom);
         tooltip.setLayoutParams(layoutParams);
@@ -485,6 +504,11 @@ public class BaseNekoXSettingsActivity extends BaseFragment {
             View view = onCreateCustomViewHolder(parent, viewType);
             if (view == null) {
                 view = createDefaultViewByType(viewType);
+                if (useSharedSettingsShell()) {
+                    if (view instanceof TextCheckCell cell) cell.useSettingsTextRhythm();
+                    else if (view instanceof TextDetailSettingsCell cell) cell.useSettingsTextRhythm();
+                    else if (view instanceof TextInfoPrivacyCell cell) cell.useSettingsTextRhythm();
+                }
             }
             // noinspection ConstantConditions
             view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT));

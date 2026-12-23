@@ -565,7 +565,7 @@ public class ActionBarMenuItem extends FrameLayout {
         location = new int[2];
         popupLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(getContext(), R.drawable.popup_fixed_alert4, resourcesProvider, ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK);
 
-        if (subMenuFactory != null && !(app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking())) {
+        if (subMenuFactory != null && !popupLayout.hasSeparateTiles()) {
             popupLayout.setBackground(subMenuFactory.create(popupLayout, true)
                     .setColorProvider(subMenuProvider)
                     .setRadius(dp(12))
@@ -931,7 +931,7 @@ public class ActionBarMenuItem extends FrameLayout {
         this.subMenuFactory = subMenuFactory;
         this.subMenuProvider = subMenuProvider;
         if (popupLayout != null && subMenuFactory != null
-                && !(app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking())) {
+                && !popupLayout.hasSeparateTiles()) {
             popupLayout.setBackground(subMenuFactory.create(popupLayout, true)
                     .setColorProvider(subMenuProvider)
                     .setRadius(dp(12))
@@ -1085,7 +1085,7 @@ public class ActionBarMenuItem extends FrameLayout {
                 ((ViewGroup) topView.getParent()).removeView(topView);
             }
             if (topView instanceof ActionBarMenuSubItem || topView instanceof LinearLayout) {
-                if (app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking()) {
+                if (popupLayout.hasSeparateTiles()) {
                     int bg = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resourcesProvider);
                     int fg = Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider);
                     boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();

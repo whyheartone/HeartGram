@@ -643,6 +643,20 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
     private BlurredBackgroundDrawableViewFactory backgroundFactory;
     private BlurredBackgroundProvider backgroundColorProvider;
 
+    private boolean materialMenu, separateMenu;
+    public void setMaterialMenuBackground(boolean separate) {
+        materialMenu = true;
+        separateMenu = separate;
+        bgPaint.setColor(menuSurfaceColor());
+        updateColors();
+        invalidateShaders();
+    }
+
+    private int menuSurfaceColor() {
+        return materialMenu ? app.heartgram.tiles.ChatTiles.menuTileColor(resourcesProvider, separateMenu)
+                : Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resourcesProvider);
+    }
+
     public void setBackgroundFactory(BlurredBackgroundDrawableViewFactory backgroundFactory, BlurredBackgroundProvider backgroundColorProvider) {
         this.backgroundFactory = backgroundFactory;
         this.backgroundColorProvider = backgroundColorProvider;
@@ -732,11 +746,12 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         float hintHeight = getTopOffset();
         rect.set(getPaddingLeft() + transitionLeftOffset, getPaddingTop() + recyclerListView.getMeasuredHeight() * (1f - otherViewsScale) - expandSize, (getWidth() - getPaddingRight()) * rt, getHeight() - getPaddingBottom() + expandSize);
         radius = ((rect.height() - hintHeight) - expandSize * 2f) / 2f;
+        if (materialMenu) radius = Math.min(radius, dp(16));
 
         if (type != TYPE_STORY) {
             shadow.setAlpha((int) (Utilities.clamp(1f - (customEmojiReactionsEnterProgress / 0.05f), 1f, 0f) * 255));
             shadow.setBounds((int) (getPaddingLeft() + (getWidth() - getPaddingRight() + shadowPad.right) * lt - shadowPad.left), getPaddingTop() - shadowPad.top - (int) expandSize, (int) ((getWidth() - getPaddingRight() + shadowPad.right) * rt), getHeight() - getPaddingBottom() + shadowPad.bottom + (int) expandSize);
-            if (blurredBackgroundDrawable == null) {
+            if (!materialMenu && blurredBackgroundDrawable == null) {
                 shadow.draw(canvas);
             }
         }
@@ -1121,7 +1136,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
     public void updateColors() {
         try {
             if (bgPaint != null && type != TYPE_STORY_LIKES && type != TYPE_STICKER_SET_EMOJI) {
-                final int color = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resourcesProvider);
+                final int color = menuSurfaceColor();
                 if (bgPaint.getColor() != color) {
                     final int alpha = bgPaint.getAlpha();
                     bgPaint.setColor(color);
@@ -1132,7 +1147,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             if (premiumLockIconView != null) {
                 premiumLockIconView.setColor(ColorUtils.blendARGB(Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon), Theme.getColor(Theme.key_dialogBackground), 0.7f));
             }
-            if (getWidth() > 0 && getHeight() > 0 && shadowShaderColor != Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground)) {
+            if (getWidth() > 0 && getHeight() > 0 && shadowShaderColor != (materialMenu ? menuSurfaceColor() : Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground))) {
                 invalidateShaders();
             }
         } catch (Exception e) {
@@ -1145,6 +1160,10 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         colors.add(Theme.key_actionBarDefaultSubmenuBackground);
         colors.add(Theme.key_actionBarDefaultSubmenuItemIcon);
         colors.add(Theme.key_dialogBackground);
+        if (materialMenu) {
+            colors.add(Theme.key_actionBarDefaultSubmenuItem);
+            colors.add(Theme.key_featuredStickers_addButton);
+        }
     }
 
     /**
@@ -1155,7 +1174,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
     private void invalidateShaders() {
         int dp = dp(24);
         float cy = getHeight() / 2f;
-        int clr = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground);
+        int clr = materialMenu ? menuSurfaceColor() : Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground);
         shadowShaderColor = clr;
         leftShadowPaint.setShader(new LinearGradient(0, cy, dp, cy, clr, Color.TRANSPARENT, Shader.TileMode.CLAMP));
         rightShadowPaint.setShader(new LinearGradient(getWidth(), cy, getWidth() - dp, cy, clr, Color.TRANSPARENT, Shader.TileMode.CLAMP));

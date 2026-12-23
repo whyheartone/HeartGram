@@ -410,15 +410,21 @@ public final class ChatTiles {
         }
     }
 
+    /** Shared by the popup rows and the standalone reaction surface above them. */
+    public static int menuTileColor(Theme.ResourcesProvider rp, boolean noBacking) {
+        final int bg = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, rp);
+        final int fg = Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, rp);
+        final boolean dark = rp != null ? rp.isDark() : Theme.isCurrentThemeDark();
+        return ColorUtils.setAlphaComponent(adjust(ColorUtils.blendARGB(bg, fg,
+                noBacking ? (dark ? .11f : .04f) : (dark ? .14f : .09f))), 255);
+    }
+
     public static void drawMenuTile(Canvas canvas, View child, float left, float top, float right, float bottom, boolean first, boolean last, Paint paint, RectF rect, Path p, Theme.ResourcesProvider rp, boolean noBacking) {
         if (child == null || child.getVisibility() != View.VISIBLE || child.getAlpha() <= 0f) {
             return;
         }
-        int bg = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, rp);
-        int fg = Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, rp);
         boolean isDark = rp != null ? rp.isDark() : Theme.isCurrentThemeDark();
-        int tileColor = adjust(ColorUtils.blendARGB(bg, fg, noBacking ? (isDark ? 0.11f : 0.04f) : (isDark ? 0.14f : 0.09f)));
-        paint.setColor(ColorUtils.setAlphaComponent(tileColor, 255));
+        paint.setColor(menuTileColor(rp, noBacking));
         paint.setAlpha((int) ((noBacking ? 255 : (isDark ? 225 : 245)) * child.getAlpha()));
         if (noBacking) {
             paint.setShadowLayer(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(1.5f), Color.argb(Math.round(64 * child.getAlpha()), 0, 0, 0));

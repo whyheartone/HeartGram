@@ -220,6 +220,28 @@ public class BotKeyboardView extends LinearLayout implements InAppKeyboardInsetV
             }
             addView(icon, LayoutHelper.createFrame(12, 12, Gravity.RIGHT | Gravity.TOP, 0, 8, 8, 0));
 
+            // Some imported faces have a font box almost twice as tall as the normal line.
+            // A bottom-aligned emoji would otherwise sit well below the adjacent label.
+            android.graphics.Paint.FontMetricsInt fm = textView.getPaint().getFontMetricsInt();
+            int line = fm.descent - fm.ascent;
+            boolean hasAnimatedIcon = button.style != null && button.style.icon != 0;
+            if (fm.bottom - fm.top > line * 1.5f && (hasAnimatedIcon
+                    || ssb.nextSpanTransition(-1, ssb.length(), Emoji.EmojiSpan.class) < ssb.length())) {
+                android.graphics.Rect ink = new android.graphics.Rect();
+                String label = button.text;
+                if (label != null) {
+                    textView.getPaint().getTextBounds(label, 0, label.length(), ink);
+                }
+                if (ink.top >= fm.ascent && ink.bottom <= fm.descent) {
+                    textView.setIncludeFontPadding(false);
+                    if (hasAnimatedIcon) {
+                        // AnimatedEmojiSpan draws this icon at 1.2 times the line height, outside the layout.
+                        int inset = (int) Math.ceil(line * 0.1f);
+                        textView.setPadding(textView.getPaddingLeft(), textView.getPaddingTop() + inset,
+                                textView.getPaddingRight(), textView.getPaddingBottom() + inset);
+                    }
+                }
+            }
             textView.setText(ssb);
         }
 

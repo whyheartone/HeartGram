@@ -40,6 +40,8 @@ import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.ChatMessageCell;
+import org.telegram.ui.Cells.ThemePreviewMessagesCell;
 import org.telegram.ui.Components.EmojiTextView;
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 
@@ -53,6 +55,8 @@ final class MessageMenuPreview extends FrameLayout {
     private Bitmap source;
     private boolean blurred;
     private int panelColor;
+    private int sampleAccount = -1;
+    private final ChatMessageCell[] samples = new ChatMessageCell[7];
     private final FrameLayout backdrop;
     private MessageMenuStyle previewStyle;
     private final LinearLayout conversation;
@@ -137,6 +141,10 @@ final class MessageMenuPreview extends FrameLayout {
 
     void refresh(int account) {
         scene.removeAllViews();
+        if (sampleAccount != account) {
+            java.util.Arrays.fill(samples, null);
+            sampleAccount = account;
+        }
         MessageMenuStyle style = previewStyle = MessageMenuStyle.current();
         boolean elevate = MessageMenuStyle.elevated();
         boolean canBlur = GlassMenuHelper.blurAvailable(account, resources);
@@ -151,16 +159,17 @@ final class MessageMenuPreview extends FrameLayout {
                 : color(Theme.key_actionBarDefaultSubmenuBackground);
 
         if (!elevate) {
-            bubble(conversation, true, tr("Как новое меню?", "How is the new menu?"), 3);
-            bubble(conversation, false, tr("Всё в одном месте", "Everything in one place"), 3);
-            bubble(conversation, true, tr("А что с реакциями?", "What about reactions?"), 2);
-            bubble(conversation, false, tr("Можно выбрать свои", "You can choose your own"), 2);
-            bubble(conversation, true, tr("Удобно!", "Nice!"), 1);
-            bubble(conversation, false, tr("Попробуй пролистать", "Try scrolling"), 1);
-            bubble(conversation, true, tr("Получилось", "It works"), 0);
+            bubble(conversation, 0, true, tr("Как новое меню?", "How is the new menu?"), 3);
+            bubble(conversation, 1, false, tr("Всё в одном месте", "Everything in one place"), 3);
+            bubble(conversation, 2, true, tr("А что с реакциями?", "What about reactions?"), 2);
+            bubble(conversation, 3, false, tr("Можно выбрать свои", "You can choose your own"), 2);
+            bubble(conversation, 4, true, tr("Удобно!", "Nice!"), 1);
+            bubble(conversation, 5, false, tr("Попробуй пролистать", "Try scrolling"), 1);
+            bubble(conversation, 6, true, tr("Получилось", "It works"), 0);
         }
         if (NaConfig.INSTANCE.getShowReactions().Bool()) {
-            LinearLayout reactions = row(panelColor, 24);
+            LinearLayout reactions = row(style.tiles() ? app.heartgram.tiles.ChatTiles.menuTileColor(
+                    resources, style == MessageMenuStyle.SEPARATE) : panelColor, style.tiles() ? 16 : 24);
             reactions.setPadding(dp(6), 0, dp(6), 0);
             if (glass) reactions.setBackground(factory.create(reactions)
                     .setColorProvider(GlassMenuHelper.scrimMenuBackground(resources)).setRadius(dp(24)));
@@ -170,7 +179,7 @@ final class MessageMenuPreview extends FrameLayout {
             reactions.addView(more, createLinear(26, 26));
             scene.addView(reactions, createLinear(MATCH_PARENT, 48, Gravity.START, 0, 0, 0, 6));
         }
-        if (elevate) bubble(scene, false, tr("Всё в одном месте", "Everything in one place"), 0);
+        if (elevate) bubble(scene, 1, false, tr("Всё в одном месте", "Everything in one place"), 0);
         ActionBarPopupWindowLayout menu = new ActionBarPopupWindowLayout(getContext(), R.drawable.popup_fixed_alert4,
                 resources, ActionBarPopupWindowLayout.FLAG_DONT_USE_SCROLLVIEW,
                 style.tiles(), style == MessageMenuStyle.SEPARATE);
@@ -256,29 +265,33 @@ final class MessageMenuPreview extends FrameLayout {
         }
     }
 
-    private void bubble(LinearLayout parent, boolean out, String text, int minutesAgo) {
-        LinearLayout bubble = row(color(out ? Theme.key_chat_outBubble : Theme.key_chat_inBubble), 17);
-        bubble.setPadding(dp(10), dp(6), dp(10), dp(6));
-        if (out || (minutesAgo < 3 && parent == conversation)) bubble.setAlpha(.72f);
-        TextView message = label(text, 16, out ? Theme.key_chat_messageTextOut : Theme.key_chat_messageTextIn);
-        message.setSingleLine();
-        message.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        bubble.addView(message, createLinear(WRAP_CONTENT, WRAP_CONTENT, 1f));
-        String time = org.telegram.messenger.LocaleController.getInstance().getFormatterDay()
-                .format(System.currentTimeMillis() - minutesAgo * 60000L);
-        bubble.addView(label(time + (out ? " ✓✓" : ""), 12, out ? Theme.key_chat_outTimeText : Theme.key_chat_inTimeText),
-                createLinear(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM, 6, 0, 0, 0));
-        parent.addView(bubble, createLinear(WRAP_CONTENT, WRAP_CONTENT, out ? Gravity.END : Gravity.START, 0, 0, 0, 9));
-    }
-
-    private TextView label(String text, int size, int key) {
-        TextView view = new TextView(getContext());
-        view.setIncludeFontPadding(false);
-        view.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
-        view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
-        view.setTextColor(color(key));
-        SettingsLabel.set(view, text);
-        return view;
+    private void bubble(LinearLayout parent, int index, boolean out, String text, int minutesAgo) {
+        var cell = samples[index];
+        // Keep one inert local cell per line. Menu toggles must not repeatedly construct a
+        // chat's image receivers or approximate its selected font, time and status glyphs.
+        if (cell == null || !android.text.TextUtils.equals(cell.getMessageObject().messageText, text)) {
+            var sample = ThemePreviewMessagesCell.createTextSample(sampleAccount, text, out,
+                    (int) (System.currentTimeMillis() / 1000L) - minutesAgo * 60);
+            cell = new ChatMessageCell(getContext(), sampleAccount, false, null, resources) {
+                @Override public int getParentWidth() {
+                    return parentWidth > 0 ? parentWidth : super.getParentWidth();
+                }
+                @Override protected void onMeasure(int w, int h) {
+                    int width = MeasureSpec.getSize(w);
+                    if (width > 0) {
+                        sample.setEmbeddedSampleWidth(width);
+                        setParentViewSize(width, getParent() instanceof android.view.View v ? v.getHeight() : 0);
+                    }
+                    super.onMeasure(w, h);
+                }
+                @Override public boolean onTouchEvent(android.view.MotionEvent e) { return false; }
+            };
+            cell.setFullyDraw(true);
+            cell.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            cell.setMessageObject(sample, null, false, false, false);
+            samples[index] = cell;
+        }
+        parent.addView(cell, createLinear(MATCH_PARENT, WRAP_CONTENT));
     }
 
     private LinearLayout row(int color, int radius) {

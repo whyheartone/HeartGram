@@ -79,6 +79,14 @@ import com.exteragram.messenger.utils.ui.material.ColorTones;
 import com.exteragram.messenger.utils.ui.material.Material3Tokens;
 import com.google.android.gms.cast.framework.CastContext;
 
+import app.exteraless.appearance.GlassMenuHelper;
+import app.heartgram.settings.MessageMenuStyle;
+import org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay;
+import org.telegram.ui.ActionBar.SimpleButtonMenuHost;
+import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
+import org.telegram.ui.Components.blur3.utils.Blur3Utils;
+import org.telegram.utils.glass.source.GlassSourceBitmap;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.DownloadController;
@@ -212,6 +220,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
     private PlayerColors targetColors;
     private ValueAnimator colorAnimator;
     private boolean speedMenuShown;
+    private SimpleActionBarMenuOverlay playerMenu;
     private PlayerSettingsSheet settingsSheet;
     private final CoverColorsWait coverColorsWait = new CoverColorsWait(ExteraConfig::getPlayerCoverColors, () -> updateCoverColors(true));
     private final RhythmBackground rhythmBackground = new RhythmBackground();
@@ -1057,7 +1066,62 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
     }
 
     private ItemOptions makeMenu(View anchor, boolean swipeback, boolean fromBottom) {
-        return ItemOptions.makeOptions(container, getThemedResourcesProvider(), anchor, swipeback, fromBottom).setDimAlpha(MENU_DIM_ALPHA);
+        final MessageMenuStyle style = MessageMenuStyle.current();
+        return ItemOptions.makeStyledOptions(container, getThemedResourcesProvider(), anchor, swipeback,
+                fromBottom, canMorphPlayerMenu(anchor), style.tiles(), style == MessageMenuStyle.SEPARATE).setDimAlpha(MENU_DIM_ALPHA);
+    }
+
+    private boolean canMorphPlayerMenu(View anchor) {
+        if (MessageMenuStyle.current() != MessageMenuStyle.GLASS || !anchor.isAttachedToWindow()
+                || !anchor.isShown() || anchor.getWidth() == 0 || anchor.getHeight() == 0
+                || !GlassMenuHelper.blurAvailable(currentAccount, getThemedResourcesProvider())) return false;
+        final android.view.accessibility.AccessibilityManager a = (android.view.accessibility.AccessibilityManager)
+                getContext().getSystemService(Context.ACCESSIBILITY_SERVICE);
+        return a == null || !a.isTouchExplorationEnabled();
+    }
+
+    /** Present the original controls/pages with the same button-to-glass opening AND closing as the app header. */
+    private void presentPlayerMenu(ItemOptions options, View anchor, Runnable onClosed) {
+        if (playerMenu != null) return;
+        if (!canMorphPlayerMenu(anchor) || !(options.getLayout() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout panel)) {
+            options.setOnDismiss(onClosed).show();
+            return;
+        }
+        final GlassSourceBitmap source = new GlassSourceBitmap();
+        // Capture this sheet only; no chat behind it or other app windows. Hide the anchor only in the capture.
+        final float alpha = anchor.getAlpha();
+        android.graphics.Bitmap menu = null;
+        try {
+            anchor.setAlpha(0f);
+            if (container.getWidth() >= 15 && container.getHeight() >= 15) {
+                menu = AndroidUtilities.makeBlurBitmap(container, 15f, 15);
+            }
+        } catch (RuntimeException ignored) {
+            // A hardware-only media drawable cannot always be captured on a software Canvas.
+        } finally {
+            anchor.setAlpha(alpha);
+        }
+        if (menu == null) {
+            options.setOnDismiss(onClosed).show();
+            return;
+        }
+        source.setBitmap(menu);
+        Blur3Utils.checkBitmapSourceMatrixScale(source, container);
+        final SimpleActionBarMenuOverlay overlay = new SimpleActionBarMenuOverlay(getContext());
+        final SimpleButtonMenuHost host = new SimpleButtonMenuHost(overlay, new BlurredBackgroundDrawableViewFactory(source),
+                GlassMenuHelper.scrimMenuBackground(getThemedResourcesProvider()), getThemedResourcesProvider());
+        host.setButton(anchor);
+        options.setupSelectors();
+        playerMenu = overlay;
+        container.addView(overlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        overlay.setOnClosed(() -> {
+            playerMenu = null;
+            AndroidUtilities.removeFromParent(overlay);
+            if (onClosed != null) onClosed.run();
+        });
+        options.setOnDismiss(() -> { if (overlay.isOpened()) overlay.close(true); });
+        // The overlay manages PopupSwipeBackLayout on the same panel, without recreating rows or their callbacks.
+        overlay.open(host, panel);
     }
 
     private Rect getMenuPadding() {
@@ -1086,6 +1150,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
     }
 
     private void showSpeedMenu(View anchor) {
+        if (playerMenu != null) return;
         final float currentSpeed = MediaController.getInstance().getPlaybackSpeed(true);
         final ItemOptions o = makeMenu(anchor, false, true);
         final ActionBarMenuSlider.SpeedSlider slider = new ActionBarMenuSlider.SpeedSlider(getContext(), getThemedResourcesProvider()) {
@@ -1105,7 +1170,8 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             MediaController.getInstance().setPlaybackSpeed(true, slider.getSpeed(clamped));
         });
         o.addView(slider, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44));
-        o.addSpaceGap();
+        final boolean singleGlass = canMorphPlayerMenu(anchor);
+        if (singleGlass) o.addGap(); else o.addSpaceGap();
         for (int i = 0; i < SPEEDS.length; i++) {
             final float speed = SPEEDS[i];
             o.add(SPEED_ICONS[i], getString(SPEED_NAMES[i]), () -> MediaController.getInstance().setPlaybackSpeed(true, speed));
@@ -1120,17 +1186,16 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             ExteraConfig.setPlayerSpeedPitch(!ExteraConfig.getPlayerSpeedPitch());
             MediaController.getInstance().restoreMusicPlaybackSpeed();
         });
-        matchFirstCardWidth(o, slider);
+        if (!singleGlass) matchFirstCardWidth(o, slider);
         alignMenu(o, anchor);
         o.setScrimViewBackground(createScrimBackground(anchor));
         o.setDismissOnMoveOutside(true);
-        o.setOnDismiss(() -> {
+        speedMenuShown = true;
+        applySpeedColors(colors);
+        presentPlayerMenu(o, anchor, () -> {
             speedMenuShown = false;
             applySpeedColors(colors);
         });
-        speedMenuShown = true;
-        applySpeedColors(colors);
-        o.show();
     }
 
     private void matchFirstCardWidth(ItemOptions o, View view) {
@@ -1172,7 +1237,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         alignMenu(o, anchor);
         o.setScrimViewBackground(createScrimBackground(anchor));
         o.setDismissOnMoveOutside(true);
-        o.show();
+        presentPlayerMenu(o, anchor, null);
     }
 
     private void showMenu() {
@@ -1243,7 +1308,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         }
         o.setOnTopOfScrim();
         o.translate(0, -getMenuPadding().top);
-        o.show();
+        presentPlayerMenu(o, moreButton, null);
     }
 
     private ItemOptions buildDetailsOptions(ItemOptions o, MessageObject messageObject) {
@@ -1461,7 +1526,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         }
         o.setGravity(LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT);
         o.setDismissOnMoveOutside(true);
-        o.show();
+        presentPlayerMenu(o, cell.getOptionsButton(), null);
     }
 
     private void toggleProfile() {
@@ -2234,7 +2299,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
 
     @Override
     protected boolean canDismissWithSwipe() {
-        return swipeDismissAllowed;
+        return playerMenu == null && swipeDismissAllowed;
     }
 
     private void applyTransitions() {
@@ -2462,6 +2527,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
 
     @Override
     public void dismiss() {
+        if (playerMenu != null) playerMenu.close(false);
         super.dismiss();
         if (observers != null) {
             observers.removeAllObservers();
@@ -2494,6 +2560,10 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
 
     @Override
     public void onBackPressed() {
+        if (playerMenu != null) {
+            if (playerMenu.isOpened()) playerMenu.close(true);
+            return;
+        }
         if (mode == MODE_QUEUE && queueView.isSearchFocused()) {
             queueView.clearSearch();
             return;

@@ -191,6 +191,16 @@ public class PluginPermissionsActivity extends BaseFragment {
     // ---------- экран ----------
 
     @Override
+    public boolean isSupportEdgeToEdge() {
+        return true;
+    }
+
+    @Override
+    protected UniversalRecyclerView getListViewForSimpleGlass() {
+        return listView;
+    }
+
+    @Override
     public View createView(Context context) {
         cells.clear();
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
@@ -217,7 +227,6 @@ public class PluginPermissionsActivity extends BaseFragment {
         listView.adapter.setApplyBackground(false);
         contentView.addView(listView,
                 LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        actionBar.setAdaptiveBackground(listView);
 
         fragmentView = contentView;
         return fragmentView;

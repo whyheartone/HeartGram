@@ -1005,6 +1005,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     private static final class AppearanceLinkCell extends TextDetailSettingsCell {
         AppearanceLinkCell(Context context) {
             super(context);
+            useSettingsTextRhythm();
             setMultilineDetail(true);
             getValueTextView().setMaxLines(3);
             getValueTextView().setEllipsize(TextUtils.TruncateAt.END);
@@ -1017,6 +1018,20 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             int valueTop = ((LayoutParams) getValueTextView().getLayoutParams()).topMargin;
             int extra = Math.max(0, titleTop + getTextView().getMeasuredHeight()
                     + AndroidUtilities.dp(2) - valueTop);
+            // On a single-line link the beta row had a fixed content slot. The 12dp
+            // trailing padding is for wrapped descriptions and must not grow that slot.
+            int regular = AndroidUtilities.dp(64);
+            int contentEnd = valueTop + extra + getValueTextView().getMeasuredHeight()
+                    - getValueTextView().getPaddingBottom();
+            if (getTextView().getLineCount() == 1 && getValueTextView().getLineCount() == 1
+                    && contentEnd <= regular) {
+                int target = AndroidUtilities.dp(app.exteraless.appearance.M3ListItems.detailRowHeight(64));
+                float inset = (target - regular) * .5f;
+                getTextView().setTranslationY(inset);
+                getValueTextView().setTranslationY(inset + extra);
+                setMeasuredDimension(getMeasuredWidth(), target);
+                return;
+            }
             int natural = Math.max(getMeasuredHeight(), valueTop + extra + getValueTextView().getMeasuredHeight());
             int target = Math.max(natural, AndroidUtilities.dp(app.exteraless.appearance.M3ListItems.detailRowHeight(64)));
             float inset = (target - natural) * .5f;

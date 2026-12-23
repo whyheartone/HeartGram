@@ -36,8 +36,13 @@ public class BlurredRecyclerView extends RecyclerListView {
         updateTopPadding();
     }
 
+    /** False for lists whose parent already positions and captures them for glass. */
+    protected boolean usesLegacyBlurPadding() {
+        return true;
+    }
+
     private void updateTopPadding() {
-        if (getLayoutParams() == null) {
+        if (!usesLegacyBlurPadding() || getLayoutParams() == null) {
             return;
         }
         if (SharedConfig.chatBlurEnabled()) {

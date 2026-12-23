@@ -35558,7 +35558,7 @@ public class ChatActivity extends BaseFragment implements
             ThemeBind.backgroundColor(popupLayout, Theme.key_actionBarDefaultSubmenuBackground, getResourceProvider());
             MessageSeenView messageSeenView = null;
             // Detached glass already captured once; dimBehindView supplies both bitmaps for a lifted message.
-            if (!blurBehind && !detachedGlass && (!menuStyle.tiles() || isReactionsAvailableFinal)) {
+            if (!blurBehind && !detachedGlass && !menuStyle.tiles()) {
                 updateScrimSourceBitmap();
             }
             if (glassMenu) {
@@ -36726,7 +36726,11 @@ public class ChatActivity extends BaseFragment implements
             } else {
                 final boolean tags = getUserConfig().getClientUserId() == getDialogId();
                 reactionsLayout = new ReactionsContainerLayout(tags ? ReactionsContainerLayout.TYPE_TAGS : ReactionsContainerLayout.TYPE_DEFAULT, ChatActivity.this, contentView.getContext(), currentAccount, getResourceProvider());
-                reactionsLayout.setBackgroundFactory(menuGlassFactory, BlurredBackgroundProviderImpl.messageMenuReactionsBackground(resourceProvider));
+                if (menuStyle.tiles()) {
+                    reactionsLayout.setMaterialMenuBackground(noMenuBacking);
+                } else {
+                    reactionsLayout.setBackgroundFactory(menuGlassFactory, BlurredBackgroundProviderImpl.messageMenuReactionsBackground(resourceProvider));
+                }
                 if (tags) {
                     reactionsLayout.setHint(getUserConfig().isPremium() ? LocaleController.getString(R.string.SavedTagReactionsHint2) : AndroidUtilities.replaceSingleTag(LocaleController.getString(R.string.SavedTagReactionsPremiumHint), Theme.key_windowBackgroundWhiteBlueText2, 0, () -> {
                         closeMenu(false);

@@ -1362,6 +1362,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             addView(actionMode, indexOfChild(backButton), LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT));
 
             actionModeTitle = new AnimatedTextView(getContext(), true, true, true);
+            actionModeTitle.useHeaderFontMetrics(dp(22), false);
             actionModeTitle.setTextSize(dp(18));
             actionModeTitle.setTypeface(AndroidUtilities.bold());
             actionModeTitle.setTextColor(itemsActionModeColor);
@@ -1400,6 +1401,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 return;
             }
             actionModeSubtitle = new AnimatedTextView(getContext(), true, true, true);
+            actionModeSubtitle.useHeaderFontMetrics(dp(18), false);
             actionModeSubtitle.setTextSize(dp(14));
             actionModeSubtitle.setTextColor(subtitleColor);
             actionModeSubtitle.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);

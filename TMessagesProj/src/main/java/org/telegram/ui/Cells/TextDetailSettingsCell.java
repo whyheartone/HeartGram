@@ -58,7 +58,7 @@ public class TextDetailSettingsCell extends FrameLayout {
         valueTextView.setLines(1);
         valueTextView.setMaxLines(1);
         valueTextView.setSingleLine(true);
-        valueTextView.setPadding(0, 0, 0, 0);
+        setValuePadding(0, 0, 0);
         addView(valueTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 21, 35, 21, 0));
 
         imageView = new ImageView(context);
@@ -71,8 +71,45 @@ public class TextDetailSettingsCell extends FrameLayout {
 
     }
 
+    private app.heartgram.settings.SettingsTextRhythm titleRhythm, valueRhythm;
+
+    /** Only the mod settings adapter opts into the beta20.8 row rhythm. */
+    public void useSettingsTextRhythm() {
+        if (titleRhythm != null) return;
+        titleRhythm = new app.heartgram.settings.SettingsTextRhythm(textView);
+        valueRhythm = new app.heartgram.settings.SettingsTextRhythm(valueTextView);
+    }
+
+    private void setValuePadding(int left, int right, int bottom) {
+        if (valueRhythm != null) valueRhythm.setPadding(left, right, bottom);
+        else valueTextView.setPadding(left, 0, right, bottom);
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (titleRhythm != null && valueTextView.getVisibility() == VISIBLE) {
+            // Fixed top offsets are enough for ordinary labels, but real fallback
+            // glyphs can exceed them. Measure both lines before constraining the row.
+            int width = MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY);
+            int free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+            super.onMeasure(width, free);
+            LayoutParams tp = (LayoutParams) textView.getLayoutParams();
+            LayoutParams vp = (LayoutParams) valueTextView.getLayoutParams();
+            int valueTop = Math.max(AndroidUtilities.dp(35), tp.topMargin + textView.getMeasuredHeight());
+            if (vp.topMargin != valueTop) {
+                vp.topMargin = valueTop;
+                super.onMeasure(width, free);
+            }
+            float shift = multiline ? 0 : AndroidUtilities.dp(app.exteraless.appearance.M3ListItems.detailRowHeight(64) - 64) / 2f;
+            textView.setTranslationY(shift);
+            valueTextView.setTranslationY(shift);
+            if (!multiline) {
+                int natural = Math.max(AndroidUtilities.dp(64), valueTop + valueTextView.getMeasuredHeight());
+                int target = natural + AndroidUtilities.dp(app.exteraless.appearance.M3ListItems.detailRowHeight(64) - 64);
+                setMeasuredDimension(getMeasuredWidth(), target + (needDivider ? 1 : 0));
+            }
+            return;
+        }
         if (!multiline) {
             final float shift = AndroidUtilities.dp(app.exteraless.appearance.M3ListItems.detailRowHeight(64) - 64) / 2f;
             textView.setTranslationY(shift);
@@ -97,12 +134,12 @@ public class TextDetailSettingsCell extends FrameLayout {
             valueTextView.setLines(0);
             valueTextView.setMaxLines(0);
             valueTextView.setSingleLine(false);
-            valueTextView.setPadding(0, 0, 0, AndroidUtilities.dp(12));
+            setValuePadding(0, 0, AndroidUtilities.dp(12));
         } else {
             valueTextView.setLines(1);
             valueTextView.setMaxLines(1);
             valueTextView.setSingleLine(true);
-            valueTextView.setPadding(0, 0, 0, 0);
+            setValuePadding(0, 0, 0);
         }
     }
 
@@ -128,8 +165,11 @@ public class TextDetailSettingsCell extends FrameLayout {
         valueTextView.setText(value);
         imageView.setImageResource(resId);
         imageView.setVisibility(VISIBLE);
-        textView.setPadding(LocaleController.isRTL ? 0 : AndroidUtilities.dp(50), 0, LocaleController.isRTL ? AndroidUtilities.dp(50) : 0, 0);
-        valueTextView.setPadding(LocaleController.isRTL ? 0 : AndroidUtilities.dp(50), 0, LocaleController.isRTL ? AndroidUtilities.dp(50) : 0, multiline ? AndroidUtilities.dp(12) : 0);
+        int left = LocaleController.isRTL ? 0 : AndroidUtilities.dp(50);
+        int right = LocaleController.isRTL ? AndroidUtilities.dp(50) : 0;
+        if (titleRhythm != null) titleRhythm.setPadding(left, right, 0);
+        else textView.setPadding(left, 0, right, 0);
+        setValuePadding(left, right, multiline ? AndroidUtilities.dp(12) : 0);
         needDivider = divider;
         setWillNotDraw(!divider);
     }

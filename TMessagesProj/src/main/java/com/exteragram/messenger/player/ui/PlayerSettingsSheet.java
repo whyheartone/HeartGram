@@ -189,10 +189,10 @@ public class PlayerSettingsSheet extends BottomSheet {
 
         headerLayout = new FrameLayout(context);
         titleView = new TextView(context);
-        titleView.setText(getString(R.string.PlayerSettings));
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         titleView.setTypeface(AndroidUtilities.bold());
         titleView.setSingleLine(true);
+        setPlayerLabel(titleView, getString(R.string.PlayerSettings));
         titleView.setEllipsize(TextUtils.TruncateAt.END);
         headerLayout.addView(titleView, LayoutHelper.createFrame(
                 LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
@@ -359,7 +359,8 @@ public class PlayerSettingsSheet extends BottomSheet {
             parts.add(yandexLogoutChip);
             if (settingsRows) {
                 yandexLogoutChip.setGravity(Gravity.CENTER);
-                chips.addView(yandexLogoutChip, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 6, 0, 0));
+                yandexLogoutChip.setMinimumHeight(dp(48));
+                chips.addView(yandexLogoutChip, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 0));
             } else {
                 chips.addView(yandexLogoutChip);
             }
@@ -544,7 +545,7 @@ public class PlayerSettingsSheet extends BottomSheet {
         }) {
             @Override
             public void refresh() {
-                setText(labelSupplier.get());
+                setPlayerLabel(this, labelSupplier.get());
                 super.refresh();
             }
         };
@@ -762,6 +763,10 @@ public class PlayerSettingsSheet extends BottomSheet {
         }
     }
 
+    private static void setPlayerLabel(TextView view, String text) {
+        view.setText(PlayerLineMetrics.playerLabel(text, text.length(), view.getPaint(), view.getTypeface()));
+    }
+
     private static final class Md3Card extends LinearLayout implements Part {
         private final TextView titleView;
         private final GradientDrawable background = new GradientDrawable();
@@ -775,10 +780,10 @@ public class PlayerSettingsSheet extends BottomSheet {
             setBackground(background);
 
             titleView = new TextView(context);
-            titleView.setText(title);
             titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
             titleView.setTypeface(AndroidUtilities.bold());
             titleView.setSingleLine(true);
+            setPlayerLabel(titleView, title);
             titleView.setEllipsize(TextUtils.TruncateAt.END);
             addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
@@ -834,11 +839,11 @@ public class PlayerSettingsSheet extends BottomSheet {
             for (int i = 0; i < options.length; i++) {
                 final int index = i;
                 final TextView item = new TextView(context);
-                item.setText(options[i]);
                 item.setGravity(Gravity.CENTER);
                 item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
                 item.setTypeface(AndroidUtilities.bold());
                 item.setMaxLines(2);
+                setPlayerLabel(item, options[i]);
                 item.setMinimumHeight(dp(40));
                 item.setEllipsize(TextUtils.TruncateAt.END);
                 item.setPadding(dp(8), dp(3), dp(8), dp(3));
@@ -899,7 +904,7 @@ public class PlayerSettingsSheet extends BottomSheet {
                     continue;
                 }
                 child.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST),
-                        MeasureSpec.makeMeasureSpec(dp(34), MeasureSpec.EXACTLY));
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
                 final int childWidth = child.getMeasuredWidth();
                 if (x > 0 && x + childWidth > width) {
                     x = 0;
@@ -949,11 +954,12 @@ public class PlayerSettingsSheet extends BottomSheet {
         Chip(Context context, String text, BoolSupplier getter, BoolConsumer onChange) {
             super(context);
             this.getter = getter;
-            setText(text);
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
             setTypeface(AndroidUtilities.bold());
             setGravity(Gravity.CENTER_VERTICAL);
             setSingleLine(true);
+            setPlayerLabel(this, text);
+            setMinimumHeight(dp(34));
             setEllipsize(TextUtils.TruncateAt.END);
             setCompoundDrawablePadding(dp(6));
             background.setCornerRadius(dp(10));

@@ -210,6 +210,8 @@ public class AnimatedTextView extends View {
         private Paint ellipsizePaint;
 
         private boolean includeFontPadding = true;
+        private int headerFontSlot = -1;
+        private boolean headerClipsToLine;
 
         public AnimatedTextDrawable() {
             this(false, false, false);
@@ -705,6 +707,13 @@ public class AnimatedTextView extends View {
         }
 
         private StaticLayout makeLayout(CharSequence textPart, int width) {
+            if (headerFontSlot >= 0 && includeFontPadding && (textPart == currentText
+                    || ReferenceHeaderMetrics.plainLabel(currentText)
+                    && (oldText == null || ReferenceHeaderMetrics.plainLabel(oldText)))) {
+                Paint.FontMetricsInt fm = headerClipsToLine ? textPaint.getFontMetricsInt() : null;
+                textPart = ReferenceHeaderMetrics.plain(textPart, textPaint, headerFontSlot,
+                        fm == null ? headerFontSlot : Math.min(headerFontSlot, fm.descent - fm.ascent));
+            }
             if (width <= 0) {
                 width = Math.max(1, Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y));
             }
@@ -1447,6 +1456,13 @@ public class AnimatedTextView extends View {
 
     public CharSequence getText() {
         return drawable.getText();
+    }
+
+    /** Optional reference geometry for single-line header/status labels only. */
+    public void useHeaderFontMetrics(int minimumSlotHeight, boolean clipsToLine) {
+        drawable.headerFontSlot = minimumSlotHeight;
+        drawable.headerClipsToLine = clipsToLine;
+        drawable.rebuildMetricLayouts();
     }
 
     public int getTextHeight() {

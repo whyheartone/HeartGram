@@ -454,7 +454,7 @@ public final class HeartGramBadges {
                 : HeartGramMarkup.render(fragment.getParentActivity(), info.text);
         if ("official".equals(info.kind)) {
             // официальный ресурс: только подпись, без «Подробнее»
-            raise(BulletinFactory.of(fragment).createEmojiBulletin(document, text).show());
+            raise(BulletinFactory.of(fragment).createOfficialBadgeBulletin(document, text).show());
             return true;
         }
         raise(BulletinFactory.of(fragment)

@@ -455,6 +455,35 @@ public class PagerSlidingTabStrip extends HorizontalScrollView implements Theme.
 
     private class TextTab extends TextView {
 
+        private final Paint.FontMetricsInt tabMetrics = new Paint.FontMetricsInt();
+        private final android.graphics.Rect tabInk = new android.graphics.Rect();
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            boolean includePadding = true;
+            if (MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY) {
+                int height = MeasureSpec.getSize(heightSpec) - getCompoundPaddingTop() - getCompoundPaddingBottom();
+                getPaint().getFontMetricsInt(tabMetrics);
+                // The selected face may reserve more head/foot room than the entire tab.
+                // Keep native padding for unconstrained labels and genuinely tall lines.
+                includePadding = tabMetrics.bottom - tabMetrics.top <= height
+                        || tabMetrics.descent - tabMetrics.ascent > height;
+                if (!includePadding) {
+                    CharSequence label = getText();
+                    if (label instanceof String plain) {
+                        getPaint().getTextBounds(plain, 0, plain.length(), tabInk);
+                        includePadding = tabInk.top < tabMetrics.ascent || tabInk.bottom > tabMetrics.descent;
+                    } else {
+                        includePadding = true; // do not infer extents for styled or replacement spans
+                    }
+                }
+            }
+            if (getIncludeFontPadding() != includePadding) {
+                setIncludeFontPadding(includePadding);
+            }
+            super.onMeasure(widthSpec, heightSpec);
+        }
+
         final int position;
         public TextTab(Context context, int position) {
             super(context);

@@ -15,6 +15,7 @@ import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
+import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 
 /**
  * A button without glass of its own (an icon over a header, e.g. the ⋮ of a gift sheet) as a host of a
@@ -24,6 +25,7 @@ import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 public class SimpleButtonMenuHost implements MenuOverlayHost {
     private final SimpleActionBarMenuOverlay overlay;
     private final BaseFragmentSimpleGlass glass;
+    private final BlurredBackgroundDrawableViewFactory menuFactory;
     private final Theme.ResourcesProvider resourcesProvider;
     private final BlurredBackgroundColorProvider colors;
 
@@ -35,8 +37,19 @@ public class SimpleButtonMenuHost implements MenuOverlayHost {
     public SimpleButtonMenuHost(SimpleActionBarMenuOverlay overlay, BaseFragmentSimpleGlass glass, Theme.ResourcesProvider resourcesProvider) {
         this.overlay = overlay;
         this.glass = glass;
+        this.menuFactory = glass.menuFactory;
         this.resourcesProvider = resourcesProvider;
         colors = BlurredBackgroundProviderImpl.simpleActionBar(resourcesProvider);
+    }
+
+    /** A bottom sheet has its own captured surface rather than its underlying fragment's glass. */
+    public SimpleButtonMenuHost(SimpleActionBarMenuOverlay overlay, BlurredBackgroundDrawableViewFactory factory,
+            BlurredBackgroundColorProvider colors, Theme.ResourcesProvider resourcesProvider) {
+        this.overlay = overlay;
+        this.menuFactory = factory;
+        this.glass = null;
+        this.resourcesProvider = resourcesProvider;
+        this.colors = colors;
     }
 
     /** The button the next menu grows out of; not while a menu of this host is shown. */
@@ -62,7 +75,7 @@ public class SimpleButtonMenuHost implements MenuOverlayHost {
     @Nullable
     @Override
     public BlurredBackgroundDrawable createMenuGlass(View owner) {
-        return glass.menuFactory.create(owner).setColorProvider(colors).setRadius(dp(21)).setPadding(dp(6));
+        return menuFactory.create(owner).setColorProvider(colors).setRadius(dp(21)).setPadding(dp(6));
     }
 
     @Nullable
@@ -89,7 +102,7 @@ public class SimpleButtonMenuHost implements MenuOverlayHost {
 
     @Override
     public void setMenuGlassFrostedProgress(float progress) {
-        if (glass.menuGlassSource != null) {
+        if (glass != null && glass.menuGlassSource != null) {
             glass.menuGlassSource.setProgress(progress);
         }
     }

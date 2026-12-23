@@ -85,7 +85,7 @@ public final class PlayerCovers {
     public static AudioInfo getPlayingAudioInfo(MessageObject messageObject) {
         final MediaController controller = MediaController.getInstance();
         final MessageObject playing = controller.getPlayingMessageObject();
-        if (playing == null || messageObject == null || playing.getId() != messageObject.getId() || playing.getDialogId() != messageObject.getDialogId()) {
+        if (playing == null || messageObject == null || playing.currentAccount != messageObject.currentAccount || playing.getId() != messageObject.getId() || playing.getDialogId() != messageObject.getDialogId()) {
             return null;
         }
         return controller.getAudioInfo();
@@ -103,13 +103,22 @@ public final class PlayerCovers {
     }
 
     public static boolean setCover(ImageReceiver receiver, MessageObject messageObject, int sizeDp, boolean big) {
+        return setCover(receiver, messageObject, sizeDp, big, big);
+    }
+
+    /** Same resolved artwork as the full player, requested at the thumbnail size. */
+    public static boolean setMiniCover(ImageReceiver receiver, MessageObject messageObject, int sizeDp) {
+        return setCover(receiver, messageObject, sizeDp, false, true);
+    }
+
+    private static boolean setCover(ImageReceiver receiver, MessageObject messageObject, int sizeDp, boolean big, boolean resolvedArtwork) {
         if (messageObject == null) {
             clearCover(receiver);
             return false;
         }
         final AudioInfo audioInfo = getPlayingAudioInfo(messageObject);
         final String filter = sizeDp + "_" + sizeDp;
-        final String artwork = big && needsArtwork(messageObject) ? ArtworkRepository.getCached(TrackQuery.forMessage(messageObject)) : null;
+        final String artwork = resolvedArtwork && needsArtwork(messageObject) ? ArtworkRepository.getCached(TrackQuery.forMessage(messageObject)) : null;
         if (artwork != null) {
             if (audioInfo != null && audioInfo.getCover() != null) {
                 receiver.setImage(ImageLocation.getForPath(artwork), filter, new BitmapDrawable(ApplicationLoader.applicationContext.getResources(), audioInfo.getCover()), null, messageObject, 1);

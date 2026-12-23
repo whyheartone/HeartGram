@@ -339,6 +339,11 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
         };
     }
 
+    @Override
+    protected boolean useSharedSettingsShell() {
+        return true;
+    }
+
     @SuppressLint("NewApi")
     @Override
     public View createView(Context context) {

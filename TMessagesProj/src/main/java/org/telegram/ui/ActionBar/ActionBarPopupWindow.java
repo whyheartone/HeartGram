@@ -28,6 +28,7 @@ import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -666,8 +667,36 @@ public class ActionBarPopupWindow extends PopupWindow {
         private void setMessageGroupProgress(float p) {
             messageGroupProgress = p;
             // Back contracts exactly the content already on screen, even during a partial open.
-            if (!messageGroupClosing) messageGroupReveal = p;
+            if (!messageGroupClosing) {
+                messageGroupReveal = p;
+                updateRevealedRowInk(p);
+            }
             invalidate();
+        }
+
+        // Leading labels are legible from the first visible surface. Each later label gains
+        // contrast across its own remaining reveal distance, not on another delayed clock.
+        private void updateRevealedRowInk(float p) {
+            if (messageGroupLeadRow == null) return;
+            final int first = linearLayout.indexOfChild(messageGroupLeadRow) + 1;
+            final int endRow = linearLayout.indexOfChild(sectionBreak);
+            if (first <= 0 || first >= endRow) return;
+
+            final boolean complete = p >= 1f || (swipeBackLayout != null && swipeBackLayout.transitionProgress != 0f);
+            int end = getVisibleHeight();
+            messageGroupRowBounds.set(0, end, 0, end);
+            offsetRectIntoDescendantCoords(linearLayout, messageGroupRowBounds);
+            end = messageGroupRowBounds.bottom;
+            int lead = messageGroupLeadRow.getBottom();
+            float edge = lead + (end - lead) * p;
+            for (int i = first; i < endRow; i++) {
+                View row = linearLayout.getChildAt(i);
+                if (!(row instanceof ActionBarMenuSubItem)) continue;
+                float ink = complete ? 1f : Math.max(0f, Math.min(1f,
+                        (edge - row.getTop()) / Math.max(1, end - row.getTop())));
+                float alpha = ink * (row.isEnabled() ? 1f : 0.5f);
+                if (row.getAlpha() != alpha) row.setAlpha(alpha);
+            }
         }
 
         private int messageGroupRevealBottom(boolean split) {
@@ -682,7 +711,7 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         private ValueAnimator messageGroupAnimation(float target) {
-            // On close, keep the current row brightness; the entire window already fades.
+            // Keep the already revealed row brightness while the group contracts and fades.
             messageGroupClosing = target == 0f;
             ValueAnimator a = ValueAnimator.ofFloat(messageGroupProgress, target);
             a.addUpdateListener(v -> setMessageGroupProgress((float) v.getAnimatedValue()));
@@ -1575,8 +1604,13 @@ public class ActionBarPopupWindow extends PopupWindow {
                 // Keep the independent reaction strip's existing parent fade unchanged.
                 contract.setInterpolator(CubicBezierInterpolator.EASE_OUT);
                 windowAnimatorSet.playTogether(contract,
-                        ObjectAnimator.ofFloat(viewGroup, View.TRANSLATION_Y, viewGroup.getTranslationY() - dp(5)),
-                        ObjectAnimator.ofFloat(viewGroup, View.ALPHA, 0f));
+                        ObjectAnimator.ofFloat(viewGroup, View.TRANSLATION_Y, viewGroup.getTranslationY() - dp(5)));
+                // A bare host contains nothing else to fade. The panel already fades with its
+                // contraction. Keep the existing outer fade for reactions, hints and other layers.
+                if (viewGroup.getChildCount() != 1 || viewGroup.getBackground() != null
+                        || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && viewGroup.getForeground() != null)) {
+                    windowAnimatorSet.play(ObjectAnimator.ofFloat(viewGroup, View.ALPHA, 0f)).with(contract);
+                }
                 windowAnimatorSet.setDuration(dismissAnimationDuration);
             } else if (scaleOut) {
                 windowAnimatorSet.playTogether(

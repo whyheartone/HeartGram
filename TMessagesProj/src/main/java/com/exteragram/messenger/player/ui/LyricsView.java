@@ -458,7 +458,7 @@ public class LyricsView extends FrameLayout {
                     final String subtitleText = subtitle == SUBTITLE_TRANSLATION ? line.translation : subtitle == SUBTITLE_ROMANIZATION ? line.romanization : null;
                     final boolean companions = line.background != null || subtitleText != null;
                     if (companions) {
-                        textView.setPadding(0, dp(SYNCED_PADDING_DP), 0, dp(COMPANION_GAP_DP));
+                        textView.setPadding(dp(SIDE_PADDING_DP), dp(SYNCED_PADDING_DP), dp(SIDE_PADDING_DP), dp(COMPANION_GAP_DP));
                     }
                     view = textView;
                     linesLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
@@ -466,7 +466,7 @@ public class LyricsView extends FrameLayout {
                         final LineView background = createSyncedLine(context, line.background, next, textView);
                         background.setTextSize(TypedValue.COMPLEX_UNIT_DIP, BACKGROUND_TEXT_DP);
                         setLineHeight(background, BACKGROUND_LINE_HEIGHT_DP);
-                        background.setPadding(0, 0, 0, dp(subtitleText != null ? COMPANION_GAP_DP : SYNCED_PADDING_DP));
+                        background.setPadding(dp(SIDE_PADDING_DP), 0, dp(SIDE_PADDING_DP), dp(subtitleText != null ? COMPANION_GAP_DP : SYNCED_PADDING_DP));
                         linesLayout.addView(background, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
                     }
                     if (subtitleText != null) {
@@ -476,7 +476,7 @@ public class LyricsView extends FrameLayout {
                         sub.setTypeface(AndroidUtilities.regular());
                         sub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, SUBTITLE_TEXT_DP);
                         setLineHeight(sub, SUBTITLE_LINE_HEIGHT_DP);
-                        sub.setPadding(0, 0, 0, dp(SYNCED_PADDING_DP));
+                        sub.setPadding(dp(SIDE_PADDING_DP), 0, dp(SIDE_PADDING_DP), dp(SYNCED_PADDING_DP));
                         sub.setAlignEnd(line.voice == Lyrics.VOICE_SECOND);
                         sub.setText(subtitleText);
                         textView.companions.add(sub);
@@ -1120,7 +1120,7 @@ public class LyricsView extends FrameLayout {
         @Override
         protected void onDraw(@NonNull Canvas canvas) {
             final float r = dpf2(DOT_DP) / 2f;
-            final float start = r * MAX_SCALE;
+            final float start = dp(SIDE_PADDING_DP) + r * MAX_SCALE;
             final float cy = getHeight() / 2f;
             final long now = SystemClock.elapsedRealtime();
             for (int i = 0; i < 3; i++) {

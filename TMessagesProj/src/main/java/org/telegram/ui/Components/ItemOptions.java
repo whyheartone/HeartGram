@@ -134,6 +134,12 @@ public class ItemOptions {
         return new ItemOptions(container, resourcesProvider, scrimView, swipeback, shownFromBottom, useScrollView);
     }
 
+    /** A sheet-owned menu with an explicit row style, independent of global chat tiles. */
+    public static ItemOptions makeStyledOptions(ViewGroup container, Theme.ResourcesProvider resources,
+            View anchor, boolean swipeback, boolean fromBottom, boolean scroll, boolean useTiles, boolean separateTiles) {
+        return new ItemOptions(container, resources, anchor, swipeback, fromBottom, scroll, useTiles, separateTiles);
+    }
+
     private ViewGroup container;
     private ViewGroup pointContainer;
     private BaseFragment fragment;
@@ -316,7 +322,9 @@ public class ItemOptions {
         this.useScrollView = useScrollView;
         this.shownFromBottom = shownFromBottom;
 
-        init(useTiles, separateTiles);
+        // An explicitly glass host supplies both the surface and its colors. Do not put
+        // opaque MD3 tiles over it, or discard that surface when the global grid has no backing.
+        init(useTiles && menuGlassColors == null, separateTiles);
         if (menuGlassColors != null) {
             setMenuGlassLook(menuGlassColors);
         }
@@ -327,6 +335,12 @@ public class ItemOptions {
     }
 
     private ItemOptions(ViewGroup container, Theme.ResourcesProvider resourcesProvider, View scrimView, boolean swipeback, boolean shownFromBottom, boolean useScrollView) {
+        this(container, resourcesProvider, scrimView, swipeback, shownFromBottom, useScrollView,
+                app.heartgram.tiles.ChatTiles.menus(), app.heartgram.tiles.ChatTiles.menuNoBacking());
+    }
+
+    private ItemOptions(ViewGroup container, Theme.ResourcesProvider resourcesProvider, View scrimView, boolean swipeback,
+            boolean shownFromBottom, boolean useScrollView, boolean useTiles, boolean separateTiles) {
         if (container == null || container.getContext() == null) {
             return;
         }
@@ -340,7 +354,7 @@ public class ItemOptions {
         this.shownFromBottom = shownFromBottom;
         this.useScrollView = useScrollView;
 
-        init();
+        init(useTiles, separateTiles);
     }
 
     private boolean dismissOnMoveOutside = false;

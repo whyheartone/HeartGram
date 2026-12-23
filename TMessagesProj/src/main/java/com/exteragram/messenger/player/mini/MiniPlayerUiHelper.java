@@ -59,6 +59,8 @@ import com.exteragram.messenger.player.CoverColorExtractor;
 import com.exteragram.messenger.player.CoverColorsWait;
 import com.exteragram.messenger.player.PlayerColors;
 import com.exteragram.messenger.player.PlayerCovers;
+import com.exteragram.messenger.player.TrackQuery;
+import com.exteragram.messenger.player.motion.ArtworkRepository;
 import com.exteragram.messenger.player.ui.ExpressiveStateDrawable;
 import com.exteragram.messenger.utils.ui.material.ColorTones;
 import com.exteragram.messenger.utils.ui.material.Material3Tokens;
@@ -189,6 +191,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
 
     private boolean active;
     private MessageObject boundMessage;
+    private org.telegram.messenger.audioinfo.AudioInfo boundAudioInfo;
     private boolean voice;
     private boolean closeMode;
     private float closeProgress;
@@ -314,6 +317,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
                 coverView.setCoverRadius(PlayerStyle.miniCoverRadiusPx(dp(COVER_SIZE_DP)));
                 observeColors(true);
                 if (active) {
+                    if (boundMessage != null && !voice) coverView.set(boundMessage, false, false);
                     updateColors();
                     requestCoverColors();
                 }
@@ -337,7 +341,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
 
     private void observeColors(boolean observe) {
         if (observe && colorObservers == null) {
-            colorObservers = NotificationCenter.getGlobalInstance().createObserversGroup(this).add(NotificationCenter.playerColorsChanged);
+            colorObservers = NotificationCenter.getGlobalInstance().createObserversGroup(this).add(NotificationCenter.playerColorsChanged).add(NotificationCenter.playerArtworkReady);
         } else if (!observe && colorObservers != null) {
             colorObservers.removeAllObservers();
             colorObservers = null;
@@ -346,10 +350,19 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.playerColorsChanged && active) {
+        if (id == NotificationCenter.playerArtworkReady && active && !voice && boundMessage != null) {
+            final TrackQuery query = TrackQuery.forMessage(boundMessage);
+            if (query != null && args.length == 1 && query.key().equals(args[0])) {
+                coverView.set(boundMessage, false, false);
+            }
+        } else if (id == NotificationCenter.playerColorsChanged && active) {
             updateColors();
             requestCoverColors();
         }
+    }
+
+    private static void restoreArtwork(MessageObject message) {
+        if (PlayerCovers.needsArtwork(message)) ArtworkRepository.restoreCached(TrackQuery.forMessage(message));
     }
 
     private void requestCoverColors() {
@@ -498,6 +511,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             silentLegacyFilter = null;
             setOwnViewsVisible(false);
             boundMessage = null;
+            boundAudioInfo = null;
             measuredMessage = null;
         }
     }
@@ -530,6 +544,9 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
         }
         prepareLabelLayout(messageObject);
         final boolean changed = boundMessage != messageObject;
+        final org.telegram.messenger.audioinfo.AudioInfo audioInfo = PlayerCovers.getPlayingAudioInfo(messageObject);
+        final boolean newAudioInfo = audioInfo != boundAudioInfo;
+        boundAudioInfo = audioInfo;
         if (changed) {
             final boolean animate = animated && boundMessage != null;
             boundMessage = messageObject;
@@ -539,6 +556,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             titleView.setText(voice ? author : title, animate && canFadeTitle);
             subtitleView.setText(voice ? title : author, animate && canFadeSubtitle);
             coverView.set(messageObject, voice, animate);
+            restoreArtwork(messageObject);
             updateColors();
             requestCoverColors();
             nextIcon.setVisibility(voice ? View.GONE : View.VISIBLE);
@@ -546,6 +564,10 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             if (!voice) {
                 PlayerCovers.preloadNeighbors(messageObject.currentAccount);
             }
+        } else if (newAudioInfo && !voice) {
+            // The async embedded tag load posts a playback state change for this same object.
+            coverView.set(messageObject, false, false);
+            restoreArtwork(messageObject);
         }
 
         final boolean hideCover = PlayerStyle.miniCover() == PlayerStyle.MINI_COVER_HIDDEN;
@@ -1167,7 +1189,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
                 final TLObject peer = PlayerCovers.getVoicePeer(messageObject);
                 avatarDrawables[current].setInfo(messageObject.currentAccount, peer);
                 receiver.setForUserOrChat(peer, avatarDrawables[current]);
-            } else if (!PlayerCovers.setCover(receiver, messageObject, COVER_SIZE_DP, false)) {
+            } else if (!PlayerCovers.setMiniCover(receiver, messageObject, COVER_SIZE_DP)) {
                 placeholders[current] = true;
             }
             if (animated) {

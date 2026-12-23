@@ -777,7 +777,47 @@ public final class BulletinFactory {
     }
 
     public Bulletin createEmojiBulletin(TLRPC.Document document, CharSequence text) {
-        final Bulletin.LottieLayout layout = new Bulletin.LottieLayout(getContext(), resourcesProvider);
+        return createEmojiBulletin(new Bulletin.LottieLayout(getContext(), resourcesProvider), document, text);
+    }
+
+    /** Only an official HeartGram badge: there is no action competing for space on the trailing edge. */
+    public Bulletin createOfficialBadgeBulletin(TLRPC.Document document, CharSequence text) {
+        Bulletin.LottieLayout layout = new Bulletin.LottieLayout(getContext(), resourcesProvider) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                int outer = dp(16), leading = dp(56), trailing = dp(16);
+                int width = MeasureSpec.getSize(widthSpec);
+                CharSequence label = textView.getText();
+                if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED
+                        && label.length() > 0 && label.length() <= 256
+                        && TextUtils.indexOf(label, '\n') < 0 && TextUtils.indexOf(label, '\r') < 0) {
+                    int wanted = (int) Math.ceil(android.text.Layout.getDesiredWidth(label, textView.getPaint()))
+                            + textView.getCompoundPaddingLeft() + textView.getCompoundPaddingRight() + 1;
+                    if (wanted > width - outer * 2 - leading - trailing) {
+                        // Keep the 36dp image, the original type size and the largest gutters that fit.
+                        // If it still needs another line, retain the original multiline layout.
+                        int inset = (width - wanted - dp(42) - dp(5)) / 2;
+                        if (inset >= dp(4)) {
+                            outer = Math.min(outer, inset);
+                            leading = dp(42);
+                            trailing = dp(5);
+                        }
+                    }
+                }
+                if (getPaddingLeft() != outer || getPaddingRight() != outer) {
+                    setPadding(outer, getPaddingTop(), outer, getPaddingBottom());
+                }
+                imageView.getLayoutParams().width = leading;
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) textView.getLayoutParams();
+                lp.leftMargin = LocaleController.isRTL ? trailing : leading;
+                lp.rightMargin = LocaleController.isRTL ? leading : trailing;
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        return createEmojiBulletin(layout, document, text);
+    }
+
+    private Bulletin createEmojiBulletin(Bulletin.LottieLayout layout, TLRPC.Document document, CharSequence text) {
         if (MessageObject.isTextColorEmoji(document)) {
             ThemeBind.colorFilter(layout.imageView, Theme.key_undo_infoColor, PorterDuff.Mode.SRC_IN);
         }

@@ -183,6 +183,10 @@ public class PlayerQueueCell extends FrameLayout implements DownloadController.F
         invalidate();
     }
 
+    public View getOptionsButton() {
+        return optionsButton;
+    }
+
     public void setSideInset(int sideInset) {
         if (this.sideInset != sideInset) {
             this.sideInset = sideInset;

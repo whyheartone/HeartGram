@@ -63,6 +63,42 @@ public final class ArtworkRepository {
         return TextUtils.isEmpty(url) ? null : url;
     }
 
+    private static final java.util.HashSet<String> restoring = new java.util.HashSet<>();
+
+    /** The mini player may restore an existing URL, but must never trigger a new online lookup. */
+    public static void restoreCached(TrackQuery query) {
+        if (isResolved(query)) return;
+        final String key = query.key();
+        if (pending.containsKey(key) || !restoring.add(key)) return;
+        MotionCoverRepository.queue.postRunnable(() -> {
+            String url = null;
+            try {
+                final File dir = PlayerCache.directory(CACHE_DIR);
+                final File file = dir == null ? null : new File(dir, cacheName(key) + URL_EXT);
+                if (file != null && file.length() > 0) url = read(file);
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+            final String result = url;
+            AndroidUtilities.runOnUIThread(() -> {
+                restoring.remove(key);
+                if (result != null && memory.get(key) == null) publish(key, result);
+            });
+        });
+    }
+
+    private static String cacheName(String key) {
+        return Utilities.MD5(key + "\u0001" + CACHE_VERSION);
+    }
+
+    private static void publish(String key, String result) {
+        final String previous = memory.put(key, result != null ? result : NONE);
+        if (result != null && !result.equals(previous)) {
+            org.telegram.messenger.NotificationCenter.getGlobalInstance().postNotificationName(
+                    org.telegram.messenger.NotificationCenter.playerArtworkReady, key);
+        }
+    }
+
     public static boolean isResolved(TrackQuery query) {
         return query == null || memory.get(query.key()) != null;
     }
@@ -98,7 +134,7 @@ public final class ArtworkRepository {
             final boolean known = resolved;
             AndroidUtilities.runOnUIThread(() -> {
                 if (known) {
-                    memory.put(key, result != null ? result : NONE);
+                    publish(key, result);
                 }
                 final ArrayList<Callback> list = pending.remove(key);
                 if (list != null) {
@@ -112,7 +148,7 @@ public final class ArtworkRepository {
 
     private static String load(TrackQuery query, String key) throws Exception {
         final File dir = PlayerCache.directory(CACHE_DIR);
-        final String name = Utilities.MD5(key + "\u0001" + CACHE_VERSION);
+        final String name = cacheName(key);
         final File file = dir != null ? new File(dir, name + URL_EXT) : null;
         final File marker = dir != null ? new File(dir, name + MISSING_EXT) : null;
         if (file != null && file.length() > 0) {

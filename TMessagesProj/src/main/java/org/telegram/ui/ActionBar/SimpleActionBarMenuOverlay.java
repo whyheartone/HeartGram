@@ -246,7 +246,9 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
             AndroidUtilities.removeFromParent(content);
             addView(content, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         }
-        noBacking = app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking();
+        // Reused header content and explicitly styled menus can differ from the current
+        // global default. Only omit this overlay's glass when its actual rows paint tiles.
+        noBacking = content.hasSeparateTiles();
         if (noBacking) {
             if (glass != null) {
                 glass.clearReservedBounds();
@@ -422,8 +424,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
         layout.setBackground(null);
         layout.setBackgroundDrawable(null);
-        final int padding = app.heartgram.tiles.ChatTiles.menus()
-                && !app.heartgram.tiles.ChatTiles.menuNoBacking() ? dp(3) : 0;
+        final int padding = layout.usesMenuTiles() && !layout.hasSeparateTiles() ? dp(3) : 0;
         layout.setPadding(padding, padding, padding, padding);
         layout.setEdgeRowsInset(edgeInset);
     }
@@ -440,7 +441,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
 
     private void prepareContent(ActionBarPopupWindow.ActionBarPopupWindowLayout content) {
         // the glass is drawn by the overlay: no popup background, rows to the edges of the shape
-        takeOffPopupLook(content, app.heartgram.tiles.ChatTiles.menus() ? 0 : dp(3));
+        takeOffPopupLook(content, content.usesMenuTiles() ? 0 : dp(3));
         content.setTranslationX(0);
         content.setTranslationY(0);
         content.setAlpha(1f);
@@ -544,7 +545,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
         final float t = animationTime();
         final float f = animFrom;
-        if (app.heartgram.tiles.ChatTiles.menus() && app.heartgram.tiles.ChatTiles.menuNoBacking()) {
+        if (noBacking) {
             float progress = Utilities.clamp01(t / (opened ? 0.18f : 0.14f));
             float eased = opened ? CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(progress)
                     : progress * progress * (3f - 2f * progress);
@@ -633,7 +634,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
                 ? Math.max(roomBottom, getRawContentBottom()) - roomTop
                 : roomBottom - Math.min(getRawContentTop(), roomTop);
             final int cap = bar.getMenuMaxHeight(); // [VOICE-LIVE] rows scroll past it
-            final int maxWidth = app.heartgram.tiles.ChatTiles.menus()
+            final int maxWidth = content.usesMenuTiles()
                 ? Math.min(width - dp(24), dp(296))
                 : (width - dp(16));
             content.measure(MeasureSpec.makeMeasureSpec(Math.max(dp(196), maxWidth), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(Math.max(dp(48), cap > 0 ? Math.min(cap, maxHeight) : maxHeight), MeasureSpec.AT_MOST));

@@ -143,6 +143,15 @@ public class TextInfoPrivacyCell extends FrameLayout implements Theme.Colorable 
         }
     }
 
+    private app.heartgram.settings.SettingsTextRhythm settingsRhythm;
+
+    public void useSettingsTextRhythm() {
+        if (settingsRhythm != null) return;
+        bottomPadding = 17;
+        settingsRhythm = new app.heartgram.settings.SettingsTextRhythm(textView);
+        settingsRhythm.setPadding(0, AndroidUtilities.dp(topPadding), 0, AndroidUtilities.dp(bottomPadding));
+    }
+
     public void setTopPadding(int topPadding) {
         this.topPadding = topPadding;
     }
@@ -152,7 +161,10 @@ public class TextInfoPrivacyCell extends FrameLayout implements Theme.Colorable 
     }
 
     public void setFixedSize(int size) {
-        fixedSize = size;
+        if (fixedSize != size) {
+            fixedSize = size;
+            if (settingsRhythm != null) requestLayout();
+        }
     }
 
     public int getFixedSize() {
@@ -169,7 +181,11 @@ public class TextInfoPrivacyCell extends FrameLayout implements Theme.Colorable 
             if (text == null) {
                 textView.setPadding(0, AndroidUtilities.dp(2), 0, 0);
             } else {
-                textView.setPadding(0, AndroidUtilities.dp(topPadding), 0, AndroidUtilities.dp(bottomPadding));
+                if (settingsRhythm != null) {
+                    settingsRhythm.setPadding(0, AndroidUtilities.dp(topPadding), 0, AndroidUtilities.dp(bottomPadding));
+                } else {
+                    textView.setPadding(0, AndroidUtilities.dp(topPadding), 0, AndroidUtilities.dp(bottomPadding));
+                }
             }
             SpannableString spannableString = null;
             if (text != null) {

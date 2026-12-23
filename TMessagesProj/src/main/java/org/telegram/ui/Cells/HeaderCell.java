@@ -31,6 +31,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.ReferenceHeaderMetrics;
 
 import java.util.ArrayList;
 
@@ -90,6 +91,7 @@ public class HeaderCell extends FrameLayout {
 
         if (animated) {
             animatedTextView = new AnimatedTextView(getContext());
+            animatedTextView.useHeaderFontMetrics(AndroidUtilities.dp(height - topMargin), false);
             animatedTextView.setTextSize(AndroidUtilities.dp(14));
             animatedTextView.setTypeface(AndroidUtilities.bold());
             animatedTextView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
@@ -219,7 +221,7 @@ public class HeaderCell extends FrameLayout {
             animatedTextView.setText(text, animate);
         } else {
             textView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
-            textView.setText(text);
+            textView.setText(ReferenceHeaderMetrics.plain(text, textView.getPaint(), 0, 0));
         }
     }
 
