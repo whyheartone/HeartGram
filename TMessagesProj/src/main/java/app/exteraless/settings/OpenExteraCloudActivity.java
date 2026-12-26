@@ -37,6 +37,11 @@ import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 
 public class OpenExteraCloudActivity extends BaseNekoSettingsActivity {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
 
     private static final int TYPE_HERO = 100;
 

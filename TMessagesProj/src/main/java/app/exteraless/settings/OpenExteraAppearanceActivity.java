@@ -70,6 +70,11 @@ import java.util.List;
  * хранятся в {@link AppearanceConfig} и помечены в отчёте как «только UI».
  */
 public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
 
     private static final int TYPE_AVATAR_CORNERS = 100;
     private static final int TYPE_CHAT_LIST = 101;

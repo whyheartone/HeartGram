@@ -668,17 +668,6 @@ public class ActionBarPopupWindow extends PopupWindow {
             return true;
         }
 
-        // Two independent step responses share one animation clock. Width grows from
-        // the upper outer corner; no row is remeasured or moved as the height catches up.
-        private static float springStep(float seconds, float period, float damping) {
-            if (seconds <= 0f) return 0f;
-            double omega = 2 * Math.PI / period;
-            double frequency = Math.sqrt(1 - damping * damping);
-            double angle = seconds * omega * frequency;
-            return (float) (1 - Math.exp(-damping * omega * seconds)
-                    * (Math.cos(angle) + damping / frequency * Math.sin(angle)));
-        }
-
         private static float unit(float value) {
             return Math.max(0f, Math.min(1f, value));
         }
@@ -689,11 +678,12 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         private void advanceGroupEntrance(float ms) {
-            // Terminal values are exact; a time scale of zero is handled by the caller.
-            boolean complete = ms >= 745f;
-            groupX = complete ? 1f : springStep(ms / 1000f, .42f, .93f);
-            groupY = complete ? 1f : springStep((ms - 20f) / 1000f, .55f, .93f);
-            float progress = (groupX + groupY) * .5f;
+            // Reveal downwards without squeezing text into a narrow expanding column.
+            boolean complete = ms >= MENU_ENTER_MS;
+            groupX = .92f + .08f * CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(unit(ms / 150f));
+            groupY = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(unit(ms / 220f));
+            if (ms >= 220f) groupX = groupY = 1f;
+            float progress = groupY;
             groupPlateAlpha = ramp(progress, 0f, .65f);
             groupInkAlpha = ramp(progress, .08f, .65f);
             int visible = 0;
@@ -702,7 +692,7 @@ public class ActionBarPopupWindow extends PopupWindow {
             for (int k = 0; k < n; k++) {
                 View row = linearLayout.getChildAt(k);
                 if (row.getVisibility() != VISIBLE || row == sectionBreak || row instanceof GapView) continue;
-                revealRow(row, visible++, complete || foreground ? 745f : ms, shownFromBottom);
+                revealRow(row, visible++, complete || foreground ? (float) MENU_ENTER_MS : ms, shownFromBottom);
             }
             invalidate();
         }
@@ -763,8 +753,8 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         public void startMessageGroupMotion() {
             stopMessageGroupEnter();
-            messageGroupEnter = ValueAnimator.ofFloat(0f, 745f);
-            messageGroupEnter.setDuration(745L);
+            messageGroupEnter = ValueAnimator.ofFloat(0f, (float) MENU_ENTER_MS);
+            messageGroupEnter.setDuration(MENU_ENTER_MS);
             messageGroupEnter.setInterpolator(new android.view.animation.LinearInterpolator());
             messageGroupEnter.addUpdateListener(a -> advanceGroupEntrance((float) a.getAnimatedValue()));
             messageGroupEnter.start();
@@ -774,7 +764,7 @@ public class ActionBarPopupWindow extends PopupWindow {
             // Snapshot both axes and opacities, including an early Back in the first
             // 20ms. Do not start a second row animation or jump to the full-size panel.
             final float x = groupX, y = groupY, plate = groupPlateAlpha, ink = groupInkAlpha;
-            final float initial = (x + y) * .5f;
+            final float initial = y;
             final float plateBase = ramp(initial, .1f, .95f), inkBase = ramp(initial, .25f, .95f);
             ValueAnimator clock = ValueAnimator.ofFloat(0f, 200f);
             clock.setDuration(200L);
@@ -783,7 +773,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                 float ms = (float) a.getAnimatedValue();
                 groupX = x * (1f - ramp(ms, 0f, 170f));
                 groupY = y * (1f - ramp(ms, 0f, 200f));
-                float progress = (groupX + groupY) * .5f;
+                float progress = groupY;
                 groupPlateAlpha = plate * (plateBase > 0f ? ramp(progress, .1f, .95f) / plateBase : 1f - ms / 200f);
                 groupInkAlpha = ink * (inkBase > 0f ? ramp(progress, .25f, .95f) / inkBase : 1f - ms / 200f);
                 invalidate();
@@ -1387,12 +1377,28 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
     }
 
+    private static final int ROW_ENTER_MS = 180;
+    private static final int ROW_STEP_MS = 14;
+    private static final int MAX_STEPS = 6;
+    private static final int MENU_ENTER_MS = ROW_ENTER_MS + MAX_STEPS * ROW_STEP_MS;
+
     private static void revealRow(View child, int index, float ms, boolean fromBottom) {
-        float elapsed = ms - 10f - 35f * Math.min(index, 9);
-        float t = elapsed <= 0 ? 0f : elapsed >= 400 ? 1f
-                : CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(elapsed / 400f);
+        float elapsed = ms - ROW_STEP_MS * Math.min(index, MAX_STEPS);
+        float t = elapsed <= 0 ? 0f : elapsed >= ROW_ENTER_MS ? 1f
+                : CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(elapsed / ROW_ENTER_MS);
         child.setAlpha(t * (child.isEnabled() ? 1f : .5f));
-        child.setTranslationY((1f - t) * dp(fromBottom ? 12 : -12));
+        child.setTranslationY((1f - t) * dp(fromBottom ? 7 : -7));
+        if (child instanceof tw.nekomimi.nekogram.ui.components.GroupedIconsView.ActionBarRow bar) {
+            // Keep the footer surface intact and stagger its glyphs within the same time budget.
+            for (int i = 0; i < bar.getChildCount(); i++) {
+                float iconMs = elapsed - 10f * Math.min(i, 3);
+                float progress = iconMs <= 0 ? 0f : iconMs >= 150 ? 1f
+                        : CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(iconMs / 150f);
+                View icon = bar.getChildAt(i);
+                icon.setTranslationY((progress - 1f) * dp(5));
+                icon.setAlpha(progress);
+            }
+        }
     }
 
     private static AnimatorSet createRowAnimation(ActionBarPopupWindowLayout content) {
@@ -1406,7 +1412,7 @@ public class ActionBarPopupWindow extends PopupWindow {
             rows.add(child);
         }
         // A single frame clock keeps the MD3 tile outlines aligned with their contents.
-        int duration = 410 + 35 * Math.min(9, Math.max(0, rows.size() - 1));
+        int duration = ROW_ENTER_MS + ROW_STEP_MS * Math.min(MAX_STEPS, Math.max(0, rows.size() - 1));
         ValueAnimator clock = ValueAnimator.ofFloat(0, duration);
         clock.setDuration(duration);
         clock.setInterpolator(new android.view.animation.LinearInterpolator());

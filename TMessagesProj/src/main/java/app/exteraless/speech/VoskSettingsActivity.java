@@ -23,6 +23,11 @@ import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 
 public class VoskSettingsActivity extends BaseNekoSettingsActivity implements VoskManager.DownloadListener {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
 
     private final List<VoskModel> models = VoskModels.all();
 

@@ -25,6 +25,11 @@ import tw.nekomimi.nekogram.ui.cells.HeaderCell;
  * Открывается из главных настроек (SettingsActivity, id 102).
  */
 public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
 
     private static final int MENU_CLOUD = 1;
     private static final int MENU_SEARCH = 2;
@@ -97,14 +102,14 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
     }
 
     private void setHeroHeaderAlpha(float alpha) {
-        actionBar.getTitleTextView().setAlpha(alpha);
+        simpleActionBar.getTitleTextView().setAlpha(alpha);
         // Keep the side buttons active. The exposed logo still handles taps and long presses.
-        actionBar.setForceSkipTouches(alpha < 1f);
-        android.graphics.drawable.Drawable fade = actionBar.getBackground();
+        simpleActionBar.setForceSkipTouches(alpha < 1f);
+        android.graphics.drawable.Drawable fade = simpleActionBar.getBackground();
         int opacity = Math.round(255 * alpha);
         if (fade != null && fade.getAlpha() != opacity) {
             fade.setAlpha(opacity);
-            actionBar.invalidate();
+            simpleActionBar.invalidate();
         }
     }
 
@@ -113,10 +118,10 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
         View view = super.createView(context);
         getMessagesController().getContentSettings(null);
         // Let the fragment install the same back/search pills and system insets as the other glass screens.
-        actionBar.getTitleTextView().setAlpha(0f);
-        actionBar.createMenu().addItem(MENU_SEARCH, R.drawable.outline_header_search, getResourceProvider())
+        simpleActionBar.getTitleTextView().setAlpha(0f);
+        simpleActionBar.createMenu().addItem(MENU_SEARCH, R.drawable.outline_header_search, getResourceProvider())
                 .setContentDescription(getString(R.string.Search));
-        actionBar.setActionBarMenuOnItemClick(new org.telegram.ui.ActionBar.ActionBar.ActionBarMenuOnItemClick() {
+        simpleActionBar.setActionBarMenuOnItemClick(new org.telegram.ui.ActionBar.ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
@@ -133,7 +138,7 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
             public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
                 View hero = layoutManager.findViewByPosition(aboutRow);
                 float alpha = hero == null ? 1f : Math.max(0f, Math.min(1f,
-                        (actionBar.getBottom() - (recyclerView.getTop() + hero.getBottom()))
+                        (simpleActionBar.getBottom() - (recyclerView.getTop() + hero.getBottom()))
                         / (float) org.telegram.messenger.AndroidUtilities.dp(18)));
                 setHeroHeaderAlpha(alpha);
             }

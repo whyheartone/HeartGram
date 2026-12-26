@@ -41,6 +41,11 @@ import app.exteraless.plugins.PluginsController;
  *    надёжный способ установки было бы регрессом.
  */
 public class PluginsInfoActivity extends BaseFragment {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
 
     private static final int ID_DEVELOPER_MODE = 1;
     private static final int ID_COMPACT_VIEW = 2;
@@ -61,10 +66,9 @@ public class PluginsInfoActivity extends BaseFragment {
 
     @Override
     public View createView(Context context) {
-        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
-        actionBar.setAllowOverlayTitle(true);
-        actionBar.setTitle(getString(R.string.PluginsEngineTitle));
-        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+        simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
+        simpleActionBar.setTitle(getString(R.string.PluginsEngineTitle));
+        simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {

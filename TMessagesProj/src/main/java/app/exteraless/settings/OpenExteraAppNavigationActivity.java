@@ -53,7 +53,12 @@ import xyz.nextalone.nagram.NaConfig;
  * Режим нижней панели трёхпозиционный, как в exteraGram: «Показать», «Скрыть»,
  * «Плавающая». Хранит его {@link MainTabsLayout}.
  */
-public class OpenExteraAppNavigationActivity extends BaseFragment implements org.telegram.ui.ActionBar.ActionBarLayout.SharedGlassBackTransition {
+public class OpenExteraAppNavigationActivity extends BaseFragment {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
 
     // id строк-настроек. Отрицательные, чтобы не пересечься с id пунктов меню,
     // которые совпадают с id самих MainMenuItem.
@@ -82,6 +87,11 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
      */
     private static final int DIVIDER_ID_BASE = -2000;
 
+    @Override
+    protected UniversalRecyclerView getListViewForSimpleGlass() {
+        return listView;
+    }
+
     private UniversalRecyclerView listView;
     private ActionBarMenuItem resetItem;
 
@@ -90,10 +100,9 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
 
     @Override
     public View createView(Context context) {
-        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
-        actionBar.setAllowOverlayTitle(true);
-        actionBar.setTitle(getString(R.string.OEAppNavigation));
-        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+        simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
+        simpleActionBar.setTitle(getString(R.string.OEAppNavigation));
+        simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
@@ -114,11 +123,10 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
         listView.listenReorder(this::onReordered);
         listView.setReorderClampToSection(true);
         contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        actionBar.setAdaptiveBackground(listView);
 
         // Кнопка сброса раскладки меню: появляется, только когда раскладка отличается
         // от дефолтной, и гаснет обратно после сброса.
-        resetItem = actionBar.createMenu().addItem(0, R.drawable.msg_reset);
+        resetItem = simpleActionBar.createMenu().addItem(0, R.drawable.msg_reset);
         resetItem.setContentDescription(getString(R.string.Reset));
         resetItem.setOnClickListener(v -> resetMenuLayout());
         updateResetButtonVisibility(false);

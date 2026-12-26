@@ -64,6 +64,11 @@ import tw.nekomimi.nekogram.ui.cells.HeaderCell;
  * вынесены в собственные типы вьюхолдеров (>= 100).
  */
 public class WeatherSettingsActivity extends BaseNekoSettingsActivity {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
 
     private static final int TYPE_MAP_PREVIEW = 100;
     private static final int TYPE_ADDRESS = 101;

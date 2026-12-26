@@ -29,7 +29,6 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.ActionBar;
-import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.Theme;
@@ -76,6 +75,11 @@ import tw.nekomimi.nekogram.ui.icons.IconsResources;
  * </ul>
  */
 public class IconPacksEditorActivity extends BaseNekoSettingsActivity {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
 
     private static final int TYPE_ICON = 100;
 
@@ -137,7 +141,7 @@ public class IconPacksEditorActivity extends BaseNekoSettingsActivity {
     public View createView(Context context) {
         View view = super.createView(context);
 
-        ActionBarMenu menu = actionBar.createMenu();
+        var menu = simpleActionBar.createMenu();
         ActionBarMenuItem searchItem = menu.addItem(MENU_SEARCH, R.drawable.outline_header_search);
         searchItem.setIsSearchField(true);
         searchItem.setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
@@ -193,7 +197,7 @@ public class IconPacksEditorActivity extends BaseNekoSettingsActivity {
             saveItem.setIconColor(accent);
         }
 
-        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+        simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
@@ -219,7 +223,7 @@ public class IconPacksEditorActivity extends BaseNekoSettingsActivity {
         if (!invoked) {
             return false;
         }
-        actionBar.closeSearchField();
+        simpleActionBar.closeSearchField();
         return false;
     }
 
@@ -232,7 +236,7 @@ public class IconPacksEditorActivity extends BaseNekoSettingsActivity {
         NewIconPackBottomSheet sheet = new NewIconPackBottomSheet(this, context, pack);
         sheet.setOnDone(() -> {
             pack = IconPackStorage.findPackById(packId);
-            actionBar.setTitle(getActionBarTitle());
+            simpleActionBar.setTitle(getActionBarTitle());
             updateList();
         });
         showDialog(sheet);

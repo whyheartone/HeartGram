@@ -16,9 +16,7 @@ import android.text.SpannableString;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
-import android.text.style.DynamicDrawableSpan;
 import android.text.style.ForegroundColorSpan;
-import android.text.style.ImageSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -111,9 +109,10 @@ public class TranslateButton extends FrameLayout implements Theme.Colorable {
         addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT, 0, 0, 34, 0));
 
         translateDrawable = getContext().getResources().getDrawable(R.drawable.msg_translate).mutate();
-        translateDrawable.setBounds(0, dp(-6), dp(20), dp(20 - 6));
+        ColoredImageSpan icon = new ColoredImageSpan(translateDrawable, ColoredImageSpan.ALIGN_CENTER);
+        icon.setSize(dp(20));
         translateIcon = new SpannableString("x");
-        translateIcon.setSpan(new ImageSpan(translateDrawable, DynamicDrawableSpan.ALIGN_BOTTOM), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        translateIcon.setSpan(icon, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
 
         menuView = new ImageView(context);
         menuView.setScaleType(ImageView.ScaleType.CENTER);

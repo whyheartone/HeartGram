@@ -60,6 +60,11 @@ import tw.nekomimi.nekogram.utils.AndroidUtil;
  * (секция Google + управление настройками).
  */
 public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
 
     /** Кнопка удаления остаётся заблокированной 30 секунд. */
     private static final long DELETE_ACCOUNT_DELAY = 30_000L;

@@ -25,6 +25,11 @@ import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 import xyz.nextalone.nagram.NaConfig;
 
 public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
     private static final int TYPE_PREVIEW = 100;
     private record Action(String key, int label, int icon, ConfigItem option) {}
 

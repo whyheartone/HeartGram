@@ -39,6 +39,11 @@ import tw.nekomimi.nekogram.ui.cells.HeaderCell;
  * Подключается к общим настройкам по полному имени {@code app.exteraless.icons.IconPacksActivity}.
  */
 public class IconPacksActivity extends BaseNekoSettingsActivity {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
 
     private int basePacksHeaderRow;
     private int baseDefaultRow;

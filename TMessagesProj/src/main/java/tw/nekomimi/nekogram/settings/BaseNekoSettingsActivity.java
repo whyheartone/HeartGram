@@ -142,7 +142,10 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment implements o
         listView.setVerticalScrollBarEnabled(false);
 
         DefaultItemAnimator itemAnimator = new DefaultItemAnimator();
-        itemAnimator.setChangeDuration(350);
+        itemAnimator.setChangeDuration(160);
+        itemAnimator.setMoveDuration(180);
+        itemAnimator.setAddDuration(150);
+        itemAnimator.setRemoveDuration(120);
         itemAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         itemAnimator.setDelayAnimations(false);
         itemAnimator.setSupportsChangeAnimations(false);
@@ -181,6 +184,20 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment implements o
             resourcesProvider = layout.getLastFragment().getResourceProvider();
         }
         super.setParentLayout(layout);
+    }
+
+    @Override
+    public org.telegram.ui.ActionBar.SimpleActionBar createSimpleActionBar(Context context) {
+        var header = super.createSimpleActionBar(context);
+        header.setBackButtonImage(R.drawable.ic_ab_back);
+        header.setTitle(getActionBarTitle());
+        header.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+            @Override
+            public void onItemClick(int id) {
+                if (id == -1) finishFragment();
+            }
+        });
+        return header;
     }
 
     @Override

@@ -34,9 +34,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
-import org.telegram.ui.ActionBar.ActionBarLayout;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
-import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.CheckBoxCell;
@@ -86,7 +84,12 @@ import xyz.nextalone.nagram.helper.DoubleTap;
  * Группы-мультивыбор (Replies, Hide Reactions, Quick Swipe Transition,
  * Extended Settings, Auto-Pause) сделаны разворачивающимися: строка «x/y» + чекбоксы.
  */
-public class OpenExteraChatsActivity extends BaseNekoSettingsActivity implements ActionBarLayout.AnchoredHeaderTransition {
+public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
     private static final int REQUEST_CAMERA_DIAGNOSTICS = 8801;
 
     public static final int SCREEN_CHATS = 0;
@@ -802,12 +805,6 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity implements
     }
 
     @Override
-    public boolean fadeHeaderInPlaceFrom(BaseFragment previous) {
-        return screen == SCREEN_MENUS && previous instanceof OpenExteraChatsActivity
-                && ((OpenExteraChatsActivity) previous).screen == SCREEN_CHATS;
-    }
-
-    @Override
     protected String getActionBarTitle() {
         switch (screen) {
             case SCREEN_MENUS:
@@ -892,8 +889,8 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity implements
         View view = super.createView(context);
         // Кнопка сброса размера стикеров в шапке: появляется, как только
         // размер отличается от стандартного.
-        if (actionBar != null && screen == SCREEN_CHATS) {
-            resetItem = actionBar.createMenu().addItem(0, R.drawable.msg_reset);
+        if (simpleActionBar != null && screen == SCREEN_CHATS) {
+            resetItem = simpleActionBar.createMenu().addItem(0, R.drawable.msg_reset);
             resetItem.setContentDescription(getString(R.string.Reset));
             // Только через updateViewVisibilityAnimated: она проставляет и видимость,
             // и тег. Прямой setVisibility оставлял тег от addItem (id = 0, то есть

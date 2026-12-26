@@ -62,6 +62,11 @@ import app.exteraless.plugins.ui.components.PluginSettingsLinkDelegate;
  * это ощутимо расходилось с оригиналом.
  */
 public class PluginsActivity extends BaseFragment {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
 
     private static final int MENU_SEARCH = 0;
     private static final int MENU_INFO = 1;
@@ -83,10 +88,9 @@ public class PluginsActivity extends BaseFragment {
 
     @Override
     public View createView(Context context) {
-        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
-        actionBar.setAllowOverlayTitle(true);
-        actionBar.setTitle(getString(R.string.OpenExteraPlugins));
-        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+        simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
+        simpleActionBar.setTitle(getString(R.string.OpenExteraPlugins));
+        simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
@@ -109,7 +113,7 @@ public class PluginsActivity extends BaseFragment {
         });
 
         org.telegram.ui.ActionBar.ActionBarMenuItem search =
-                actionBar.createMenu().addItem(MENU_SEARCH, R.drawable.ic_ab_search_solar)
+                simpleActionBar.createMenu().addItem(MENU_SEARCH, R.drawable.ic_ab_search_solar)
                         .setIsSearchField(true)
                         .setActionBarMenuItemSearchListener(
                                 new org.telegram.ui.ActionBar.ActionBarMenuItem.ActionBarMenuItemSearchListener() {
@@ -126,9 +130,9 @@ public class PluginsActivity extends BaseFragment {
                                     }
                                 });
         search.setSearchFieldHint(getString(R.string.Search));
-        actionBar.createMenu().addItem(MENU_INFO, R.drawable.msg_info);
+        simpleActionBar.createMenu().addItem(MENU_INFO, R.drawable.msg_info);
         org.telegram.ui.ActionBar.ActionBarMenuItem other =
-                actionBar.createMenu().addItem(MENU_OTHER, R.drawable.ic_ab_other);
+                simpleActionBar.createMenu().addItem(MENU_OTHER, R.drawable.ic_ab_other);
         other.addSubItem(MENU_EXPORT_PLUGINS, R.drawable.msg_shareout, getString(R.string.PluginsExportAll));
         other.addSubItem(MENU_IMPORT_PLUGINS, R.drawable.msg_download, getString(R.string.PluginsImportAll));
         other.addSubItem(MENU_EXPORT_LOGS, R.drawable.msg_share, getString(R.string.PluginsExportLogs));

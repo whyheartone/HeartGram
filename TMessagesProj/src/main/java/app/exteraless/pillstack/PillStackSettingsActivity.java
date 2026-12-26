@@ -36,6 +36,11 @@ import tw.nekomimi.nekogram.ui.cells.HeaderCell;
  * Полное имя класса — часть контракта с общим экраном настроек, не переименовывать.
  */
 public class PillStackSettingsActivity extends BaseNekoSettingsActivity {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
 
     private final ArrayList<Integer> activePills = new ArrayList<>();
     private final ArrayList<Integer> hiddenPills = new ArrayList<>();

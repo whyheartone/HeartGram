@@ -64,6 +64,11 @@ import com.exteragram.messenger.preferences.BasePreferencesActivity;
  * список в своём хуке, убрал бы у пользователя вход в разрешения.
  */
 public class PluginSettingsActivity extends BasePreferencesActivity {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
 
     private static final int ID_PERMISSIONS = -1;
     private static final int ID_NOT_LOADED = -2;
@@ -156,10 +161,9 @@ public class PluginSettingsActivity extends BasePreferencesActivity {
 
     @Override
     public View createView(Context context) {
-        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
-        actionBar.setAllowOverlayTitle(true);
-        actionBar.setTitle(getTitle());
-        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+        simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
+        simpleActionBar.setTitle(getTitle());
+        simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
@@ -184,7 +188,7 @@ public class PluginSettingsActivity extends BasePreferencesActivity {
         // Кнопка сброса — как у exteraGram: только на корневом экране плагина и
         // только когда есть что сбрасывать.
         if (subPageIndex == null) {
-            resetItem = actionBar.createMenu().addItem(0, R.drawable.msg_reset);
+            resetItem = simpleActionBar.createMenu().addItem(0, R.drawable.msg_reset);
             resetItem.setContentDescription(getString(R.string.PluginsResetSettings));
             resetItem.setOnClickListener(v -> showResetDialog());
             updateResetVisibility(false);

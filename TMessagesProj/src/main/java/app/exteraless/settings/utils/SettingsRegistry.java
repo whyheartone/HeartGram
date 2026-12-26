@@ -69,7 +69,8 @@ public class SettingsRegistry {
 
         private static String titleOf(BaseFragment fragment) {
             org.telegram.ui.ActionBar.ActionBar actionBar = fragment.getActionBar();
-            CharSequence title = actionBar == null ? null : actionBar.getTitle();
+            CharSequence title = actionBar != null ? actionBar.getTitle()
+                    : fragment.getSimpleActionBar() != null ? fragment.getSimpleActionBar().getTitle() : null;
             return title == null ? null : String.valueOf(title);
         }
 

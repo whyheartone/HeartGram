@@ -85,6 +85,10 @@ public class BlurredBackgroundWithFadeDrawable extends Drawable implements Theme
         }
 
         this.fadeHeight = fadeHeight;
+        if (this.opacity != opacity) {
+            gradientShader = null;
+            composeShader = null;
+        }
         this.opacity = opacity;
         maskFadeGradientPaint.setShader(shader = createGradient(Color.BLACK, opacity));
         colorStaticPaint.setShader(null);
@@ -129,17 +133,14 @@ public class BlurredBackgroundWithFadeDrawable extends Drawable implements Theme
         invalidateSelf();
     }
 
-    private static LinearGradient createOverrideFadeGradient(int color, int height, float scale) {
-        final boolean dark = Theme.isCurrentThemeDark();
+    private static LinearGradient createOverrideFadeGradient(int color, int height) {
         final float[] alphas = {
-            dark ? 0.95f : 1.0f,
-            dark ? 0.9f : 0.93f,
-            dark ? 0.78f : 0.83f,
+            1f, 1f, 1f,
             0.62f, 0.4f, 0.18f, 0.05f, 0.0f
         };
         final int[] colors = new int[alphas.length];
         for (int i = 0; i < colors.length; i++) {
-            colors[i] = ColorUtils.setAlphaComponent(color, Math.round(alphas[i] * 255 * scale));
+            colors[i] = ColorUtils.setAlphaComponent(color, Math.round(alphas[i] * 255));
         }
         return new LinearGradient(0, 0, 0, Math.max(1, height), colors,
             new float[]{0.0f, 0.5f, 0.65f, 0.75f, 0.84f, 0.92f, 0.97f, 1.0f}, Shader.TileMode.CLAMP);
@@ -150,8 +151,8 @@ public class BlurredBackgroundWithFadeDrawable extends Drawable implements Theme
         if (lastOverrideFadeColor != overrideFadeColor || lastOverrideFadeHeight != height || overrideFadeShader == null) {
             lastOverrideFadeColor = overrideFadeColor;
             lastOverrideFadeHeight = height;
-            overrideFadeShader = createOverrideFadeGradient(overrideFadeColor, height, 1.0f);
-            overrideMaskShader = createOverrideFadeGradient(Color.BLACK, height, 0.75f);
+            overrideFadeShader = createOverrideFadeGradient(overrideFadeColor, height);
+            overrideMaskShader = createOverrideFadeGradient(Color.BLACK, height);
             overrideComposeShader = null;
             overrideFadePaint.setShader(overrideFadeShader);
         }

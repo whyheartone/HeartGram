@@ -34,6 +34,11 @@ import xyz.nextalone.nagram.NaConfig;
  * и поддерживает копирование ссылок через t.me/HeartGramSettings/md3?r=... при долгом нажатии.
  */
 public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
 
     private static final int STYLE_MD3 = 2;
     private static final int SWITCH_STYLE_M3 = org.telegram.ui.Components.Switch.SWITCH_STYLE_M3;

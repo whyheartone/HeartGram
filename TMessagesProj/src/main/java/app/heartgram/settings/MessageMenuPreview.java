@@ -162,7 +162,7 @@ final class MessageMenuPreview extends FrameLayout {
             scene.animate().cancel();
             scene.setTranslationY(dp(elevate ? 12 : -12));
             scene.setAlpha(.75f);
-            scene.animate().translationY(0f).alpha(1f).setDuration(400)
+            scene.animate().translationY(0f).alpha(1f).setDuration(210)
                     .setInterpolator(org.telegram.ui.Components.CubicBezierInterpolator.EASE_OUT_QUINT)
                     .setUpdateListener(animation -> invalidate()).start();
         }

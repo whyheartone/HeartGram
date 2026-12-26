@@ -40,7 +40,12 @@ import tw.nekomimi.nekogram.NekoConfig;
 import static app.heartgram.HeartGramLabels.tr;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
-public final class FontsActivity extends BaseFragment implements org.telegram.ui.ActionBar.ActionBarLayout.SharedGlassBackTransition {
+public final class FontsActivity extends BaseFragment {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
     private static final int PICK = 4821;
     private static final int MAIN=0, GOOGLE=1, FALLBACK=2, DETAIL=3;
     private final int page;
@@ -66,14 +71,14 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
 
     @Override public View createView(Context context) {
         builtIn=tw.nekomimi.nekogram.helpers.TypefaceHelper.createTypefaceFromAsset(AndroidUtilities.TYPEFACE_ROBOTO_REGULAR);
-        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
-        actionBar.setTitle(switch(page) {
+        simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
+        simpleActionBar.setTitle(switch(page) {
             case GOOGLE -> "Google Fonts";
             case FALLBACK -> tr("Запасной шрифт","Fallback font");
             case DETAIL -> family.name();
             default -> tr("Шрифты","Fonts");
         });
-        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick(){
+        simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick(){
             @Override public void onItemClick(int id) {
                 if (id==-1) finishFragment();
                 if (id==2 && filterButton != null) app.exteraless.appearance.GlassMenuHelper.showChoices(
@@ -81,7 +86,7 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
             }
         });
         if (page==GOOGLE) {
-            var menu=actionBar.createMenu();
+            var menu=simpleActionBar.createMenu();
             menu.addItem(1,R.drawable.outline_header_search).setIsSearchField(true)
                 .setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener(){
                     @Override public void onSearchCollapse(){query=""; refreshList();}
@@ -304,7 +309,7 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
             if(filter==1&&!f.cyrillic() || filter==2&&!has(f.id()) || filter>=3&&!category(f.category()).equals(filters[filter])) continue;
             visible.add(f);
         }
-        actionBar.setTitle(filter==0 ? "Google Fonts" : filters[filter]+" · "+visible.size());
+        simpleActionBar.setTitle(filter==0 ? "Google Fonts" : filters[filter]+" · "+visible.size());
         list.getAdapter().notifyDataSetChanged();
         list.scrollToPosition(0);
     }

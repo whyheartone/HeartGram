@@ -33,7 +33,7 @@ import org.telegram.ui.ActionBar.Theme;
 import java.util.ArrayList;
 
 public class PopupSwipeBackLayout extends FrameLayout {
-    private final static int DURATION = 300;
+    private final static int DURATION = 210;
 
     SparseIntArray overrideHeightIndex = new SparseIntArray();
     public float transitionProgress;
@@ -574,7 +574,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
             float fromH = overrideForegroundHeight != 0 ? overrideForegroundHeight : fg.getMeasuredHeight();
             float toH = height;
 
-            ValueAnimator animator = ValueAnimator.ofFloat(fromH, toH).setDuration(240);
+            ValueAnimator animator = ValueAnimator.ofFloat(fromH, toH).setDuration(180);
             animator.setInterpolator(Easings.easeInOutQuad);
             animator.addUpdateListener(animation -> {
                 overrideForegroundHeight = (float) animation.getAnimatedValue();
