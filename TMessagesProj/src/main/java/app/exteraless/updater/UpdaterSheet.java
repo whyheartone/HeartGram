@@ -113,6 +113,7 @@ public class UpdaterSheet extends BottomSheet {
         content.addView(createLogo(context), LayoutHelper.createLinear(64, 64, Gravity.CENTER_HORIZONTAL));
 
         TextView title = new TextView(context);
+        title.setIncludeFontPadding(false);
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
         title.setTypeface(AndroidUtilities.bold());
         title.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
@@ -121,6 +122,7 @@ public class UpdaterSheet extends BottomSheet {
         content.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 0));
 
         TextView version = new TextView(context);
+        version.setIncludeFontPadding(false);
         version.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         version.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
         version.setGravity(Gravity.CENTER);
@@ -149,11 +151,13 @@ public class UpdaterSheet extends BottomSheet {
         LinearLayout texts = new LinearLayout(context);
         texts.setOrientation(LinearLayout.VERTICAL);
         statusTitle = new TextView(context);
+        statusTitle.setIncludeFontPadding(false);
         statusTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         statusTitle.setTypeface(AndroidUtilities.bold());
         statusTitle.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
         texts.addView(statusTitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         statusSubtitle = new TextView(context);
+        statusSubtitle.setIncludeFontPadding(false);
         statusSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         statusSubtitle.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
         texts.addView(statusSubtitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
@@ -161,6 +165,7 @@ public class UpdaterSheet extends BottomSheet {
         card.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         notesView = new TextView(context);
+        notesView.setIncludeFontPadding(false);
         notesView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         notesView.setLineSpacing(dp(2), 1f);
         notesView.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
@@ -185,6 +190,7 @@ public class UpdaterSheet extends BottomSheet {
         content.addView(progressView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 4, 6, 12, 6, 0));
 
         actionButton = new TextView(context);
+        actionButton.setIncludeFontPadding(false);
         actionButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         actionButton.setTypeface(AndroidUtilities.bold());
         actionButton.setGravity(Gravity.CENTER);
@@ -195,6 +201,7 @@ public class UpdaterSheet extends BottomSheet {
         content.addView(actionButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 12, 0, 0));
 
         TextView channelHeader = new TextView(context);
+        channelHeader.setIncludeFontPadding(false);
         channelHeader.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         channelHeader.setTypeface(AndroidUtilities.bold());
         channelHeader.setTextColor(accent);
@@ -216,6 +223,7 @@ public class UpdaterSheet extends BottomSheet {
         for (int i = 0; i < CHANNELS.length; i++) {
             final int index = i;
             TextView segment = new TextView(context);
+            segment.setIncludeFontPadding(false);
             segment.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             segment.setGravity(Gravity.CENTER);
             segment.setSingleLine(true);
@@ -223,13 +231,14 @@ public class UpdaterSheet extends BottomSheet {
             segment.setPadding(dp(8), 0, dp(8), 0);
             segment.setText(getString(CHANNEL_NAMES[i]));
             segment.setOnClickListener(v -> selectChannel(index));
-            segment.setOnLongClickListener(v -> copySettingLink("updater:channel"));
+            segment.setOnLongClickListener(v -> showSettingLink(v, "updater:channel"));
             channelSegments[i] = segment;
             segments.addView(segment, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f, i == 0 ? 0 : 2, 0, i == CHANNELS.length - 1 ? 0 : 2, 0));
         }
         content.addView(segments, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 10, 0, 0));
 
         channelInfo = new TextView(context);
+        channelInfo.setIncludeFontPadding(false);
         channelInfo.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         channelInfo.setLineSpacing(dp(2), 1f);
         channelInfo.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
@@ -248,6 +257,7 @@ public class UpdaterSheet extends BottomSheet {
                 getThemedColor(Theme.key_graySection), getThemedColor(Theme.key_listSelector), 16, 16));
 
         TextView bannerLabel = new TextView(context);
+        bannerLabel.setIncludeFontPadding(false);
         bannerLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         bannerLabel.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
         bannerLabel.setText(getString(R.string.HGUpdaterShowBanner));
@@ -263,7 +273,7 @@ public class UpdaterSheet extends BottomSheet {
             bannerSwitch.setChecked(showBanner, true);
             GitHubUpdater.setBannerHidden(!showBanner);
         });
-        bannerRow.setOnLongClickListener(v -> copySettingLink("updater:banner"));
+        bannerRow.setOnLongClickListener(v -> showSettingLink(v, "updater:banner"));
         content.addView(bannerRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 16, 0, 0));
 
         content.addView(createLink(context, R.drawable.msg_link, getString(R.string.OEUpdaterAllReleases), () ->
@@ -286,9 +296,15 @@ public class UpdaterSheet extends BottomSheet {
         }
     }
 
-    private boolean copySettingLink(String key) {
-        AndroidUtilities.addToClipboard("https://t.me/HeartGramSettings/settings?r=" + key);
-        BulletinFactory.of(container, resourcesProvider).createCopyLinkBulletin().show();
+    private boolean showSettingLink(android.view.View row, String key) {
+        String link = "https://t.me/HeartGramSettings/settings?r=" + key;
+        var options = org.telegram.ui.Components.ItemOptions.makeOptions(container, resourcesProvider, row);
+        options.add(R.drawable.msg_link, LocaleController.getString(R.string.CopyLink), () -> {
+            AndroidUtilities.addToClipboard(link);
+            BulletinFactory.of(container, resourcesProvider).createCopyLinkBulletin().show();
+        });
+        app.exteraless.settings.utils.SettingsRowMenu.addShare(fragment, options, link);
+        options.show();
         return true;
     }
 
@@ -328,6 +344,7 @@ public class UpdaterSheet extends BottomSheet {
         }
         link.addView(iconView, LayoutHelper.createLinear(20, 20, Gravity.CENTER_VERTICAL, 0, 0, 8, 0));
         TextView label = new TextView(context);
+        label.setIncludeFontPadding(false);
         label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         label.setTypeface(AndroidUtilities.bold());
         label.setTextColor(accent);

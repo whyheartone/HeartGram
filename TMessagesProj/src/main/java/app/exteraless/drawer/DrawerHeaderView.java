@@ -57,9 +57,6 @@ import tw.nekomimi.nekogram.NekoConfig;
  */
 public class DrawerHeaderView extends FrameLayout {
 
-    private static final int COLOR_KEY_TEXT = Theme.key_windowBackgroundWhiteBlackText;
-    private static final int COLOR_KEY_SUBTITLE = Theme.key_windowBackgroundWhiteGrayText2;
-    private static final int COLOR_KEY_ICON = Theme.key_windowBackgroundWhiteGrayIcon;
     private static final int COLOR_KEY_STATUS = Theme.key_profile_verifiedBackground;
 
     private static final int PROXY_STATE_HIDDEN = 0;
@@ -91,8 +88,39 @@ public class DrawerHeaderView extends FrameLayout {
     private Runnable onThemeToggle;
     private Runnable onThemeToggleLongClick;
 
+    private final android.graphics.Rect savedWallpaperBounds = new android.graphics.Rect();
+
+    @Override
+    protected void onDraw(android.graphics.Canvas canvas) {
+        super.onDraw(canvas);
+        int width = getWidth(), height = getHeight();
+        Drawable wallpaper = Theme.getCachedWallpaperNonBlocking();
+        canvas.drawColor(0xff30343b);
+        if (wallpaper == null || width == 0 || height == 0) return;
+        int w = wallpaper.getIntrinsicWidth(), h = wallpaper.getIntrinsicHeight();
+        if (w <= 0 || h <= 0) {
+            w = width;
+            h = height;
+        }
+        float scale = Math.max(width / (float) w, height / (float) h);
+        int dx = (int) Math.ceil((w * scale - width) / 2f);
+        int dy = (int) Math.ceil((h * scale - height) / 2f);
+        wallpaper.copyBounds(savedWallpaperBounds);
+        int save = canvas.save();
+        try {
+            canvas.clipRect(0, 0, width, height);
+            wallpaper.setBounds(-dx, -dy, width + dx, height + dy);
+            wallpaper.draw(canvas);
+        } finally {
+            wallpaper.setBounds(savedWallpaperBounds);
+            canvas.restoreToCount(save);
+        }
+        canvas.drawColor(0x72000000);
+    }
+
     public DrawerHeaderView(Context context) {
         super(context);
+        setWillNotDraw(false);
 
         avatarView = new BackupImageView(context);
         avatarView.getImageReceiver().setAvatarCornersApplied(true);
@@ -157,7 +185,7 @@ public class DrawerHeaderView extends FrameLayout {
         proxyTextView.setTextSize(AndroidUtilities.dp(13.0f));
         proxyTextView.adaptWidth = true;
         proxyTextView.setTypeface(AndroidUtilities.bold());
-        proxyTextView.setTextColor(Theme.getColor(COLOR_KEY_ICON));
+        proxyTextView.setTextColor(0xffffffff);
         proxyTextView.setPadding(AndroidUtilities.dp(2.0f), 0, AndroidUtilities.dp(4.0f), 0);
         proxyTextView.setVisibility(View.GONE);
         proxyContent.addView(proxyTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT,
@@ -175,7 +203,7 @@ public class DrawerHeaderView extends FrameLayout {
         nameView = new SimpleTextView(context);
         nameView.setTextSize(15);
         nameView.setTypeface(AndroidUtilities.bold());
-        nameView.setTextColor(Theme.getColor(COLOR_KEY_TEXT));
+        nameView.setTextColor(0xffffffff);
         nameView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
         nameView.setEllipsizeByGradient(true);
         nameView.setCanHideRightDrawable(false);
@@ -196,7 +224,7 @@ public class DrawerHeaderView extends FrameLayout {
 
         subtitleView = new SimpleTextView(context);
         subtitleView.setTextSize(12);
-        subtitleView.setTextColor(Theme.getColor(COLOR_KEY_SUBTITLE));
+        subtitleView.setTextColor(0xe6ffffff);
         subtitleView.setMaxLines(1);
         subtitleView.setClickable(false);
         nameBlock.addView(subtitleView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT,
@@ -205,7 +233,7 @@ public class DrawerHeaderView extends FrameLayout {
         chevronView = new ImageView(context);
         chevronView.setImageResource(R.drawable.msg_expand);
         chevronView.setScaleType(ImageView.ScaleType.CENTER);
-        chevronView.setColorFilter(createColorFilter(COLOR_KEY_SUBTITLE));
+        chevronView.setColorFilter(new PorterDuffColorFilter(0xe6ffffff, PorterDuff.Mode.SRC_IN));
         nameBlock.addView(chevronView, LayoutHelper.createFrame(24, 24.0f,
                 Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0.0f, 0.0f, 22.0f, 0.0f));
     }
@@ -266,9 +294,10 @@ public class DrawerHeaderView extends FrameLayout {
     }
 
     public void updateColors() {
-        nameView.setTextColor(Theme.getColor(COLOR_KEY_TEXT));
-        subtitleView.setTextColor(Theme.getColor(COLOR_KEY_SUBTITLE));
-        chevronView.setColorFilter(createColorFilter(COLOR_KEY_SUBTITLE));
+        invalidate();
+        nameView.setTextColor(0xffffffff);
+        subtitleView.setTextColor(0xe6ffffff);
+        chevronView.setColorFilter(new PorterDuffColorFilter(0xe6ffffff, PorterDuff.Mode.SRC_IN));
         themeToggleBg.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(18.0f), getThemeToggleBackgroundColor()));
         lastProxyState = -1;
         lastProxyColor = -1;
@@ -380,8 +409,7 @@ public class DrawerHeaderView extends FrameLayout {
             proxyTextView.setVisibility(View.GONE);
         }
 
-        final int color = Theme.getColor(proxyEnabled && connected
-                ? Theme.key_windowBackgroundWhiteGreenText : COLOR_KEY_ICON);
+        final int color = proxyEnabled && connected ? 0xff9affbf : 0xffffffff;
         if (color != lastProxyColor) {
             lastProxyColor = color;
             proxyButton.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(18.0f), Theme.multAlpha(color, 0.075f)));
@@ -458,8 +486,8 @@ public class DrawerHeaderView extends FrameLayout {
     }
 
     private void updateThemeToggleColors() {
-        applyThemeToggleColors(sunDrawable, Theme.getColor(COLOR_KEY_ICON));
-        themeToggleView.setColorFilter(createColorFilter(COLOR_KEY_ICON));
+        applyThemeToggleColors(sunDrawable, 0xffffffff);
+        themeToggleView.setColorFilter(new PorterDuffColorFilter(0xffffffff, PorterDuff.Mode.SRC_IN));
         themeToggleView.invalidate();
     }
 
@@ -474,11 +502,7 @@ public class DrawerHeaderView extends FrameLayout {
         drawable.commitApplyLayerColors();
     }
 
-    private static PorterDuffColorFilter createColorFilter(int colorKey) {
-        return new PorterDuffColorFilter(Theme.getColor(colorKey), PorterDuff.Mode.SRC_IN);
-    }
-
     private static int getThemeToggleBackgroundColor() {
-        return Theme.multAlpha(Theme.getColor(COLOR_KEY_ICON), 0.075f);
+        return Theme.multAlpha(0xffffffff, 0.075f);
     }
 }

@@ -230,6 +230,10 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         return HeartGramLabels.tr("Цвета Monet", "Monet colors");
     }
 
+    private String monetDefaultLabel() {
+        return Build.VERSION.SDK_INT >= 31 ? HeartGramLabels.tr("Из системы", "System colors") : getString(R.string.Default);
+    }
+
     private void showMonetPicker() {
         if (getParentActivity() == null || monetSeedRow < 0) return;
         ColorPicker picker = new ColorPicker(getParentActivity(), false, (color, num, applyNow) -> {}) {
@@ -245,7 +249,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         builder.setTitle(monetColorsTitle());
         builder.setView(picker);
         builder.setPositiveButton(getString(R.string.Done), (d, w) -> setMonetSeed(picker.getColor() | 0xff000000));
-        builder.setNeutralButton(HeartGramLabels.tr("Из системы", "System colors"), (d, w) -> setMonetSeed(0));
+        builder.setNeutralButton(monetDefaultLabel(), (d, w) -> setMonetSeed(0));
         builder.setNegativeButton(getString(R.string.Cancel), null);
         showDialog(builder.create());
     }
@@ -849,9 +853,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             if (hasThemeAccents) {
                 themeAccentListRow = rowCount++;
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                monetStyleRow = rowCount++;
-            }
+            monetStyleRow = rowCount++;
             bubbleRadiusInfoRow = rowCount++;
 
             Theme.ThemeInfo themeInfo = Theme.getCurrentTheme();
@@ -870,9 +872,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             themeHeaderRow = rowCount++;
 
             themeListRow2 = rowCount++;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                monetSeedRow = rowCount++;
-            }
+            monetSeedRow = rowCount++;
             themeInfoRow = rowCount++;
 
             bubbleRadiusHeaderRow = rowCount++;
@@ -2906,7 +2906,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                                 Theme.key_windowBackgroundWhiteBlackText);
                         int color = MonetHelper.customSeed();
                         cell.setTextAndValue(monetColorsTitle(), color == 0
-                                ? HeartGramLabels.tr("Из системы", "System colors")
+                                ? monetDefaultLabel()
                                 : String.format(Locale.US, "#%06X", color & 0xFFFFFF), false);
                     } else if (position == monetStyleRow) {
                         cell.setSubtitle(null);

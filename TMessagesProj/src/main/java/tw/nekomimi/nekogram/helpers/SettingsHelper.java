@@ -273,11 +273,6 @@ public class SettingsHelper {
             screen = "settings";
             row = null;
         }
-        // There is no system Monet palette before Android 12. Show Appearance instead of a dead row.
-        if ("appearance".equals(screen) && row != null && row.startsWith("monet_")
-                && android.os.Build.VERSION.SDK_INT < 31) {
-            row = null;
-        }
         if (screen == null && segments.size() == 2 && segments.get(1).startsWith("exteraless_")) {
             String base = segments.get(1).substring("exteraless_".length());
             if (row != null && MOVED_ROWS.containsKey(base + ":" + row)) {
@@ -299,11 +294,9 @@ public class SettingsHelper {
                     if (id.startsWith("extera/")) id = id.substring("extera/".length());
                     else if (id.startsWith("heartgram/")) id = id.substring("heartgram/".length());
                     if ("monet_seed".equals(id) || "monetSeed".equals(id)) {
-                        fragment = android.os.Build.VERSION.SDK_INT >= 31 ? ThemeActivity.forMonetColors()
-                                : new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC);
+                        fragment = ThemeActivity.forMonetColors();
                     } else if ("monet".equals(id) || "monet_mode".equals(id)) {
-                        fragment = new ThemeActivity(android.os.Build.VERSION.SDK_INT >= 31
-                                ? ThemeActivity.THEME_TYPE_THEMES_BROWSER : ThemeActivity.THEME_TYPE_BASIC);
+                        fragment = new ThemeActivity(ThemeActivity.THEME_TYPE_THEMES_BROWSER);
                     } else {
                         fragment = neko_fragment = new OpenExteraSettingsActivity();
                     }
@@ -321,7 +314,7 @@ public class SettingsHelper {
                             ? new NekoEmojiSettingsActivity() : new OpenExteraAppearanceActivity();
                     break;
                 case "chatstyle":
-                    fragment = "monetSeed".equals(row) && android.os.Build.VERSION.SDK_INT >= 31
+                    fragment = "monetSeed".equals(row)
                             ? ThemeActivity.forMonetColors() : new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC);
                     break;
                 case "md3":
@@ -610,11 +603,9 @@ public class SettingsHelper {
             }
         }
 
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
-            items.add(new SettingsSearchResult(29420, ThemeActivity.monetColorsTitle(), e_title,
+        items.add(new SettingsSearchResult(29420, ThemeActivity.monetColorsTitle(), e_title,
                     getString(R.string.ChatSettings), R.drawable.msg_theme,
                     () -> callback.presentFragment(ThemeActivity.forMonetColors())));
-        }
         items.add(new SettingsSearchResult(29000, getString(R.string.OEAppearanceUseSystemEmoji), e_title,
                 getString(R.string.EmojiSets), R.drawable.msg_emoji_smiles, () -> {
                     NekoEmojiSettingsActivity emoji = new NekoEmojiSettingsActivity();

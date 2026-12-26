@@ -117,6 +117,7 @@ public class AvatarDrawable extends Drawable {
             new int[]{0xFFF94BA0, 0xFFFB5C80, 0xFFFFB23A, 0xFFFE7E62},
     };
 
+    private final Paint avatarFill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private int alpha = 255;
     private Theme.ResourcesProvider resourcesProvider;
     private boolean invalidateTextLayout;
@@ -625,13 +626,14 @@ public class AvatarDrawable extends Drawable {
             }
         }
         namePaint.setColor(ColorUtils.setAlphaComponent(getThemedColor(Theme.key_avatar_text), alpha));
-        Paint backgroundPaint = Theme.avatar_backgroundPaint;
+        Paint backgroundPaint = avatarFill;
         if (hasAdvancedGradient && advancedGradient != null) {
             advancedGradient.setBounds(bounds.left, bounds.top, bounds.left + size, bounds.top + size);
-            backgroundPaint = advancedGradient.paint;
+            backgroundPaint.set(advancedGradient.paint);
+            backgroundPaint.setAlpha(alpha);
         } else if (hasGradient) {
-            int color = ColorUtils.setAlphaComponent(getColor(), alpha);
-            int color2 = ColorUtils.setAlphaComponent(getColor2(), alpha);
+            int color = ColorUtils.setAlphaComponent(getColor(), 255);
+            int color2 = ColorUtils.setAlphaComponent(getColor2(), 255);
             if (gradient == null || gradientBottom != bounds.height() || gradientColor1 != color || gradientColor2 != color2) {
                 gradient = new LinearGradient(0, 0, 0, gradientBottom = bounds.height(), gradientColor1 = color, gradientColor2 = color2, Shader.TileMode.CLAMP);
             }

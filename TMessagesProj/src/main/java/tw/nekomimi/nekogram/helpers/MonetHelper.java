@@ -10,7 +10,6 @@ import android.graphics.Color;
 import android.os.Build;
 import android.os.PatternMatcher;
 
-import androidx.annotation.RequiresApi;
 import androidx.core.graphics.ColorUtils;
 
 import com.google.android.material.color.utilities.Blend;
@@ -28,7 +27,6 @@ import java.util.regex.Pattern;
 
 import xyz.nextalone.nagram.NaConfig;
 
-@RequiresApi(api = Build.VERSION_CODES.S)
 public class MonetHelper {
     private static final float DARK_NAME_SOFTEN_RATIO = 0.22f;
     private static final HashMap<String, Integer> ids = new HashMap<>() {{
@@ -535,7 +533,6 @@ public class MonetHelper {
     }
 
     public static void refreshPalette() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
         invalidateCache();
         Theme.refreshMonetPreviews();
         Theme.ThemeInfo active = Theme.getActiveTheme();
@@ -549,6 +546,17 @@ public class MonetHelper {
 
     private static int paletteColor(String palette, int id) {
         return paletteColor(palette, id, true);
+    }
+
+    private static int systemColor(int id) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                return ApplicationLoader.applicationContext.getColor(id);
+            } catch (android.content.res.Resources.NotFoundException ignored) {
+                // Some ROMs omit the wallpaper palette.
+            }
+        }
+        return 0;
     }
 
     private static int paletteColor(String palette, int id, boolean dynamic) {
@@ -567,11 +575,12 @@ public class MonetHelper {
                 return Hct.from("a3".equals(palette) ? 312 : 252, chroma, tone).toInt();
             }
         }
-        int system = ApplicationLoader.applicationContext.getColor(id);
+        int system = systemColor(id);
         int seed = customSeed();
         boolean expressive = expressivePalette();
-        if (seed == 0 && !expressive) return system;
-        if (seed == 0) seed = ApplicationLoader.applicationContext.getColor(android.R.color.system_accent1_600);
+        if (seed == 0 && !expressive && system != 0) return system;
+        if (seed == 0) seed = systemColor(android.R.color.system_accent1_600);
+        if (seed == 0) seed = 0xff4285f4;
         Hct source = Hct.fromInt(seed);
         double chroma = switch (palette) {
             case "a1" -> source.getChroma();
@@ -598,7 +607,7 @@ public class MonetHelper {
                 default -> 12;
             };
         }
-        return Hct.from(hue, chroma, Hct.fromInt(system).getTone()).toInt();
+        return Hct.from(hue, chroma, system == 0 ? fixedTones.getOrDefault(id, 50) : Hct.fromInt(system).getTone()).toInt();
     }
 
     private static Integer computeToken(String token, boolean dynamic) {
@@ -837,9 +846,7 @@ public class MonetHelper {
     }
 
     private static int softenColorForDarkText(int color, boolean dynamic) {
-        int neutralTextColor = dynamic
-                ? ApplicationLoader.applicationContext.getColor(android.R.color.system_neutral1_50)
-                : paletteColor("n1", android.R.color.system_neutral1_50, false);
+        int neutralTextColor = paletteColor("n1", android.R.color.system_neutral1_50, dynamic);
         return ColorUtils.blendARGB(color, neutralTextColor, DARK_NAME_SOFTEN_RATIO);
     }
 
@@ -921,6 +928,7 @@ public class MonetHelper {
     }
 
     private static int[] readSystemPalette() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return new int[] { customSeed() };
         Context context = ApplicationLoader.applicationContext;
         if (context == null) return null;
         // Never probe via getColor(): that would compare the cached color to itself

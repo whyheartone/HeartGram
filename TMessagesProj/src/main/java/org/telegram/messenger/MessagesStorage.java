@@ -8936,6 +8936,13 @@ public class MessagesStorage extends BaseController {
         return ref.get();
     }
 
+    void readMusicForResume(long dialogId, int msgId, Consumer<TLRPC.Message> callback) {
+        storageQueue.postRunnable(() -> {
+            TLRPC.Message message = getMessageInternal(dialogId, msgId);
+            AndroidUtilities.runOnUIThread(() -> callback.accept(message));
+        });
+    }
+
     private TLRPC.Message getMessageInternal(long dialogId, long msgId) {
         SQLiteCursor cursor = null;
         TLRPC.Message result = null;

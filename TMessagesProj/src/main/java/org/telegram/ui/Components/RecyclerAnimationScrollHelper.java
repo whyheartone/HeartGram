@@ -158,7 +158,9 @@ public class RecyclerAnimationScrollHelper {
                     }
 
                     if (adapter != null && (adapter.hasStableIds() || forceUseStableId)) {
-                        long stableId = adapter.getItemId(recyclerView.getChildAdapterPosition(child));
+                        int index = recyclerView.getChildAdapterPosition(child);
+                        if (index < 0 || index >= adapter.getItemCount()) continue;
+                        long stableId = adapter.getItemId(index);
                         if (oldStableIds.containsKey(stableId)) {
                             View view = oldStableIds.get(stableId);
                             if (view != null) {
@@ -210,12 +212,13 @@ public class RecyclerAnimationScrollHelper {
                     animationCallback.onPreAnimation();
                 }
 
-                final int scrollLength ;
-                if (oldViews.isEmpty()) {
+                final int scrollLength;
+                if (oldViews.isEmpty() || (hasSameViews && scrollDiff != 0)) {
+                    // Anchor the incoming list to the shared row, even when only part of the screen overlaps.
                     scrollLength = Math.abs(scrollDiff);
                 } else {
                     int finalHeight = scrollDown ? oldH : recyclerView.getHeight() - oldT;
-                    scrollLength = finalHeight + (scrollDown ? -top : bottom - recyclerView.getHeight());
+                    scrollLength = Math.max(0, finalHeight + (scrollDown ? -top : bottom - recyclerView.getHeight()));
                 }
                 final int paddingBottomStart = recyclerView.getPaddingBottom();
                 if (animator != null) {
@@ -228,11 +231,6 @@ public class RecyclerAnimationScrollHelper {
                     int size = oldViews.size();
                     for (int i = 0; i < size; i++) {
                         View view = oldViews.get(i);
-                        float viewTop = view.getY();
-                        float viewBottom = view.getY() + view.getMeasuredHeight();
-                        if (viewBottom < 0 || viewTop > recyclerView.getMeasuredHeight()) {
-                            continue;
-                        }
                         if (scrollDown) {
                             view.setTranslationY(-scrollLength * value);
                         } else {
@@ -257,7 +255,7 @@ public class RecyclerAnimationScrollHelper {
                 animator.addListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationEnd(Animator animation) {
-                        if (animator == null) {
+                        if (animator != animation) {
                             return;
                         }
                         recyclerView.fastScrollAnimationRunning = false;
@@ -336,13 +334,13 @@ public class RecyclerAnimationScrollHelper {
                     }
                 } else {
                     if (hasSameViews) {
-                        duration = 600;
+                        duration = 220 + Math.min(200, 200L * scrollLength / Math.max(1, recyclerView.getHeight()));
                     } else {
                         duration = (long) (((scrollLength / (float) recyclerView.getMeasuredHeight()) + 1f) * 200L);
                         if (duration < 300) {
                             duration = 300;
                         }
-                        duration = Math.min(duration, 1300);
+                        duration = Math.min(duration, 540);
                     }
 
                     animator.setDuration(duration);

@@ -209,7 +209,7 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         public ActionBarPopupWindowLayout(Context context, int resId, Theme.ResourcesProvider resourcesProvider, int flags) {
-            this(context, resId, resourcesProvider, flags, app.heartgram.tiles.ChatTiles.menus(), app.heartgram.tiles.ChatTiles.menuNoBacking());
+            this(context, resId, resourcesProvider, flags, app.heartgram.tiles.ChatTiles.menus(), false);
             inheritsMenuStyle = true;
             inheritedTiles = md3Menus;
             inheritedSeparate = noBacking;
@@ -725,12 +725,12 @@ public class ActionBarPopupWindow extends PopupWindow {
             for (int k = 0; k < n; k++) {
                 View row = linearLayout.getChildAt(shownFromBottom ? n - 1 - k : k);
                 if (row.getVisibility() != VISIBLE || row == sectionBreak || row instanceof GapView) continue;
-                float t = complete || foreground ? 1f : unit((ms - 22f * visible) / 320f);
+                float t = complete || foreground ? 1f : unit((ms - 15f * Math.min(visible, 8)) / 290f);
                 visible++;
                 float remaining = 1f - t;
                 remaining *= remaining * remaining * remaining * remaining;
                 row.setAlpha((1f - remaining) * (row.isEnabled() ? 1f : .5f));
-                row.setTranslationY(dp(shownFromBottom ? 12 : -12) * remaining);
+                row.setTranslationY(dp(shownFromBottom ? 8 : -8) * remaining);
             }
             invalidate();
         }
@@ -792,7 +792,7 @@ public class ActionBarPopupWindow extends PopupWindow {
         public void startMessageGroupMotion() {
             stopMessageGroupEnter();
             messageGroupEnter = ValueAnimator.ofFloat(0f, 700f);
-            messageGroupEnter.setDuration(700L);
+            messageGroupEnter.setDuration(520L);
             messageGroupEnter.setInterpolator(new android.view.animation.LinearInterpolator());
             messageGroupEnter.addUpdateListener(a -> advanceGroupEntrance((float) a.getAnimatedValue()));
             messageGroupEnter.start();
@@ -1412,6 +1412,7 @@ public class ActionBarPopupWindow extends PopupWindow {
         ObjectAnimator scaleY = ObjectAnimator.ofFloat(content, View.SCALE_Y, 0.96f, 1f);
         scaleX.setDuration(190);
         scaleY.setDuration(190);
+        scaleY.addUpdateListener(animator -> content.linearLayout.invalidate());
         transitions.add(scaleX);
         transitions.add(scaleY);
         int row = 0;
@@ -1423,11 +1424,10 @@ public class ActionBarPopupWindow extends PopupWindow {
             child.setTranslationY(dp(content.shownFromBottom ? 4 : -4));
             ObjectAnimator appear = ObjectAnimator.ofFloat(child, View.ALPHA, child.isEnabled() ? 1f : 0.5f);
             ObjectAnimator slide = ObjectAnimator.ofFloat(child, View.TRANSLATION_Y, 0f);
-            long delay = Math.min(row++, 8) * 9L;
+            long delay = Math.min(row++, 6) * 8L;
             appear.setStartDelay(delay);
             slide.setStartDelay(delay);
             appear.setDuration(150);
-            appear.addUpdateListener(animator -> content.linearLayout.invalidate());
             slide.setDuration(150);
             transitions.add(appear);
             transitions.add(slide);

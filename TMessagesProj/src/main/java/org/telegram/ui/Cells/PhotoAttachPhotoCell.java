@@ -276,6 +276,7 @@ public class PhotoAttachPhotoCell extends FrameLayout {
         videoInfoContainer.addView(videoPlayImageView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL));
 
         videoTextView = new TextView(context);
+        videoTextView.setIncludeFontPadding(false);
         videoTextView.setTextColor(0xffffffff);
         videoTextView.setTypeface(AndroidUtilities.bold());
         videoTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);

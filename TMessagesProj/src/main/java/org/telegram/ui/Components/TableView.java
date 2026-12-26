@@ -416,6 +416,7 @@ public class TableView extends TableLayout implements Theme.Colorable {
 
     public TableRow addRow(CharSequence title, CharSequence text, TableRowTitle[] titleRef, ButtonSpan.TextViewButtons[] textViewRef) {
         ButtonSpan.TextViewButtons textView = new ButtonSpan.TextViewButtons(getContext());
+        textView.setIncludeFontPadding(false);
         ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         textView.setText(Emoji.replaceEmoji(text, textView.getPaint().getFontMetricsInt(), false));
@@ -519,6 +520,7 @@ public class TableView extends TableLayout implements Theme.Colorable {
             setPadding(dp(12.66f), dp(9.33f), dp(12.66f), dp(9.33f));
             ThemeBind.textColor(this, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
             setTypeface(AndroidUtilities.bold());
+            setIncludeFontPadding(false);
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             setText(title);
         }

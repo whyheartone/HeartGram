@@ -257,10 +257,13 @@ public class BaseNekoXSettingsActivity extends BaseFragment {
     protected void addDefaultLongClickOptions(ItemOptions options, String prefix, int position) {
         String key = getRowKey(position);
         String value = getRowValue(position);
+        String link = String.format(Locale.getDefault(), "https://%s/%s?r=%s", getMessagesController().linkPrefix,
+                tw.nekomimi.nekogram.helpers.SettingsHelper.linkPathFor(prefix), key);
         options.add(R.drawable.msg_link2, getString(R.string.CopyLink), () -> {
-            AndroidUtilities.addToClipboard(String.format(Locale.getDefault(), "https://%s/%s?r=%s", getMessagesController().linkPrefix, tw.nekomimi.nekogram.helpers.SettingsHelper.linkPathFor(prefix), key));
+            AndroidUtilities.addToClipboard(link);
             BulletinFactory.of(this).createCopyLinkBulletin().show();
         });
+        app.exteraless.settings.utils.SettingsRowMenu.addShare(this, options, link);
         options.addIf(value != null && !value.isEmpty(), R.drawable.msg_copy, getString(R.string.BackupSettings), () -> {
             AndroidUtilities.addToClipboard(String.format(Locale.getDefault(), "https://%s/%s?r=%s&v=%s", getMessagesController().linkPrefix, tw.nekomimi.nekogram.helpers.SettingsHelper.linkPathFor(prefix), key, value));
             BulletinFactory.of(this).createCopyLinkBulletin().show();

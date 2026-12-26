@@ -133,6 +133,7 @@ public class ExportProgressSheet extends BottomSheet implements NotificationCent
         heroView.addView(heroAnimationView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         titleView = new TextView(context);
+        titleView.setIncludeFontPadding(false);
         titleView.setGravity(Gravity.CENTER_HORIZONTAL);
         titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
@@ -140,6 +141,7 @@ public class ExportProgressSheet extends BottomSheet implements NotificationCent
         layout.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 24, 16, 24, 0));
 
         descriptionView = new TextView(context);
+        descriptionView.setIncludeFontPadding(false);
         descriptionView.setGravity(Gravity.CENTER_HORIZONTAL);
         descriptionView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText2));
         descriptionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);

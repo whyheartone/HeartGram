@@ -285,8 +285,12 @@ public class SpoilerEffect extends Drawable {
      */
     public void setRippleProgress(float rippleProgress) {
         this.rippleProgress = rippleProgress;
-        if (rippleProgress == -1 && rippleAnimator != null) {
-            rippleAnimator.cancel();
+        if (rippleProgress == -1) {
+            if (rippleAnimator != null) {
+                onRippleEndCallback = null;
+                rippleAnimator.cancel();
+            }
+            setAlpha(255);
         }
         shouldInvalidateColor = true;
     }
@@ -714,7 +718,7 @@ public class SpoilerEffect extends Drawable {
     }
 
     private static void addSpoilerRangeInternal(@Nullable View v, @NonNull Layout textLayout, float left, float top, float right, float bottom, @Nullable Stack<SpoilerEffect> spoilersPool, List<SpoilerEffect> spoilers, int mostleft, int mostright, ArrayList<QuoteSpan.Block> quote) {
-        SpoilerEffect spoilerEffect = spoilersPool == null || spoilersPool.isEmpty() ? new SpoilerEffect() : spoilersPool.remove(0);
+        SpoilerEffect spoilerEffect = spoilersPool == null || spoilersPool.isEmpty() ? new SpoilerEffect() : spoilersPool.pop();
         spoilerEffect.insideQuote = false;
         if (quote != null) {
             final float cy = (top + bottom) / 2f;
@@ -777,7 +781,7 @@ public class SpoilerEffect extends Drawable {
         }
         Layout pl = patchedLayoutRef.get();
 
-        if (pl == null || !textLayout.getText().toString().equals(pl.getText().toString()) || textLayout.getWidth() != pl.getWidth() || textLayout.getHeight() != pl.getHeight()) {
+        if (pl == null || !android.text.TextUtils.equals(textLayout.getText(), pl.getText()) || textLayout.getWidth() != pl.getWidth() || textLayout.getHeight() != pl.getHeight()) {
             SpannableStringBuilder sb = new SpannableStringBuilder(textLayout.getText());
             if (textLayout.getText() instanceof Spanned) {
                 Spanned sp = (Spanned) textLayout.getText();
@@ -813,6 +817,7 @@ public class SpoilerEffect extends Drawable {
                 layout = StaticLayout.Builder.obtain(sb, 0, sb.length(), textLayout.getPaint(), textLayout.getWidth())
                         .setBreakStrategy(StaticLayout.BREAK_STRATEGY_HIGH_QUALITY)
                         .setHyphenationFrequency(StaticLayout.HYPHENATION_FREQUENCY_NONE)
+                        .setIncludePad(textLayout.getTopPadding() != 0 || textLayout.getBottomPadding() != 0)
                         .setAlignment(textLayout.getAlignment())
                         .setLineSpacing(textLayout.getSpacingAdd(), textLayout.getSpacingMultiplier())
                         .build();
@@ -908,7 +913,7 @@ public class SpoilerEffect extends Drawable {
             return;
         }
         CachedStaticLayout pl = patchedLayoutRef.get();
-        if (pl == null || !textLayout.getText().toString().equals(pl.getText().toString()) || textLayout.layout.getWidth() != pl.layout.getWidth() || textLayout.layout.getHeight() != pl.layout.getHeight()) {
+        if (pl == null || !android.text.TextUtils.equals(textLayout.getText(), pl.getText()) || textLayout.layout.getWidth() != pl.layout.getWidth() || textLayout.layout.getHeight() != pl.layout.getHeight()) {
             SpannableStringBuilder sb = new SpannableStringBuilder(textLayout.getText());
             if (textLayout.getText() instanceof Spanned) {
                 Spanned sp = (Spanned) textLayout.getText();
@@ -937,6 +942,7 @@ public class SpoilerEffect extends Drawable {
                 layout = StaticLayout.Builder.obtain(sb, 0, sb.length(), textLayout.layout.getPaint(), textLayout.layout.getWidth())
                         .setBreakStrategy(StaticLayout.BREAK_STRATEGY_HIGH_QUALITY)
                         .setHyphenationFrequency(StaticLayout.HYPHENATION_FREQUENCY_NONE)
+                        .setIncludePad(textLayout.layout.getTopPadding() != 0 || textLayout.layout.getBottomPadding() != 0)
                         .setAlignment(textLayout.layout.getAlignment())
                         .setLineSpacing(textLayout.layout.getSpacingAdd(), textLayout.layout.getSpacingMultiplier())
                         .build();

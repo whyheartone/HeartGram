@@ -208,12 +208,10 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         tilesRow = -1;
         // плитки настраиваются на экране «Material Design 3» (с живым предпросмотром), отдельных строк здесь нет
         tilesRadiusRow = tilesGapRow = tilesBrightRow = tilesTintRow = -1;
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
-            addRow("monet_panels");
-            addRow("monet_bubbles");
-            addRow("monet_accents");
-            addRow("monet_expressive");
-        }
+        addRow("monet_panels");
+        addRow("monet_bubbles");
+        addRow("monet_accents");
+        addRow("monet_expressive");
         titleTextRow = addRow("titleText");
         chatListDividerRow = addRow();
 

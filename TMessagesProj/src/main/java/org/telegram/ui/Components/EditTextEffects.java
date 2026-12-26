@@ -383,7 +383,7 @@ public class EditTextEffects extends ReceiveContentEditText {
             for (SpoilerEffect eff : spoilers) {
                 Rect b = eff.getBounds();
                 if (rect.top <= b.bottom && rect.bottom >= b.top || b.top <= rect.bottom && b.bottom >= rect.top) {
-                    eff.setColor(eff.insideQuote ? quoteColor : getPaint().getColor());
+                    eff.setColor(eff.insideQuote ? quoteColor : getCurrentTextColor());
                     eff.draw(canvas);
                 }
             }

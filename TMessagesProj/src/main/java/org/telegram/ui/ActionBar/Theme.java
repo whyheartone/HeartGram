@@ -3915,7 +3915,7 @@ public class Theme {
         themes.add(themeInfo);
         themesDict.put("AMOLED", themeInfo);
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        {
             themeInfo = new ThemeInfo();
             themeInfo.name = "Monet Light";
             themeInfo.assetName = monetAssetName("monet_light");
@@ -5580,7 +5580,6 @@ public class Theme {
 
     /** Keep preview tokens in sync with chat_wallpaper, chat_inBubble and chat_outBubble in each asset. */
     public static void refreshMonetPreviews() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
         boolean classic = "_gram".equals(app.exteraless.appearance.AppearanceConfig.monetAssetSuffix());
         updateMonetPreview("Monet Light", classic ? "n1_50" : "surface_light",
                 classic ? "n1_10" : "neutral_95", classic ? "a1_600" : "primary_container_light");
@@ -7534,7 +7533,7 @@ public class Theme {
     public static SparseIntArray getThemeFileValues(File file, String assetName, String[] wallpaperLink) {
         FileInputStream stream = null;
         SparseIntArray stringMap = new SparseIntArray();
-        boolean scopedMonet = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MonetHelper.isBuiltInAsset(assetName);
+        boolean scopedMonet = MonetHelper.isBuiltInAsset(assetName);
         try {
             byte[] bytes = new byte[1024];
             int currentPosition = 0;
@@ -7573,9 +7572,8 @@ public class Theme {
                                         value = Utilities.parseInt(param);
                                     }
                                 } else {
-                                    Integer monetValue = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                                            ? (scopedMonet ? MonetHelper.getThemeColorOrNull(param, key) : MonetHelper.getColorOrNull(param, key))
-                                            : null;
+                                    Integer monetValue = scopedMonet ? MonetHelper.getThemeColorOrNull(param, key)
+                                            : MonetHelper.getColorOrNull(param, key);
                                     value = monetValue != null ? monetValue : Utilities.parseInt(param);
                                 }
                                 int keyFromString = ThemeColors.stringKeyToInt(key);

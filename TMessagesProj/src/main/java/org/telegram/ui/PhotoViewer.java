@@ -728,7 +728,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         AnimatedTextView.AnimatedTextDrawable left;
         TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         StaticLayout center;
-        float centerWidth, centerTop;
+        float centerWidth;
         AnimatedTextView.AnimatedTextDrawable right;
         private String lng;
 
@@ -740,6 +740,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             left = new AnimatedTextView.AnimatedTextDrawable(false, true, true);
             left.setAnimationProperties(.3f, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
             left.setTextColor(0xffffffff);
+            left.setIncludeFontPadding(false);
             left.setTextSize(dp(14));
             left.setTypeface(AndroidUtilities.bold());
             left.setCallback(this);
@@ -754,6 +755,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             right = new AnimatedTextView.AnimatedTextDrawable(false, true, true);
             right.setAnimationProperties(.3f, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
             right.setTextColor(0xffffffff);
+            right.setIncludeFontPadding(false);
             right.setTextSize(dp(14));
             right.setTypeface(AndroidUtilities.bold());
             right.setCallback(this);
@@ -765,10 +767,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             center = new StaticLayout(getOf(), paint, dp(200), Layout.Alignment.ALIGN_CENTER, 1, 0, false);
             if (center.getLineCount() >= 1) {
                 centerWidth = center.getLineWidth(0);
-                centerTop = center.getLineDescent(0);
             } else {
                 centerWidth = 0;
-                centerTop = 0;
             }
         }
 
@@ -863,7 +863,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
             canvas.translate(left.getCurrentWidth(), 0);
             canvas.save();
-            canvas.translate(-(center.getWidth() - centerWidth) / 2f, (dp(23) - center.getHeight() + centerTop / 2f) / 2f);
+            canvas.translate(-(center.getWidth() - centerWidth) / 2f, (dp(23) - center.getHeight()) / 2f);
             paint.setAlpha((int) (0xFF * show));
             center.draw(canvas);
             canvas.restore();

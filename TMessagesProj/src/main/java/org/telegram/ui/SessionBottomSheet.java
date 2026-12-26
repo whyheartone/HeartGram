@@ -70,6 +70,7 @@ public class SessionBottomSheet extends BottomSheet {
         linearLayout.addView(imageView, LayoutHelper.createLinear(70, 70, Gravity.CENTER_HORIZONTAL, 0, 16, 0, 0));
 
         TextView nameView = new TextView(context);
+        nameView.setIncludeFontPadding(false);
         nameView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         nameView.setTypeface(AndroidUtilities.bold());
         ThemeBind.textColor(nameView, Theme.key_windowBackgroundWhiteBlackText);
@@ -77,6 +78,7 @@ public class SessionBottomSheet extends BottomSheet {
         linearLayout.addView(nameView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 21, 12, 21, 0));
 
         TextView timeView = new TextView(context);
+        timeView.setIncludeFontPadding(false);
         ThemeBind.textColor(timeView, Theme.key_windowBackgroundWhiteGrayText);
         timeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         timeView.setGravity(Gravity.CENTER);
@@ -247,6 +249,7 @@ public class SessionBottomSheet extends BottomSheet {
 
         if (!isCurrentSession) {
             TextView buttonTextView = new TextView(context);
+            buttonTextView.setIncludeFontPadding(false);
             buttonTextView.setPadding(dp(34), 0, dp(34), 0);
             buttonTextView.setGravity(Gravity.CENTER);
             buttonTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
@@ -422,6 +425,7 @@ public class SessionBottomSheet extends BottomSheet {
             addView(linearLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 64, 4, 0, 4));
 
             valueText = new TextView(context);
+            valueText.setIncludeFontPadding(false);
             valueText.setTypeface(AndroidUtilities.regular());
             valueText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
             valueText.setGravity(Gravity.LEFT);
@@ -429,6 +433,7 @@ public class SessionBottomSheet extends BottomSheet {
             linearLayout.addView(valueText, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, needSwitch ? 64 : 0, 0));
 
             descriptionText = new TextView(context);
+            descriptionText.setIncludeFontPadding(false);
             descriptionText.setTypeface(AndroidUtilities.regular());
             descriptionText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
             descriptionText.setGravity(Gravity.LEFT);

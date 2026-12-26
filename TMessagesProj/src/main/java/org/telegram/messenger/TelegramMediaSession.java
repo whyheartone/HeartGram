@@ -100,7 +100,7 @@ public class TelegramMediaSession {
         session.setFlags(MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS | MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS);
         session.setCallback(new SessionCallback());
 
-        Intent activityIntent = new Intent(appContext, LaunchActivity.class);
+        Intent activityIntent = new Intent(appContext, LaunchActivity.class).setAction("com.tmessages.openplayer");
         PendingIntent pi = PendingIntent.getActivity(
                 appContext, 99, activityIntent,
                 PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
@@ -131,6 +131,7 @@ public class TelegramMediaSession {
     }
 
     private void onAccountSwitched() {
+        cancelResume();
         currentAccount = UserConfig.selectedAccount;
         lastSelectedDialog = AndroidUtilities.getPrefIntOrLong(
                 MessagesController.getNotificationsSettings(currentAccount), "auto_lastSelectedDialog", 0);
@@ -520,8 +521,56 @@ public class TelegramMediaSession {
         session.setMetadata(mb.build());
     }
 
+    private static int resumeGeneration;
+
+    static void cancelResume() {
+        resumeGeneration++;
+    }
+
+    static boolean playFromControls() {
+        MediaController player = MediaController.getInstance();
+        MessageObject track = player.getPlayingMessageObject();
+        if (track != null) return player.playMessage(track);
+        TelegramMediaSession holder = peekInstance();
+        if (holder != null && holder.isPasscodeLocked()) return true;
+        int account = UserConfig.selectedAccount;
+        var prefs = MessagesController.getNotificationsSettings(account);
+        long dialog = prefs.getLong("resumeMusicDialog", 0);
+        int id = prefs.getInt("resumeMusicId", 0);
+        long user = UserConfig.getInstance(account).getClientUserId();
+        if (id <= 0 || dialog == 0 || user == 0 || user != prefs.getLong("resumeMusicUser", 0)) return false;
+        int generation = ++resumeGeneration;
+        MessagesStorage.getInstance(account).readMusicForResume(dialog, id, message -> {
+            if (generation != resumeGeneration || account != UserConfig.selectedAccount
+                    || (holder != null && holder.isPasscodeLocked())
+                    || user != UserConfig.getInstance(account).getClientUserId()
+                    || player.getPlayingMessageObject() != null || message == null
+                    || !MessageObject.isMusicMessage(message)) return;
+            message.dialog_id = dialog;
+            message.id = id;
+            MessageObject restored = new MessageObject(account, message, false, true);
+            if (restored.isSecretMedia() || !restored.isMusic()) return;
+            ArrayList<MessageObject> queue = new ArrayList<>();
+            queue.add(restored);
+            player.setPlaylist(queue, restored, 0, true, null);
+        });
+        return true;
+    }
+
     public void publishMetadata(MessageObject messageObject, @Nullable AudioInfo audioInfo, @Nullable Bitmap albumArt) {
         if (messageObject == null) return;
+        cancelResume();
+        if (messageObject.isMusic() && messageObject.getId() > 0 && !messageObject.scheduled
+                && !messageObject.isSecretMedia() && !DialogObject.isEncryptedDialog(messageObject.getDialogId())) {
+            var prefs = MessagesController.getNotificationsSettings(messageObject.currentAccount);
+            long user = UserConfig.getInstance(messageObject.currentAccount).getClientUserId();
+            if (prefs.getLong("resumeMusicDialog", 0) != messageObject.getDialogId()
+                    || prefs.getInt("resumeMusicId", 0) != messageObject.getId()
+                    || prefs.getLong("resumeMusicUser", 0) != user) {
+                prefs.edit().putLong("resumeMusicDialog", messageObject.getDialogId())
+                        .putInt("resumeMusicId", messageObject.getId()).putLong("resumeMusicUser", user).apply();
+            }
+        }
         MediaMetadataCompat.Builder meta = new MediaMetadataCompat.Builder()
                 .putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ARTIST, messageObject.getMusicAuthor())
                 .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, messageObject.getMusicAuthor())
@@ -615,18 +664,14 @@ public class TelegramMediaSession {
 
         @Override
         public void onPlay() {
-            MessageObject messageObject = MediaController.getInstance().getPlayingMessageObject();
-            if (messageObject == null) {
-                if (lastSelectedDialog != 0) {
-                    onPlayFromMediaId(lastSelectedDialog + "_" + 0, null);
-                }
-            } else {
-                MediaController.getInstance().playMessage(messageObject);
+            if (!playFromControls() && lastSelectedDialog != 0) {
+                onPlayFromMediaId(lastSelectedDialog + "_" + 0, null);
             }
         }
 
         @Override
         public void onPause() {
+            cancelResume();
             MediaController.getInstance().pauseMessage(MediaController.getInstance().getPlayingMessageObject());
         }
 
@@ -777,7 +822,7 @@ public class TelegramMediaSession {
 
         @Override
         public void onStop() {
-            // session stays alive; let MusicPlayerService handle notification + service teardown
+            onPause();
         }
 
         @Override

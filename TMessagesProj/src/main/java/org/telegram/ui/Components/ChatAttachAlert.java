@@ -2315,6 +2315,8 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         });
         headerMoreItem = simpleActionBar.createMenu().addItem(HEADER_MORE, R.drawable.ic_ab_other);
         simpleActionBar.setUnbackedLeadingMenuItem(headerMoreItem);
+        // Keep the overflow button readable over bright photos without adding a glass rim.
+        headerMoreItem.setBackground(Theme.createSimpleSelectorCircleDrawable(dp(46), 0x66000000, 0x88000000));
         headerMoreItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         headerMoreItem.setShown(false, false);
         headerMotionItem = simpleActionBar.getMenu().addItem(HEADER_MOTION, headerMotionIcon = new MotionPhotoDrawable());

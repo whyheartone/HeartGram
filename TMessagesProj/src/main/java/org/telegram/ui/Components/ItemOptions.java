@@ -301,7 +301,7 @@ public class ItemOptions {
 
     private ItemOptions(BaseFragment fragment, View scrimView, boolean swipeback, boolean useScrollView, boolean shownFromBottom) {
         this(fragment, scrimView, swipeback, useScrollView, shownFromBottom, app.heartgram.tiles.ChatTiles.menus(),
-                app.heartgram.tiles.ChatTiles.menuNoBacking(), true);
+                false, true);
     }
 
     protected ItemOptions(BaseFragment fragment, View scrimView, boolean swipeback, boolean useScrollView, boolean shownFromBottom,
@@ -336,7 +336,7 @@ public class ItemOptions {
 
     private ItemOptions(ViewGroup container, Theme.ResourcesProvider resourcesProvider, View scrimView, boolean swipeback, boolean shownFromBottom, boolean useScrollView) {
         this(container, resourcesProvider, scrimView, swipeback, shownFromBottom, useScrollView,
-                app.heartgram.tiles.ChatTiles.menus(), app.heartgram.tiles.ChatTiles.menuNoBacking());
+                app.heartgram.tiles.ChatTiles.menus(), false);
     }
 
     private ItemOptions(ViewGroup container, Theme.ResourcesProvider resourcesProvider, View scrimView, boolean swipeback,
@@ -382,7 +382,7 @@ public class ItemOptions {
     }
 
     private void init() {
-        init(app.heartgram.tiles.ChatTiles.menus(), app.heartgram.tiles.ChatTiles.menuNoBacking());
+        init(app.heartgram.tiles.ChatTiles.menus(), false);
     }
 
     private void init(boolean useTiles, boolean separateTiles) {

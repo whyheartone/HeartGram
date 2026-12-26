@@ -71,6 +71,12 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
 
     // kept across service restarts: a new session on every voice/round message play (HyperOS) pauses other players and mutes the stream
     private static MediaSessionCompat mediaSession;
+    // The system can retain the notification token after service teardown. Never retain the service.
+    private static final MediaSessionCompat.Callback resumeCallback = new MediaSessionCompat.Callback() {
+        @Override public void onPlay() { TelegramMediaSession.playFromControls(); }
+        @Override public void onPause() { TelegramMediaSession.cancelResume(); }
+        @Override public void onStop() { TelegramMediaSession.cancelResume(); }
+    };
     private PlaybackStateCompat.Builder playbackState;
     private Bitmap albumArtPlaceholder;
     private int notificationMessageID;
@@ -132,11 +138,12 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
 
                 @Override
                 public void onPlay() {
-                    MediaController.getInstance().playMessage(MediaController.getInstance().getPlayingMessageObject());
+                    TelegramMediaSession.playFromControls();
                 }
 
                 @Override
                 public void onPause() {
+                    TelegramMediaSession.cancelResume();
                     MediaController.getInstance().pauseMessage(MediaController.getInstance().getPlayingMessageObject());
                 }
 
@@ -235,7 +242,9 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
 
                 @Override
                 public void onStop() {
-                    //stopSelf();
+                    TelegramMediaSession.cancelResume();
+                    MediaController player = MediaController.getInstance();
+                    if (player.getPlayingMessageObject() != null) player.pauseMessage(player.getPlayingMessageObject());
                 }
             });
             mediaSession.setActive(true);
@@ -481,6 +490,7 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
             PendingIntent pendingRepeat = PendingIntent.getBroadcast(getApplicationContext(), 0, new Intent(NOTIFY_REPEAT).setComponent(new ComponentName(this, MusicPlayerReceiver.class)), fixIntentFlags(PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
             PendingIntent pendingShuffle = PendingIntent.getBroadcast(getApplicationContext(), 0, new Intent(NOTIFY_SHUFFLE).setComponent(new ComponentName(this, MusicPlayerReceiver.class)), fixIntentFlags(PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
 
+            mediaSession.setSessionActivity(contentIntent);
             Notification.MediaStyle mediaStyle = new Notification.MediaStyle().setMediaSession((android.media.session.MediaSession.Token) mediaSession.getSessionToken().getToken());
             boolean downloading = MediaController.getInstance().isDownloadingCurrentMessage();
             if (messageObject.isMusic()) {
@@ -490,7 +500,7 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
                 mediaStyle.setShowActionsInCompactView(0);
             }
             Notification.Builder bldr = new Notification.Builder(this);
-            bldr.setSmallIcon(R.drawable.player)
+            bldr.setSmallIcon(R.drawable.exteraless_notification)
                     .setOngoing(isPlaying)
                     .setContentTitle(contentTitle)
                     .setContentText(contentText)
@@ -619,7 +629,7 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
             }
 
             notification = new NotificationCompat.Builder(getApplicationContext())
-                    .setSmallIcon(R.drawable.player)
+                    .setSmallIcon(R.drawable.exteraless_notification)
                     .setContentIntent(contentIntent)
                     .setChannelId(NotificationsController.OTHER_NOTIFICATIONS_CHANNEL)
                     .setContentTitle(contentTitle).build();
@@ -881,15 +891,18 @@ public class MusicPlayerService extends Service implements NotificationCenter.No
             audioManager.unregisterRemoteControlClient(remoteControlClient);
         }
         if (mediaSession != null) {
-            mediaSession.setCallback(null);
+            mediaSession.setCallback(resumeCallback);
             // the session is reused, so don't leave the last PLAYING state behind for system media controls
-            mediaSession.setPlaybackState(new PlaybackStateCompat.Builder().setState(PlaybackStateCompat.STATE_STOPPED, 0, 0).build());
+            mediaSession.setPlaybackState(new PlaybackStateCompat.Builder()
+                    .setActions(PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PLAY_PAUSE)
+                    .setState(PlaybackStateCompat.STATE_STOPPED, 0, 0).build());
             mediaSession.setMetadata(null);
             mediaSession.setActive(false);
         }
         TelegramMediaSession sessionHolder = TelegramMediaSession.peekInstance();
         if (sessionHolder != null && MediaController.getInstance().getPlayingMessageObject() == null) {
             sessionHolder.publishPlaybackState(new PlaybackStateCompat.Builder()
+                    .setActions(PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PLAY_PAUSE)
                     .setState(PlaybackStateCompat.STATE_STOPPED, PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, 0)
                     .build());
         }

@@ -32,6 +32,7 @@ public class MusicPlayerReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        if (intent == null || intent.getAction() == null) return;
         if (handleTrackButton(intent)) return;
         if (intent.getAction().equals(Intent.ACTION_MEDIA_BUTTON)) {
             if (intent.getExtras() == null) {
@@ -41,25 +42,25 @@ public class MusicPlayerReceiver extends BroadcastReceiver {
             if (keyEvent == null) {
                 return;
             }
-            if (keyEvent.getAction() != KeyEvent.ACTION_DOWN)
+            if (keyEvent.getAction() != KeyEvent.ACTION_DOWN || keyEvent.getRepeatCount() != 0)
                 return;
 
             switch (keyEvent.getKeyCode()) {
                 case KeyEvent.KEYCODE_HEADSETHOOK:
                 case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
-                    if (MediaController.getInstance().isMessagePaused()) {
-                        MediaController.getInstance().playMessage(MediaController.getInstance().getPlayingMessageObject());
+                    if (MediaController.getInstance().getPlayingMessageObject() == null || MediaController.getInstance().isMessagePaused()) {
+                        TelegramMediaSession.playFromControls();
                     } else {
                         MediaController.getInstance().pauseMessage(MediaController.getInstance().getPlayingMessageObject());
                     }
                     break;
                 case KeyEvent.KEYCODE_MEDIA_PLAY:
-                    MediaController.getInstance().playMessage(MediaController.getInstance().getPlayingMessageObject());
-                    break;
-                case KeyEvent.KEYCODE_MEDIA_PAUSE:
-                    MediaController.getInstance().pauseMessage(MediaController.getInstance().getPlayingMessageObject());
+                    TelegramMediaSession.playFromControls();
                     break;
                 case KeyEvent.KEYCODE_MEDIA_STOP:
+                case KeyEvent.KEYCODE_MEDIA_PAUSE:
+                    TelegramMediaSession.cancelResume();
+                    MediaController.getInstance().pauseMessage(MediaController.getInstance().getPlayingMessageObject());
                     break;
                 case KeyEvent.KEYCODE_MEDIA_NEXT:
                     MediaController.getInstance().playNextMessage();
@@ -71,16 +72,18 @@ public class MusicPlayerReceiver extends BroadcastReceiver {
         } else {
             switch (intent.getAction()) {
                 case MusicPlayerService.NOTIFY_PLAY:
-                    MediaController.getInstance().playMessage(MediaController.getInstance().getPlayingMessageObject());
+                    TelegramMediaSession.playFromControls();
                     break;
                 case MusicPlayerService.NOTIFY_PAUSE:
                 case android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY:
+                    TelegramMediaSession.cancelResume();
                     MediaController.getInstance().pauseMessage(MediaController.getInstance().getPlayingMessageObject());
                     break;
                 case MusicPlayerService.NOTIFY_NEXT:
                     MediaController.getInstance().playNextMessage();
                     break;
                 case MusicPlayerService.NOTIFY_CLOSE:
+                    TelegramMediaSession.cancelResume();
                     MediaController.getInstance().cleanupPlayer(true, true);
                     break;
                 case MusicPlayerService.NOTIFY_PREVIOUS:

@@ -135,6 +135,7 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
         ThemeBind.textColor(valueTextView, Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
         valueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         valueTextView.setLines(1);
+        valueTextView.setIncludeFontPadding(false);
         valueTextView.setMaxLines(1);
         valueTextView.setSingleLine(true);
         valueTextView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
@@ -839,7 +840,7 @@ public class AboutLinkCell extends FrameLayout implements Theme.Colorable {
     private int textHeight() {
         int height = (textLayout != null ? textLayout.getHeight() : dp(20)) + dp(16);
         if (valueTextView.getVisibility() == VISIBLE) {
-            height += dp(23);
+            height += Math.max(dp(25), valueTextView.getLineHeight() + dp(8));
         }
         return height;
     }

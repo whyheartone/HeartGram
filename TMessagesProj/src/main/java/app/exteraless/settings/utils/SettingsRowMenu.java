@@ -39,7 +39,18 @@ public final class SettingsRowMenu {
             AndroidUtilities.addToClipboard(link);
             BulletinFactory.of(fragment).createCopyLinkBulletin().show();
         });
+        addShare(fragment, options, link);
         options.show();
+    }
+
+    public static void addShare(BaseFragment fragment, ItemOptions options, String link) {
+        options.add(R.drawable.msg_share, getString(R.string.ShareFile), () -> {
+            android.app.Activity activity = fragment.getParentActivity();
+            if (activity == null) return;
+            android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND)
+                    .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, link);
+            activity.startActivity(android.content.Intent.createChooser(send, getString(R.string.ShareFile)));
+        });
     }
 
     private static boolean hasTruncatedText(View view) {

@@ -73,6 +73,7 @@ public class ExportRowCell extends FrameLayout {
 
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.HORIZONTAL);
+        content.setBaselineAligned(false);
         content.setGravity(Gravity.CENTER_VERTICAL);
         content.setPadding(dp(18), 0, dp(20), 0);
         addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -100,6 +101,7 @@ public class ExportRowCell extends FrameLayout {
 
     private TextView createLine(Context context, int size, int colorKey) {
         TextView view = new TextView(context);
+        view.setIncludeFontPadding(false);
         view.setTextColor(Theme.getColor(colorKey, resourcesProvider));
         view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
         view.setTypeface(AndroidUtilities.regular());
@@ -137,7 +139,8 @@ public class ExportRowCell extends FrameLayout {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(dp(HEIGHT_DP), MeasureSpec.EXACTLY));
+        super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(dp(HEIGHT_DP), MeasureSpec.EXACTLY));
     }
 
     public record Row(String title, String subtitle, String value, boolean chat, long dialogId) {

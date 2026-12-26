@@ -148,7 +148,6 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
     private int residentNotificationRow;
     private int notificationBubblesRow;
     private int hybridPushRow = -1;
-    private int xiaomiPushRow = -1;
     private int wsRow;
     private int pushStatusRow;
     private int batteryOptimizationRow;
@@ -242,7 +241,6 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         notificationBubblesRow = addRow("disableNotificationBubbles");
         pushStatusRow = addRow("pushStatus");
         batteryOptimizationRow = addRow("batteryOptimization");
-        xiaomiPushRow = isXiaomi() ? addRow("xiaomiPush") : -1;
         glyphRow = Build.MANUFACTURER.equalsIgnoreCase("Nothing") ? addRow("glyph") : -1;
         notificationsDividerRow = addRow();
     }
@@ -401,10 +399,6 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
 
         if (position == batteryOptimizationRow) {
             openBatteryOptimizationSettings();
-            return;
-        }
-        if (position == xiaomiPushRow) {
-            showXiaomiPushHelper();
             return;
         }
 
@@ -1295,8 +1289,6 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                     } else if (position == pushStatusRow) {
                         cell.setTextAndValue(getString(R.string.OEGeneralPushStatus),
                                 formatPushStatus(), true);
-                    } else if (position == xiaomiPushRow) {
-                        cell.setTextAndValue(getString(R.string.HGXiaomiPush), getString(R.string.HGXiaomiPushValue), true);
                     } else if (position == batteryOptimizationRow) {
                         cell.setTextAndValue(getString(R.string.OEGeneralBatteryOptimization),
                                 getString(batteryUnrestricted()
@@ -1403,7 +1395,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                     || position == pushServiceTypeRow || position == pushGatewayRow) {
                 return TYPE_SETTINGS;
             } else if (position == mapProviderRow || position == mapPreviewRow
-                    || position == wsRow || position == pushStatusRow || position == batteryOptimizationRow || position == xiaomiPushRow
+                    || position == wsRow || position == pushStatusRow || position == batteryOptimizationRow
                     || position == savePathRow
                     || position == showIdAndDcRow || position == defaultProfileTabRow
                     || position == translatorRow || position == glyphRow) {

@@ -3555,7 +3555,15 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 isNew = false;
             } else if (showPlayer) {
                 if (!actionBarLayout.getFragmentStack().isEmpty() && !com.exteragram.messenger.player.PlayerLauncher.isShowing()) {
-                    BaseFragment fragment = actionBarLayout.getFragmentStack().get(0);
+                    BaseFragment fragment = actionBarLayout.getLastFragment();
+                    if (fragment instanceof ChatActivity chat && chat.getChatActivityEnterView() != null) {
+                        var input = chat.getChatActivityEnterView();
+                        input.setFieldFocused(false);
+                        if (input.getEditField() != null) {
+                            AndroidUtilities.hideKeyboard(input.getEditField());
+                            input.getEditField().clearFocus();
+                        }
+                    }
                     fragment.showDialog(com.exteragram.messenger.player.PlayerLauncher.create(this, null));
                 }
                 pushOpened = false;

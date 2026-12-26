@@ -9875,10 +9875,9 @@ public class MessageObject {
             } else if (message.type != TYPE_PHOTO && message.type != TYPE_VIDEO) {
                 return false;
             }
-            // Rich, in-progress, unusually tall and preview text retain their original layout.
+            // Keep links and emoji on the same line metrics as plain captions.
             if (message.preview || message.previewForward || message.isRepostPreview
-                    || paint != Theme.chat_msgTextPaint || paint.getTypeface() == null || text.length() == 0
-                    || (text instanceof Spanned && ((Spanned) text).getSpans(0, text.length(), Object.class).length != 0)) {
+                    || paint != Theme.chat_msgTextPaint || paint.getTypeface() == null || text.length() == 0) {
                 return false;
             }
             Paint.FontMetricsInt fm = paint.getFontMetricsInt();
@@ -9889,6 +9888,7 @@ public class MessageObject {
                     <= (ref.ascent - ref.top + ref.bottom - ref.descent)) {
                 return false;
             }
+            if (text instanceof Spanned && !transcription) return true;
             android.graphics.Rect ink = new android.graphics.Rect();
             String value = text.toString();
             paint.getTextBounds(value, 0, value.length(), ink);
@@ -9981,7 +9981,7 @@ public class MessageObject {
 
                     try {
                         textLayoutOriginalWidth = width;
-                        textLayout = makeStaticLayout(text, textPaint, width, 1f, 0f, false);
+                        textLayout = makeStaticLayout(text, textPaint, width, 1f, 0f, trimPlainCaption);
                     } catch (Exception e) {
                         FileLog.e(e);
                         return;
