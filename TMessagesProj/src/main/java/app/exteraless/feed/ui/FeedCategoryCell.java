@@ -52,6 +52,7 @@ public class FeedCategoryCell extends FrameLayout {
         addView(iconView, LayoutHelper.createFrame(24, 24, Gravity.CENTER_VERTICAL | (rtl ? Gravity.RIGHT : Gravity.LEFT), 20, 0, 20, 0));
 
         titleView = new TextView(context);
+        titleView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
         titleView.setLines(1);

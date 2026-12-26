@@ -232,6 +232,7 @@ public class EditTextBoldCursor extends EditTextEffects {
         };
         hintAnimatedDrawable.setEllipsizeByGradient(true);
         hintAnimatedDrawable.setTextColor(hintColor);
+        hintAnimatedDrawable.setTypeface(getTypeface());
         hintAnimatedDrawable.setTextSize(getPaint().getTextSize());
 
         hintAnimatedDrawable2 = new AnimatedTextView.AnimatedTextDrawable() {
@@ -242,6 +243,7 @@ public class EditTextBoldCursor extends EditTextEffects {
         };
         hintAnimatedDrawable2.setGravity(Gravity.RIGHT);
         hintAnimatedDrawable2.setTextColor(hintColor);
+        hintAnimatedDrawable2.setTypeface(getTypeface());
         hintAnimatedDrawable2.setTextSize(getPaint().getTextSize());
     }
 
@@ -332,9 +334,11 @@ public class EditTextBoldCursor extends EditTextEffects {
 
     @SuppressLint("PrivateApi")
     private void init() {
+        setTypeface(AndroidUtilities.regular());
         linePaint = new Paint();
         activeLinePaint = new Paint();
         errorPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        errorPaint.setTypeface(getTypeface());
         errorPaint.setTextSize(dp(11));
         if (Build.VERSION.SDK_INT >= 26) {
             setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
@@ -583,14 +587,19 @@ public class EditTextBoldCursor extends EditTextEffects {
     }
 
     @Override
+    public void setTypeface(android.graphics.Typeface typeface) {
+        super.setTypeface(typeface);
+        if (hintAnimatedDrawable != null) hintAnimatedDrawable.setTypeface(typeface);
+        if (hintAnimatedDrawable2 != null) hintAnimatedDrawable2.setTypeface(typeface);
+        if (errorPaint != null) errorPaint.setTypeface(typeface);
+    }
+
+    @Override
     public void setTextSize(int unit, float size) {
-        if (hintAnimatedDrawable != null) {
-            hintAnimatedDrawable.setTextSize(dp(size));
-        }
-        if (hintAnimatedDrawable2 != null) {
-            hintAnimatedDrawable2.setTextSize(dp(size));
-        }
         super.setTextSize(unit, size);
+        // TextView resolves PX, DIP and SP, including the device font scale.
+        if (hintAnimatedDrawable != null) hintAnimatedDrawable.setTextSize(getTextSize());
+        if (hintAnimatedDrawable2 != null) hintAnimatedDrawable2.setTextSize(getTextSize());
     }
 
     public void setNextSetTextAnimated(boolean value) {

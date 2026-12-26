@@ -200,6 +200,7 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
         details.addView(section, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 4, 12, 4, 0));
 
         TextView note = new TextView(context);
+        note.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         note.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         note.setTextColor(colors.onSurfaceVariant);
         note.setText(getString(plugin == null || TextUtils.isEmpty(plugin.id)
@@ -366,6 +367,7 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
         card.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         TextView result = new TextView(context);
+        result.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         result.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         result.setTextColor(colors.onSurfaceVariant);
         result.setText(summary);
@@ -373,6 +375,7 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
 
         if (!detected.isEmpty()) {
             TextView actions = new TextView(context);
+            actions.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             actions.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             actions.setTextColor(colors.onSurface);
             actions.setText(detectedActions(detected));
@@ -380,6 +383,7 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
         }
 
         TextView action = new TextView(context);
+        action.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         action.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         action.setTextColor(colors.primary);
         action.setText(getString(R.string.MoreInfo));
@@ -436,6 +440,7 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
         box.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         TextView info = new TextView(context);
+        info.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         info.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         info.setTextColor(colors.onSurface);
         info.setText(getString(R.string.PluginsObfuscatedInfo));
@@ -443,6 +448,7 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
 
         if (evidence != null && !evidence.isEmpty()) {
             TextView signs = new TextView(context);
+            signs.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             signs.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             signs.setTextColor(colors.onSurfaceVariant);
             signs.setText(LocaleController.formatString(R.string.PluginsObfuscatedEvidence, TextUtils.join(", ", evidence)));
@@ -468,6 +474,7 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
         box.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         TextView info = new TextView(context);
+        info.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         info.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         info.setTextColor(colors.onSurface);
         info.setText(LocaleController.formatString(dex.loaded ? R.string.PluginsDexLoaded : R.string.PluginsDexUnused,
@@ -480,6 +487,7 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
                 names += " +" + dex.moreClasses;
             }
             TextView classes = new TextView(context);
+            classes.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             classes.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             classes.setTextColor(colors.onSurfaceVariant);
             classes.setText(LocaleController.formatString(R.string.PluginsDexClasses, names));
@@ -538,6 +546,7 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
                 LayoutHelper.WRAP_CONTENT));
 
         TextView info = new TextView(context);
+        info.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         info.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         info.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
         info.setText(infoText);
@@ -546,6 +555,7 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
 
         if (!TextUtils.isEmpty(footText)) {
             TextView signs = new TextView(context);
+            signs.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             signs.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             signs.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
             signs.setText(footText);
@@ -605,6 +615,7 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
         row.setPadding(dp(20), dp(14), 0, dp(14));
 
         TextView text = new TextView(context);
+        text.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         text.setTextColor(colors.onSurface);
         text.setText(getString(R.string.PluginsEnableAfterInstallation));

@@ -97,15 +97,7 @@ public class TextSettingsCell extends FrameLayout {
         valueTextView = new AnimatedTextView(context, true, true, !LocaleController.isRTL);
         valueTextView.setAnimationProperties(.55f, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
         valueTextView.setTextSize(AndroidUtilities.dp(16));
-        // Both sides of a plain setting share the same 16dp baseline. Preserve the
-        // stock metrics; only imported faces with excessive top/bottom padding
-        // need the same unpadded line as the adjacent native label.
-        if (selectedFont) {
-            Paint.FontMetricsInt fm = textView.getPaint().getFontMetricsInt();
-            if (fm.bottom - fm.top > (fm.descent - fm.ascent) * 1.5f) {
-                valueTextView.setIncludeFontPadding(false);
-            }
-        }
+        if (selectedFont) valueTextView.setIncludeFontPadding(false);
         valueTextView.setGravity((LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL);
         ThemeBind.textColor(valueTextView, Theme.key_windowBackgroundWhiteValueText, resourcesProvider);
         addView(valueTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP, padding - 4, 0, padding - 4, 0));

@@ -39,6 +39,7 @@ public class ProxyDisableChipsView extends LinearLayout {
         setPadding(0, dp(10), 0, dp(12));
 
         titleView = new TextView(context);
+        titleView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         titleView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 16);
         titleView.setText(getString(R.string.ProxyDisableOn));
         titleView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
@@ -100,6 +101,7 @@ public class ProxyDisableChipsView extends LinearLayout {
             addView(iconView, LayoutHelper.createLinear(17, 17, Gravity.CENTER_VERTICAL, 0, 0, 6, 0));
 
             textView = new TextView(context);
+            textView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             textView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14);
             textView.setText(text);
             textView.setSingleLine();

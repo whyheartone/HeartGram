@@ -462,7 +462,7 @@ public class PluginCell extends FrameLayout implements NotificationCenter.Notifi
             descriptionView.setText(formattedDescription(model.description));
             descriptionView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
             descriptionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-            descriptionView.setTypeface(android.graphics.Typeface.DEFAULT);
+            descriptionView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             descriptionView.setVisibility(VISIBLE);
         } else {
             descriptionView.setVisibility(GONE);

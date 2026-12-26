@@ -125,6 +125,7 @@ public class IconPickerView extends FrameLayout {
                 Gravity.TOP | Gravity.LEFT, 16, 12, 96, 0));
 
         subtitleView = new TextView(context);
+        subtitleView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         subtitleView.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
         subtitleView.setSingleLine();
@@ -407,6 +408,7 @@ public class IconPickerView extends FrameLayout {
             addView(imageView, LayoutHelper.createFrame(32, 32, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 10, 0, 0));
 
             nameView = new TextView(context);
+            nameView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10);
             nameView.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
             nameView.setGravity(Gravity.CENTER);

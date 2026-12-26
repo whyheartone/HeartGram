@@ -92,12 +92,14 @@ public class PluginPermissionCell extends FrameLayout {
                 Gravity.CENTER_VERTICAL, type == TYPE_CHECKBOX ? 0 : 21, 10, 0, 10));
 
         titleView = new TextView(context);
+        titleView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         texts.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT,
                 LayoutHelper.WRAP_CONTENT));
 
         subtitleView = new TextView(context);
+        subtitleView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         subtitleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
         subtitleView.setVisibility(GONE);
@@ -124,6 +126,7 @@ public class PluginPermissionCell extends FrameLayout {
         }
 
         evidenceView = new TextView(context);
+        evidenceView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         evidenceView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         evidenceView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
         evidenceView.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(10),

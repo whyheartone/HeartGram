@@ -384,6 +384,7 @@ public class AiSettingsActivity extends BaseNekoSettingsActivity {
         texts.setOrientation(LinearLayout.VERTICAL);
 
         TextView name = new TextView(context);
+        name.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         name.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
         name.setSingleLine(true);
@@ -394,6 +395,7 @@ public class AiSettingsActivity extends BaseNekoSettingsActivity {
 
         if (!TextUtils.isEmpty(subtitle)) {
             TextView hint = new TextView(context);
+            hint.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             hint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             hint.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
             hint.setSingleLine(true);
@@ -730,12 +732,14 @@ public class AiSettingsActivity extends BaseNekoSettingsActivity {
 
             FrameLayout edges = new FrameLayout(context);
             TextView left = new TextView(context);
+            left.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             left.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             left.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
             left.setText(getString(R.string.OEAiTemperatureExact));
             edges.addView(left, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT,
                     LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL));
             TextView right = new TextView(context);
+            right.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             right.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             right.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
             right.setText(getString(R.string.OEAiTemperatureVaried));

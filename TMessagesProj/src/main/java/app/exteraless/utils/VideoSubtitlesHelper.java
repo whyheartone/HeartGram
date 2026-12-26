@@ -217,6 +217,7 @@ public final class VideoSubtitlesHelper {
 
     public static TextView createSubtitlesView(Context context) {
         TextView textView = new TextView(context);
+        textView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         textView.setGravity(Gravity.CENTER);
         textView.setTextColor(0xffffffff);
         textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, AndroidUtilities.isTablet() ? 20 : 16);

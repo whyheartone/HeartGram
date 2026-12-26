@@ -278,6 +278,7 @@ public class OpenExteraCloudActivity extends BaseNekoSettingsActivity {
         layout.addView(title, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 16, 0, 0));
 
         TextView subtitle = new TextView(context);
+        subtitle.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         subtitle.setText(getString(R.string.OECloudHeroText));
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         subtitle.setGravity(Gravity.CENTER);

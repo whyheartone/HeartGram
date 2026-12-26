@@ -417,7 +417,7 @@ public class BotCommandsMenuView extends View implements Theme.Colorable {
             Paint paint = label.getPaint();
             paint.getFontMetricsInt(metrics);
             platformPaint.set(paint);
-            platformPaint.setTypeface(Typeface.DEFAULT);
+            platformPaint.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             platformPaint.getFontMetricsInt(platform);
 
             String value = label.getText().toString();

@@ -40,12 +40,14 @@ jobs:
   workflows:
     name: Lint workflows
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 1
+          sparse-checkout: .github/workflows
+          sparse-checkout-cone-mode: false
       - name: actionlint
         uses: raven-actions/actionlint@v2
         with:

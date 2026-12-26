@@ -233,7 +233,14 @@ object AppearanceConfig {
     val m3SettingsSections = addConfig("OEM3SettingsSections", ConfigItem.configTypeBool, true)
 
     @JvmStatic
-    fun settingsSectionRadius(): Int = if (app.heartgram.HeartGramPrefs.prefs().getBoolean("md3_expressive", false)) 28 else if (m3SettingsSections.Bool()) sectionRadius() else 0
+    fun settingsSectionRadius(): Int {
+        ensureLoaded()
+        if (!m3SettingsSections.Bool()) return 0
+        // Expressive supplies the default until the user chooses a radius.
+        if (app.heartgram.HeartGramPrefs.prefs().getBoolean("md3_expressive", false)
+            && !getPreferences().contains(sectionRadius.key)) return 28
+        return sectionRadius.Int().coerceIn(0, AVATAR_CORNERS_MAX)
+    }
 
     @JvmStatic
     fun settingsSeparateHeaders(): Boolean = m3SettingsSections.Bool() && separateHeaders()

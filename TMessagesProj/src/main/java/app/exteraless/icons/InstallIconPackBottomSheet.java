@@ -77,6 +77,7 @@ public class InstallIconPackBottomSheet extends BottomSheet {
                 22, 18, 22, 0));
 
         TextView subtitle = new TextView(context);
+        subtitle.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         subtitle.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
         subtitle.setGravity(Gravity.CENTER);

@@ -149,6 +149,7 @@ public final class HeartGramEditor {
 
     private static EditText codeField(Context context, String hint) {
         EditText field = new EditText(context);
+        field.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         field.setHint(hint);
         field.setSingleLine(true);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -306,6 +307,7 @@ public final class HeartGramEditor {
         root.addView(hint, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         final EditText field = new EditText(activity);
+        field.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         field.setText(caption);
         field.setHint(TextUtils.isEmpty(defaultCaption) ? tr("Подпись под значком", "Caption under the badge") : defaultCaption);
         field.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
@@ -508,7 +510,7 @@ public final class HeartGramEditor {
         TextView tv = new TextView(context);
         tv.setText(text);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTypeface(org.telegram.messenger.AndroidUtilities.bold());
         tv.setTextColor(Theme.getColor(Theme.key_featuredStickers_addButton));
         tv.setPadding(dp(14), dp(8), dp(14), dp(8));
         tv.setOnClickListener(click);
@@ -520,7 +522,7 @@ public final class HeartGramEditor {
         tv.setText(text);
         tv.setGravity(Gravity.CENTER);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTypeface(org.telegram.messenger.AndroidUtilities.bold());
         int accent = Theme.getColor(Theme.key_featuredStickers_addButton);
         tv.setTextColor(primary ? Theme.getColor(Theme.key_featuredStickers_buttonText) : accent);
         tv.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(10), primary ? accent : Theme.getColor(Theme.key_windowBackgroundGray),

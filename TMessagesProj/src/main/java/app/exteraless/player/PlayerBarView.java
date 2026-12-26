@@ -59,6 +59,7 @@ public class PlayerBarView extends FrameLayout implements NotificationCenter.Not
         titleView.setEllipsize(TextUtils.TruncateAt.END);
         texts.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         artistView = new TextView(context);
+        artistView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         artistView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         artistView.setSingleLine(true);
         artistView.setEllipsize(TextUtils.TruncateAt.END);

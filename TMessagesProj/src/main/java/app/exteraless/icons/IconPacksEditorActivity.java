@@ -383,6 +383,7 @@ public class IconPacksEditorActivity extends BaseNekoSettingsActivity {
                     rtl ? 20 : 0, 0, rtl ? 0 : 20, 0));
 
             textView = new TextView(context);
+            textView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
             textView.setLines(1);
             textView.setMaxLines(1);

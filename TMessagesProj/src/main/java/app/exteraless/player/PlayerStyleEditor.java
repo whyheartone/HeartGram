@@ -362,6 +362,7 @@ public class PlayerStyleEditor extends LinearLayout {
 
     private void addInfo(int textRes) {
         TextView info = new TextView(getContext());
+        info.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         info.setText(getString(textRes));
         info.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         section.addView(info, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 24, 6, 24, 4));
@@ -509,6 +510,7 @@ public class PlayerStyleEditor extends LinearLayout {
             LinearLayout top = new LinearLayout(context);
             top.setOrientation(HORIZONTAL);
             label = new TextView(context);
+            label.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             label.setText(text);
             label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
             top.addView(label, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));

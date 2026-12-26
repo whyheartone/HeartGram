@@ -122,6 +122,7 @@ public class UpdaterSheet extends BottomSheet {
         content.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 0));
 
         TextView version = new TextView(context);
+        version.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         version.setIncludeFontPadding(false);
         version.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         version.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
@@ -157,6 +158,7 @@ public class UpdaterSheet extends BottomSheet {
         statusTitle.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
         texts.addView(statusTitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         statusSubtitle = new TextView(context);
+        statusSubtitle.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         statusSubtitle.setIncludeFontPadding(false);
         statusSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         statusSubtitle.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
@@ -165,6 +167,7 @@ public class UpdaterSheet extends BottomSheet {
         card.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         notesView = new TextView(context);
+        notesView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         notesView.setIncludeFontPadding(false);
         notesView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         notesView.setLineSpacing(dp(2), 1f);
@@ -223,6 +226,7 @@ public class UpdaterSheet extends BottomSheet {
         for (int i = 0; i < CHANNELS.length; i++) {
             final int index = i;
             TextView segment = new TextView(context);
+            segment.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             segment.setIncludeFontPadding(false);
             segment.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             segment.setGravity(Gravity.CENTER);
@@ -238,6 +242,7 @@ public class UpdaterSheet extends BottomSheet {
         content.addView(segments, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 10, 0, 0));
 
         channelInfo = new TextView(context);
+        channelInfo.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         channelInfo.setIncludeFontPadding(false);
         channelInfo.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         channelInfo.setLineSpacing(dp(2), 1f);
@@ -257,6 +262,7 @@ public class UpdaterSheet extends BottomSheet {
                 getThemedColor(Theme.key_graySection), getThemedColor(Theme.key_listSelector), 16, 16));
 
         TextView bannerLabel = new TextView(context);
+        bannerLabel.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         bannerLabel.setIncludeFontPadding(false);
         bannerLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         bannerLabel.setTextColor(getThemedColor(Theme.key_dialogTextBlack));

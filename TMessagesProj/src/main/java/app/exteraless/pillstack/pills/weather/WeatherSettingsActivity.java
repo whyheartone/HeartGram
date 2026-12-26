@@ -176,6 +176,7 @@ public class WeatherSettingsActivity extends BaseNekoSettingsActivity {
     @Override
     public View createView(Context context) {
         addressText = new TextView(context);
+        addressText.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         addressText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14);
         addressText.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         addressText.setGravity(Gravity.CENTER);

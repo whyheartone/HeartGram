@@ -57,6 +57,7 @@ public class SafeModeBottomSheet extends BottomSheet {
                 LayoutHelper.WRAP_CONTENT, 40, 20, 40, 0));
 
         TextView info = new TextView(activity);
+        info.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         info.setGravity(Gravity.CENTER);
         info.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         info.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));

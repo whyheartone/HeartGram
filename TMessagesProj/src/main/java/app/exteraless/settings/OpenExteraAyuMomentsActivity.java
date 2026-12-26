@@ -615,6 +615,7 @@ public class OpenExteraAyuMomentsActivity extends BaseNekoSettingsActivity {
 
         ConfigItem modeConfig = edits ? NaConfig.INSTANCE.getSaveEditedExceptionsMode() : NaConfig.INSTANCE.getSaveDeletedExceptionsMode();
         TextView subtitle = new TextView(activity);
+        subtitle.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         subtitle.setText(getSaveExceptionsModeValue(modeConfig));
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         subtitle.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
@@ -674,6 +675,7 @@ public class OpenExteraAyuMomentsActivity extends BaseNekoSettingsActivity {
             }
             if (ids.isEmpty()) {
                 TextView empty = new TextView(activity);
+                empty.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
                 empty.setText(app.heartgram.HeartGramLabels.tr(
                         "Список пуст. Нажмите кнопку выше, чтобы добавить чат, группу, канал или пользователя.",
                         "List is empty. Tap above to add a chat, group, channel or user."));
@@ -724,6 +726,7 @@ public class OpenExteraAyuMomentsActivity extends BaseNekoSettingsActivity {
                 col.addView(name);
 
                 TextView sub = new TextView(activity);
+                sub.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
                 sub.setText(app.heartgram.HeartGramLabels.tr("Нажмите или зажмите, чтобы убрать • ", "Tap or hold to remove • ") + "ID " + absId);
                 sub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
                 sub.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));

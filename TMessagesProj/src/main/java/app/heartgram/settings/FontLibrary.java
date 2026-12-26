@@ -16,6 +16,7 @@ public final class FontLibrary {
     static final ArrayList<Family> catalog = new ArrayList<>();
     private static volatile Typeface active;
     private static volatile boolean loaded;
+    private static final Map<Integer, Typeface> legacyFaces = new HashMap<>();
     static File file(int id, int style) {
         return new File(ApplicationLoader.applicationContext.getFilesDir(), "hg-font-" + id + (style==0 ? "" : "-"+style) + ".ttf");
     }
@@ -46,6 +47,7 @@ public final class FontLibrary {
         synchronized (FontLibrary.class) {
             loaded = false;
             active = null;
+            legacyFaces.clear();
         }
         AndroidUtilities.clearTypefaceCache();
         Theme.refreshDialogTypefaces();
@@ -115,6 +117,47 @@ public final class FontLibrary {
         Typeface face = active;
         if (face==null) return null;
         weight = Math.max(100, Math.min(900, weight + HeartGramPrefs.prefs().getInt("font_weight",400) - 400));
+        if (Build.VERSION.SDK_INT < 29) return legacyFace(face, weight, italic);
+        return Typeface.create(face, weight, italic);
+    }
+
+    // Before CustomFallbackBuilder, createFromFile only loads one style.
+    // Match installed siblings once per weight, including the wght axis on API 26–28.
+    private static synchronized Typeface legacyFace(Typeface base, int weight, boolean italic) {
+        int key = weight * 2 + (italic ? 1 : 0);
+        Typeface cached = legacyFaces.get(key);
+        if (cached != null) return cached;
+        int id = choice();
+        Typeface face = base;
+        int distance = Integer.MAX_VALUE;
+        for (int i = 0; i < 8; i++) {
+            File source = file(id, i);
+            if (!source.isFile()) continue;
+            try {
+                Typeface candidate = i == 0 ? base : Typeface.createFromFile(source);
+                boolean variableWeight = Build.VERSION.SDK_INT >= 26 && variable(id, i);
+                int actual = Build.VERSION.SDK_INT >= 28 ? candidate.getWeight() : candidate.isBold() ? 700 : 400;
+                int score = (candidate.isItalic() == italic ? 0 : 1000)
+                        + (variableWeight ? 0 : Math.abs(actual - weight));
+                if (score >= distance) continue;
+                if (variableWeight) {
+                    candidate = new Typeface.Builder(source).setFontVariationSettings("'wght' " + weight)
+                            .setWeight(weight).setItalic(candidate.isItalic()).build();
+                    if (candidate == null) continue;
+                }
+                face = candidate;
+                distance = score;
+                if (score == 0) break;
+            } catch (RuntimeException ignored) {
+                // A missing or unreadable sibling must not disable the primary face.
+            }
+        }
+        if (distance != 0) face = synthesize(face, weight, italic);
+        legacyFaces.put(key, face);
+        return face;
+    }
+
+    private static Typeface synthesize(Typeface face, int weight, boolean italic) {
         if (Build.VERSION.SDK_INT >= 28) return Typeface.create(face, weight, italic);
         return Typeface.create(face, (weight >= 500 ? Typeface.BOLD : 0) | (italic ? Typeface.ITALIC : 0));
     }

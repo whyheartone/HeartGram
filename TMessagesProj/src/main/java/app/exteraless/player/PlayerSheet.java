@@ -347,6 +347,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         headerCenter.setOrientation(LinearLayout.VERTICAL);
         headerCenter.setGravity(Gravity.CENTER_HORIZONTAL);
         headerLabel = new TextView(context);
+        headerLabel.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         headerLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
         headerLabel.setLetterSpacing(0.08f);
         headerLabel.setAllCaps(true);
@@ -395,6 +396,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         titleView.setEllipsize(TextUtils.TruncateAt.END);
         titles.addView(titleView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
         artistView = new TextView(context);
+        artistView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         artistView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         artistView.setSingleLine(true);
         artistView.setHorizontallyScrolling(false);
@@ -425,6 +427,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         smallTitle.setEllipsize(TextUtils.TruncateAt.END);
         smallTitles.addView(smallTitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         smallArtist = new TextView(context);
+        smallArtist.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         smallArtist.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         smallArtist.setSingleLine(true);
         smallArtist.setEllipsize(TextUtils.TruncateAt.END);
@@ -451,6 +454,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         });
         lyricsPanel.addView(lyricsView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f, 0, 16, 0, 0));
         sourceView = new TextView(context);
+        sourceView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         sourceView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
         sourceView.setSingleLine(true);
         lyricsPanel.addView(sourceView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 16, 0, 8, 0, 0));
@@ -493,10 +497,12 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         timeRow = new LinearLayout(context);
         timeRow.setOrientation(LinearLayout.HORIZONTAL);
         timeNow = new TextView(context);
+        timeNow.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         timeNow.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         timeNow.setFontFeatureSettings("tnum");
         timeRow.addView(timeNow, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
         timeLeft = new TextView(context);
+        timeLeft.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         timeLeft.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         timeLeft.setFontFeatureSettings("tnum");
         timeLeft.setGravity(Gravity.RIGHT);

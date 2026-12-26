@@ -8,7 +8,7 @@
     <string name="OEAppearanceAvatarCorners">Avatar Corners</string>
     <string name="OEAppearanceAvatarCornersLeft">Square</string>
     <string name="OEAppearanceAvatarCornersRight">Circle</string>
-    <string name="OEAppearanceSingleCornerRadius">Single Corner Radius</string>
+    <string name="OEAppearanceSingleCornerRadius">Uniform avatar shape</string>
     <string name="OEAppearanceSingleCornerRadiusInfo">Forums will have the same avatar shape as chats.</string>
 
     <!-- Chat List -->
@@ -67,7 +67,7 @@
     <string name="OEAppearanceCustomThemes">Custom Themes in Chats</string>
     <string name="OEAppearanceCustomThemesInfo">Each chat will display the theme that was specifically chosen for it.</string>
     <string name="OEAppearanceSections">Sections</string>
-    <string name="OEAppearanceSectionRadius">Section Radius</string>
+    <string name="OEAppearanceSectionRadius">Settings card radius</string>
     <string name="OEAppearanceSectionRadiusOff">Off</string>
     <string name="OEAppearanceSectionRadiusMax">Max</string>
     <string name="OEAppearanceSeparateHeaders">Separate Headers</string>

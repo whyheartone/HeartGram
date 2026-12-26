@@ -94,6 +94,7 @@ public class UpdateSheet extends BottomSheet {
         titles.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         TextView subtitleView = new TextView(context);
+        subtitleView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         subtitleView.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
         subtitleView.setSingleLine(true);
@@ -105,6 +106,7 @@ public class UpdateSheet extends BottomSheet {
         container.addView(header, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         TextView notesView = new TextView(context);
+        notesView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         notesView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         notesView.setLineSpacing(dp(2), 1f);
         notesView.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
@@ -174,6 +176,7 @@ public class UpdateSheet extends BottomSheet {
         container.addView(buttons, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         skipButton = new TextView(context);
+        skipButton.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         skipButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         skipButton.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
         skipButton.setGravity(Gravity.CENTER);

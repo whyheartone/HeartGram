@@ -17,14 +17,17 @@ final class RoundVideoSwitchTimingStore {
 
     private static final int BACK_TO_FRONT = 0;
     private static final int FRONT_TO_BACK = 1;
+    // CameraX may rebind a separate ultrawide lens without changing facing.
+    private static final int SAME_FACING = 2;
 
     private static final String[] KEYS = {
             "round_video_switch_back_to_front_ms",
-            "round_video_switch_front_to_back_ms"
+            "round_video_switch_front_to_back_ms",
+            "round_video_switch_same_facing_ms"
     };
-    private static final int[][] samples = new int[2][SAMPLE_COUNT];
-    private static final int[] counts = new int[2];
-    private static final int[] nextIndices = new int[2];
+    private static final int[][] samples = new int[KEYS.length][SAMPLE_COUNT];
+    private static final int[] counts = new int[KEYS.length];
+    private static final int[] nextIndices = new int[KEYS.length];
     private static boolean loaded;
 
     private RoundVideoSwitchTimingStore() {
@@ -116,7 +119,7 @@ final class RoundVideoSwitchTimingStore {
             @NonNull RoundVideoSession.CameraFacing to
     ) {
         if (from == to) {
-            throw new IllegalArgumentException("Camera switch direction must change");
+            return SAME_FACING;
         }
         return from == RoundVideoSession.CameraFacing.BACK ? BACK_TO_FRONT : FRONT_TO_BACK;
     }

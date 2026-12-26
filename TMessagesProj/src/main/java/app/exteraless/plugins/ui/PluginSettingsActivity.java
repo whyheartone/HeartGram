@@ -932,6 +932,7 @@ public class PluginSettingsActivity extends BasePreferencesActivity {
         String subtext = optNonEmpty(item, "subtext");
         if (subtext != null) {
             TextView description = new TextView(activity);
+            description.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             description.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
             description.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
             description.setText(subtext);

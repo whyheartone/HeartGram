@@ -31,9 +31,11 @@ final class PluginSliderCell extends LinearLayout {
         setOrientation(VERTICAL);
         setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(12), AndroidUtilities.dp(21), AndroidUtilities.dp(6));
         title = new TextView(context);
+        title.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         title.setTextSize(16);
         addView(title, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         subtitle = new TextView(context);
+        subtitle.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         subtitle.setTextSize(13);
         addView(subtitle, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         slider = new SeekBar(context);

@@ -5,7 +5,7 @@
     <string name="OEAppearanceAvatarCorners">Закругление аватарок</string>
     <string name="OEAppearanceAvatarCornersLeft">Квадрат</string>
     <string name="OEAppearanceAvatarCornersRight">Круг</string>
-    <string name="OEAppearanceSingleCornerRadius">Единое закругление</string>
+    <string name="OEAppearanceSingleCornerRadius">Единая форма аватарок</string>
     <string name="OEAppearanceSingleCornerRadiusInfo">Форумы будут иметь ту же форму аватарок, что и чаты.</string>
 
     <string name="OEAppearanceChatList">Список чатов</string>
@@ -51,7 +51,7 @@
     <string name="OEAppearanceCustomThemes">Индивидуальные темы в чатах</string>
     <string name="OEAppearanceCustomThemesInfo">Каждый чат будет показывать выбранную для него тему.</string>
     <string name="OEAppearanceSections">Секции</string>
-    <string name="OEAppearanceSectionRadius">Радиус секций</string>
+    <string name="OEAppearanceSectionRadius">Скругление карточек</string>
     <string name="OEAppearanceSectionRadiusOff">Выкл.</string>
     <string name="OEAppearanceSectionRadiusMax">Макс.</string>
     <string name="OEAppearanceSeparateHeaders">Отдельные заголовки</string>

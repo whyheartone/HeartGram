@@ -240,7 +240,7 @@ public final class HeartGramBadgeSheet {
         tv.setTextColor(color);
         tv.setGravity(Gravity.CENTER);
         if (bold) {
-            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            tv.setTypeface(org.telegram.messenger.AndroidUtilities.bold());
         }
         return tv;
     }

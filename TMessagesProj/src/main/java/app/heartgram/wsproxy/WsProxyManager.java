@@ -88,6 +88,7 @@ public final class WsProxyManager {
                     return;
                 }
                 android.widget.EditText field = new android.widget.EditText(host.getParentActivity());
+                field.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
                 field.setText(relay());
                 field.setHint("wss://{kws}.example.org/apiws");
                 field.setSingleLine(true);

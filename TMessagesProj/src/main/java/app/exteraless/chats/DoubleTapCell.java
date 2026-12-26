@@ -269,6 +269,7 @@ public class DoubleTapCell extends LinearLayout {
             setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
 
             TextView textView = new TextView(context);
+            textView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
             textView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
             textView.setText(LocaleController.getString(R.string.DoubleTapSetting));

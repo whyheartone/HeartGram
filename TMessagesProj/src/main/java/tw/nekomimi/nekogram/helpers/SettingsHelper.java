@@ -226,6 +226,8 @@ public class SettingsHelper {
         HeartGramOption option = HeartGramOption.find(key);
         if (option != null) return new SettingsRoute(option.screen, key);
         if ("ws_mode".equals(key)) return new SettingsRoute("general", key);
+        if ("sectionRadius".equals(key)) return getString(R.string.OEAppearanceSectionRadius);
+        if ("singleCornerRadius".equals(key)) return getString(R.string.OEAppearanceSingleCornerRadius);
         if ("fonts".equals(key)) return new SettingsRoute("appearance", key);
         if ("storyPrivacyAlways".equals(key)) return new SettingsRoute("ghost", key);
         if ("shortcut_ghost".equals(key)) return new SettingsRoute("ghost", "ghostMode");

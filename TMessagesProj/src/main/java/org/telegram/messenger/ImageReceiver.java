@@ -2615,27 +2615,17 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
 
     private void applyRoundRadiusInternal() {
         int[] value = oeRequestedRoundRadius;
-        if (oeIsAvatar && !oeAvatarCornersApplied && !app.exteraless.appearance.AppearanceConfig.avatarCornersDefault()) {
+        if (oeIsAvatar && !oeAvatarCornersApplied) {
             if (app.exteraless.appearance.AppearanceConfig.singleCornerRadius()) {
-                // When "singleCornerRadius" is ON, all avatars must get the same corners
-                // regardless of what radius the stock code requested (circle vs squircle).
-                // Infer the avatar diameter from the max requested radius (= half-side for circles)
-                // and compute a uniform corner radius from it.
-                int maxR = 0;
-                for (int a = 0; a < 4; a++) {
-                    int r = value[a];
-                    if (oeRadiusWidth > 0) {
-                        r = Math.min(r, (int) Math.ceil(oeRadiusWidth / 2f));
-                    }
-                    if (r > maxR) maxR = r;
+                // Forum and community radii are smaller than half the avatar width.
+                // Use the measured diameter even at the slider's default (circle).
+                float diameter = oeRadiusWidth;
+                if (diameter <= 0) {
+                    for (int r : value) diameter = Math.max(diameter, 2f * r);
                 }
-                int uniformCorner = app.exteraless.appearance.AppearanceConfig.getAvatarCorners(maxR * 2f);
-                int[] scaled = new int[4];
-                for (int a = 0; a < 4; a++) {
-                    scaled[a] = uniformCorner;
-                }
-                value = scaled;
-            } else {
+                int corner = app.exteraless.appearance.AppearanceConfig.getAvatarCorners(diameter);
+                value = new int[] {corner, corner, corner, corner};
+            } else if (!app.exteraless.appearance.AppearanceConfig.avatarCornersDefault()) {
                 int corners = app.exteraless.appearance.AppearanceConfig.avatarCorners();
                 int max = app.exteraless.appearance.AppearanceConfig.AVATAR_CORNERS_MAX;
                 int[] scaled = new int[4];

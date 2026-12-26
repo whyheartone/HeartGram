@@ -57,6 +57,7 @@ public class AppIconEntryCell extends FrameLayout implements NotificationCenter.
 
     private static TextView createText(Context context, int sizeDp) {
         TextView view = new TextView(context);
+        view.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeDp);
         view.setSingleLine(true);
         view.setEllipsize(TextUtils.TruncateAt.END);

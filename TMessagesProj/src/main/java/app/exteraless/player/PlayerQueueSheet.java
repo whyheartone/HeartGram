@@ -117,6 +117,7 @@ public class PlayerQueueSheet extends BottomSheet implements NotificationCenter.
         title.setText(getString(R.string.OEPlayerQueue));
         titles.addView(title, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
         subtitle = new TextView(context);
+        subtitle.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         subtitle.setTextColor(colors.onSurfaceVariant);
         subtitle.setSingleLine(true);
@@ -450,12 +451,14 @@ public class PlayerQueueSheet extends BottomSheet implements NotificationCenter.
             title.setEllipsize(TextUtils.TruncateAt.END);
             texts.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
             artist = new TextView(context);
+            artist.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             artist.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             artist.setSingleLine(true);
             artist.setEllipsize(TextUtils.TruncateAt.END);
             texts.addView(artist, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
             addView(texts, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 66, 0, 88, 0));
             duration = new TextView(context);
+            duration.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             duration.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             duration.setFontFeatureSettings("tnum");
             duration.setTextColor(colors.onSurfaceVariant);

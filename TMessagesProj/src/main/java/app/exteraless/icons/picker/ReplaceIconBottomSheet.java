@@ -82,6 +82,7 @@ public class ReplaceIconBottomSheet extends BottomSheet {
                 22, 18, 22, 0));
 
         TextView subtitle = new TextView(context);
+        subtitle.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         subtitle.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
         subtitle.setText(resourceName == null ? "" : resourceName);
@@ -129,6 +130,7 @@ public class ReplaceIconBottomSheet extends BottomSheet {
         container.addView(image, LayoutHelper.createFrame(48, 48, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 8, 0, 0));
 
         TextView text = new TextView(context);
+        text.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
         text.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
         text.setGravity(Gravity.CENTER);

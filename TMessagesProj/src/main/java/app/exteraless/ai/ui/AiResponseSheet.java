@@ -223,6 +223,7 @@ public class AiResponseSheet extends BottomSheet {
                 LayoutHelper.MATCH_PARENT, 24));
 
         reasoningPreview = new TextView(context);
+        reasoningPreview.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         reasoningPreview.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         reasoningPreview.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
         reasoningPreview.setSingleLine(true);
@@ -232,6 +233,7 @@ public class AiResponseSheet extends BottomSheet {
                 LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 1));
 
         reasoningText = new TextView(context);
+        reasoningText.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         reasoningText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         reasoningText.setLineSpacing(dp(1), 1f);
         reasoningText.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
@@ -254,6 +256,7 @@ public class AiResponseSheet extends BottomSheet {
                 LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 0));
 
         answerView = new TextView(context);
+        answerView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         answerView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         answerView.setLineSpacing(dp(2), 1f);
         answerView.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
@@ -534,6 +537,7 @@ public class AiResponseSheet extends BottomSheet {
             return;
         }
         TextView view = new TextView(getContext());
+        view.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         view.setLineSpacing(dp(2), 1f);
         view.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
@@ -590,6 +594,7 @@ public class AiResponseSheet extends BottomSheet {
         block.addView(head, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 26));
 
         TextView bodyView = new TextView(getContext());
+        bodyView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         bodyView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         bodyView.setLineSpacing(dp(2), 1f);
         bodyView.setTextColor(getThemedColor(Theme.key_dialogTextBlack));

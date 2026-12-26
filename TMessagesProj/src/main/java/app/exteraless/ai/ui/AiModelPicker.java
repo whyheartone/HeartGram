@@ -132,6 +132,7 @@ public class AiModelPicker extends BottomSheet {
         container.addView(progressView, LayoutHelper.createFrame(48, 48, Gravity.CENTER));
 
         emptyView = new TextView(context);
+        emptyView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         emptyView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         emptyView.setGravity(Gravity.CENTER);
         emptyView.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
@@ -213,6 +214,7 @@ public class AiModelPicker extends BottomSheet {
             texts.setOrientation(LinearLayout.VERTICAL);
 
             nameView = new TextView(context);
+            nameView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
             nameView.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
             nameView.setSingleLine(true);
@@ -221,6 +223,7 @@ public class AiModelPicker extends BottomSheet {
                     LayoutHelper.WRAP_CONTENT));
 
             idView = new TextView(context);
+            idView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             idView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             idView.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
             idView.setSingleLine(true);

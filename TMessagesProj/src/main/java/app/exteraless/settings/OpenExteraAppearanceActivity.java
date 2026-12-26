@@ -199,6 +199,12 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         singleCornerRadiusRow = addRow("singleCornerRadius");
         avatarsDividerRow = addRow();
 
+        sectionsHeaderRow = addRow("sectionsHeader");
+        sectionRadiusRow = addRow("sectionRadius");
+        separateHeadersRow = addRow("separateHeaders");
+        dividerStyleRow = addRow("dividerStyle");
+        sectionsDividerRow = addRow();
+
         chatListHeaderRow = addRow("chatListHeader");
         chatListPreviewRow = addRow("chatListPreview");
         forceSnowRow = addRow("forceSnow");
@@ -255,12 +261,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         gooeyAvatarRow = addRow("gooeyAvatar");
         customThemesRow = addRow("customThemes");
         appearanceDividerRow = addRow();
-
-        sectionsHeaderRow = addRow("sectionsHeader");
-        sectionRadiusRow = addRow("sectionRadius");
-        separateHeadersRow = addRow("separateHeaders");
-        dividerStyleRow = addRow("dividerStyle");
-        sectionsDividerRow = addRow();
 
         blurHeaderRow = addRow("blurHeader");
         glassOutlineRow = addRow("glassOutline");
@@ -627,6 +627,9 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
      * списка и перерисовать его, иначе на текущем экране ничего не меняется.
      */
     private void onSectionRadiusChanged(int value) {
+        if (value > 0 && !AppearanceConfig.m3SettingsSections.Bool()) {
+            AppearanceConfig.m3SettingsSections.setConfigBool(true);
+        }
         AppearanceConfig.sectionRadius.setConfigInt(value);
         if (listView != null) {
             listView.setSettingsSections(true);
@@ -1117,7 +1120,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                             getString(R.string.OEAppearanceSectionRadiusOff),
                             getString(R.string.OEAppearanceSectionRadiusMax));
                     slider.setValueSuffix("dp");
-                    slider.setValue(AppearanceConfig.sectionRadius.Int());
                     slider.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     view = slider;
                     break;
@@ -1132,6 +1134,9 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position, boolean partial) {
             switch (holder.getItemViewType()) {
+                case TYPE_SECTION_SLIDER:
+                    ((AvatarCornersSeekBar) holder.itemView).setValue(AppearanceConfig.settingsSectionRadius());
+                    break;
                 case TYPE_HEADER: {
                     HeaderCell cell = (HeaderCell) holder.itemView;
                     if (position == appearanceHeaderRow) {

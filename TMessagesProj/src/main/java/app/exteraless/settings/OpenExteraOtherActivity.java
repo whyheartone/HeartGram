@@ -334,6 +334,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
         head.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
         section.addView(head);
         android.widget.TextView text = new android.widget.TextView(context);
+        text.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         text.setText(body);
         text.setTextSize(14);
         text.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));

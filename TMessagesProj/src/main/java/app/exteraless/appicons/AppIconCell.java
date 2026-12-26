@@ -59,6 +59,7 @@ public class AppIconCell extends LinearLayout {
         addView(previewContainer, LayoutHelper.createLinear(68, 68, Gravity.CENTER_HORIZONTAL));
 
         title = new TextView(context);
+        title.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         title.setMaxLines(2);
         title.setGravity(Gravity.CENTER);
         title.setEllipsize(TextUtils.TruncateAt.END);

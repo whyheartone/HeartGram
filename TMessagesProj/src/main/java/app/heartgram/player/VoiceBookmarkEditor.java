@@ -209,6 +209,7 @@ final class VoiceBookmarkEditor {
 
         LinearLayout input = row(content);
         name = new EditText(context);
+        name.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         name.setId(View.generateViewId());
         name.setSaveEnabled(false);
         name.setSingleLine(true);
@@ -324,6 +325,7 @@ final class VoiceBookmarkEditor {
 
     private TextView text(String value, int color, float size) {
         TextView view = new TextView(context);
+        view.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         view.setText(value);
         view.setTextColor(color);
         view.setTextSize(size);

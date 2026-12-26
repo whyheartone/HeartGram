@@ -62,6 +62,7 @@ public final class CrashReportDialog {
         final String notice = PluginsWatchdog.consumeStartupNotice();
         if (!TextUtils.isEmpty(notice)) {
             final TextView noticeView = new TextView(context);
+            noticeView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             noticeView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
             noticeView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
             noticeView.setText(notice);

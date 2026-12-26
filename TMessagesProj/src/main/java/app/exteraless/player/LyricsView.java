@@ -152,6 +152,7 @@ public class LyricsView extends FrameLayout {
         emptyTitle.setGravity(Gravity.CENTER);
         empty.addView(emptyTitle, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 12, 0, 0));
         emptyText = new TextView(context);
+        emptyText.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         emptyText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         emptyText.setLineSpacing(0, 1.2f);
         emptyText.setGravity(Gravity.CENTER);

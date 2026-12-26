@@ -116,6 +116,7 @@ public class QRCodeSheet extends BottomSheet {
         }
 
         TextView text = new TextView(context);
+        text.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         text.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
         text.setGravity(Gravity.CENTER);
@@ -149,6 +150,7 @@ public class QRCodeSheet extends BottomSheet {
         } else if (type == TYPE_LOGIN) {
             final boolean hasToken = this.content.startsWith(LOGIN_TOKEN_PREFIX);
             TextView hint = new TextView(context);
+            hint.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
             hint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             hint.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
             hint.setGravity(Gravity.CENTER);

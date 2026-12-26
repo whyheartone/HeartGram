@@ -69,16 +69,20 @@ public class AltSeekbar extends FrameLayout {
         this.max = max;
 
         LinearLayout headerLayout = new LinearLayout(context);
+        headerLayout.setBaselineAligned(false);
         headerLayout.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
 
         TextView headerTextView = new TextView(context);
+        headerTextView.setIncludeFontPadding(false);
         headerTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         headerTextView.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
         headerTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader));
         headerTextView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
+        headerTextView.setSingleLine(true);
+        headerTextView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         headerTextView.setText(title);
         headerLayout.addView(headerTextView, LayoutHelper.createLinear(
-                LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
+                0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL));
 
         headerValue = new AnimatedTextView(context, false, true, true) {
             final Drawable backgroundDrawable = Theme.createRoundRectDrawable(dp(4),
@@ -98,9 +102,11 @@ public class AltSeekbar extends FrameLayout {
         headerValue.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
         headerValue.setPadding(dp(5.33f), dp(2), dp(5.33f), dp(2));
         headerValue.setTextSize(dp(12));
+        headerValue.setIncludeFontPadding(false);
+        int badgeHeight = Math.max(17, (int) Math.ceil((headerValue.getTextHeight() + dp(4)) / AndroidUtilities.density));
         headerValue.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader));
         headerLayout.addView(headerValue, LayoutHelper.createLinear(
-                LayoutHelper.WRAP_CONTENT, 17, Gravity.CENTER_VERTICAL, 6, 1, 0, 0));
+                LayoutHelper.WRAP_CONTENT, badgeHeight, Gravity.CENTER_VERTICAL, 6, 0, 0, 0));
 
         addView(headerLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
                 Gravity.TOP | Gravity.FILL_HORIZONTAL, 21, 17, 21, 0));
@@ -108,6 +114,8 @@ public class AltSeekbar extends FrameLayout {
         FrameLayout valuesView = new FrameLayout(context);
 
         leftTextView = new TextView(context);
+        leftTextView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
+        leftTextView.setIncludeFontPadding(false);
         leftTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         leftTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
         leftTextView.setGravity(Gravity.LEFT);
@@ -116,6 +124,8 @@ public class AltSeekbar extends FrameLayout {
                 LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL));
 
         rightTextView = new TextView(context);
+        rightTextView.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
+        rightTextView.setIncludeFontPadding(false);
         rightTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         rightTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
         rightTextView.setGravity(Gravity.RIGHT);
