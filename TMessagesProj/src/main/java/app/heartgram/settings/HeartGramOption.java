@@ -46,7 +46,7 @@ public enum HeartGramOption {
             "Сравнение версий", "Compare revisions",
             "Удерживайте версию в истории правок, чтобы увидеть изменения. Само сравнение не включает сохранение истории.",
             "Hold a version in edit history to compare changes. This option does not enable saving history."),
-    PLAYER_SLEEP_TIMER_ENABLED("player_sleep_timer_enabled", "media", false,
+    PLAYER_SLEEP_TIMER_ENABLED("player_sleep_timer_enabled", "media", true,
             "Таймер сна в плеере", "Music sleep timer",
             "Поставьте музыку на паузу через заданное время. Отключение отменит таймер.",
             "Pause music after a delay. Turning this off cancels the timer."),

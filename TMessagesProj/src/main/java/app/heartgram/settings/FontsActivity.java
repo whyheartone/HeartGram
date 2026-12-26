@@ -12,6 +12,10 @@ import android.text.style.StyleSpan;
 import android.text.style.UnderlineSpan;
 import android.view.*;
 import android.widget.*;
+import androidx.recyclerview.widget.RecyclerView;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.SectionsScrollView;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -36,7 +40,7 @@ import tw.nekomimi.nekogram.NekoConfig;
 import static app.heartgram.HeartGramLabels.tr;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
-public final class FontsActivity extends BaseFragment {
+public final class FontsActivity extends BaseFragment implements org.telegram.ui.ActionBar.ActionBarLayout.SharedGlassBackTransition {
     private static final int PICK = 4821;
     private static final int MAIN=0, GOOGLE=1, FALLBACK=2, DETAIL=3;
     private final int page;
@@ -45,7 +49,11 @@ public final class FontsActivity extends BaseFragment {
     private final ArrayList<Family> visible = new ArrayList<>();
     private LinearLayout body;
     private Typeface builtIn;
-    private ListView list;
+    private RecyclerListView list;
+    private SectionsScrollView pageScroll;
+
+    @Override protected RecyclerListView getListViewForSimpleGlass() { return list; }
+    @Override protected SectionsScrollView getScrollViewForSimpleGlass() { return pageScroll; }
     private String query="";
     private int filter;
     private ActionBarMenuItem filterButton;
@@ -80,34 +88,41 @@ public final class FontsActivity extends BaseFragment {
                     @Override public void onTextChanged(EditText field){query=field.getText().toString().trim().toLowerCase(Locale.ROOT);refreshList();}
                 }).setSearchFieldHint(tr("Поиск шрифтов","Search fonts"));
             filterButton=menu.addItem(2,R.drawable.msg_customize);
-            list=new ListView(context);
-            list.setDivider(null);
-            list.setSelector(android.R.color.transparent);
-            list.setAdapter(new BaseAdapter(){
-                public int getCount(){return visible.size();}
-                public Family getItem(int i){return visible.get(i);}
-                public long getItemId(int i){return getItem(i).id();}
-                public View getView(int i,View recycled,ViewGroup parent){
-                    Family f=getItem(i);
-                    boolean local=has(f.id());
-                    return row(f.name(),local ? tr("Установлен","Installed") : category(f.category()),local ? preview(f) : Typeface.DEFAULT,
-                        null,i==0,i==getCount()-1,()->{
-                            if (local) presentFragment(new FontsActivity(DETAIL, f));
-                            else showInstallSheet(f);
-                        });
+            list = new RecyclerListView(context);
+            list.setLayoutManager(new LinearLayoutManager(context));
+            list.setVerticalScrollBarEnabled(false);
+            list.setAdapter(new RecyclerListView.SelectionAdapter() {
+                @Override public int getItemCount() { return visible.size(); }
+                @Override public boolean isEnabled(RecyclerView.ViewHolder holder) { return false; }
+                @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int type) {
+                    FrameLayout wrapper = new FrameLayout(context);
+                    wrapper.setPadding(dp(12), 0, dp(12), 0);
+                    wrapper.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+                    return new RecyclerListView.Holder(wrapper);
+                }
+                @Override public void onBindViewHolder(RecyclerView.ViewHolder holder, int i) {
+                    Family f = visible.get(i);
+                    boolean local = has(f.id());
+                    FrameLayout wrapper = (FrameLayout) holder.itemView;
+                    wrapper.removeAllViews();
+                    wrapper.addView(row(f.name(), local ? tr("Установлен","Installed") : category(f.category()),
+                            local ? preview(f) : Typeface.DEFAULT, null, i == 0, i == getItemCount()-1, () -> {
+                                if (local) presentFragment(new FontsActivity(DETAIL, f));
+                                else showInstallSheet(f);
+                            }), new FrameLayout.LayoutParams(-1, -2));
                 }
             });
-            fragmentView=list;
+            fragmentView = list;
         } else {
-            ScrollView scroll=new ScrollView(context);
-            body=column();
-            scroll.addView(body);
-            fragmentView=scroll;
+            body = column();
+            pageScroll = new SectionsScrollView(context, body, getResourceProvider());
+            pageScroll.setDrawBackground(false);
+            pageScroll.setVerticalScrollBarEnabled(false);
+            pageScroll.addView(body);
+            fragmentView = pageScroll;
         }
-        fragmentView.setBackgroundColor(color(Theme.key_windowBackgroundGray));
-        fragmentView.setPadding(dp(12),dp(8),dp(12),dp(20));
-        ((ViewGroup) fragmentView).setClipToPadding(false);
         FrameLayout host = new FrameLayout(context);
+        host.setBackgroundColor(color(Theme.key_windowBackgroundGray));
         host.addView(fragmentView, new FrameLayout.LayoutParams(-1, -1));
         return fragmentView = host;
     }
@@ -287,8 +302,8 @@ public final class FontsActivity extends BaseFragment {
             visible.add(f);
         }
         actionBar.setTitle(filter==0 ? "Google Fonts" : filters[filter]+" · "+visible.size());
-        ((BaseAdapter)list.getAdapter()).notifyDataSetChanged();
-        list.setSelection(0);
+        list.getAdapter().notifyDataSetChanged();
+        list.scrollToPosition(0);
     }
     private void refresh(){
         body.removeAllViews();
@@ -405,6 +420,7 @@ public final class FontsActivity extends BaseFragment {
         apply.setOnClickListener(v -> apply.setChecked(!apply.isChecked(), true));
         content.addView(apply);
         ScrollView scroll = new ScrollView(getParentActivity());
+        scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(content);
         BottomSheet sheet = new BottomSheet.Builder(getParentActivity(), true, getResourceProvider())
                 .setCustomView(scroll).create();
@@ -517,7 +533,7 @@ public final class FontsActivity extends BaseFragment {
                     if(getParentActivity()==null) return;
                     readInstalled();
                     if (page == GOOGLE) {
-                        ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
+                        list.getAdapter().notifyDataSetChanged();
                         if (apply) choose(f.id(), false);
                         else BulletinFactory.of(this).createSimpleBulletin(R.raw.info, tr("Шрифт установлен", "Font installed")).show();
                     } else {

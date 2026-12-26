@@ -153,6 +153,19 @@ public class GroupedIconsView extends FrameLayout {
         popup.addView(bar, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2));
     }
 
+    public static void appendPluginActions(org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout popup,
+                                           LinearLayout page, MessageMenuStyle style, ActionBarRow bar,
+                                           Theme.ResourcesProvider resources, boolean glassAvailable) {
+        if (bar.getChildCount() == 0) return;
+        styleActions(style, bar, resources, glassAvailable);
+        // Only the plugin list should shrink when the page reaches the window limit.
+        android.view.View list = page.getChildAt(page.getChildCount() - 1);
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) list.getLayoutParams();
+        params.weight = 1f;
+        page.addView(bar, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2, 0, 8, 0, 0));
+        if (glassAvailable) popup.setPluginFooter(bar);
+    }
+
     private static void styleActions(MessageMenuStyle style, LinearLayout bar, Theme.ResourcesProvider resources, boolean glassAvailable) {
         boolean round = !style.tiles() || ChatsConfig.messageMenuRoundBar.Bool();
         int fill = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resources);

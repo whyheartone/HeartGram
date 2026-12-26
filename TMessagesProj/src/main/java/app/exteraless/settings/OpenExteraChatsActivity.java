@@ -2486,7 +2486,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity implements
             } else if (position == linkConfirmationsHeaderRow) {
                 cell.setText(getString(R.string.OEChatsLinksAndConfirmations));
             } else if (position == transcribeHeaderRow) {
-                cell.setText(getString(R.string.PremiumPreviewVoiceToText));
+                cell.setText(app.heartgram.HeartGramLabels.tr("Расшифровка голосовых", "Voice message transcription"));
             } else if (position == inputHeaderRow) {
                 cell.setText(getString(R.string.OEChatsInputHeader));
             } else if (position == searchHeaderRow) {

@@ -66,7 +66,7 @@ final class MessageMenuPreview extends FrameLayout {
     private final LinearLayout conversation;
     private final GlassSourceBitmap sourceGlass = new GlassSourceBitmap();
     private final BlurredBackgroundDrawableViewFactory factory;
-    private boolean capture, liftBlur;
+    private boolean capture, liftBlur, lifted;
     private Drawable sourceDrawable;
     private final Paint samplePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Rect sampleBounds = new Rect(), plateBounds = new Rect();
@@ -157,6 +157,16 @@ final class MessageMenuPreview extends FrameLayout {
         }
         MessageMenuStyle style = previewStyle = MessageMenuStyle.current();
         boolean elevate = MessageMenuStyle.elevated();
+        if (lifted != elevate && isLaidOut() && isAttachedToWindow()
+                && org.telegram.messenger.SharedConfig.animationsEnabled()) {
+            scene.animate().cancel();
+            scene.setTranslationY(dp(elevate ? 24 : -24));
+            scene.setAlpha(.45f);
+            scene.animate().translationY(0f).alpha(1f).setDuration(280)
+                    .setInterpolator(org.telegram.ui.Components.CubicBezierInterpolator.EASE_OUT)
+                    .setUpdateListener(animation -> ((View) scene.getParent()).invalidate()).start();
+        }
+        lifted = elevate;
         boolean canBlur = GlassMenuHelper.blurAvailable(account, resources);
         boolean glass = style == MessageMenuStyle.GLASS && canBlur;
         boolean group = NaConfig.INSTANCE.getGroupedMessageMenu().Bool();
@@ -327,7 +337,9 @@ final class MessageMenuPreview extends FrameLayout {
         if (!capture || sample == null) return;
         sampleBounds.set(0, 0, getWidth(), getHeight());
         if (liftBlur) {
+            samplePaint.setAlpha(Math.round(scene.getAlpha() * 255));
             canvas.drawBitmap(sample, null, sampleBounds, samplePaint);
+            samplePaint.setAlpha(255);
         } else {
             coverPlate(canvas, sample, reactionsPlate, 0);
             coverPlate(canvas, sample, itemsPlate, dp(8));

@@ -630,7 +630,7 @@ public class GLIconTextureView extends TextureView implements TextureView.Surfac
                     EGL10.EGL_ALPHA_SIZE, 8,
                     EGL10.EGL_DEPTH_SIZE, 16,  //was 0
                     EGL10.EGL_STENCIL_SIZE, 0,
-                    EGL10.EGL_SAMPLE_BUFFERS, 1,
+                    EGL10.EGL_SAMPLE_BUFFERS, getMsaaSamples() > 0 ? 1 : 0,
                     EGL10.EGL_SAMPLES, getMsaaSamples(),
                     EGL10.EGL_NONE
             };

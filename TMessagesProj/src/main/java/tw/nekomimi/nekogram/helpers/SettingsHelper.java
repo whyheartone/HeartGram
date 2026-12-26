@@ -507,6 +507,8 @@ public class SettingsHelper {
             if ("ayu".equals(key)) return "AyuMoments";
             if ("about".equals(key)) return getString(R.string.OpenExtera);
         }
+        if (fragment instanceof OpenExteraChatsActivity && ("transcribeProvider".equals(key) || "TranscribeProviderShort".equals(key)))
+            return app.heartgram.HeartGramLabels.tr("Расшифровка голосовых", "Voice message transcription");
         if (fragment instanceof OpenExteraChatsActivity && "stabilizationMode".equals(key))
             return app.heartgram.HeartGramLabels.tr("Режим стабилизации", "Stabilization mode");
         String title = resolved(key);

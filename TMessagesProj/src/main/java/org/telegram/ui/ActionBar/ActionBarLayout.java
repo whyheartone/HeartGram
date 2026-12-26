@@ -4290,10 +4290,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 || fg.getOccupyStatusBar() != bg.getOccupyStatusBar()) return null;
         // The source is already displayed when a nested screen opens. Switch to the actual
         // destination's drawable at the end; no resource allocation, timer or competing animator.
-        final ActionBar owner = swipeProgress > 0f ? bg : fg;
-        if (owner.getHeight() > 0) return owner;
-        final ActionBar other = owner == bg ? fg : bg;
-        return other.getHeight() > 0 ? other : null;
+        if (bg.getHeight() > 0) return bg;
+        return fg.getHeight() > 0 ? fg : null;
     }
 
     boolean drawsSharedBackPlate(ActionBar bar) {

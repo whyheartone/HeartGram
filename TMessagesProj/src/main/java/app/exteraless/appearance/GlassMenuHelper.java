@@ -32,7 +32,7 @@ public abstract class GlassMenuHelper {
             View value = cell.getValueTextView();
             if (value != null && value.isShown() && value.getWidth() > 0) anchor = value;
         }
-        var style = app.heartgram.settings.MessageMenuStyle.current();
+        var style = app.heartgram.settings.MessageMenuStyle.GLASS;
         var options = new SettingsChoiceOptions(fragment, row, anchor, style);
         if (style == app.heartgram.settings.MessageMenuStyle.GLASS && blurAvailable(fragment.getCurrentAccount(), fragment.getResourceProvider())) {
             // Keep the detached fallback styled too; the inline chooser draws its own live glass.
@@ -57,7 +57,6 @@ public abstract class GlassMenuHelper {
         var accessibility = compactGlassTitle ? (android.view.accessibility.AccessibilityManager)
                 row.getContext().getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) : null;
         final boolean compact = compactGlassTitle
-                && app.heartgram.settings.MessageMenuStyle.current() == app.heartgram.settings.MessageMenuStyle.GLASS
                 && row.getResources().getConfiguration().fontScale <= 1f
                 && accessibility != null && !accessibility.isEnabled();
         var options = newChoiceMenu(fragment, row);

@@ -34187,7 +34187,8 @@ public class ChatActivity extends BaseFragment implements
         pausedDraft = null;
         applyDraftMaybe(draftChanged, draftChanged);
         applyChatLinkMessageMaybe();
-        if (bottomChannelButtonsLayout != null && bottomChannelButtonsLayout.getVisibility() != View.VISIBLE && !actionBar.isSearchFieldVisible() && chatMode != MODE_SEARCH && !BaseFragment.hasSheets(this)) {
+        if (bottomChannelButtonsLayout != null && bottomChannelButtonsLayout.getVisibility() != View.VISIBLE && !actionBar.isSearchFieldVisible() && chatMode != MODE_SEARCH && !BaseFragment.hasSheets(this)
+                && !com.exteragram.messenger.player.PlayerLauncher.isShowing()) {
             chatActivityEnterView.setFieldFocused(true);
         }
         if (chatActivityEnterView != null) {
@@ -35552,6 +35553,9 @@ public class ChatActivity extends BaseFragment implements
                     getParentActivity(), R.drawable.popup_fixed_alert4, themeDelegate, flags, menuStyle.tiles(), noMenuBacking);
             popupLayout.setMinimumWidth(AndroidUtilities.dp(200));
             popupLayout.setCascadeEnabled(animateMessagePopup && !noMenuBacking);
+            if (glassMenu && popupLayout.getSwipeBack() != null) {
+                popupLayout.getSwipeBack().setForegroundOnGlass(true);
+            }
             Rect backgroundPaddings = new Rect();
             Drawable shadowDrawable = getParentActivity().getResources().getDrawable(R.drawable.popup_fixed_alert4).mutate();
             shadowDrawable.getPadding(backgroundPaddings);
@@ -35573,6 +35577,7 @@ public class ChatActivity extends BaseFragment implements
 
             boolean addGap = false;
 
+            android.widget.LinearLayout pluginPage = null;
             if (optionsView == null) {
                 if (showWelcomeMessageRevertOption(selectedObject)) {
                     View tapAndHoldView = createMenuTextOption(getContext(), themeDelegate, getString(R.string.EphemeralWelcomeMessageMenuHint), 13);
@@ -36600,8 +36605,9 @@ public class ChatActivity extends BaseFragment implements
                         });
                     }
                     if (option == app.exteraless.plugins.menus.MenuInjector.MESSAGE_PLUGINS_OPTION) {
-                        int swipeBackIndex = popupLayout.addViewToSwipeBack(app.exteraless.plugins.menus.MenuInjector
-                                .createMessagePluginsMenu(popupLayout.getSwipeBack(), this::closeMenu, getResourceProvider()));
+                        pluginPage = app.exteraless.plugins.menus.MenuInjector
+                                .createMessagePluginsMenu(popupLayout.getSwipeBack(), this::closeMenu, getResourceProvider());
+                        int swipeBackIndex = popupLayout.addViewToSwipeBack(pluginPage);
                         cell.setRightIcon(R.drawable.msg_arrowright);
                         cell.setOnClickListener(v1 -> popupLayout.getSwipeBack().openForeground(swipeBackIndex));
                         cell.setOnLongClickListener(v1 -> {
@@ -36666,8 +36672,14 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 if (GroupedIconsView.useGroupedIcons() && lastMessageMenuStatus.hasActions()) {
-                    var groupedIconsView = new GroupedIconsView(getContext(), ChatActivity.this, selectedObject, this.lastMessageMenuStatus.allowReply, this.lastMessageMenuStatus.allowReplyPm, this.lastMessageMenuStatus.allowEdit, this.lastMessageMenuStatus.allowDelete, this.lastMessageMenuStatus.allowForward, this.lastMessageMenuStatus.allowCopy, this.lastMessageMenuStatus.allowCopyPhoto, this.lastMessageMenuStatus.allowCopyLink, this.lastMessageMenuStatus.allowCopyLinkPm, savedFileActions);
-                    GroupedIconsView.appendActions(popupLayout, menuStyle, groupedIconsView.linearLayout, themeDelegate, glassMenu);
+                    final MessageObject actionMessage = selectedObject;
+                    final var menuActionsStatus = this.lastMessageMenuStatus;
+                    java.util.function.Supplier<GroupedIconsView> makeActions = () -> new GroupedIconsView(getContext(), ChatActivity.this, actionMessage, menuActionsStatus.allowReply, menuActionsStatus.allowReplyPm, menuActionsStatus.allowEdit, menuActionsStatus.allowDelete, menuActionsStatus.allowForward, menuActionsStatus.allowCopy, menuActionsStatus.allowCopyPhoto, menuActionsStatus.allowCopyLink, menuActionsStatus.allowCopyLinkPm, savedFileActions);
+                    GroupedIconsView.appendActions(popupLayout, menuStyle, makeActions.get().linearLayout, themeDelegate, glassMenu);
+                    if (pluginPage != null) {
+                        GroupedIconsView.appendPluginActions(popupLayout, pluginPage, menuStyle,
+                                makeActions.get().linearLayout, themeDelegate, glassMenu);
+                    }
                 }
 
             }

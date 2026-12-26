@@ -53,10 +53,11 @@ import xyz.nextalone.nagram.NaConfig;
  * Режим нижней панели трёхпозиционный, как в exteraGram: «Показать», «Скрыть»,
  * «Плавающая». Хранит его {@link MainTabsLayout}.
  */
-public class OpenExteraAppNavigationActivity extends BaseFragment {
+public class OpenExteraAppNavigationActivity extends BaseFragment implements org.telegram.ui.ActionBar.ActionBarLayout.SharedGlassBackTransition {
 
     // id строк-настроек. Отрицательные, чтобы не пересечься с id пунктов меню,
     // которые совпадают с id самих MainMenuItem.
+    private static final int ID_WALLPAPER = -114, ID_HEIGHT = -115, ID_ZOOM = -116, ID_X = -117, ID_Y = -118;
     private static final int ID_DRAWER_ICONS = -113;
     private static final int ID_TABLET_MODE = -101;
     private static final int ID_BACK_ANIMATION = -102;
@@ -191,6 +192,14 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
                     .setChecked(AppearanceConfig.immersiveDrawerAnimation()));
             items.add(UItem.asButton(ID_DRAWER_ICONS, getString(R.string.HGDrawerIconSet),
                     getString(DrawerIconSet.label(DrawerIconSet.current()))));
+            boolean wallpaper = app.heartgram.HeartGramPrefs.prefs().getBoolean("drawer_wallpaper", true);
+            items.add(UItem.asCheck(ID_WALLPAPER, app.heartgram.HeartGramLabels.tr("Обои в боковом меню", "Drawer wallpaper")).setChecked(wallpaper));
+            if (wallpaper) {
+                items.add(UItem.asCustom(ID_HEIGHT, wallpaperSlider("height", 150, 280, 160, "Высота шапки", "Header height", " dp")));
+                items.add(UItem.asCustom(ID_ZOOM, wallpaperSlider("zoom", 100, 300, 100, "Приближение", "Zoom", "%")));
+                items.add(UItem.asCustom(ID_X, wallpaperSlider("x", 0, 100, 50, "По горизонтали", "Horizontal position", "%")));
+                items.add(UItem.asCustom(ID_Y, wallpaperSlider("y", 0, 100, 50, "По вертикали", "Vertical position", "%")));
+            }
         }
         items.add(UItem.asShadow(getString(R.string.OENavigationDrawerInfo)));
 
@@ -256,6 +265,17 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
         return UItem.asButton(id, DrawerIconSet.icon(id, info.iconRes()), info.text());
     }
 
+    private View wallpaperSlider(String axis, int min, int max, int initial, String ru, String en, String suffix) {
+        String key = "drawer_wallpaper_" + axis;
+        var prefs = app.heartgram.HeartGramPrefs.prefs();
+        AvatarCornersSeekBar slider = new AvatarCornersSeekBar(getContext(),
+                value -> prefs.edit().putInt(key, value).apply(), min, max,
+                app.heartgram.HeartGramLabels.tr(ru, en), min + suffix, max + suffix);
+        slider.setValueSuffix(suffix);
+        slider.setValue(prefs.getInt(key, initial));
+        return slider;
+    }
+
     private View createIntensitySlider() {
         final AvatarCornersSeekBar slider = new AvatarCornersSeekBar(getContext(),
                 value -> UtilsConfig.predictiveBackIntensity.setConfigInt(value),
@@ -273,12 +293,14 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
     private static final int[] LINK_IDS = {
             ID_TABLET_MODE, ID_BACK_ANIMATION, ID_PREDICTIVE_INTENSITY, ID_BOTTOM_NAVIGATION_BAR,
             ID_HIDE_TAB_TITLES, ID_HIDE_CONTACTS_TAB, ID_HIDE_CALLS_TAB, ID_HIDE_PROFILE_TAB,
-            ID_DRAWER, ID_IMMERSIVE, ID_ALWAYS_DOWNLOADS, ID_DRAWER_ICONS
+            ID_DRAWER, ID_IMMERSIVE, ID_ALWAYS_DOWNLOADS, ID_DRAWER_ICONS,
+            ID_WALLPAPER, ID_HEIGHT, ID_ZOOM, ID_X, ID_Y
     };
     private static final String[] LINK_KEYS = {
             "tabletMode", "backAnimation", "predictiveBackIntensity", "bottomNavigationBar",
             "MainTabsHideTitles", "MainTabsHideContacts", "MainTabsHideCallsSettings", "MainTabsHideProfile",
-            "navigationDrawer", "immersiveDrawerAnimation", "AlwaysShowDownloadIcon", "drawerIconSet"
+            "navigationDrawer", "immersiveDrawerAnimation", "AlwaysShowDownloadIcon", "drawerIconSet",
+            "drawer_wallpaper", "drawer_wallpaper_height", "drawer_wallpaper_zoom", "drawer_wallpaper_x", "drawer_wallpaper_y"
     };
 
     private static String linkKey(int id) {
@@ -358,6 +380,12 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
                         NaConfig.INSTANCE.getBackAnimationStyle().setConfigInt(which);
                         update();
                     });
+            return;
+        }
+        if (id == ID_WALLPAPER) {
+            var prefs = app.heartgram.HeartGramPrefs.prefs();
+            prefs.edit().putBoolean("drawer_wallpaper", !prefs.getBoolean("drawer_wallpaper", true)).apply();
+            update();
             return;
         }
         if (id == ID_DRAWER_ICONS) {

@@ -292,7 +292,7 @@ public class TextCheckCell extends FrameLayout {
             checkBox.setChecked(checked, attached);
         } else {
             checkBoxSquare.setVisibility(View.VISIBLE);
-            checkBoxSquare.setChecked(checked,false);
+            checkBoxSquare.setChecked(checked, attached);
         }
         needDivider = divider;
         valueTextView.setVisibility(GONE);
@@ -373,10 +373,10 @@ public class TextCheckCell extends FrameLayout {
         }
         if (checkBox != null) {
             checkBox.setVisibility(View.VISIBLE);
-            checkBox.setChecked(checked, false);
+            checkBox.setChecked(checked, attached);
         } else {
             checkBoxSquare.setVisibility(View.VISIBLE);
-            checkBoxSquare.setChecked(checked,false);
+            checkBoxSquare.setChecked(checked, attached);
         }
         needDivider = divider;
         if (TextUtils.isEmpty(value)) {

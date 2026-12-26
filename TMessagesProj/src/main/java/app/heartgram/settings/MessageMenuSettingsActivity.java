@@ -152,10 +152,14 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
                 MessageMenuStyle.setElevated(on);
                 if (on) offerBlur();
             } else if (position == grouped) {
+                int previousBar = roundBar;
                 NaConfig.INSTANCE.getGroupedMessageMenu().toggleConfigBool();
+                on = NaConfig.INSTANCE.getGroupedMessageMenu().Bool();
                 updateRows();
-                listAdapter.notifyDataSetChanged();
-                return;
+                if (previousBar != roundBar) {
+                    if (roundBar < 0) listAdapter.notifyItemRemoved(previousBar);
+                    else listAdapter.notifyItemInserted(roundBar);
+                }
             } else if (position == roundBar) {
                 on = ChatsConfig.messageMenuRoundBar.toggleConfigBool();
             } else if (position >= start && position < all) {

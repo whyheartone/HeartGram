@@ -12189,6 +12189,20 @@ public class ChatActivityEnterView extends FrameLayout implements
         }, 500);
     }
 
+    public void dismissKeyboardForPlayer() {
+        showKeyboardOnResume = false;
+        waitingForKeyboardOpen = false;
+        AndroidUtilities.cancelRunOnUIThread(openKeyboardRunnable);
+        if (focusRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(focusRunnable);
+            focusRunnable = null;
+        }
+        if (messageEditText != null) {
+            messageEditText.clearFocus();
+            AndroidUtilities.hideKeyboard(messageEditText);
+        }
+    }
+
     public void onResume() {
         isPaused = false;
         // [VOICE-FIELD-KEEP] a paused voice restored in this chat brings its field text back (the draft may land a bit later)
@@ -12209,6 +12223,10 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
 
         int visibility = getVisibility();
+        if (com.exteragram.messenger.player.PlayerLauncher.isShowing()) {
+            dismissKeyboardForPlayer();
+            return;
+        }
         if (showKeyboardOnResume && !BaseFragment.hasSheets(parentFragment)) {
             showKeyboardOnResume = false;
             if (delegate != null) {

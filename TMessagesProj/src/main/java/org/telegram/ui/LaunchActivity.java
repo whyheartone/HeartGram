@@ -3556,15 +3556,13 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             } else if (showPlayer) {
                 if (!actionBarLayout.getFragmentStack().isEmpty() && !com.exteragram.messenger.player.PlayerLauncher.isShowing()) {
                     BaseFragment fragment = actionBarLayout.getLastFragment();
-                    if (fragment instanceof ChatActivity chat && chat.getChatActivityEnterView() != null) {
-                        var input = chat.getChatActivityEnterView();
-                        input.setFieldFocused(false);
-                        if (input.getEditField() != null) {
-                            AndroidUtilities.hideKeyboard(input.getEditField());
-                            input.getEditField().clearFocus();
+                    var input = fragment instanceof ChatActivity chat ? chat.getChatActivityEnterView() : null;
+                    if (input != null) input.dismissKeyboardForPlayer();
+                    fragment.showDialog(com.exteragram.messenger.player.PlayerLauncher.create(this, null), dialog -> {
+                        if (input != null && actionBarLayout.getLastFragment() == fragment && input.isAttachedToWindow()) {
+                            input.dismissKeyboardForPlayer();
                         }
-                    }
-                    fragment.showDialog(com.exteragram.messenger.player.PlayerLauncher.create(this, null));
+                    });
                 }
                 pushOpened = false;
             } else if (showExport) {

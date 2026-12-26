@@ -88,6 +88,26 @@ public class DrawerHeaderView extends FrameLayout {
     private Runnable onThemeToggle;
     private Runnable onThemeToggleLongClick;
 
+    private final android.content.SharedPreferences prefs = app.heartgram.HeartGramPrefs.prefs();
+    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener onWallpaperChange = (p, key) -> {
+        if (key == null || key.startsWith("drawer_wallpaper")) updateWallpaper();
+    };
+    private boolean showWallpaper = true;
+    private float zoom = 1, horizontal = .5f, vertical = .5f;
+
+    private void updateWallpaper() {
+        showWallpaper = prefs.getBoolean("drawer_wallpaper", true);
+        zoom = Math.max(100, Math.min(300, prefs.getInt("drawer_wallpaper_zoom", 100))) / 100f;
+        horizontal = Math.max(0, Math.min(100, prefs.getInt("drawer_wallpaper_x", 50))) / 100f;
+        vertical = Math.max(0, Math.min(100, prefs.getInt("drawer_wallpaper_y", 50))) / 100f;
+        int height = AndroidUtilities.dp(showWallpaper ? Math.max(150, Math.min(280, prefs.getInt("drawer_wallpaper_height", 160))) : 160);
+        if (getLayoutParams() != null && getLayoutParams().height != height) {
+            getLayoutParams().height = height;
+            requestLayout();
+        }
+        invalidate();
+    }
+
     private final android.graphics.Rect savedWallpaperBounds = new android.graphics.Rect();
 
     @Override
@@ -96,20 +116,21 @@ public class DrawerHeaderView extends FrameLayout {
         int width = getWidth(), height = getHeight();
         Drawable wallpaper = Theme.getCachedWallpaperNonBlocking();
         canvas.drawColor(0xff30343b);
-        if (wallpaper == null || width == 0 || height == 0) return;
+        if (!showWallpaper || wallpaper == null || width == 0 || height == 0) return;
         int w = wallpaper.getIntrinsicWidth(), h = wallpaper.getIntrinsicHeight();
         if (w <= 0 || h <= 0) {
             w = width;
             h = height;
         }
-        float scale = Math.max(width / (float) w, height / (float) h);
-        int dx = (int) Math.ceil((w * scale - width) / 2f);
-        int dy = (int) Math.ceil((h * scale - height) / 2f);
+        float scale = zoom * Math.max(width / (float) w, height / (float) h);
+        int scaledW = Math.max(width, Math.round(w * scale)), scaledH = Math.max(height, Math.round(h * scale));
+        int dx = Math.round((scaledW - width) * horizontal);
+        int dy = Math.round((scaledH - height) * vertical);
         wallpaper.copyBounds(savedWallpaperBounds);
         int save = canvas.save();
         try {
             canvas.clipRect(0, 0, width, height);
-            wallpaper.setBounds(-dx, -dy, width + dx, height + dy);
+            wallpaper.setBounds(-dx, -dy, scaledW - dx, scaledH - dy);
             wallpaper.draw(canvas);
         } finally {
             wallpaper.setBounds(savedWallpaperBounds);
@@ -193,7 +214,7 @@ public class DrawerHeaderView extends FrameLayout {
 
         final FrameLayout nameBlock = new FrameLayout(context);
         addView(nameBlock, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 50.0f,
-                Gravity.LEFT | Gravity.TOP, 0.0f, 100.0f, 0.0f, 0.0f));
+                Gravity.LEFT | Gravity.BOTTOM, 0.0f, 0.0f, 0.0f, 10.0f));
         nameBlock.setOnClickListener(v -> {
             if (onChevronClick != null) {
                 onChevronClick.run();
@@ -422,6 +443,8 @@ public class DrawerHeaderView extends FrameLayout {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        prefs.registerOnSharedPreferenceChangeListener(onWallpaperChange);
+        updateWallpaper();
         premiumStatusDrawable.attach();
         hgBadgeDrawable.attach();
         if (themeToggleView.isPlaying() || DialogsActivity.switchingTheme) {
@@ -432,6 +455,7 @@ public class DrawerHeaderView extends FrameLayout {
 
     @Override
     protected void onDetachedFromWindow() {
+        prefs.unregisterOnSharedPreferenceChangeListener(onWallpaperChange);
         super.onDetachedFromWindow();
         premiumStatusDrawable.detach();
         hgBadgeDrawable.detach();

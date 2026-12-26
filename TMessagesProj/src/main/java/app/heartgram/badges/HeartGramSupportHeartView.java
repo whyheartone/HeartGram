@@ -239,9 +239,9 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         // ThemeBind walks both the wrapper and this child. The wrapper owns the colors and
         // resolves the same palette for the mesh and Canvas fallback.
         @Override public void updateColors() {}
-        @Override protected int getMaxFrameRate() { return 30; }
+        @Override protected int getMaxFrameRate() { return 60; }
         @Override protected int getMaxRenderSize() { return 224; }
-        @Override protected int getMsaaSamples() { return 2; }
+        @Override protected int getMsaaSamples() { return 0; }
 
         @Override
         protected void onAttachedToWindow() {

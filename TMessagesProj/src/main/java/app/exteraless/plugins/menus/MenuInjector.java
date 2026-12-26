@@ -269,7 +269,7 @@ public final class MenuInjector {
         }
     }
 
-    public static View createMessagePluginsMenu(PopupSwipeBackLayout swipeBackLayout, Runnable closeMenu,
+    public static android.widget.LinearLayout createMessagePluginsMenu(PopupSwipeBackLayout swipeBackLayout, Runnable closeMenu,
                                                 Theme.ResourcesProvider resourcesProvider) {
         Map<String, Object> contextData = messageMenuContext != null ? messageMenuContext : new HashMap<>();
         return new PluginsMenuWrapper(swipeBackLayout, MenuItemRecord.MenuType.MESSAGE_CONTEXT_MENU,

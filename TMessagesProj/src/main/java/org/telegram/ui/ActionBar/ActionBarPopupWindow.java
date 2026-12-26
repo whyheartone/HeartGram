@@ -127,7 +127,11 @@ public class ActionBarPopupWindow extends PopupWindow {
         private boolean cascadeEnabled = false;
         private ArrayList<AnimatorSet> itemAnimators;
         private HashMap<View, Integer> positions = new HashMap<>();
-        private View sectionBreak;
+        private View sectionBreak, pluginFooter;
+
+        public void setPluginFooter(View footer) {
+            pluginFooter = footer;
+        }
         private int gapStartY = -1000000;
         private int gapEndY = -1000000;
         private final Rect bgPaddings = new Rect();
@@ -389,7 +393,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                 @Override
                 public void addView(View child, int index, ViewGroup.LayoutParams params) {
                     child.setAlpha(0f);
-                    child.setTranslationY(dp(shownFromBottom ? 12 : -12));
+                    child.setTranslationY(-dp(10));
 
                     super.addView(child, index, params);
                     applyItemsOverrides(child);
@@ -405,9 +409,9 @@ public class ActionBarPopupWindow extends PopupWindow {
                             final android.view.ViewPropertyAnimator anim = child.animate()
                                     .alpha(child.isEnabled() ? 1f : 0.5f)
                                     .translationY(0)
-                                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
-                                    .setStartDelay(10L + itemIndex * 35L)
-                                    .setDuration(400L)
+                                    .setInterpolator(CubicBezierInterpolator.EASE_OUT)
+                                    .setStartDelay(Math.max(0, Math.min(itemIndex - 1, 9)) * 28L)
+                                    .setDuration(260L)
                                     .setUpdateListener(a -> invalidate())
                                     .withEndAction(this::invalidate);
                             anim.start();
@@ -714,8 +718,8 @@ public class ActionBarPopupWindow extends PopupWindow {
         private void advanceGroupEntrance(float ms) {
             // Terminal values are exact; a time scale of zero is handled by the caller.
             boolean complete = ms >= 700f;
-            groupX = complete ? 1f : springStep(ms / 1000f, .30f, .78f);
-            groupY = complete ? 1f : springStep((ms - 20f) / 1000f, .34f, .80f);
+            groupX = complete ? 1f : springStep(ms / 1000f, .42f, .93f);
+            groupY = complete ? 1f : springStep((ms - 20f) / 1000f, .55f, .93f);
             float progress = (groupX + groupY) * .5f;
             groupPlateAlpha = ramp(progress, 0f, .65f);
             groupInkAlpha = ramp(progress, .08f, .65f);
@@ -723,14 +727,12 @@ public class ActionBarPopupWindow extends PopupWindow {
             final boolean foreground = swipeBackLayout != null && swipeBackLayout.transitionProgress != 0f;
             int n = linearLayout.getChildCount();
             for (int k = 0; k < n; k++) {
-                View row = linearLayout.getChildAt(shownFromBottom ? n - 1 - k : k);
+                View row = linearLayout.getChildAt(k);
                 if (row.getVisibility() != VISIBLE || row == sectionBreak || row instanceof GapView) continue;
-                float t = complete || foreground ? 1f : unit((ms - 15f * Math.min(visible, 8)) / 290f);
-                visible++;
-                float remaining = 1f - t;
-                remaining *= remaining * remaining * remaining * remaining;
+                float delay = 36f * Math.min(visible++, 9);
+                float remaining = complete || foreground ? 0f : 1f - ramp(ms, delay, delay + 280f);
                 row.setAlpha((1f - remaining) * (row.isEnabled() ? 1f : .5f));
-                row.setTranslationY(dp(shownFromBottom ? 8 : -8) * remaining);
+                row.setTranslationY(-dp(10) * remaining);
             }
             invalidate();
         }
@@ -853,7 +855,9 @@ public class ActionBarPopupWindow extends PopupWindow {
                 setTranslationY(getMeasuredHeight() * (1f - backScaleY));
             }
             final boolean split = backgroundDrawable != null && sectionBreak != null && gapStartY == -1000000
-                    && (swipeBackLayout == null || swipeBackLayout.transitionProgress == 0)
+                    && (swipeBackLayout == null || swipeBackLayout.transitionProgress == 0
+                        || pluginFooter != null && pluginFooter.getHeight() > 0
+                            && swipeBackLayout.isForegroundPage(pluginFooter.getParent()))
                     && sectionBreak.getHeight() > 0;
             if (split && messageGroupMotion) {
                 if (groupX > 0f && groupY > 0f) drawPopupContents(canvas, true, 1f);
@@ -894,6 +898,10 @@ public class ActionBarPopupWindow extends PopupWindow {
                 int gapStartY = split ? sectionBreak.getTop() : this.gapStartY;
                 int start = gapStartY - (scrollView == null ? 0 : scrollView.getScrollY());
                 int end = (split ? sectionBreak.getBottom() : gapEndY) - (scrollView == null ? 0 : scrollView.getScrollY());
+                if (split && swipeBackLayout != null && swipeBackLayout.transitionProgress > 0f) {
+                    end = Math.round(AndroidUtilities.lerp(end, (float) pluginFooter.getTop(), swipeBackLayout.transitionProgress));
+                    start = end - sectionBreak.getHeight();
+                }
                 boolean hasGap = false;
                 for (int i = 0; i < linearLayout.getChildCount(); i++) {
                     if (linearLayout.getChildAt(i) instanceof GapView && linearLayout.getChildAt(i).getVisibility() == View.VISIBLE) {
@@ -919,7 +927,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                         canvas.clipRect(0, bgPaddings.top, getMeasuredWidth(), getMeasuredHeight());
                     }
                     backgroundDrawable.setAlpha(Math.round((applyAlpha ? backAlpha : 255) * (reveal ? groupPlateAlpha : 1f)));
-                    if (shownFromBottom) {
+                    if (shownFromBottom && !split) {
                         final int height = getMeasuredHeight();
                         int scaledWidth = (int) (getMeasuredWidth() * backScaleX);
                         int left = getSwipeBackScaledLeft(scaledWidth);
@@ -1418,17 +1426,17 @@ public class ActionBarPopupWindow extends PopupWindow {
         int row = 0;
         int count = content.getItemsCount();
         for (int i = 0; i < count; i++) {
-            View child = content.getItemAt(content.shownFromBottom ? count - 1 - i : i);
+            View child = content.getItemAt(i);
             if (child.getVisibility() != View.VISIBLE || child instanceof GapView) continue;
             child.setAlpha(0f);
-            child.setTranslationY(dp(content.shownFromBottom ? 4 : -4));
+            child.setTranslationY(-dp(9));
             ObjectAnimator appear = ObjectAnimator.ofFloat(child, View.ALPHA, child.isEnabled() ? 1f : 0.5f);
             ObjectAnimator slide = ObjectAnimator.ofFloat(child, View.TRANSLATION_Y, 0f);
-            long delay = Math.min(row++, 6) * 8L;
+            long delay = Math.min(row++, 9) * 28L;
             appear.setStartDelay(delay);
             slide.setStartDelay(delay);
-            appear.setDuration(150);
-            slide.setDuration(150);
+            appear.setDuration(220);
+            slide.setDuration(220);
             transitions.add(appear);
             transitions.add(slide);
         }

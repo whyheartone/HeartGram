@@ -74,7 +74,7 @@ import tw.nekomimi.nekogram.ui.cells.AccountCell;
 import tw.nekomimi.nekogram.ui.cells.EmojiSetCell;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 
-public abstract class BaseNekoSettingsActivity extends BaseFragment {
+public abstract class BaseNekoSettingsActivity extends BaseFragment implements org.telegram.ui.ActionBar.ActionBarLayout.SharedGlassBackTransition {
 
     public static final Object PARTIAL = new Object();
 

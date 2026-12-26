@@ -101,9 +101,21 @@ public final class HeartGramBadgeSheet {
             root.addView(pill, lp);
         }
 
-        // если у значка свой текст, строку «Разработчик …» и подобные не пишем: остаётся только его текст
-        if (TextUtils.isEmpty(info.text)) {
+        boolean developer = "developer".equals(info.kind);
+        if (developer || TextUtils.isEmpty(info.text)) {
             TextView title = text(context, titleFor(info, peer), 20, true, Theme.getColor(Theme.key_dialogTextBlack));
+            if (developer) {
+                title.setIncludeFontPadding(false);
+                title.setCompoundDrawablePadding(dp(6));
+                android.graphics.drawable.Drawable verified = context.getResources().getDrawable(R.drawable.verified_area).mutate();
+                verified.setTint(Theme.getColor(Theme.key_featuredStickers_addButton));
+                verified.setBounds(0, 0, dp(22), dp(22));
+                android.graphics.drawable.Drawable check = context.getResources().getDrawable(R.drawable.verified_check).mutate();
+                check.setTint(Theme.getColor(Theme.key_featuredStickers_buttonText));
+                android.graphics.drawable.LayerDrawable seal = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{verified, check});
+                seal.setBounds(0, 0, dp(22), dp(22));
+                title.setCompoundDrawablesRelative(null, null, seal, null);
+            }
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             tl.topMargin = dp(14);
             root.addView(title, tl);

@@ -18,7 +18,7 @@ public final class PortablePreferences {
     // Match exact keys, never prefixes: e.g. a folder-preview toggle is portable,
     // a per-folder record holding a user or filter ID is not.
     private static final Set<String> BOOLEANS = Set.of(
-            "player_sleep_timer_enabled", "voice_timestamp_bookmarks_enabled",
+            "drawer_wallpaper", "player_sleep_timer_enabled", "voice_timestamp_bookmarks_enabled",
             "hg4_chat_search_smart", "folder_rich_previews", "monet_panels", "monet_bubbles",
             "monet_accents", "monet_expressive", "md3_expressive", "revision_diff", "jump_undo", "inline_highlights", "panel_pinch", "reply_thread_highlight",
             "storyPrivacyAlways", "battery_saver_effects", "message_menu_elevated",
@@ -48,6 +48,8 @@ public final class PortablePreferences {
             integer("tiles_tint", 0, 1), integer("tiles_radius", 8, 28), integer("tiles_gap2", 0, 8),
             integer("tiles_bright", -30, 30), integer("recording_wave_mode", 0, 2),
             integer("chat_input_height", 44, 52),
+            integer("drawer_wallpaper_height", 150, 280), integer("drawer_wallpaper_zoom", 100, 300),
+            integer("drawer_wallpaper_x", 0, 100), integer("drawer_wallpaper_y", 0, 100),
             integer("monet_seed", Integer.MIN_VALUE, Integer.MAX_VALUE)
     );
 
