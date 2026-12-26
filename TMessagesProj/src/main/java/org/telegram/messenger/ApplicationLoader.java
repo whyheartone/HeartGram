@@ -482,8 +482,10 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
         final boolean remoteFailed = TextUtils.isEmpty(SharedConfig.pushString)
                 && ("__FIREBASE_FAILED__".equals(SharedConfig.pushStringStatus)
                 || UnifiedPushService.UP_FAILED.equals(SharedConfig.pushStringStatus));
-        final boolean remotePush = pushServiceType != 0 && !remoteFailed
-                && PushListenerController.getProvider().hasServices();
+        final boolean available = pushServiceType != 0 && PushListenerController.getProvider().hasServices();
+        // Token generation can temporarily fail during first launch. Respect FCM-only mode.
+        if (pushServiceType == 1 && available && !NaConfig.INSTANCE.getHybridPush().Bool()) return false;
+        final boolean remotePush = available && !remoteFailed;
         final boolean hybrid = remotePush && NaConfig.INSTANCE.getHybridPush().Bool();
         if (hybrid) {
             return preferences.getBoolean("pushService", true);
@@ -502,9 +504,29 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
         Utilities.stageQueue.postRunnable(ApplicationLoader::startPushServiceInternal);
     }
 
+    // Accessed only from stageQueue.
+    private static boolean tokenRetryPending;
+    private static int tokenRetryCount;
+
     private static void startPushServiceInternal() {
         // A temporary provider failure must not become a persisted user preference.
         final boolean enabled = shouldRunPushService();
+        if (!enabled && NaConfig.INSTANCE.getPushServiceType().Int() == 1
+                && TextUtils.isEmpty(SharedConfig.pushString)
+                && "__FIREBASE_FAILED__".equals(SharedConfig.pushStringStatus)) {
+            if (!tokenRetryPending && tokenRetryCount < 3) {
+                tokenRetryPending = true;
+                Utilities.stageQueue.postRunnable(() -> {
+                    tokenRetryPending = false;
+                    if (NaConfig.INSTANCE.getPushServiceType().Int() == 1
+                            && TextUtils.isEmpty(SharedConfig.pushString) && getPushProvider().hasServices()) {
+                        getPushProvider().onRequestPushToken();
+                    }
+                }, 30_000L << tokenRetryCount++);
+            }
+        } else if (!TextUtils.isEmpty(SharedConfig.pushString)) {
+            tokenRetryCount = 0;
+        }
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             if (UserConfig.getInstance(a).isClientActivated()) {
                 ConnectionsManager manager = ConnectionsManager.getInstance(a);
@@ -514,6 +536,7 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
         if (enabled) {
             AndroidUtilities.runOnUIThread(() -> {
                 try {
+                    if (!shouldRunPushService()) return;
                     Log.d("TFOSS", "Starting push service...");
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         applicationContext.startForegroundService(new Intent(applicationContext, NotificationsService.class));

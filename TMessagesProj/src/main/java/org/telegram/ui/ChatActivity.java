@@ -20051,7 +20051,8 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         if (query || movedReadingPosition) startReadingJump(previousPlace, firstReadingRequest);
-        returnToMessageId = fromMessageId;
+        returnToMessageId = NekoConfig.rememberAllBackMessages.Bool()
+                || app.heartgram.HeartGramPrefs.prefs().getBoolean("jump_undo", false) ? fromMessageId : 0;
         if (NekoConfig.rememberAllBackMessages.Bool() && fromMessageId > 0)
             returnToMessageIdsStack.push(returnToMessageId);
         returnToLoadIndex = loadIndex;
@@ -37085,7 +37086,7 @@ public class ChatActivity extends BaseFragment implements
                     && (reactionsLayout == null || ReactionsContainerLayout.allowSmoothEnterTransition())
                     && popupLayout.prepareMessageGroupMotion();
             if (glassMenu && !animateMessagePopup) scrimPopupWindow.setAnimationEnabled(false);
-            if (animateMessagePopup && !groupMotion && !noMenuBacking && (!isReactionsAvailable || reactionsLayout == null
+            if (animateMessagePopup && !groupMotion && !menuStyle.tiles() && (!isReactionsAvailable || reactionsLayout == null
                     || !ReactionsContainerLayout.allowSmoothEnterTransition())) {
                 scrimPopupWindow.setAnimationStyle(R.style.PopupContextAnimation);
             } else {
@@ -37099,7 +37100,7 @@ public class ChatActivity extends BaseFragment implements
                 scrimPopupWindow.showAtLocation(chatListView, Gravity.LEFT | Gravity.TOP, finalPopupX, finalPopupY);
                 if (groupMotion) {
                     popupLayout.startMessageGroupMotion();
-                } else if (animateMessagePopup && noMenuBacking) {
+                } else if (animateMessagePopup) {
                     ActionBarPopupWindow.startAnimation(popupLayout);
                 }
                 if (isReactionsAvailableFinal && finalReactionsLayout != null) {
@@ -53347,6 +53348,13 @@ public class ChatActivity extends BaseFragment implements
         allowCopyPhoto &= NaConfig.INSTANCE.getShowCopyPhoto().Bool();
         allowCopyLink &= NaConfig.INSTANCE.getShowCopyLink().Bool();
         allowCopyLinkPm &= NaConfig.INSTANCE.getShowCopyLink().Bool();
+        if (allowEdit && !GroupedIconsView.useGroupedIcons() && !options.contains(OPTION_EDIT)
+                && type != MESSAGE_TYPE_SERVICE && !message.isSending() && !message.isSendError()
+                && message.canEditMessage(currentChat)) {
+            items.add(LocaleController.getString(R.string.Edit));
+            options.add(OPTION_EDIT);
+            icons.add(R.drawable.msg_edit);
+        }
         this.lastMessageMenuStatus = new MessageMenuStatus(allowCopy, allowCopyPhoto, allowCopyLink, allowCopyLinkPm, allowDelete, allowEdit, allowReply, allowReplyPm, allowForward);
     }
 

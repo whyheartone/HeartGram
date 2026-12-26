@@ -117,6 +117,7 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
             body = column();
             pageScroll = new SectionsScrollView(context, body, getResourceProvider());
             pageScroll.setDrawBackground(false);
+            body.setPadding(dp(12), dp(18), dp(12), dp(20));
             pageScroll.setVerticalScrollBarEnabled(false);
             pageScroll.addView(body);
             fragmentView = pageScroll;
@@ -165,6 +166,7 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
     }
     private void heading(String title){
         TextView t=text(title,14,Theme.key_windowBackgroundWhiteBlueText);
+        t.setTag(RecyclerListView.TAG_NOT_SECTION);
         t.setPadding(dp(12),dp(20),dp(12),dp(8));
         body.addView(t);
     }
@@ -246,6 +248,7 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
         background.setCornerRadius(dp(22));
         chat.setBackground(background);
         chat.setClipToOutline(true);
+        chat.setTag(RecyclerListView.TAG_NOT_SECTION);
         body.addView(chat);
     }
 
@@ -360,6 +363,7 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
         ((ViewGroup) addFont).getChildAt(0).setOnClickListener(this::showAddFont);
         body.addView(addFont);
         TextView help=text(tr("Выберите до 8 файлов одного семейства за раз. Удерживайте шрифт, чтобы посмотреть начертания или удалить его.","Pick up to 8 styles from one family at a time. Hold a font to view styles or remove it."),13,Theme.key_windowBackgroundWhiteGrayText);
+        help.setTag(RecyclerListView.TAG_NOT_SECTION);
         help.setPadding(dp(12),dp(8),dp(12),0);
         body.addView(help);
         if(page==MAIN && id>0){

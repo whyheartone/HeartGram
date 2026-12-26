@@ -126,7 +126,7 @@ public final class ChatTiles {
 
         private MenuRipple(int color, int inset, boolean first, boolean last) {
             super(Theme.createRadSelectorDrawable(color, first ? 16 : 6, last ? 16 : 6),
-                    inset, AndroidUtilities.dp(first ? 1.5f : 1f), inset, AndroidUtilities.dp(last ? 1.5f : 1f));
+                    inset, AndroidUtilities.dp(first ? 2.5f : 2f), inset, AndroidUtilities.dp(last ? 2.5f : 2f));
             topRadius = first ? 16f : 6f;
             bottomRadius = last ? 16f : 6f;
         }
@@ -427,7 +427,7 @@ public final class ChatTiles {
         paint.setColor(menuTileColor(rp, noBacking));
         paint.setAlpha((int) ((noBacking ? 255 : (isDark ? 225 : 245)) * child.getAlpha()));
         if (noBacking) {
-            paint.setShadowLayer(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(1.5f), Color.argb(Math.round(64 * child.getAlpha()), 0, 0, 0));
+            paint.setShadowLayer(AndroidUtilities.dp(2), 0, AndroidUtilities.dp(1), Color.argb(Math.round(40 * child.getAlpha()), 0, 0, 0));
         } else {
             paint.clearShadowLayer();
         }

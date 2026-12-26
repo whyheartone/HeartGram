@@ -241,7 +241,7 @@ public class PluginCell extends FrameLayout implements NotificationCenter.Notifi
         subtitleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
         subtitleView.setLinkTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteLinkText));
         textsLayout.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT,
-                LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
+                LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
 
         descriptionView = new LinkSpanDrawable.LinksTextView(context);
         descriptionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
@@ -488,8 +488,10 @@ public class PluginCell extends FrameLayout implements NotificationCenter.Notifi
         iconParams.bottomMargin = compact ? 0 : AndroidUtilities.dp(12);
         LinearLayout.LayoutParams textParams = (LinearLayout.LayoutParams) textsLayout.getLayoutParams();
         textParams.gravity = compact ? Gravity.CENTER_VERTICAL : Gravity.LEFT;
-        pluginNameView.setSingleLine(compact);
-        subtitleView.setSingleLine(compact);
+        pluginNameView.setMaxLines(compact ? 2 : Integer.MAX_VALUE);
+        subtitleView.setMaxLines(compact ? 2 : Integer.MAX_VALUE);
+        pluginNameView.setIncludeFontPadding(false);
+        subtitleView.setIncludeFontPadding(false);
         divider.setVisibility(compact ? GONE : VISIBLE);
         requestLayout();
     }

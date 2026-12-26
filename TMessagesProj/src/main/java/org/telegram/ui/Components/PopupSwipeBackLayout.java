@@ -59,7 +59,9 @@ public class PopupSwipeBackLayout extends FrameLayout {
     private int currentForegroundIndex = -1;
 
     public boolean isForegroundPage(android.view.ViewParent page) {
-        return currentForegroundIndex > 0 && getChildAt(currentForegroundIndex) == page;
+        if (currentForegroundIndex <= 0) return false;
+        while (page != null && page.getParent() != this) page = page.getParent();
+        return page != null && getChildAt(currentForegroundIndex) == page;
     }
     private AnimationNotificationsLocker notificationsLocker = new AnimationNotificationsLocker();
     Theme.ResourcesProvider resourcesProvider;
@@ -158,7 +160,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
         int i = indexOfChild(child);
         final boolean fadeNoBacking = foregroundDrawable == null
                 && (foregroundOnGlass || getParent() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout popup
-                && popup.hasSeparateTiles());
+                && popup.usesMenuTiles());
         if (fadeNoBacking) {
             // the main page is gone by the middle of the slide, so the two never read over each other
             final float alpha = i == 0 ? 1f - Math.min(1f, transitionProgress * 2f) : Math.max(0f, transitionProgress * 2f - 1f);

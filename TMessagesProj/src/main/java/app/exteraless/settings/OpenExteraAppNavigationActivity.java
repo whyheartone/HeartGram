@@ -57,6 +57,7 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
 
     // id строк-настроек. Отрицательные, чтобы не пересечься с id пунктов меню,
     // которые совпадают с id самих MainMenuItem.
+    private static final int ID_WALLPAPER_PREVIEW = -119;
     private static final int ID_WALLPAPER = -114, ID_HEIGHT = -115, ID_ZOOM = -116, ID_X = -117, ID_Y = -118;
     private static final int ID_DRAWER_ICONS = -113;
     private static final int ID_TABLET_MODE = -101;
@@ -195,6 +196,9 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
             boolean wallpaper = app.heartgram.HeartGramPrefs.prefs().getBoolean("drawer_wallpaper", true);
             items.add(UItem.asCheck(ID_WALLPAPER, app.heartgram.HeartGramLabels.tr("Обои в боковом меню", "Drawer wallpaper")).setChecked(wallpaper));
             if (wallpaper) {
+                UItem preview = UItem.asCustom(ID_WALLPAPER_PREVIEW, wallpaperPreview());
+                preview.intValue = LayoutHelper.WRAP_CONTENT;
+                items.add(preview);
                 items.add(UItem.asCustom(ID_HEIGHT, wallpaperSlider("height", 150, 280, 160, "Высота шапки", "Header height", " dp")));
                 items.add(UItem.asCustom(ID_ZOOM, wallpaperSlider("zoom", 100, 300, 100, "Приближение", "Zoom", "%")));
                 items.add(UItem.asCustom(ID_X, wallpaperSlider("x", 0, 100, 50, "По горизонтали", "Horizontal position", "%")));
@@ -263,6 +267,22 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
             return UItem.asButton(id, R.drawable.msg_block, getString(R.string.OEMainMenuDivider));
         }
         return UItem.asButton(id, DrawerIconSet.icon(id, info.iconRes()), info.text());
+    }
+
+    private View wallpaperPreview() {
+        // Use the drawer's actual image crop and preference listener. The preview
+        // does not expose profile, proxy or theme actions to touches or accessibility.
+        FrameLayout frame = new FrameLayout(getContext()) {
+            @Override public boolean onInterceptTouchEvent(android.view.MotionEvent event) { return true; }
+        };
+        frame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        frame.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        frame.setBackground(Theme.createRoundRectDrawable(org.telegram.messenger.AndroidUtilities.dp(16), 0xff30343b));
+        frame.setClipToOutline(true);
+        var header = new app.exteraless.drawer.DrawerHeaderView(getContext());
+        header.updateColors();
+        frame.addView(header, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 160));
+        return frame;
     }
 
     private View wallpaperSlider(String axis, int min, int max, int initial, String ru, String en, String suffix) {

@@ -145,7 +145,7 @@ public class GroupedIconsView extends FrameLayout {
                                      boolean glassAvailable) {
         if (bar.getChildCount() == 0) return;
         if (popup.getItemsCount() > 0) {
-            if (glassAvailable) popup.addSectionBreak();
+            if (glassAvailable || style == MessageMenuStyle.MATERIAL) popup.addSectionBreak();
             else popup.addView(new org.telegram.ui.ActionBar.ActionBarPopupWindow.GapView(bar.getContext(), resources),
                     org.telegram.ui.Components.LayoutHelper.createLinear(-1, 8));
         }
@@ -163,7 +163,7 @@ public class GroupedIconsView extends FrameLayout {
         LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) list.getLayoutParams();
         params.weight = 1f;
         page.addView(bar, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2, 0, 8, 0, 0));
-        if (glassAvailable) popup.setPluginFooter(bar);
+        if (glassAvailable || style == MessageMenuStyle.MATERIAL) popup.setPluginFooter(bar);
     }
 
     private static void styleActions(MessageMenuStyle style, LinearLayout bar, Theme.ResourcesProvider resources, boolean glassAvailable) {

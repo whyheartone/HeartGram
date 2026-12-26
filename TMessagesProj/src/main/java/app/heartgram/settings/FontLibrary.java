@@ -106,6 +106,36 @@ public final class FontLibrary {
         return face(path.contains("medium") ? 500 : path.contains("bold") ? 800 : 400, path.contains("italic"));
     }
 
+    /** Plugin-provided sheets can contain plain framework widgets created at runtime. */
+    public static void styleSheet(android.view.View root) {
+        if (face(400, false) != null) styleSheetChild(root);
+    }
+
+    private static void styleSheetChild(android.view.View view) {
+        if (view instanceof android.widget.TextView label) {
+            if (label instanceof android.widget.EditText
+                    || label.getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod) return;
+            Typeface old = label.getTypeface();
+            int style = old == null ? Typeface.NORMAL : old.getStyle();
+            boolean medium = old != null && old.equals(Typeface.create("sans-serif-medium", style));
+            if (old != null && !medium && !old.equals(Typeface.defaultFromStyle(style))
+                    && !old.equals(Typeface.create(Typeface.SANS_SERIF, style))) return;
+            Typeface replacement = face((style & Typeface.BOLD) != 0 ? 700 : medium ? 500 : 400,
+                    (style & Typeface.ITALIC) != 0);
+            if (replacement == null || replacement.equals(old)) return;
+            label.setTypeface(replacement);
+            if (label.getMaxLines() == 1 && (label.getGravity() & android.view.Gravity.VERTICAL_GRAVITY_MASK)
+                    == android.view.Gravity.CENTER_VERTICAL) {
+                label.setIncludeFontPadding(false);
+                android.graphics.Paint.FontMetricsInt fm = label.getPaint().getFontMetricsInt();
+                label.setMinimumHeight(Math.max(label.getMinimumHeight(), fm.descent - fm.ascent
+                        + label.getPaddingTop() + label.getPaddingBottom()));
+            }
+        } else if (view instanceof android.view.ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) styleSheetChild(group.getChildAt(i));
+        }
+    }
+
     public static Typeface face(int weight, boolean italic) {
         if (ApplicationLoader.applicationContext==null) return null;
         if (!loaded) synchronized (FontLibrary.class) {

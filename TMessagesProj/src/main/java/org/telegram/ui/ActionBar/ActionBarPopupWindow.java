@@ -46,7 +46,6 @@ import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import com.exteragram.messenger.ExteraConfig;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AnimationNotificationsLocker;
@@ -63,7 +62,6 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.stream.IntStream;
 
 public class ActionBarPopupWindow extends PopupWindow {
 
@@ -392,35 +390,10 @@ public class ActionBarPopupWindow extends PopupWindow {
 
                 @Override
                 public void addView(View child, int index, ViewGroup.LayoutParams params) {
-                    child.setAlpha(0f);
-                    child.setTranslationY(-dp(10));
-
                     super.addView(child, index, params);
                     applyItemsOverrides(child);
-
-                    if (!noBacking && cascadeEnabled && child instanceof ActionBarMenuSubItem && ExteraConfig.getGroupMessageMenu()) {
-                        int itemIndex = (int) IntStream.range(0, getChildCount())
-                                .mapToObj(this::getChildAt)
-                                .filter(childAt -> childAt instanceof ActionBarMenuSubItem && childAt.getVisibility() == View.VISIBLE)
-                                .count();
-                        child.post(() -> {
-                            // The grouped window owns its row reveal from before the first traversal.
-                            if (messageGroupMotion) return;
-                            final android.view.ViewPropertyAnimator anim = child.animate()
-                                    .alpha(child.isEnabled() ? 1f : 0.5f)
-                                    .translationY(0)
-                                    .setInterpolator(CubicBezierInterpolator.EASE_OUT)
-                                    .setStartDelay(Math.max(0, Math.min(itemIndex - 1, 9)) * 28L)
-                                    .setDuration(260L)
-                                    .setUpdateListener(a -> invalidate())
-                                    .withEndAction(this::invalidate);
-                            anim.start();
-                        });
-                    } else {
-                        child.setAlpha(child.isEnabled() ? 1f : 0.5f);
-                        child.setTranslationY(0);
-                        invalidate();
-                    }
+                    child.setAlpha(child.isEnabled() ? 1f : .5f);
+                    child.setTranslationY(0);
                 }
             };
             if (noBacking) {
@@ -717,7 +690,7 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         private void advanceGroupEntrance(float ms) {
             // Terminal values are exact; a time scale of zero is handled by the caller.
-            boolean complete = ms >= 700f;
+            boolean complete = ms >= 745f;
             groupX = complete ? 1f : springStep(ms / 1000f, .42f, .93f);
             groupY = complete ? 1f : springStep((ms - 20f) / 1000f, .55f, .93f);
             float progress = (groupX + groupY) * .5f;
@@ -729,10 +702,7 @@ public class ActionBarPopupWindow extends PopupWindow {
             for (int k = 0; k < n; k++) {
                 View row = linearLayout.getChildAt(k);
                 if (row.getVisibility() != VISIBLE || row == sectionBreak || row instanceof GapView) continue;
-                float delay = 36f * Math.min(visible++, 9);
-                float remaining = complete || foreground ? 0f : 1f - ramp(ms, delay, delay + 280f);
-                row.setAlpha((1f - remaining) * (row.isEnabled() ? 1f : .5f));
-                row.setTranslationY(-dp(10) * remaining);
+                revealRow(row, visible++, complete || foreground ? 745f : ms, shownFromBottom);
             }
             invalidate();
         }
@@ -793,8 +763,8 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         public void startMessageGroupMotion() {
             stopMessageGroupEnter();
-            messageGroupEnter = ValueAnimator.ofFloat(0f, 700f);
-            messageGroupEnter.setDuration(520L);
+            messageGroupEnter = ValueAnimator.ofFloat(0f, 745f);
+            messageGroupEnter.setDuration(745L);
             messageGroupEnter.setInterpolator(new android.view.animation.LinearInterpolator());
             messageGroupEnter.addUpdateListener(a -> advanceGroupEntrance((float) a.getAnimatedValue()));
             messageGroupEnter.start();
@@ -899,7 +869,14 @@ public class ActionBarPopupWindow extends PopupWindow {
                 int start = gapStartY - (scrollView == null ? 0 : scrollView.getScrollY());
                 int end = (split ? sectionBreak.getBottom() : gapEndY) - (scrollView == null ? 0 : scrollView.getScrollY());
                 if (split && swipeBackLayout != null && swipeBackLayout.transitionProgress > 0f) {
-                    end = Math.round(AndroidUtilities.lerp(end, (float) pluginFooter.getTop(), swipeBackLayout.transitionProgress));
+                    int footerTop = pluginFooter.getTop();
+                    // MD3 wraps the foreground page in a padded tile container.
+                    for (android.view.ViewParent parent = pluginFooter.getParent();
+                            parent instanceof View && parent != swipeBackLayout; parent = parent.getParent()) {
+                        View ancestor = (View) parent;
+                        footerTop += ancestor.getTop() - ancestor.getScrollY();
+                    }
+                    end = Math.round(AndroidUtilities.lerp(end, (float) footerTop, swipeBackLayout.transitionProgress));
                     start = end - sectionBreak.getHeight();
                 }
                 boolean hasGap = false;
@@ -938,7 +915,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                             if (a == 0) {
                                 int scaledWidth = (int) (getMeasuredWidth() * backScaleX);
                                 int left = getSwipeBackScaledLeft(scaledWidth);
-                                AndroidUtilities.rectTmp2.set(left, (scrollView == null ? 0 : -scrollView.getScrollY()) + (gapStartY != -1000000 ? dp(1) : 0), left + scaledWidth, (gapStartY != -1000000 ? Math.min(h, start + dp(16)) : h) - subtractBackgroundHeight);
+                                AndroidUtilities.rectTmp2.set(left, (scrollView == null ? 0 : -scrollView.getScrollY()) + (gapStartY != -1000000 ? dp(1) : 0), left + scaledWidth, (gapStartY != -1000000 ? Math.min(h, start + (split && md3Menus ? bgPaddings.top : dp(16))) : h) - subtractBackgroundHeight);
                             } else {
                                 if (h < end) {
                                     if (gapStartY != -1000000) {
@@ -1410,48 +1387,44 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
     }
 
-    private static AnimatorSet createNoBackingAnimation(ActionBarPopupWindowLayout content) {
+    private static void revealRow(View child, int index, float ms, boolean fromBottom) {
+        float elapsed = ms - 10f - 35f * Math.min(index, 9);
+        float t = elapsed <= 0 ? 0f : elapsed >= 400 ? 1f
+                : CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(elapsed / 400f);
+        child.setAlpha(t * (child.isEnabled() ? 1f : .5f));
+        child.setTranslationY((1f - t) * dp(fromBottom ? 12 : -12));
+    }
+
+    private static AnimatorSet createRowAnimation(ActionBarPopupWindowLayout content) {
         content.setTranslationY(0);
-        content.setPivotX(content.getMeasuredWidth());
-        content.setPivotY(content.shownFromBottom ? content.getMeasuredHeight() : 0);
         content.setAlpha(1f);
-        ArrayList<Animator> transitions = new ArrayList<>();
-        ObjectAnimator scaleX = ObjectAnimator.ofFloat(content, View.SCALE_X, 0.96f, 1f);
-        ObjectAnimator scaleY = ObjectAnimator.ofFloat(content, View.SCALE_Y, 0.96f, 1f);
-        scaleX.setDuration(190);
-        scaleY.setDuration(190);
-        scaleY.addUpdateListener(animator -> content.linearLayout.invalidate());
-        transitions.add(scaleX);
-        transitions.add(scaleY);
-        int row = 0;
-        int count = content.getItemsCount();
-        for (int i = 0; i < count; i++) {
+        ArrayList<View> rows = new ArrayList<>();
+        for (int i = 0; i < content.getItemsCount(); i++) {
             View child = content.getItemAt(i);
-            if (child.getVisibility() != View.VISIBLE || child instanceof GapView) continue;
-            child.setAlpha(0f);
-            child.setTranslationY(-dp(9));
-            ObjectAnimator appear = ObjectAnimator.ofFloat(child, View.ALPHA, child.isEnabled() ? 1f : 0.5f);
-            ObjectAnimator slide = ObjectAnimator.ofFloat(child, View.TRANSLATION_Y, 0f);
-            long delay = Math.min(row++, 9) * 28L;
-            appear.setStartDelay(delay);
-            slide.setStartDelay(delay);
-            appear.setDuration(220);
-            slide.setDuration(220);
-            transitions.add(appear);
-            transitions.add(slide);
+            if (child.getVisibility() != View.VISIBLE || child instanceof GapView || child == content.sectionBreak) continue;
+            revealRow(child, rows.size(), 0, content.shownFromBottom);
+            rows.add(child);
         }
-        if (row == 0) {
-            transitions.add(ObjectAnimator.ofFloat(content, View.ALPHA, 0f, 1f).setDuration(190));
-        }
+        // A single frame clock keeps the MD3 tile outlines aligned with their contents.
+        int duration = 410 + 35 * Math.min(9, Math.max(0, rows.size() - 1));
+        ValueAnimator clock = ValueAnimator.ofFloat(0, duration);
+        clock.setDuration(duration);
+        clock.setInterpolator(new android.view.animation.LinearInterpolator());
+        clock.addUpdateListener(a -> {
+            float ms = (float) a.getAnimatedValue();
+            for (int i = 0; i < rows.size(); i++) {
+                revealRow(rows.get(i), i, ms, content.shownFromBottom);
+            }
+            content.linearLayout.invalidate();
+        });
         AnimatorSet animation = new AnimatorSet();
-        animation.playTogether(transitions);
-        animation.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+        animation.play(clock);
         return animation;
     }
 
     public static AnimatorSet startAnimation(ActionBarPopupWindowLayout content) {
-        if (content.noBacking) {
-            AnimatorSet animation = createNoBackingAnimation(content);
+        if (content.noBacking || content.cascadeEnabled) {
+            AnimatorSet animation = createRowAnimation(content);
             animation.start();
             return animation;
         }
@@ -1555,9 +1528,9 @@ public class ActionBarPopupWindow extends PopupWindow {
             if (content == null) {
                 return;
             }
-            if (content.noBacking) {
+            if (content.noBacking || content.cascadeEnabled) {
                 final ActionBarPopupWindowLayout layout = content;
-                windowAnimatorSet = createNoBackingAnimation(layout);
+                windowAnimatorSet = createRowAnimation(layout);
                 windowAnimatorSet.addListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationEnd(Animator animation) {

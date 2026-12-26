@@ -1759,7 +1759,8 @@ public abstract class BaseFragment {
      * where the window gives the fragment no top inset (a sheet), and the list starts under that row.
      */
     private int getSimpleGlassTopInset() {
-        if (simpleActionBar != null && simpleActionBar.getOccupyStatusBar()) {
+        if (simpleActionBar != null ? simpleActionBar.getOccupyStatusBar()
+                : actionBar != null && actionBar.getOccupyStatusBar() && this instanceof ActionBarLayout.SharedGlassBackTransition) {
             return Math.max(mSystemInsets.top, AndroidUtilities.statusBarHeight);
         }
         return mSystemInsets.top;

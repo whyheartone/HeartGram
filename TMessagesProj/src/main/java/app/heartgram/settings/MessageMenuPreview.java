@@ -160,11 +160,11 @@ final class MessageMenuPreview extends FrameLayout {
         if (lifted != elevate && isLaidOut() && isAttachedToWindow()
                 && org.telegram.messenger.SharedConfig.animationsEnabled()) {
             scene.animate().cancel();
-            scene.setTranslationY(dp(elevate ? 24 : -24));
-            scene.setAlpha(.45f);
-            scene.animate().translationY(0f).alpha(1f).setDuration(280)
-                    .setInterpolator(org.telegram.ui.Components.CubicBezierInterpolator.EASE_OUT)
-                    .setUpdateListener(animation -> ((View) scene.getParent()).invalidate()).start();
+            scene.setTranslationY(dp(elevate ? 12 : -12));
+            scene.setAlpha(.75f);
+            scene.animate().translationY(0f).alpha(1f).setDuration(400)
+                    .setInterpolator(org.telegram.ui.Components.CubicBezierInterpolator.EASE_OUT_QUINT)
+                    .setUpdateListener(animation -> invalidate()).start();
         }
         lifted = elevate;
         boolean canBlur = GlassMenuHelper.blurAvailable(account, resources);
@@ -221,6 +221,7 @@ final class MessageMenuPreview extends FrameLayout {
             menu.setBackground(factory.create(menu).setColorProvider(GlassMenuHelper.scrimMenuBackground(resources))
                     .setRadius(dp(24)).setPadding(dp(8)).setHasPadding(true));
         }
+        if (!group && ChatsConfig.messageMenuEdit.Bool()) item(menu, R.string.Edit, R.drawable.msg_edit);
         if (NaConfig.INSTANCE.getShowCopyLink().Bool()) item(menu, R.string.CopyLink, R.drawable.msg_link);
         if (NekoConfig.showDeleteDownloadedFile.Bool()) item(menu, R.string.OEChatsMenuClear, R.drawable.msg_clear);
         if (NaConfig.INSTANCE.getShowCopyPhoto().Bool()) item(menu, R.string.OEChatsMenuCopyPhoto, R.drawable.msg_copy_photo);
@@ -240,7 +241,8 @@ final class MessageMenuPreview extends FrameLayout {
             if (ChatsConfig.messageMenuReply.Bool()) actions.addView(icon(R.drawable.menu_reply));
             if (ChatsConfig.messageMenuDelete.Bool()) actions.addView(icon(R.drawable.msg_delete));
             if (ChatsConfig.messageMenuCopy.Bool()) actions.addView(icon(R.drawable.msg_copy));
-            if (ChatsConfig.messageMenuForward.Bool()) actions.addView(icon(R.drawable.msg_forward));
+            if (ChatsConfig.messageMenuEdit.Bool()) actions.addView(icon(R.drawable.msg_edit));
+            else if (ChatsConfig.messageMenuForward.Bool()) actions.addView(icon(R.drawable.msg_forward));
             if (actions.getChildCount() != 0) {
                 for (int i = 0; i < actions.getChildCount(); i++) pressOnly(actions.getChildAt(i), true);
                 footer = new ActionBarPopupWindowLayout(getContext(), R.drawable.popup_fixed_alert4, resources,
