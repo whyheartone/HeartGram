@@ -14,7 +14,7 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.StaticLayout;
 import android.text.TextPaint;
-import android.text.style.CharacterStyle;
+import android.text.style.MetricAffectingSpan;
 import android.text.style.ReplacementSpan;
 import android.widget.FrameLayout;
 
@@ -37,7 +37,7 @@ import java.util.ArrayList;
 public class MessageContainsEmojiButton extends FrameLayout implements NotificationCenter.NotificationCenterDelegate, Theme.Colorable {
 
     private int currentAccount;
-    private Theme.ResourcesProvider resourcesProvider;
+    private final Theme.ResourcesProvider resourcesProvider;
     private TLRPC.InputStickerSet inputStickerSet;
 
     private Rect emojiDrawableBounds = new Rect();
@@ -79,12 +79,18 @@ public class MessageContainsEmojiButton extends FrameLayout implements Notificat
     @Override
     public void addColorKeys(java.util.HashSet<Integer> colors) {
         colors.add(Theme.key_actionBarDefaultSubmenuItem);
+        colors.add(Theme.key_windowBackgroundWhiteBlueText);
     }
 
-    private class BoldAndAccent extends CharacterStyle {
+    private class BoldAndAccent extends MetricAffectingSpan {
+        @Override
+        public void updateMeasureState(TextPaint textPaint) {
+            textPaint.setTypeface(AndroidUtilities.bold());
+        }
+
         @Override
         public void updateDrawState(TextPaint textPaint) {
-            textPaint.setTypeface(AndroidUtilities.bold());
+            updateMeasureState(textPaint);
             int wasAlpha = textPaint.getAlpha();
             textPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider));
             textPaint.setAlpha(wasAlpha);
@@ -95,11 +101,14 @@ public class MessageContainsEmojiButton extends FrameLayout implements Notificat
         super(context);
 
         this.currentAccount = currentAccount;
+        this.resourcesProvider = resourcesProvider;
         this.type = type;
+        setWillNotDraw(false);
 
         ThemeBind.selectorBackground(this, Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), 0, 16), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
 
         textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        textPaint.setTypeface(AndroidUtilities.regular());
         textPaint.setTextSize(AndroidUtilities.dp(13));
         textPaint.setColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider));
 

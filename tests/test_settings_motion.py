@@ -168,6 +168,23 @@ def test_plugin_page_does_not_duplicate_message_controls():
     assert "popupLayout.deferPage(pluginPage)" in chat
 
 
+def test_emoji_pack_details_stay_inside_the_message_menu_background():
+    chat = (JAVA / "org/telegram/ui/ChatActivity.java").read_text(encoding="utf-8")
+    # beginActionRow closes the list plate. A view appended after it would
+    # appear unbacked over the chat, even if the footer itself looks correct.
+    actions = chat.index("GroupedIconsView.appendActions(")
+    end = chat.index("popupLayout.setFitItems(true)", actions)
+    packs = chat.index("if (!stickerSets.isEmpty() && !getMessagesController().premiumFeaturesBlocked())")
+    separator = chat.index("new ActionBarPopupWindow.GapView", packs)
+    hint = chat.index("new MessageContainsEmojiButton(", packs)
+    assert separator < hint < actions
+    assert "popupLayout.getItemsCount() > 0" in chat[packs:separator]
+    assert "new EmojiPacksAlert(" in chat[hint:actions]
+    assert "popupLayout.addView(button," in chat[hint:actions]
+    assert "popupLayout.addView(" not in chat[actions:end]
+    assert "popupLayout.precalculateHeight()" in chat[actions:end]
+
+
 def test_footer_gap_and_lazy_pages(tmp_path):
     source = (JAVA / "org/telegram/ui/ActionBar/ActionBarPopupWindow.java").read_text(encoding="utf-8")
     page = source[source.index("        public DeferredPage deferPage"):source.index("        public void setGlassBackgroundFactory")]
