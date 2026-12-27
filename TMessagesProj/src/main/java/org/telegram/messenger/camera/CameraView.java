@@ -1082,6 +1082,10 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
 
     public void runHaptic() {
         if (NekoConfig.disableVibration.Bool()) return;
+        if (Haptics.enabled()) {
+            Haptics.tap(this, Haptics.Action.CAMERA);
+            return;
+        }
         long[] vibrationWaveFormDurationPattern = {0, 1};
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             final Vibrator vibrator = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);

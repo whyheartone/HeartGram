@@ -1,5 +1,6 @@
 package org.telegram.ui.Components.FloatingDebug;
 
+import app.heartgram.Haptics;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
@@ -81,7 +82,7 @@ public class FloatingDebugView extends FrameLayout implements NotificationCenter
     private Runnable onLongPress = () -> {
         inLongPress = true;
         try {
-            if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            if (!NekoConfig.disableVibration.Bool()) Haptics.replace(FloatingDebugView.this, Haptics.Action.CONTEXT, HapticFeedbackConstants.LONG_PRESS);
         } catch (Exception ignored) {}
     };
 

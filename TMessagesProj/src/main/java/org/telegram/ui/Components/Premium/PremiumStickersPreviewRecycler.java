@@ -1,5 +1,6 @@
 package org.telegram.ui.Components.Premium;
 
+import app.heartgram.Haptics;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.view.Gravity;
@@ -208,7 +209,7 @@ public class PremiumStickersPreviewRecycler extends RecyclerListView implements 
             oldSelectedView = sortedView.get(sortedView.size() - 1);
             if (haptic) {
                 try {
-                    if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    if (!NekoConfig.disableVibration.Bool()) Haptics.replace(PremiumStickersPreviewRecycler.this, Haptics.Action.EFFECT, HapticFeedbackConstants.KEYBOARD_TAP);
                 } catch (Exception ignored) {}
             }
         }

@@ -1,5 +1,6 @@
 package org.telegram.ui.Components;
 
+import app.heartgram.Haptics;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
@@ -44,7 +45,7 @@ public class CanvasButton {
         @Override
         public void run() {
             checkTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0));
-            if (!NekoConfig.disableVibration.Bool()) parent.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            if (!NekoConfig.disableVibration.Bool()) Haptics.replace(parent, Haptics.Action.CONTEXT, HapticFeedbackConstants.LONG_PRESS);
             if (longPressRunnable != null) {
                 longPressRunnable.run();
             }

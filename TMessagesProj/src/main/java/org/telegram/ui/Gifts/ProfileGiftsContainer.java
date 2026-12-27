@@ -1348,7 +1348,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                                     bulletinFactory.createSimpleBulletin(R.raw.forward, AndroidUtilities.replaceTags(LocaleController.formatPluralString("GiftCollectionSharedToManyChats", dids.size(), dids.size()))).hideAfterBottomSheet(false).show();
                                 }
                                 try {
-                                    if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                                    if (!NekoConfig.disableVibration.Bool()) Haptics.replace(ProfileGiftsContainer.this, Haptics.Action.SEND, HapticFeedbackConstants.KEYBOARD_TAP);
                                 } catch (Exception ignored) {}
                             }
                         }

@@ -3,6 +3,7 @@ package org.telegram.ui.Cells;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 
+import app.heartgram.Haptics;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.animation.ValueAnimator;
@@ -241,7 +242,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         });
         links.setOnLinkLongPressListener(span -> {
             if (host == null || message == null) return;
-            links.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            Haptics.replace(links, Haptics.Action.CONTEXT, android.view.HapticFeedbackConstants.LONG_PRESS);
             host.onLinkLongPress(links, message, album, span);
         });
         body.setTextSize(TypedValue.COMPLEX_UNIT_DIP, bodyTextSize());

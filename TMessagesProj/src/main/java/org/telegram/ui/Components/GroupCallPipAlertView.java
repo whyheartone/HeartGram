@@ -2,6 +2,8 @@ package org.telegram.ui.Components;
 
 import static org.telegram.messenger.LocaleController.getString;
 
+import app.heartgram.Haptics;
+
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
@@ -12,7 +14,6 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.os.Build;
-import android.os.Vibrator;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -142,10 +143,7 @@ public class GroupCallPipAlertView extends LinearLayout implements VoIPService.S
                 if (VoIPService.getSharedInstance().mutedByAdmin()) {
                     muteButton.shakeView();
                     try {
-                        Vibrator vibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
-                        if (vibrator != null) {
-                            vibrator.vibrate(200);
-                        }
+                        Haptics.reject(muteButton);
                     } catch (Exception e) {
                         FileLog.e(e);
                     }

@@ -131,7 +131,7 @@ def test_portable_preference_wire_formats(tmp_path):
                 from.putInt("haptic_profile",3).putInt("haptic_power",0).putInt("haptic_density",1);
                 String[] actions={"tab","folder","open","back","list","context","menu_item","menu","reaction","reply","select","send",
                         "record","emoji","text","gallery","viewer","camera","editor","story","call","play","skip","seek",
-                        "options","switch","slider","picker","drag","dialog","key","error","web"};
+                        "options","switch","slider","picker","drag","dialog","key","error","web","effect"};
                 for(int i=0;i<actions.length;i++) from.putInt("haptic_"+actions[i],i%5);
                 from.putInt("wallpaper_tint",40).putInt("wallpaper_dim",60);
                 from.putInt("message_menu_style",3).putInt("emoji_grid",-1).putInt("gif_grid",1).putInt("sticker_grid",0);

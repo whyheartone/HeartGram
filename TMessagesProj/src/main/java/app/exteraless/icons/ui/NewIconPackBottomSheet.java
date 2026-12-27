@@ -2,6 +2,8 @@ package app.exteraless.icons.ui;
 
 import static org.telegram.messenger.LocaleController.getString;
 
+import app.heartgram.Haptics;
+
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.text.InputFilter;
@@ -172,7 +174,7 @@ public class NewIconPackBottomSheet extends BottomSheet {
 
     private void doOnDone() {
         if (nameField.getEditText().length() == 0) {
-            AndroidUtilities.vibrate(nameField);
+            Haptics.reject(nameField);
             AndroidUtilities.shakeView(nameField);
             return;
         }
@@ -298,7 +300,7 @@ public class NewIconPackBottomSheet extends BottomSheet {
             int available = MAX_NAME_LENGTH - (dest.length() - (dend - dstart));
             int inserted = end - start;
             if (available < inserted) {
-                AndroidUtilities.vibrate(nameField);
+                Haptics.reject(nameField);
                 AndroidUtilities.shakeView(nameField);
             }
             if (available <= 0) {

@@ -16,6 +16,7 @@
 
 package androidx.recyclerview.widget;
 
+import app.heartgram.Haptics;
 import android.animation.Animator;
 import android.animation.ValueAnimator;
 import android.content.res.Resources;
@@ -695,7 +696,7 @@ public class ItemTouchHelper extends RecyclerView.ItemDecoration
 
             if (actionState == ACTION_STATE_DRAG) {
                 try {
-                    if (!NekoConfig.disableVibration.Bool()) mSelected.itemView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                    if (!NekoConfig.disableVibration.Bool()) Haptics.replace(mSelected.itemView, Haptics.Action.DRAG, HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                 } catch (Exception ignore) {}
             }
         }

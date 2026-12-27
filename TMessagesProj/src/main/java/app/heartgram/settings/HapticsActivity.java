@@ -99,6 +99,7 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
             case KEY -> tr("Клавиши клиента", "In-app keys");
             case ERROR -> tr("Ошибки", "Errors");
             case WEB -> tr("Мини-приложения", "Mini apps");
+            case EFFECT -> tr("Эффекты интерфейса", "Interface effects");
         };
     }
 

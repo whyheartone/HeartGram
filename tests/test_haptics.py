@@ -127,10 +127,19 @@ class Fixture {
                 Haptics.replace(view,Haptics.Action.MENU,3);
                 Haptics.tap(view,Haptics.Action.PLAY);
                 Haptics.toggle(view,true);
+                Haptics.reject(view);
                 drag.start(.1f,0); drag.move(view,.8f); drag.end(view,0);
                 assert view.events.isEmpty();
             }
             view.system=true;
+            SystemClock.now+=100;
+            Haptics.select(Haptics.Action.ERROR,Haptics.OFF);
+            Haptics.reject(view);
+            assert view.events.isEmpty();
+            Haptics.select(Haptics.Action.ERROR,Haptics.FOLLOW);
+            Haptics.reject(view);
+            assert view.events.equals(List.of(sdk>=30?6:3));
+            view.events.clear();
             SystemClock.now=0L;
             drag.start(.5f,4);
             drag.move(view,.51f); drag.move(view,.6f);

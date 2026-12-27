@@ -1,5 +1,6 @@
 package org.telegram.ui.Components.Premium;
 
+import app.heartgram.Haptics;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -104,7 +105,7 @@ public class CarouselView extends View implements PagerHeaderView {
                             }
                             scrollToInternal(offsetAngle + (float) toAngle);
                             try {
-                                if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                                if (!NekoConfig.disableVibration.Bool()) Haptics.replace(CarouselView.this, Haptics.Action.EFFECT, HapticFeedbackConstants.KEYBOARD_TAP);
                             } catch (Exception ignored) {}
                         }
                         return true;
@@ -161,7 +162,7 @@ public class CarouselView extends View implements PagerHeaderView {
         if (lastSelected != selected) {
             lastSelected = selected;
             try {
-                if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (!NekoConfig.disableVibration.Bool()) Haptics.replace(CarouselView.this, Haptics.Action.EFFECT, HapticFeedbackConstants.KEYBOARD_TAP);
             } catch (Exception ignored) {}
         }
     }

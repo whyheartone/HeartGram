@@ -62,7 +62,8 @@ public final class Haptics {
         DIALOG(Group.CONTROLS, Kind.CONFIRM, "haptic_dialog"),
         KEY(Group.CONTROLS, Kind.TOUCH, "haptic_key"),
         ERROR(Group.CONTROLS, Kind.REJECT, "haptic_error"),
-        WEB(Group.CONTROLS, Kind.STEP, "haptic_web");
+        WEB(Group.CONTROLS, Kind.STEP, "haptic_web"),
+        EFFECT(Group.CONTROLS, Kind.STEP, "haptic_effect");
 
         public final Group group;
         public final String key;
@@ -182,6 +183,12 @@ public final class Haptics {
             return flags == 0 ? view.performHapticFeedback(original) : view.performHapticFeedback(original, flags);
         }
         return emit(view, action.kind, style(action), true, false);
+    }
+
+    /** Replaces raw 200 ms form-error vibrations, including when Android feedback is disabled. */
+    public static void reject(View view) {
+        replace(view, Action.ERROR, Build.VERSION.SDK_INT >= 30
+                ? HapticFeedbackConstants.REJECT : HapticFeedbackConstants.LONG_PRESS);
     }
 
     public static void cursor(View view, Action action) {

@@ -3,6 +3,7 @@ package org.telegram.ui.Gifts;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
+import app.heartgram.Haptics;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
@@ -782,7 +783,7 @@ public class GiftRecipientSheet extends BottomSheetWithRecyclerListView implemen
                     .createSimpleBulletin(R.raw.chats_infotip, LocaleController.formatPluralString("BotMultiContactsSelectorLimit", multiSelect.maxCount))
                     .show(true);
                 try {
-                    container.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                    Haptics.replace(container, Haptics.Action.SELECT, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                 } catch (Exception ignore) {}
                 return;
             }

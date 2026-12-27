@@ -11,6 +11,7 @@ package org.telegram.ui;
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
+import app.heartgram.Haptics;
 import org.telegram.messenger.FileLog;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
@@ -352,7 +353,7 @@ public class MessageStatisticActivity extends BaseFragment implements Notificati
         listView.setOnItemLongClickListener((view, position) -> {
             if (position >= startRow && position < endRow) {
                 try {
-                    if (!NekoConfig.disableVibration.Bool()) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                    if (!NekoConfig.disableVibration.Bool()) Haptics.replace(view, Haptics.Action.CONTEXT, HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                 } catch (Exception ignore) {}
                 MessageObject message = messages.get(position - startRow);
                 final long did = MessageObject.getDialogId(message.messageOwner);

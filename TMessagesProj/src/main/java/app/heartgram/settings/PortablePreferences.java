@@ -49,6 +49,7 @@ public final class PortablePreferences {
             integer("haptic_options", 0, 4), integer("haptic_switch", 0, 4), integer("haptic_slider", 0, 4),
             integer("haptic_picker", 0, 4), integer("haptic_drag", 0, 4), integer("haptic_dialog", 0, 4),
             integer("haptic_key", 0, 4), integer("haptic_error", 0, 4), integer("haptic_web", 0, 4),
+            integer("haptic_effect", 0, 4),
             integer("bubble_in_color", -16777216, 0), integer("bubble_out_color", -16777216, 0),
             integer("bubble_in_opacity", 20, 100), integer("bubble_out_opacity", 20, 100),
             integer("bubble_in_dim", 0, 100), integer("bubble_out_dim", 0, 100),

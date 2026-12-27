@@ -13,6 +13,8 @@ import static android.widget.LinearLayout.HORIZONTAL;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
+import app.heartgram.Haptics;
+
 import android.Manifest;
 import android.accounts.Account;
 import android.accounts.AccountManager;
@@ -32,7 +34,6 @@ import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.RemoteException;
-import android.os.Vibrator;
 import android.provider.ContactsContract;
 import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
@@ -1015,26 +1016,17 @@ public class NewContactBottomSheet extends BottomSheet implements AdapterView.On
             return;
         }
         if (firstNameField.getEditText().length() == 0) {
-            final Vibrator v = (Vibrator) parentFragment.getParentActivity().getSystemService(Context.VIBRATOR_SERVICE);
-            if (v != null) {
-                v.vibrate(200);
-            }
+            Haptics.reject(firstNameField);
             AndroidUtilities.shakeView(firstNameField);
             return;
         }
         if (codeField.length() == 0) {
-            final Vibrator v = (Vibrator) parentFragment.getParentActivity().getSystemService(Context.VIBRATOR_SERVICE);
-            if (v != null) {
-                v.vibrate(200);
-            }
+            Haptics.reject(codeField);
             AndroidUtilities.shakeView(codeField);
             return;
         }
         if (phoneField.length() == 0) {
-            final Vibrator v = (Vibrator) parentFragment.getParentActivity().getSystemService(Context.VIBRATOR_SERVICE);
-            if (v != null) {
-                v.vibrate(200);
-            }
+            Haptics.reject(phoneField);
             AndroidUtilities.shakeView(phoneField);
             return;
         }

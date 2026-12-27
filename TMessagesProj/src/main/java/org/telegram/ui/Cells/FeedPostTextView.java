@@ -2,6 +2,7 @@ package org.telegram.ui.Cells;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import app.heartgram.Haptics;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -551,7 +552,7 @@ public class FeedPostTextView extends LinkSpanDrawable.LinksTextView {
                 if (pressedCopy != null && pressedCopy.span.code.code != null) {
                     AndroidUtilities.addToClipboard(pressedCopy.span.code.code);
                     BulletinFactory.global().createCopyBulletin(org.telegram.messenger.LocaleController.getString(R.string.CodeCopied)).show();
-                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    Haptics.replace(FeedPostTextView.this, Haptics.Action.TEXT, HapticFeedbackConstants.KEYBOARD_TAP);
                 }
                 break;
             case TARGET_MONO:

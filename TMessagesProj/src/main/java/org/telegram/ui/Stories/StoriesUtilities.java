@@ -7,6 +7,7 @@ import static org.telegram.ui.Stories.StoriesController.STATE_UNREAD;
 import static org.telegram.ui.Stories.StoriesController.STATE_UNREAD_CLOSE_FRIEND;
 import static org.telegram.ui.Stories.StoriesController.STATE_LIVE;
 
+import app.heartgram.Haptics;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -1370,7 +1371,7 @@ public class StoriesUtilities {
                         }
                         AndroidUtilities.runOnUIThread(longPressRunnable = () -> {
                             try {
-                                if (!NekoConfig.disableVibration.Bool()) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                                if (!NekoConfig.disableVibration.Bool()) Haptics.replace(view, Haptics.Action.STORY, HapticFeedbackConstants.LONG_PRESS);
                             } catch (Exception ignored) {}
                             if (buttonBounce != null) {
                                 buttonBounce.setPressed(false);

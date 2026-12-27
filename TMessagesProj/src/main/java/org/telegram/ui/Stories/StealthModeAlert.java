@@ -1,5 +1,6 @@
 package org.telegram.ui.Stories;
 
+import app.heartgram.Haptics;
 import android.content.Context;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
@@ -175,7 +176,7 @@ public class StealthModeAlert extends BottomSheet {
 
                     }));
                     try {
-                        if (!NekoConfig.disableVibration.Bool()) containerView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        if (!NekoConfig.disableVibration.Bool()) Haptics.replace(containerView, Haptics.Action.STORY, HapticFeedbackConstants.KEYBOARD_TAP);
                     } catch (Exception ignored) {}
                     dismiss();
                     if (type == TYPE_FROM_STORIES) {

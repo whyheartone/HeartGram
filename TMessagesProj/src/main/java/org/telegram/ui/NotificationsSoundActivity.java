@@ -1,5 +1,6 @@
 package org.telegram.ui;
 
+import app.heartgram.Haptics;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.DialogInterface;
@@ -466,7 +467,7 @@ public class NotificationsSoundActivity extends BaseFragment implements ChatAtta
             if (view instanceof ToneCell) {
                 ToneCell cell = (ToneCell) view;
                 checkSelection(cell.tone);
-                if (!NekoConfig.disableVibration.Bool()) cell.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                if (!NekoConfig.disableVibration.Bool()) Haptics.replace(cell, Haptics.Action.CONTEXT, HapticFeedbackConstants.LONG_PRESS);
             }
             return false;
         });

@@ -1553,6 +1553,10 @@ public class ContentPreviewViewer {
 
     protected void runSmoothHaptic() {
         if (NekoConfig.disableVibration.Bool()) return;
+        if (Haptics.enabled()) {
+            Haptics.tap(containerView, Haptics.Action.EMOJI);
+            return;
+        }
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             final Vibrator vibrator = (Vibrator) containerView.getContext().getSystemService(Context.VIBRATOR_SERVICE);
             if (vibrationEffect == null) {

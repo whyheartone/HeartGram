@@ -1,5 +1,6 @@
 package org.telegram.ui.QrShare;
 
+import app.heartgram.Haptics;
 import tw.nekomimi.nekogram.NekoConfig;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
@@ -1870,7 +1871,7 @@ public class QrShareView extends View {
 
     private void haptic() {
         try {
-            if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            if (!NekoConfig.disableVibration.Bool()) Haptics.replace(QrShareView.this, Haptics.Action.MENU_ITEM, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
         } catch (Exception ignore) {}
     }
 

@@ -205,7 +205,7 @@ public abstract class QuickTilesMenu extends FrameLayout implements Choreographe
         int slop = ViewConfiguration.get(view.getContext()).getScaledTouchSlop();
         int tapTimeout = ViewConfiguration.getTapTimeout();
         Runnable start = () -> {
-            if (enabled.getAsBoolean()) {
+            if (!Haptics.enabled() && enabled.getAsBoolean()) {
                 SliderHapticsHelper.startLongPressRamp(ViewConfiguration.getLongPressTimeout() - tapTimeout);
             }
         };
@@ -232,7 +232,10 @@ public abstract class QuickTilesMenu extends FrameLayout implements Choreographe
     }
 
     private static void haptic(View view, int primitive, float scale, int fallback) {
-        if (!SliderHapticsHelper.vibratePrimitive(primitive, scale)) {
+        if (Haptics.enabled()) {
+            Haptics.tap(view, fallback == HapticFeedbackConstants.LONG_PRESS
+                    ? Haptics.Action.CONTEXT : Haptics.Action.MENU_ITEM);
+        } else if (!SliderHapticsHelper.vibratePrimitive(primitive, scale)) {
             Haptics.replace(view, Haptics.Action.MENU_ITEM, VibratorUtils.getType(fallback), HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
         }
     }
@@ -273,7 +276,7 @@ public abstract class QuickTilesMenu extends FrameLayout implements Choreographe
         addView(hint, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP));
         container.addView(this, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         takeFocus();
-        haptic(anchor, VibrationEffect.Composition.PRIMITIVE_CLICK, OPEN_HAPTIC_SCALE, HapticFeedbackConstants.LONG_PRESS);
+        haptic(Haptics.enabled() ? this : anchor, VibrationEffect.Composition.PRIMITIVE_CLICK, OPEN_HAPTIC_SCALE, HapticFeedbackConstants.LONG_PRESS);
         scheduleFrame();
     }
 

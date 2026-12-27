@@ -2,6 +2,8 @@ package org.telegram.ui;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import app.heartgram.Haptics;
+
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -12,7 +14,6 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
-import android.os.Vibrator;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
@@ -134,10 +135,7 @@ public class TopicCreateFragment extends BaseFragment {
                 if (id == CREATE_ID) {
                     String topicName = editTextBoldCursor.getText() == null ? null : editTextBoldCursor.getText().toString();
                     if (TextUtils.isEmpty(topicName)) {
-                        Vibrator v = (Vibrator) getParentActivity().getSystemService(Context.VIBRATOR_SERVICE);
-                        if (v != null) {
-                            v.vibrate(200);
-                        }
+                        Haptics.reject(editTextBoldCursor);
                         AndroidUtilities.shakeView(editTextBoldCursor);
                         return;
                     }
@@ -242,10 +240,7 @@ public class TopicCreateFragment extends BaseFragment {
 
                     String topicName = editTextBoldCursor.getText() == null ? null : editTextBoldCursor.getText().toString();
                     if (TextUtils.isEmpty(topicName)) {
-                        Vibrator v = (Vibrator) getParentActivity().getSystemService(Context.VIBRATOR_SERVICE);
-                        if (v != null) {
-                            v.vibrate(200);
-                        }
+                        Haptics.reject(editTextBoldCursor);
                         AndroidUtilities.shakeView(editTextBoldCursor);
                         return;
                     }

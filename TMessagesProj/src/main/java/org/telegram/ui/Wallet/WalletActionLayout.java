@@ -5,6 +5,8 @@ import org.telegram.messenger.LocaleController;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 
+import app.heartgram.Haptics;
+
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
@@ -799,7 +801,7 @@ public class WalletActionLayout {
     }
 
     private void animateSentBounce() {
-        if (parentView.isShown()) AndroidUtilities.vibrateCursor(parentView);
+        if (parentView.isShown()) Haptics.cursor(parentView, Haptics.Action.SEND);
         if (sentSpring != null) sentSpring.cancel();
         sentSpring = new SpringAnimation(new FloatValueHolder(sentScale));
         sentSpring.setSpring(new SpringForce(1f).setDampingRatio(.55f).setStiffness(280f));
