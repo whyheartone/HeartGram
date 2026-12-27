@@ -256,6 +256,14 @@ public class AyuFilter {
         return false;
     }
 
+    /** Apply incoming text rules without putting a synthetic message ID into the dialog cache. */
+    public static boolean isFilteredPreviewText(CharSequence text, long dialogId) {
+        if (!NaConfig.INSTANCE.getRegexFiltersEnabled().Bool() || isDialogExcluded(dialogId)) return false;
+        if (filterModels == null) getRegexFilters();
+        if (chatFilterEntries == null) getChatFilterEntries();
+        return isFilteredInternal(text, dialogId);
+    }
+
     public static boolean isFiltered(MessageObject msg, MessageObject.GroupedMessages group) {
         if (!NaConfig.INSTANCE.getRegexFiltersEnabled().Bool()) {
             return false;

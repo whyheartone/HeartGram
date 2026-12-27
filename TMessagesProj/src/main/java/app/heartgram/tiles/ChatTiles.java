@@ -475,6 +475,13 @@ public final class ChatTiles {
 
     public static View wrapSwipeBackPage(View page, Theme.ResourcesProvider rp, boolean noBacking,
                                         java.util.function.BooleanSupplier tiles) {
+        return wrapSwipeBackPage(page, rp, noBacking, tiles, false);
+    }
+
+    /** Message popups already inset both pages. Insetting the submenu again gives it
+     * narrower rows and different corners than the page the user just left. */
+    public static View wrapSwipeBackPage(View page, Theme.ResourcesProvider rp, boolean noBacking,
+                                        java.util.function.BooleanSupplier tiles, boolean parentPadded) {
         if (page == null) {
             return page;
         }
@@ -486,8 +493,8 @@ public final class ChatTiles {
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 final boolean enabled = tiles.getAsBoolean();
-                final int dx = enabled ? AndroidUtilities.dp(noBacking ? 2 : 6) : 0;
-                final int dy = enabled ? AndroidUtilities.dp(noBacking ? 4 : 6) : 0;
+                final int dx = enabled && !parentPadded ? AndroidUtilities.dp(noBacking ? 2 : 6) : 0;
+                final int dy = enabled && !parentPadded ? AndroidUtilities.dp(noBacking ? 4 : 6) : 0;
                 if (getPaddingLeft() != dx || getPaddingTop() != dy) setPadding(dx, dy, dx, dy);
                 if (enabled && page instanceof ViewGroup) {
                     styleMenuGroup((ViewGroup) page, 0, rp, noBacking);
@@ -505,11 +512,6 @@ public final class ChatTiles {
         };
         wrapper.setClipChildren(!noBacking);
         wrapper.setClipToPadding(!noBacking);
-        if (noBacking) {
-            wrapper.setPadding(AndroidUtilities.dp(2), AndroidUtilities.dp(4), AndroidUtilities.dp(2), AndroidUtilities.dp(4));
-        } else {
-            wrapper.setPadding(AndroidUtilities.dp(6), AndroidUtilities.dp(6), AndroidUtilities.dp(6), AndroidUtilities.dp(6));
-        }
         wrapper.addView(page, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
         return wrapper;
     }

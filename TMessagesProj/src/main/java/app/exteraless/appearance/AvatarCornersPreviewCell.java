@@ -3,13 +3,26 @@ package app.exteraless.appearance;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Path;
-import android.graphics.Region;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.view.Gravity;
 import android.widget.FrameLayout;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.UserObject;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.Components.AvatarDrawable;
+import org.telegram.ui.Components.BackupImageView;
+
+import app.heartgram.settings.SettingsLabel;
+
+import static app.heartgram.HeartGramLabels.tr;
+import static org.telegram.messenger.AndroidUtilities.dp;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
@@ -26,69 +39,80 @@ public class AvatarCornersPreviewCell extends FrameLayout {
     }
 
     private final FrameLayout preview;
+    private final BackupImageView avatar;
+    private final AvatarDrawable placeholder = new AvatarDrawable();
     private final AvatarCornersSeekBar seekBar;
 
     private boolean needDivider;
 
-    public AvatarCornersPreviewCell(Context context, OnChanged onChanged) {
+    public AvatarCornersPreviewCell(Context context, int account, OnChanged onChanged) {
         super(context);
         setWillNotDraw(false);
         setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
 
+        avatar = new BackupImageView(context);
+        avatar.getImageReceiver().setCurrentAccount(account);
+        avatar.getImageReceiver().setAvatarCornersApplied(true);
+        TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+        if (user != null) {
+            placeholder.setInfo(account, user);
+            avatar.setForUserOrChat(user, placeholder);
+        }
+        updateCorners();
         int start = 0, end = AppearanceConfig.AVATAR_CORNERS_MAX;
         seekBar = new AvatarCornersSeekBar(context, value -> {
             AppearanceConfig.avatarCorners.setConfigInt(value);
-            invalidate();
-            if (onChanged != null) {
-                onChanged.run();
-            }
+            updateCorners();
         }, start, end,
                 LocaleController.getString(R.string.OEAppearanceAvatarCorners),
                 LocaleController.getString(R.string.OEAppearanceAvatarCornersLeft),
                 LocaleController.getString(R.string.OEAppearanceAvatarCornersRight));
+        if (onChanged != null) seekBar.setOnDragFinished(onChanged::run);
         seekBar.setValue(AppearanceConfig.avatarCorners());
         addView(seekBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-        preview = new FrameLayout(context) {
-            private final Path onlinePath = new Path();
-
-            @Override
-            protected void onDraw(Canvas canvas) {
-                float w = getMeasuredWidth();
-                float h = getMeasuredHeight();
-
-                Theme.dialogs_onlineCirclePaint.setColor(Theme.getColor(Theme.key_chats_onlineCircle));
-                canvas.drawCircle(AndroidUtilities.dp(68), h / 2.0f + AndroidUtilities.dpf2(20.5f), AndroidUtilities.dp(7), Theme.dialogs_onlineCirclePaint);
-
-                Theme.dialogs_onlineCirclePaint.setColor(PreviewColors.getMockColor(true));
-                canvas.drawRoundRect(AndroidUtilities.dp(92), h / 2.0f - AndroidUtilities.dpf2(15.5f),
-                        w - AndroidUtilities.dp(90), h / 2.0f - AndroidUtilities.dpf2(7.5f),
-                        w / 2.0f, w / 2.0f, Theme.dialogs_onlineCirclePaint);
-
-                onlinePath.rewind();
-                onlinePath.addCircle(AndroidUtilities.dp(68), h / 2.0f + AndroidUtilities.dpf2(20.5f), AndroidUtilities.dp(12), Path.Direction.CCW);
-                canvas.save();
-                canvas.clipPath(onlinePath, Region.Op.DIFFERENCE);
-
-                Theme.dialogs_onlineCirclePaint.setColor(PreviewColors.getMockColor(false));
-                canvas.drawRoundRect(AndroidUtilities.dp(92), h / 2.0f + AndroidUtilities.dpf2(7.5f),
-                        w - AndroidUtilities.dp(50), h / 2.0f + AndroidUtilities.dp(15.5f),
-                        w / 2.0f, w / 2.0f, Theme.dialogs_onlineCirclePaint);
-
-                // Аватарка у exteraGram рисуется ярким мок-цветом, а не тем же, что вторая строка
-                // (AvatarCornersPreviewCell.java:188 — brightMockPaint).
-                Theme.dialogs_onlineCirclePaint.setColor(PreviewColors.getMockColor(true));
-                float corners = AppearanceConfig.getAvatarCorners(AndroidUtilities.dp(56));
-                canvas.drawRoundRect(AndroidUtilities.dp(20), h / 2.0f - AndroidUtilities.dp(28),
-                        AndroidUtilities.dp(76), h / 2.0f + AndroidUtilities.dp(28),
-                        corners, corners, Theme.dialogs_onlineCirclePaint);
-                canvas.restore();
-            }
-        };
-        preview.setWillNotDraw(false);
-        // Подложка превью общая для всех экранов настроек.
+        preview = new FrameLayout(context);
+        boolean rtl = LocaleController.isRTL;
+        int gravity = (rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL;
+        preview.addView(avatar, LayoutHelper.createFrame(56, 56, gravity, 16, 0, 16, 0));
+        LinearLayout labels = new LinearLayout(context);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        String profile = tr("Мой профиль", "My profile");
+        String name = user == null ? null : ContactsController.formatName(user.first_name, user.last_name);
+        String username = user == null ? null : UserObject.getPublicUsername(user);
+        labels.addView(label(TextUtils.isEmpty(name) ? profile : name, true));
+        if (!TextUtils.isEmpty(username) || !TextUtils.isEmpty(name)) {
+            labels.addView(label(TextUtils.isEmpty(username) ? profile : "@" + username, false),
+                    LayoutHelper.createLinear(-1, -2, 0, 3, 0, 0));
+        }
+        preview.addView(labels, LayoutHelper.createFrame(-1, -2, gravity, rtl ? 14 : 86, 0, rtl ? 86 : 14, 0));
         preview.setBackground(new PreviewBackgroundDrawable());
         addView(preview, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.CENTER, 21, 112, 21, 21));
+    }
+
+    private TextView label(String name, boolean title) {
+        TextView view = new TextView(getContext());
+        view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, title ? 16 : 14);
+        view.setTypeface(title ? AndroidUtilities.bold() : AndroidUtilities.regular());
+        view.setTextColor(Theme.getColor(title ? Theme.key_windowBackgroundWhiteBlackText : Theme.key_windowBackgroundWhiteGrayText));
+        view.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        view.setMaxLines(1);
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        SettingsLabel.set(view, name);
+        return view;
+    }
+
+    private void updateCorners() {
+        int corners = AppearanceConfig.getAvatarCorners(dp(56));
+        placeholder.setRoundRadius(corners);
+        avatar.setRoundRadius(corners);
+        avatar.invalidate();
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        updateCorners();
+        seekBar.setValue(AppearanceConfig.avatarCorners());
     }
 
     public void setNeedDivider(boolean needDivider) {

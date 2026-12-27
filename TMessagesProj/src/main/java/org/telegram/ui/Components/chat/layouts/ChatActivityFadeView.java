@@ -15,6 +15,7 @@ import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.SharedConfig;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.SizeNotifierFrameLayout;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.BlurredBackgroundWithFadeDrawable;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
@@ -25,6 +26,18 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
     private BlurredBackgroundWithFadeDrawable fadeDrawableTop;
     private BlurredBackgroundWithFadeDrawable fadeDrawableBottom;
     private int fadeZoneTop, fadeZoneBottom;
+    private ChatHeaderWallpaper headerPhoto;
+    private boolean materialHeader;
+
+    public void useChatWallpaper(boolean material) {
+        if (headerPhoto == null) headerPhoto = new ChatHeaderWallpaper();
+        materialHeader = material;
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        if (headerPhoto != null) headerPhoto.clear();
+        super.onDetachedFromWindow();
+    }
 
     public ChatActivityFadeView(Context context) {
         super(context);
@@ -158,8 +171,7 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
     }
 
     public void setTopFadeColor(int color) {
-        fadeDrawableTop.setOverrideFadeColor(color);
-        invalidate();
+        if (fadeDrawableTop.setOverrideFadeColor(color)) invalidate();
     }
 
     public void setIgnoreFastWay(boolean ignoreFastWay) {
@@ -173,7 +185,11 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
         if (Theme.isCompactMode(resourcesProvider)) {
             drawCompactFades(canvas);
         } else {
-            fadeDrawableTop.draw(canvas);
+            if (headerPhoto == null || !(getParent() instanceof SizeNotifierFrameLayout host)
+                    || !headerPhoto.draw(canvas, host.getBackgroundImage(), fadeDrawableTop.getBounds(),
+                            fadeDrawableTop.getAlpha(), Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider), materialHeader)) {
+                fadeDrawableTop.draw(canvas);
+            }
             fadeDrawableBottom.draw(canvas);
         }
         drawOverlay(canvas);

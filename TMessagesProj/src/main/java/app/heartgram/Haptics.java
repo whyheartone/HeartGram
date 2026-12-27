@@ -16,6 +16,11 @@ public final class Haptics {
     private static final String DENSITY = "haptic_density";
     public static final int FOLLOW = 0, SOFT = 1, EXPRESSIVE = 2, DISTINCT = 3, OFF = 4;
 
+    // Stable HeartGram preference IDs. Android primitive IDs are an implementation detail.
+    // Keep the original values 0 (system), 1 (low), 2 (medium) and 3 (high) stable for backups.
+    public static final int FAINT = 4;
+    public static final int LIGHT_TICK = 5, DEEP_TICK = 6, CLICK = 7, THUD = 8, RISE = 9, FALL = 10, SPIN = 11;
+
     public enum Group {
         NAVIGATION("haptic_group_navigation"),
         CHAT("haptic_group_chat"),
@@ -35,6 +40,7 @@ public final class Haptics {
         OPEN(Group.NAVIGATION, Kind.TOUCH, "haptic_open"),
         BACK(Group.NAVIGATION, Kind.EDGE, "haptic_back"),
         LIST(Group.NAVIGATION, Kind.TOUCH, "haptic_list"),
+        BOUNDARY(Group.NAVIGATION, Kind.EDGE, "haptic_boundary"),
         CONTEXT(Group.NAVIGATION, Kind.HOLD, "haptic_context"),
         MENU_ITEM(Group.NAVIGATION, Kind.TOUCH, "haptic_menu_item"),
         MENU(Group.CHAT, Kind.HOLD, "haptic_menu"),
@@ -68,10 +74,12 @@ public final class Haptics {
         public final Group group;
         public final String key;
         final Kind kind;
+        final String powerKey;
 
         Action(Group group, Kind kind, String key) {
             this.group = group;
             this.kind = kind;
+            this.powerKey = key + "_strength";
             this.key = key;
         }
     }
@@ -99,13 +107,40 @@ public final class Haptics {
         return Build.VERSION.SDK_INT >= 31 && TouchEffects.available();
     }
 
+    public static boolean supportsPattern(Action action, int pattern) {
+        if (pattern < LIGHT_TICK || pattern > SPIN || !canScale() || power() == 0) return false;
+        // A long impulse would be repeatedly cut off while scrolling, dragging or typing.
+        if (action != null && pattern > CLICK && (action.kind == Kind.TICK || action == Action.KEY
+                || action == Action.LIST || action == Action.EMOJI)) return false;
+        return TouchEffects.supports(pattern);
+    }
+
+    public static int patternCount() {
+        int count = 0;
+        for (int i = LIGHT_TICK; i <= SPIN; i++) if (supportsPattern(null, i)) count++;
+        return count;
+    }
+
     public static int power() {
         int value = HeartGramPrefs.prefs().getInt(POWER, 2);
-        return value >= 0 && value <= 3 ? value : 2;
+        return value >= 0 && value <= FAINT ? value : 2;
     }
 
     public static void setPower(int power) {
-        if (power >= 0 && power <= 3) HeartGramPrefs.prefs().edit().putInt(POWER, power).apply();
+        if (power >= 0 && power <= FAINT) HeartGramPrefs.prefs().edit().putInt(POWER, power).apply();
+    }
+
+    /** Zero inherits the global strength. A system-only master always takes precedence. */
+    public static int strength(Action action) {
+        int value = HeartGramPrefs.prefs().getInt(action.powerKey, 0);
+        return value >= 1 && value <= FAINT ? value : 0;
+    }
+
+    private static int effectivePower(Action action) {
+        int power = power();
+        if (power == 0 || action == null) return power;
+        int override = strength(action);
+        return override == 0 ? power : override;
     }
 
     public static int density() {
@@ -124,7 +159,7 @@ public final class Haptics {
 
     public static int choice(Action action) {
         int value = HeartGramPrefs.prefs().getInt(action.key, FOLLOW);
-        return value >= FOLLOW && value <= OFF ? value : FOLLOW;
+        return value >= FOLLOW && value <= SPIN ? value : FOLLOW;
     }
 
     public static void select(Action action, int value) {
@@ -135,23 +170,37 @@ public final class Haptics {
         } else if (value == FOLLOW) {
             editor.remove(action.key);
         } else {
-            if (value < SOFT || value > OFF) return;
+            if (value < SOFT || value > SPIN) return;
             editor.putInt(action.key, value);
         }
+        editor.apply();
+    }
+
+    public static void setAction(Action action, int pattern, int strength) {
+        if (pattern < FOLLOW || pattern > SPIN || strength < 0 || strength > FAINT) return;
+        SharedPreferences.Editor editor = HeartGramPrefs.prefs().edit();
+        if (pattern == FOLLOW) editor.remove(action.key);
+        else editor.putInt(action.key, pattern);
+        if (strength == 0) editor.remove(action.powerKey);
+        else editor.putInt(action.powerKey, strength);
         editor.apply();
     }
 
     public static void resetStyles() {
         SharedPreferences.Editor editor = HeartGramPrefs.prefs().edit().remove(PROFILE).remove(POWER).remove(DENSITY);
         for (Group group : Group.values()) editor.remove(group.key);
-        for (Action action : Action.values()) editor.remove(action.key);
+        for (Action action : Action.values()) editor.remove(action.key).remove(action.powerKey);
         editor.apply();
     }
 
     private static int style(Action action) {
         if (!groupEnabled(action.group)) return OFF;
-        int value = choice(action);
-        return value == FOLLOW ? profile() : value;
+        return resolve(action, choice(action));
+    }
+
+    // Preserve a restored phone-specific choice even if the current device needs the default profile.
+    public static int resolve(Action action, int value) {
+        return value == FOLLOW || value > OFF && !supportsPattern(action, value) ? profile() : value;
     }
 
     public static void tap(View view, Action action) {
@@ -163,13 +212,20 @@ public final class Haptics {
     }
 
     public static void change(View view, Action action, boolean on) {
-        if (enabled()) emit(view, action.kind, style(action), on, false);
+        if (enabled()) emit(view, action.kind, style(action), on, false, effectivePower(action));
     }
 
     public static void sample(View view, Action action) {
         if (!enabled()) return;
         // An explicit preview is distinct from selecting a menu item moments earlier.
-        emit(view, action == null ? Kind.CONFIRM : action.kind, action == null ? profile() : style(action), true, true);
+        emit(view, action == null ? Kind.CONFIRM : action.kind, action == null ? profile() : style(action), true, true, effectivePower(action));
+    }
+
+    public static void sampleChoice(View view, Action action, int choice, int strength) {
+        if (!enabled() || !groupEnabled(action.group) || choice < FOLLOW || choice > SPIN) return;
+        int power = power();
+        if (power != 0 && strength > 0 && strength <= FAINT) power = strength;
+        emit(view, action.kind, resolve(action, choice), true, true, power);
     }
 
     /** Existing actions retain their normal feedback until the custom profile is enabled. */
@@ -182,7 +238,7 @@ public final class Haptics {
         if (!enabled()) {
             return flags == 0 ? view.performHapticFeedback(original) : view.performHapticFeedback(original, flags);
         }
-        return emit(view, action.kind, style(action), true, false);
+        return emit(view, action.kind, style(action), true, false, effectivePower(action));
     }
 
     /** Replaces raw 200 ms form-error vibrations, including when Android feedback is disabled. */
@@ -198,17 +254,19 @@ public final class Haptics {
 
     private static long lastPulse = -100;
 
-    private static boolean emit(View view, Kind kind, int profile, boolean on, boolean sample) {
+    private static boolean emit(View view, Kind kind, int profile, boolean on, boolean sample, int power) {
         if (profile == OFF || view == null || NekoConfig.disableVibration.Bool()
                 || !view.isHapticFeedbackEnabled()) return false;
         long now = SystemClock.uptimeMillis();
         // Nested click and gesture callbacks for a single physical press can land in the same frame.
         if (!sample && now >= lastPulse && now - lastPulse < 28) return false;
         if (!on && kind == Kind.TOGGLE) kind = Kind.RELEASE;
-        int power = power();
         boolean performed = power != 0 && Build.VERSION.SDK_INT >= 31
                 && TouchEffects.play(view, kind, profile, power);
-        if (!performed) performed = view.performHapticFeedback(systemEffect(kind, profile));
+        if (!performed) {
+            int fallback = power == FAINT ? SOFT : profile > OFF ? profile() : profile;
+            performed = view.performHapticFeedback(systemEffect(kind, fallback));
+        }
         if (performed) lastPulse = now;
         return performed;
     }
@@ -241,10 +299,58 @@ public final class Haptics {
         };
     }
 
+    /** One edge pulse per touch, including its inertial scroll. Never arm on a layout or scrollTo. */
+    public static final class ScrollEdges {
+        private long downTime = Long.MIN_VALUE;
+        private int lastX, lastY;
+        private boolean armed;
+
+        public void start(long time) {
+            if (downTime == time) return;
+            downTime = time;
+            lastX = lastY = 0;
+            armed = enabled() && style(Action.BOUNDARY) != OFF;
+        }
+
+        public void cancel() {
+            armed = false;
+        }
+
+        public void step(View view, int dx, int dy, int remainderX, int remainderY) {
+            if (!armed) return;
+            if (dx != 0 || dy != 0) {
+                lastX = dx;
+                lastY = dy;
+            }
+            // Only leftover distance after a nested parent has consumed its part counts.
+            // A list shorter than its viewport cannot scroll in either direction.
+            if ((remainderY != 0 && (dy != 0 || view.canScrollVertically(-Integer.signum(remainderY))))
+                    || (remainderX != 0 && (dx != 0 || view.canScrollHorizontally(-Integer.signum(remainderX))))) {
+                pulse(view);
+            }
+        }
+
+        public void finish(View view) {
+            if (!armed) return;
+            // A slow drag may land exactly at an end without any unconsumed distance.
+            if ((lastY != 0 && !view.canScrollVertically(Integer.signum(lastY)) && view.canScrollVertically(-Integer.signum(lastY)))
+                    || (lastX != 0 && !view.canScrollHorizontally(Integer.signum(lastX)) && view.canScrollHorizontally(-Integer.signum(lastX)))) {
+                pulse(view);
+            }
+            cancel();
+        }
+
+        public void pulse(View view) {
+            if (!armed) return;
+            cancel();
+            tap(view, Action.BOUNDARY);
+        }
+    }
+
     /** Owned by the touched view, never fed from playback or a programmatic setProgress. */
     public static final class Drag {
         private final Action action;
-        private int profile, steps, last, frequency;
+        private int profile, steps, last, frequency, power;
         private long lastTime;
         private boolean ticked;
 
@@ -253,6 +359,7 @@ public final class Haptics {
         public void start(float progress, int intervals) {
             profile = enabled() ? style(action) : OFF;
             if (profile == OFF) return;
+            power = effectivePower(action);
             frequency = density();
             int limit = frequency == 1 ? 16 : frequency == 3 ? 48 : 32;
             steps = intervals <= 0 ? limit : Math.min(intervals, limit);
@@ -267,7 +374,7 @@ public final class Haptics {
         }
 
         public void move(View view, float progress) {
-            if (profile == OFF || steps == 0) return;
+            if (profile == OFF || steps == 0 || !enabled() || !groupEnabled(action.group)) return;
             int next = position(progress);
             if (next == last) return;
             last = next;
@@ -275,14 +382,14 @@ public final class Haptics {
             boolean edge = next == 0 || next == steps;
             long interval = edge ? 30 : frequency == 1 ? 85 : frequency == 3 ? 42 : 55;
             if (ticked && now - lastTime < interval) return;
-            emit(view, edge ? Kind.EDGE : Kind.TICK, profile, true, false);
+            emit(view, edge ? Kind.EDGE : Kind.TICK, profile, true, false, power);
             ticked = true;
             lastTime = now;
         }
 
         public void end(View view, float progress) {
-            if (profile != OFF && steps != 0) {
-                if (!ticked) emit(view, Kind.EDGE, profile, true, false);
+            if (profile != OFF && steps != 0 && enabled() && groupEnabled(action.group)) {
+                if (!ticked) emit(view, Kind.EDGE, profile, true, false, power);
                 else move(view, progress);
             }
             cancel();

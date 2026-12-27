@@ -109,7 +109,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         LinearLayout panel = column(context);
         panel.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
         panel.setPadding(dp(12), dp(4), dp(12), dp(6));
-        preview = new MessageBackgroundPreview(context, getResourceProvider(), original);
+        preview = new MessageBackgroundPreview(context, getResourceProvider(), original, currentAccount);
         panel.addView(preview, MATCH_PARENT, dp(120));
         LinearLayout strip = new LinearLayout(context);
         strip.setBaselineAligned(false);

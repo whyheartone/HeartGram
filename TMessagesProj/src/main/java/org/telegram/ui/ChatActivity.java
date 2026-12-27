@@ -13933,9 +13933,7 @@ public class ChatActivity extends BaseFragment implements
         final BlurredBackgroundDrawableViewFactory factory =
                 new BlurredBackgroundDrawableViewFactory(viewPositionWatcher, origin, source);
         if (origin.isAttachedToWindow() && origin.getWidth() > 0 && origin.getHeight() > 0) {
-            ScrimOptions.makeGlobalBlurBitmaps(origin, (backdrop, options) -> {
-                // Only the lifted-message path needs the full-screen dim layer.
-                if (backdrop != null && backdrop != options) backdrop.recycle();
+            ScrimOptions.makeMenuBlurBitmap(origin, options -> {
                 if (options == null || options.isRecycled()) return;
                 source.setBitmap(options);
                 Blur3Utils.checkBitmapSourceMatrixScale(source, origin);
@@ -35551,7 +35549,7 @@ public class ChatActivity extends BaseFragment implements
             final boolean showSponsorInfo = !suggestEdit && !isEphemeral && selectedObject != null && selectedObject.isSponsored() && (selectedObject.sponsoredInfo != null || selectedObject.sponsoredAdditionalInfo != null || selectedObject.sponsoredUrl != null && !selectedObject.sponsoredUrl.startsWith("https://" + getMessagesController().linkPrefix));
             final boolean isReactionsAvailableFinal = !suggestEdit && isReactionsAvailable;
 
-            int flags = 0;
+            int flags = ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_MESSAGE_MENU;
             if (isReactionsViewAvailable || showMessageSeen || showSponsorInfo || options.contains(OPTION_REPLY) || options.contains(OPTION_COPY) || options.contains(OPTION_COPY_PHOTO) || options.contains(OPTION_FORWARD) || options.contains(nkbtn_translate) || options.contains(nkbtn_detail) || options.contains(app.exteraless.plugins.menus.MenuInjector.MESSAGE_PLUGINS_OPTION)) {
                 flags |= ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK;
             }
@@ -36353,6 +36351,9 @@ public class ChatActivity extends BaseFragment implements
                 }
                 scrimPopupWindowItems = new ActionBarMenuSubItem[items.size()];
                 final boolean hasGroupedIcons = GroupedIconsView.useGroupedIcons();
+                // A lazy submenu must refer to the object this popup was opened for.
+                final MessageObject menuMessage = selectedObject;
+                final MessageObject.GroupedMessages menuGroup = selectedObjectGroup;
                 scrimPopupRedItem = null;
                 for (int a = 0, N = items.size(); a < N; a++) {
                     final Integer option = options.get(a);
@@ -36598,66 +36599,53 @@ public class ChatActivity extends BaseFragment implements
                         }
                         return r > 0;
                     });
-                    if (option == OPTION_REPLY && this.lastMessageMenuStatus.allowReplyPm) {
-                        var replyPopupWrapper = new ReplyPopupWrapper(this, popupLayout.getSwipeBack(), this::processSelectedOption, getResourceProvider());
-                        int swipeBackIndex = popupLayout.addViewToSwipeBack(replyPopupWrapper.windowLayout);
-                        cell.setOnLongClickListener(view -> {
-                            popupLayout.getSwipeBack().openForeground(swipeBackIndex);
-                            return true;
-                        });
+                    if (option == OPTION_REPLY && lastMessageMenuStatus.allowReplyPm) {
+                        cell.setOnLongClickListener(popupLayout.deferPage(() -> new ReplyPopupWrapper(
+                                this, popupLayout.getSwipeBack(), this::processSelectedOption, getResourceProvider()).windowLayout));
                     }
-                    if (option == OPTION_COPY || option == OPTION_COPY_PHOTO) {
-                        var isPrivate = !selectedObject.isSponsored() && chatMode != MODE_SCHEDULED && currentUser != null && selectedObject.getDialogId() != mergeDialogId;
-                        var copyPopupWrapper = new CopyPopupWrapper(this, selectedObject, option, isPrivate, popupLayout.getSwipeBack(), this::processSelectedOption, getResourceProvider());
-                        int swipeBackIndex = popupLayout.addViewToSwipeBack(copyPopupWrapper.windowLayout);
-                        cell.setOnLongClickListener(view -> {
-                            popupLayout.getSwipeBack().openForeground(swipeBackIndex);
-                            return true;
-                        });
+                    if (menuMessage != null && (option == OPTION_COPY || option == OPTION_COPY_PHOTO)) {
+                        boolean isPrivate = !menuMessage.isSponsored() && chatMode != MODE_SCHEDULED
+                                && currentUser != null && menuMessage.getDialogId() != mergeDialogId;
+                        cell.setOnLongClickListener(popupLayout.deferPage(() -> new CopyPopupWrapper(
+                                this, menuMessage, option, isPrivate, popupLayout.getSwipeBack(),
+                                this::processSelectedOption, getResourceProvider()).windowLayout));
                     }
-                    if (option == OPTION_FORWARD) {
-                        var forwardPopupWrapper = new ForwardPopupWrapper(this, selectedObject, selectedObjectGroup, popupLayout.getSwipeBack(), this::processSelectedOption, getResourceProvider());
-                        int swipeBackIndex = popupLayout.addViewToSwipeBack(forwardPopupWrapper.windowLayout);
-                        cell.setOnLongClickListener(view -> {
-                            popupLayout.getSwipeBack().openForeground(swipeBackIndex);
-                            return true;
-                        });
+                    if (option == OPTION_FORWARD && menuMessage != null) {
+                        cell.setOnLongClickListener(popupLayout.deferPage(() -> new ForwardPopupWrapper(
+                                this, menuMessage, menuGroup, popupLayout.getSwipeBack(),
+                                this::processSelectedOption, getResourceProvider()).windowLayout));
                     }
                     if (option == app.exteraless.plugins.menus.MenuInjector.MESSAGE_PLUGINS_OPTION) {
-                        android.widget.LinearLayout pluginPage = app.exteraless.plugins.menus.MenuInjector
-                                .createMessagePluginsMenu(popupLayout.getSwipeBack(), this::closeMenu, getResourceProvider());
-                        int swipeBackIndex = popupLayout.addViewToSwipeBack(pluginPage);
+                        var pluginPage = app.exteraless.plugins.menus.MenuInjector
+                                .messagePluginsPage(popupLayout.getSwipeBack(), this::closeMenu, getResourceProvider());
                         cell.setRightIcon(R.drawable.msg_arrowright);
-                        cell.setOnClickListener(v1 -> popupLayout.getSwipeBack().openForeground(swipeBackIndex));
+                        cell.setOnClickListener(popupLayout.deferPage(pluginPage));
                         cell.setOnLongClickListener(v1 -> {
                             closeMenu();
                             presentFragment(new app.exteraless.plugins.ui.PluginsActivity());
                             return true;
                         });
                     }
-                    if (option == nkbtn_detail && selectedObject != null) {
-                        var detailsPopupWrapper = new MessageDetailsPopupWrapper(this, popupLayout.getSwipeBack(), selectedObject, themeDelegate) {
-                            @Override
-                            public void closeMenu() {
-                                ChatActivity.this.closeMenu();
-                            }
+                    if (option == nkbtn_detail && menuMessage != null) {
+                        cell.setRightIcon(R.drawable.msg_arrowright, popupLayout.deferPage(() ->
+                                new MessageDetailsPopupWrapper(this, popupLayout.getSwipeBack(), menuMessage, themeDelegate) {
+                                    @Override
+                                    public void closeMenu() {
+                                        ChatActivity.this.closeMenu();
+                                    }
 
-                            @Override
-                            public void copy(String text) {
-                                AndroidUtilities.addToClipboard(text);
-                                BulletinFactory.of(ChatActivity.this).createCopyBulletin(LocaleController.getString(R.string.TextCopied)).show();
-                            }
-                        };
-                        int swipeBackIndex = popupLayout.addViewToSwipeBack(detailsPopupWrapper.swipeBack);
-                        cell.setRightIcon(R.drawable.msg_arrowright, v12 -> popupLayout.getSwipeBack().openForeground(swipeBackIndex));
+                                    @Override
+                                    public void copy(String text) {
+                                        AndroidUtilities.addToClipboard(text);
+                                        BulletinFactory.of(ChatActivity.this).createCopyBulletin(LocaleController.getString(R.string.TextCopied)).show();
+                                    }
+                                }.swipeBack));
                     }
                     if (option == nkbtn_translate && !NaConfig.INSTANCE.getShowTranslateMessageLLM().Bool()) {
                         MessageObject msg = getMessageForTranslate();
-                        boolean isRichMessage = msg != null && msg.isRich();
-                        if (msg != null && !isRichMessage && !msg.isTranslated()) {
-                            var translatePopupWrapper = new TranslatePopupWrapper(this, popupLayout.getSwipeBack(), this::processSelectedOption, getResourceProvider());
-                            int swipeBackIndex = popupLayout.addViewToSwipeBack(translatePopupWrapper.windowLayout);
-                            cell.setRightIcon(R.drawable.msg_arrowright, v12 -> popupLayout.getSwipeBack().openForeground(swipeBackIndex));
+                        if (msg != null && !msg.isRich() && !msg.isTranslated()) {
+                            cell.setRightIcon(R.drawable.msg_arrowright, popupLayout.deferPage(() -> new TranslatePopupWrapper(
+                                    this, popupLayout.getSwipeBack(), this::processSelectedOption, getResourceProvider()).windowLayout));
                         }
                     }
                 }

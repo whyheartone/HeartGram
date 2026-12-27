@@ -270,10 +270,11 @@ public final class MenuInjector {
         }
     }
 
-    public static android.widget.LinearLayout createMessagePluginsMenu(PopupSwipeBackLayout swipeBackLayout, Runnable closeMenu,
-                                                Theme.ResourcesProvider resourcesProvider) {
+    /** Hold this message's context in its popup, not the next value of the global selection. */
+    public static java.util.function.Supplier<android.widget.LinearLayout> messagePluginsPage(
+            PopupSwipeBackLayout swipeBackLayout, Runnable closeMenu, Theme.ResourcesProvider resourcesProvider) {
         Map<String, Object> contextData = messageMenuContext != null ? messageMenuContext : new HashMap<>();
-        return new PluginsMenuWrapper(swipeBackLayout, MenuItemRecord.MenuType.MESSAGE_CONTEXT_MENU,
+        return () -> new PluginsMenuWrapper(swipeBackLayout, MenuItemRecord.MenuType.MESSAGE_CONTEXT_MENU,
                 contextData, resourcesProvider) {
             @Override
             public void closeMenu() {

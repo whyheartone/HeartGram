@@ -100,13 +100,7 @@ public final class HeartGramSupportSheet {
         titleLp.topMargin = dp(2);
         root.addView(title, titleLp);
 
-        if (badgeNumber > 0) {
-            TextView number = text(context, LocaleController.formatString(R.string.HGBadgeNumber, badgeNumber),
-                    14, true, Theme.getColor(Theme.key_dialogTextGray2), Gravity.CENTER);
-            LinearLayout.LayoutParams numberLp = new LinearLayout.LayoutParams(-1, -2);
-            numberLp.topMargin = dp(4);
-            root.addView(number, numberLp);
-        }
+        if (badgeNumber > 0) HeartGramBadgeSheet.addNumber(root, badgeNumber, fragment.getResourceProvider());
 
         TextView about = text(context, tr("Донат идёт на развитие клиента. Тем, кто поддержал, выдаётся уникальный значок рядом с именем.",
                 "Donations go to the client's development. Supporters get a unique badge next to your name."),
@@ -264,7 +258,7 @@ public final class HeartGramSupportSheet {
             root.addView(edit, new LinearLayout.LayoutParams(-1, -2));
         }
 
-        android.widget.ScrollView scroll = new android.widget.ScrollView(context);
+        app.heartgram.HapticScrollView scroll = new app.heartgram.HapticScrollView(context);
         scroll.addView(root);
         sheet.setCustomView(scroll);
         fragment.showDialog(sheet);
@@ -373,8 +367,7 @@ public final class HeartGramSupportSheet {
     }
 
     private static TextView text(Context context, CharSequence value, int sp, boolean bold, int color, int gravity) {
-        TextView tv = new TextView(context);
-        tv.setText(value);
+        TextView tv = new org.telegram.ui.Components.EmojiTextView(context);
         tv.setTextSize(sp);
         tv.setTextColor(color);
         tv.setIncludeFontPadding(false);
@@ -383,6 +376,7 @@ public final class HeartGramSupportSheet {
         if (bold) {
             tv.setTypeface(AndroidUtilities.bold());
         }
+        tv.setText(value);
         return tv;
     }
 

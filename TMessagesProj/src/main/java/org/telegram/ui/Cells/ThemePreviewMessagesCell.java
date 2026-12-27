@@ -88,20 +88,25 @@ public class ThemePreviewMessagesCell extends LinearLayout {
     }
 
     public ThemePreviewMessagesCell(Context context, INavigationLayout layout, int type, long dialogId, Theme.ResourcesProvider resourcesProvider) {
-        this(context, layout, type, dialogId, resourcesProvider, null, null);
+        this(context, layout, type, dialogId, resourcesProvider, UserConfig.selectedAccount, null, null);
     }
 
     public ThemePreviewMessagesCell(Context context, INavigationLayout layout, Theme.ResourcesProvider resourcesProvider,
                                     CharSequence incoming, CharSequence outgoing) {
-        this(context, layout, TYPE_FONT, 0, resourcesProvider, incoming, outgoing);
+        this(context, layout, resourcesProvider, UserConfig.selectedAccount, incoming, outgoing);
+    }
+
+    public ThemePreviewMessagesCell(Context context, INavigationLayout layout, Theme.ResourcesProvider resourcesProvider,
+                                    int account, CharSequence incoming, CharSequence outgoing) {
+        this(context, layout, TYPE_FONT, 0, resourcesProvider, account, incoming, outgoing);
     }
 
     @SuppressLint("ClickableViewAccessibility")
     private ThemePreviewMessagesCell(Context context, INavigationLayout layout, int type, long dialogId,
-                                     Theme.ResourcesProvider resourcesProvider, CharSequence incoming, CharSequence outgoing) {
+                                     Theme.ResourcesProvider resourcesProvider, int currentAccount,
+                                     CharSequence incoming, CharSequence outgoing) {
         super(context);
         this.type = type;
-        int currentAccount = UserConfig.selectedAccount;
         parentLayout = layout;
 
         setWillNotDraw(false);

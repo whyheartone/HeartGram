@@ -15,7 +15,11 @@ import app.heartgram.HeartGramPrefs;
 import android.widget.FrameLayout;
 
 import org.telegram.messenger.LocaleController;
-import org.telegram.messenger.R;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.UserConfig;
+import app.heartgram.tiles.PreviewFolders;
+import tw.nekomimi.nekogram.helpers.TypefaceHelper;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.FilterTabsView;
 import org.telegram.ui.Components.LayoutHelper;
@@ -33,12 +37,14 @@ import xyz.nextalone.nagram.NaConfig;
  * reflected here without maintaining a second approximation.
  */
 @SuppressLint("ViewConstructor")
-public class FoldersPreviewCell extends FrameLayout {
+public class FoldersPreviewCell extends FrameLayout implements NotificationCenter.NotificationCenterDelegate {
 
-    public static final int TAB_ALL = 0;
-    public static final int TAB_GROUPS = 1;
-    public static final int TAB_BOTS = 2;
-    public static final int TAB_CHANNELS = 3;
+    private final int account;
+    private final PreviewFolders pages;
+    private boolean filtersChanged;
+    private boolean updatePosted;
+    private boolean wasAttached;
+    private final Runnable reload = () -> refreshData();
 
     private final Theme.ResourcesProvider resourcesProvider;
     private final FilterTabsView tabsView;
@@ -47,7 +53,7 @@ public class FoldersPreviewCell extends FrameLayout {
     private final TextView title;
     private final IntConsumer pageChanged;
     private int renderedStyle = -1;
-    private int selected = TAB_ALL;
+    private int selected;
 
     private int renderedTitleType = Integer.MIN_VALUE;
 
@@ -56,12 +62,18 @@ public class FoldersPreviewCell extends FrameLayout {
     }
 
     public FoldersPreviewCell(Context context, Theme.ResourcesProvider resourcesProvider) {
-        this(context, resourcesProvider, null);
+        this(context, resourcesProvider, UserConfig.selectedAccount);
     }
 
-    /** The optional listener switches a local list of sample rows, never a real chat page. */
-    public FoldersPreviewCell(Context context, Theme.ResourcesProvider resourcesProvider, IntConsumer pageChanged) {
+    public FoldersPreviewCell(Context context, Theme.ResourcesProvider provider, int account) {
+        this(context, provider, account, new PreviewFolders(account), null);
+    }
+
+    public FoldersPreviewCell(Context context, Theme.ResourcesProvider resourcesProvider, int account,
+                              PreviewFolders pages, IntConsumer pageChanged) {
         super(context);
+        this.account = account;
+        this.pages = pages;
         this.pageChanged = pageChanged;
         this.resourcesProvider = resourcesProvider;
         setWillNotDraw(false);
@@ -105,12 +117,7 @@ public class FoldersPreviewCell extends FrameLayout {
                 if (NaConfig.INSTANCE.getIgnoreUnreadCount().Int() == NekoConfig.DIALOG_FILTER_EXCLUDE_ALL) {
                     return 0;
                 }
-                return switch (tabId) {
-                    case TAB_ALL -> 15;
-                    case TAB_GROUPS -> 3;
-                    case TAB_CHANNELS -> 12;
-                    default -> 0;
-                };
+                return pages.count(tabId);
             }
 
             @Override
@@ -177,35 +184,70 @@ public class FoldersPreviewCell extends FrameLayout {
     }
 
     private void updateTitle() {
-        int label = switch (selected) {
-            case TAB_GROUPS -> R.string.FilterGroups;
-            case TAB_BOTS -> R.string.FilterBots;
-            case TAB_CHANNELS -> R.string.FilterChannels;
-            default -> 0;
-        };
-        title.setText(AppearanceConfig.folderNameAsTitle() && label != 0
-                ? LocaleController.getString(label) : "HeartGram");
+        title.setText(AppearanceConfig.folderNameAsTitle() && !pages.isAll(selected)
+                ? pages.name(selected) : TypefaceHelper.getTitleText(account));
     }
 
     private void rebuildTabs(boolean animated) {
         renderedTitleType = NekoConfig.tabsTitleType.Int();
         tabsView.showAllChatsTab = !NekoConfig.hideAllTab.Bool();
-        // Keep the selected folder across style changes and counter updates.
-        if (selected == TAB_ALL && !tabsView.showAllChatsTab) tabsView.resetTabId();
+        int stable = tabsView.getTabsCount() > 0 ? tabsView.getCurrentTabStableId() : -1;
+        tabsView.resetTabId();
         tabsView.removeTabs();
-
-        if (tabsView.showAllChatsTab) {
-            tabsView.addTab(TAB_ALL, TAB_ALL, LocaleController.getString(R.string.FilterAllChats),
-                    "\uD83D\uDCAC", null, false, true, false);
+        int first = -1;
+        for (int i = 0; i < pages.size(); i++) {
+            boolean all = pages.isAll(i);
+            if (all && !tabsView.showAllChatsTab) continue;
+            MessagesController.DialogFilter filter = pages.filter(i);
+            boolean locked = filter != null && filter.locked;
+            if (!locked && first == -1) first = pages.stableId(i);
+            if (locked && stable == pages.stableId(i)) stable = -1;
+            tabsView.addTab(i, pages.stableId(i), pages.name(i), pages.icon(i),
+                    filter == null ? null : filter.entities, filter != null && filter.title_noanimate, all, locked);
         }
-        tabsView.addTab(TAB_GROUPS, TAB_GROUPS, LocaleController.getString(R.string.FilterGroups),
-                "\uD83D\uDC65", null, false, false, false);
-        tabsView.addTab(TAB_BOTS, TAB_BOTS, LocaleController.getString(R.string.FilterBots),
-                "\uD83E\uDD16", null, false, false, false);
-        tabsView.addTab(TAB_CHANNELS, TAB_CHANNELS, LocaleController.getString(R.string.FilterChannels),
-                "\uD83D\uDCE2", null, false, false, false);
+        if (!tabsView.selectTabWithStableId(stable)) tabsView.selectTabWithStableId(first);
         tabsView.finishAddingTabs(animated);
         tabsView.requestLayout();
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        NotificationCenter center = NotificationCenter.getInstance(account);
+        center.addObserver(this, NotificationCenter.dialogFiltersUpdated);
+        center.addObserver(this, NotificationCenter.dialogsNeedReload);
+        if (wasAttached) {
+            filtersChanged = true;
+            refreshData();
+        }
+        wasAttached = true;
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        NotificationCenter center = NotificationCenter.getInstance(account);
+        center.removeObserver(this, NotificationCenter.dialogFiltersUpdated);
+        center.removeObserver(this, NotificationCenter.dialogsNeedReload);
+        removeCallbacks(reload);
+        updatePosted = false;
+        super.onDetachedFromWindow();
+    }
+
+    @Override public void didReceivedNotification(int id, int account, Object... args) {
+        if (this.account != account || !isAttachedToWindow()) return;
+        filtersChanged |= id == NotificationCenter.dialogFiltersUpdated;
+        if (!updatePosted) updatePosted = postDelayed(reload, 160);
+    }
+
+    private void refreshData() {
+        updatePosted = false;
+        if (filtersChanged) {
+            filtersChanged = false;
+            pages.reload();
+            rebuildTabs(false);
+        } else {
+            pages.refreshCategories();
+            tabsView.checkTabsCounter();
+            if (pageChanged != null) pageChanged.accept(selected);
+        }
     }
 
     public void updateAllChatsTabName(boolean animate) {

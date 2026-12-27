@@ -165,7 +165,84 @@ def test_plugin_page_does_not_duplicate_message_controls():
     chat = (JAVA / "org/telegram/ui/ChatActivity.java").read_text()
     assert chat.count("GroupedIconsView.appendActions(") == 1
     assert "appendPluginActions(" not in chat
-    assert "addViewToSwipeBack(pluginPage)" in chat
+    assert "popupLayout.deferPage(pluginPage)" in chat
+
+
+def test_footer_gap_and_lazy_pages(tmp_path):
+    source = (JAVA / "org/telegram/ui/ActionBar/ActionBarPopupWindow.java").read_text(encoding="utf-8")
+    page = source[source.index("        public DeferredPage deferPage"):source.index("        public void setGlassBackgroundFactory")]
+    geometry = source[source.index("        private static int listPlateBottom"):source.index("        private void drawPopupContents")]
+    run_fixture(tmp_path, """
+class Fixture {
+    static class View {
+        interface OnLayoutChangeListener {void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob);}
+        interface OnClickListener {void onClick(View v);}
+        interface OnLongClickListener {boolean onLongClick(View v);}
+        static class Params {int width;}
+        Params params = new Params();
+        OnLayoutChangeListener listener;
+        boolean laidOut;
+        boolean isLaidOut(){return laidOut;}
+        void addOnLayoutChangeListener(OnLayoutChangeListener l){listener=l;}
+        void removeOnLayoutChangeListener(OnLayoutChangeListener l){assert l==listener;listener=null;}
+        Params getLayoutParams(){return params;}
+        void layout(){laidOut=true; if(listener != null)listener.onLayoutChange(this,0,0,320,450,0,0,0,0);}
+    }
+    static class Host {
+        View child;
+        boolean shown;
+        int visits;
+        int getMeasuredWidth(){return 320;}
+        boolean isForegroundOpen(){return shown;}
+        void openForeground(int index){assert index==1 && child.laidOut;shown=true; visits++;}
+        View getChildAt(int index){assert index==1;return child;}
+    }
+    Host swipeBackLayout=new Host();
+    int addViewToSwipeBack(View page){assert swipeBackLayout.child==null;swipeBackLayout.child=page;return 1;}
+    boolean attached=true;
+    boolean isAttachedToWindow(){return attached;}
+""" + page + geometry + """
+    public static void main(String[] args) {
+        Fixture f=new Fixture();
+        int[] constructions={0};
+        var page=f.deferPage(()->{constructions[0]++;return new View();});
+        var host=f.swipeBackLayout;
+        assert constructions[0]==0;
+        f.attached=false;
+        page.onClick(null);
+        assert constructions[0]==0;
+        f.attached=true;
+        page.onClick(null);page.onClick(null);
+        assert constructions[0]==1 && host.child.params.width==320 && !host.shown;
+        host.child.layout();
+        assert host.shown && host.visits==1 && host.child.listener==null;
+        page.onClick(null);
+        assert host.visits==1;
+        host.shown=false;
+        assert page.onLongClick(null);
+        assert host.visits==2 && constructions[0]==1;
+
+        Fixture closing=new Fixture();
+        var delayed=closing.deferPage(View::new);
+        delayed.onClick(null);
+        closing.attached=false;
+        closing.swipeBackLayout.child.layout();
+        assert closing.swipeBackLayout.visits==0;
+        for(int main:new int[]{50,150,480,813}) for(int nested:new int[]{80,110,325,900}) {
+            for(int i=0;i<=100;i++) {
+                float t=i/100f;
+                int visible=Math.round((main+64)*(1-t)+nested*t);
+                int h=listPlateBottom(visible,main,t);
+                assert h<=visible && h>=0;
+                if(t<=.5f) assert h<=main;
+                if(t==0) assert h==main;
+                if(t==1) assert h==nested;
+                assert listPlateBottom(visible,visible,t)==visible;
+            }
+        }
+    }
+}
+""")
 
 
 def test_chat_header_fade_stays_inside_toolbar_and_visible_panels(tmp_path):
@@ -189,6 +266,8 @@ class Fixture {
     }
     static class ChatActivityFadeView {
         int alpha, zone, height, color;
+        boolean useMaterialPhoto;
+        void useChatWallpaper(boolean material){useMaterialPhoto=material;}
         void setFadeTopAlpha(int a){alpha=a;}
         void setFadeZoneTop(int z){zone=z;}
         void setTopFadeColor(int c){color=c;}
@@ -206,10 +285,10 @@ class Fixture {
                 md3=false;
                 bar.visibility=ActionBar.VISIBLE;
                 setupChatTopFade(f,bar,99,visible);
-                assert f.zone==visible && f.height==AndroidUtilities.dp(48) && f.alpha==255;
+                assert f.zone==visible && f.height==AndroidUtilities.dp(48) && f.alpha==255 && !f.useMaterialPhoto;
                 md3=true;
                 setupChatTopFade(f,bar,99,visible);
-                assert f.zone==bar.height+AndroidUtilities.dp(42)+Math.round(.5f*(visible-bar.height));
+                assert f.zone==bar.height+AndroidUtilities.dp(18)+Math.round(.5f*(visible-bar.height)) && f.useMaterialPhoto;
                 assert f.color==99 && f.height==AndroidUtilities.dp(78);
                 bar.visibility=8;
                 setupChatTopFade(f,bar,99,visible);

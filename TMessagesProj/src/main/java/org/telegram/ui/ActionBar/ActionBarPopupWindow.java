@@ -108,6 +108,9 @@ public class ActionBarPopupWindow extends PopupWindow {
         public final static int FLAG_USE_SWIPEBACK = 1;
         public final static int FLAG_SHOWN_FROM_BOTTOM = 2;
         public final static int FLAG_DONT_USE_SCROLLVIEW = 4;
+        public final static int FLAG_MESSAGE_MENU = 8;
+
+        private final boolean messageMenu;
         public boolean updateAnimation;
         public boolean clipChildren;
         public boolean swipeBackGravityRight;
@@ -219,6 +222,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                                           boolean useTiles, boolean separateTiles) {
             super(context);
             this.resourcesProvider = resourcesProvider = Theme.getWindowsProvider(resourcesProvider);
+            messageMenu = (flags & FLAG_MESSAGE_MENU) != 0;
             md3Menus = useTiles;
             noBacking = useTiles && separateTiles;
             if (resId != 0) {
@@ -419,6 +423,15 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         public boolean usesMenuTiles() { return md3Menus; }
+        public boolean isMessageMenu() { return messageMenu; }
+
+        /** Clip the page to the same shape that owns its background. Individual tiles
+         * already own their corners and must not be clipped again as a group. */
+        public int pageCornerRadius() {
+            if (glassBackgroundFactory != null) return dp(app.exteraless.appearance.GlassMenuHelper.PANEL_RADIUS_DP);
+            if (md3Menus) return noBacking ? 0 : dp(22);
+            return dp(12);
+        }
 
         public boolean hasSeparateTiles() {
             return noBacking;
@@ -432,11 +445,55 @@ public class ActionBarPopupWindow extends PopupWindow {
         public int addViewToSwipeBack(View v) {
             View page = !(v instanceof ActionBarPopupWindowLayout) && (md3Menus || inheritedTiles)
                     ? app.heartgram.tiles.ChatTiles.wrapSwipeBackPage(v, resourcesProvider,
-                            inheritsMenuStyle ? inheritedSeparate : noBacking, this::usesMenuTiles)
+                            inheritsMenuStyle ? inheritedSeparate : noBacking, this::usesMenuTiles, messageMenu)
                     : v;
             swipeBackLayout.addView(page, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, shownFromBottom ? Gravity.BOTTOM : Gravity.TOP));
             applyItemsOverrides(page);
             return swipeBackLayout.getChildCount() - 1;
+        }
+
+        /** Defer the whole subtree, including media lookups, until this popup actually
+         * visits the page. A second visit reuses the measured page and its scroll position. */
+        public DeferredPage deferPage(java.util.function.Supplier<? extends View> factory) {
+            return new DeferredPage(factory);
+        }
+
+        public final class DeferredPage implements View.OnClickListener, View.OnLongClickListener, View.OnLayoutChangeListener {
+            private java.util.function.Supplier<? extends View> factory;
+            private int index = -1;
+
+            private DeferredPage(java.util.function.Supplier<? extends View> factory) {
+                this.factory = factory;
+            }
+
+            @Override public boolean onLongClick(View anchor) {
+                onClick(anchor);
+                return true;
+            }
+
+            @Override public void onClick(View anchor) {
+                if (swipeBackLayout == null || !isAttachedToWindow() || swipeBackLayout.isForegroundOpen()) return;
+                if (index >= 0) {
+                    if (swipeBackLayout.getChildAt(index).isLaidOut()) swipeBackLayout.openForeground(index);
+                    return;
+                }
+                View page = factory.get();
+                if (page == null) return;
+                factory = null;
+                final int width = swipeBackLayout.getMeasuredWidth();
+                index = addViewToSwipeBack(page);
+                View child = swipeBackLayout.getChildAt(index);
+                // Do not move the anchored popup when the nested label is wider than it.
+                if (width > 0) child.getLayoutParams().width = width;
+                child.addOnLayoutChangeListener(this);
+            }
+
+            @Override public void onLayoutChange(View page, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                page.removeOnLayoutChangeListener(this);
+                if (r > l && b > t && isAttachedToWindow() && !swipeBackLayout.isForegroundOpen()) {
+                    swipeBackLayout.openForeground(index);
+                }
+            }
         }
 
         public void setGlassBackgroundFactory(@Nullable BlurredBackgroundDrawableViewFactory factory) {
@@ -868,7 +925,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                 setTranslationY(getMeasuredHeight() * (1f - backScaleY));
             }
             final boolean split = backgroundDrawable != null && sectionBreak != null
-                    && (swipeBackLayout == null || swipeBackLayout.transitionProgress == 0)
+                    && (messageMenu || swipeBackLayout == null || swipeBackLayout.transitionProgress == 0)
                     && sectionBreak.getHeight() > 0;
             if (messageGroupMotion && (swipeBackLayout == null || swipeBackLayout.transitionProgress == 0f)) {
                 if (groupX <= 0f || groupY <= 0f) return;
@@ -909,15 +966,25 @@ public class ActionBarPopupWindow extends PopupWindow {
             drawPopupContents(canvas, split, split ? 1f : reactionsEnterProgress);
         }
 
+        // The main page (including its standalone pill) fades out over the first half.
+        // Only then may a taller submenu expand through the old gap. Also works in reverse.
+        private static int listPlateBottom(int visibleHeight, int listBottom, float progress) {
+            int main = Math.max(0, Math.min(visibleHeight, listBottom));
+            if (progress <= .5f) return main;
+            return main + Math.round((visibleHeight - main) * Math.min(1f, 2f * progress - 1f));
+        }
+
         private void drawPopupContents(Canvas canvas, boolean split, float reactionsEnterProgress) {
             // The action row paints its own background. Limit the list plate to its
             // real rows, including when a second, internal gap or a scroll is present.
             final int scroll = scrollView == null ? 0 : scrollView.getScrollY();
             final int limit = split ? getPaddingTop() + sectionBreak.getTop() + bgPaddings.bottom - scroll
                     : getVisibleHeight();
-            final int plateBottom = Math.min(getVisibleHeight(), limit);
-            if (backgroundDrawable != null && !actionsOnly && plateBottom > bgPaddings.top) {
-                int gapStartY = this.gapStartY;
+            final float progress = messageMenu && swipeBackLayout != null ? swipeBackLayout.transitionProgress : 0f;
+            final boolean nested = progress >= .5f;
+            final int plateBottom = listPlateBottom(getVisibleHeight(), limit, progress);
+            if (backgroundDrawable != null && (!actionsOnly || nested) && plateBottom > bgPaddings.top) {
+                int gapStartY = nested ? -1000000 : this.gapStartY;
                 int start = gapStartY - scroll;
                 int end = gapEndY - scroll;
                 boolean hasGap = false;
@@ -927,7 +994,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                         break;
                     }
                 }
-                if (hasGap && gapStartY == -1000000 && md3Menus) {
+                if (nested || hasGap && gapStartY == -1000000 && md3Menus) {
                     // у MD3-меню группы разделены просто зазором, без полосы-разделителя
                     hasGap = false;
                 }
@@ -999,7 +1066,8 @@ public class ActionBarPopupWindow extends PopupWindow {
                         } else {
                             path.rewind();
                         }
-                        path.addRoundRect(AndroidUtilities.rectTmp, dp(12), dp(12), Path.Direction.CW);
+                        int radius = pageCornerRadius();
+                        path.addRoundRect(AndroidUtilities.rectTmp, radius, radius, Path.Direction.CW);
                         canvas.clipPath(path);
                         for (int i = 0; i < linearLayout.getChildCount(); i++) {
                             if (linearLayout.getChildAt(i) instanceof GapView && linearLayout.getChildAt(i).getVisibility() == View.VISIBLE) {
@@ -1025,7 +1093,12 @@ public class ActionBarPopupWindow extends PopupWindow {
                     canvas.restoreToCount(saveCount);
                 }
             }
-            if (backgroundDrawable != null && reactionsEnterProgress != 1f) {
+            if (nested && split && plateBottom < getVisibleHeight()) {
+                final int save = canvas.save();
+                canvas.clipRect(0, 0, getMeasuredWidth(), Math.max(0, plateBottom - bgPaddings.bottom));
+                super.dispatchDraw(canvas);
+                canvas.restoreToCount(save);
+            } else if (backgroundDrawable != null && reactionsEnterProgress != 1f) {
                 canvas.saveLayerAlpha((float) AndroidUtilities.rectTmp2.left, (float) AndroidUtilities.rectTmp2.top, AndroidUtilities.rectTmp2.right, AndroidUtilities.rectTmp2.bottom, (int) (255 * reactionsEnterProgress), Canvas.ALL_SAVE_FLAG);
                 float scale = 0.5f + reactionsEnterProgress * 0.5f;
                 canvas.scale(scale, scale, AndroidUtilities.rectTmp2.right, AndroidUtilities.rectTmp2.top);

@@ -351,7 +351,7 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             View view = null;
             if (viewType == TYPE_PREVIEW) {
-                view = new TilesPreviewView(mContext, getResourceProvider());
+                view = new TilesPreviewView(mContext, getResourceProvider(), currentAccount);
             } else if (viewType == TYPE_SLIDER_RADIUS) {
                 AvatarCornersSeekBar bar = new AvatarCornersSeekBar(mContext, v -> {
                     HeartGramPrefs.prefs().edit().putInt("tiles_radius", v).apply();

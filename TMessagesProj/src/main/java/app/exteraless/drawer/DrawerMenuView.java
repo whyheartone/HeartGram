@@ -9,7 +9,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
+import app.heartgram.HapticScrollView;
 
 import java.util.List;
 
@@ -24,7 +24,7 @@ import org.telegram.ui.Components.LayoutHelper;
  *
  * Сверху — градиент затухания высотой 16dp, он рисуется только когда список прокручен.
  */
-public class DrawerMenuView extends ScrollView {
+public class DrawerMenuView extends HapticScrollView {
 
     /** Ровно 1 физический пиксель. */
     private static final float DIVIDER_HEIGHT_DP = 1.0f / AndroidUtilities.density;
@@ -92,6 +92,7 @@ public class DrawerMenuView extends ScrollView {
                 final DrawerMenuItemView itemView = new DrawerMenuItemView(getContext());
                 itemView.setMenuItem(id, currentAccount, DrawerIconSet.icon(iconSeason, id, info.iconRes()), info.text());
                 itemView.setOnClickListener(v -> {
+                    app.heartgram.Haptics.tap(v, app.heartgram.Haptics.Action.MENU_ITEM);
                     if (onItemClick != null) {
                         onItemClick.run();
                     }

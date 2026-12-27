@@ -61,6 +61,8 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
     private Typeface builtIn;
     private RecyclerListView list;
     private SectionsScrollView pageScroll;
+    private ChatPreviewSource.Line[] conversation;
+    private boolean showTypeSpecimen;
 
     @Override protected RecyclerListView getListViewForSimpleGlass() { return list; }
     @Override protected SectionsScrollView getScrollViewForSimpleGlass() { return pageScroll; }
@@ -252,7 +254,7 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
         style(incoming, link, new TypefaceSpan(null, 0, Theme.key_chat_messageLinkIn, getResourceProvider()));
         style(incoming, link, new UnderlineSpan());
         ThemePreviewMessagesCell chat = new ThemePreviewMessagesCell(getParentActivity(), parentLayout,
-                getResourceProvider(), incoming, outgoing);
+                getResourceProvider(), currentAccount, incoming, outgoing);
         GradientDrawable background = new GradientDrawable();
         background.setColor(color(Theme.key_windowBackgroundWhite));
         background.setCornerRadius(dp(22));
@@ -260,6 +262,50 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
         chat.setClipToOutline(true);
         chat.setTag(RecyclerListView.TAG_NOT_SECTION);
         body.addView(chat);
+        TextView swap = text("", 14, Theme.key_windowBackgroundWhiteBlueText, AndroidUtilities.bold());
+        swap.setTag(RecyclerListView.TAG_NOT_SECTION);
+        swap.setGravity(Gravity.CENTER);
+        swap.setMinHeight(dp(44));
+        swap.setPadding(dp(8), dp(6), dp(8), dp(6));
+        swap.setBackground(Theme.createSelectorDrawable(color(Theme.key_listSelector)));
+        swap.setVisibility(View.GONE);
+        body.addView(swap, -1, -2);
+        // Keep a typography specimen available even if the cached lines contain no numbers or emphasis.
+        Runnable render = () -> {
+            if (conversation == null) return;
+            int now = (int) (System.currentTimeMillis() / 1000L);
+            for (int i = 0; i < 2; i++) {
+                ChatPreviewSource.Line line = conversation[i];
+                SpannableString value;
+                if (showTypeSpecimen) {
+                    value = i == 0 ? incoming : outgoing;
+                } else {
+                    value = new SpannableString(line.text());
+                    value.setSpan(new TypefaceSpan(face), 0, value.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
+                chat.getCells()[i].setMessageObject(ThemePreviewMessagesCell.createTextSample(currentAccount, value,
+                        showTypeSpecimen ? i == 1 : line.outgoing(), showTypeSpecimen ? now - (1 - i) * 60 : line.date()),
+                        null, false, false, false);
+            }
+            chat.requestLayout();
+            SettingsLabel.set(swap, showTypeSpecimen ? tr("Показать переписку", "Show chat messages")
+                    : tr("Проверить начертания и цифры", "Show font styles and digits"));
+            swap.setVisibility(View.VISIBLE);
+        };
+        swap.setOnClickListener(v -> {
+            showTypeSpecimen = !showTypeSpecimen;
+            render.run();
+        });
+        if (conversation != null) {
+            render.run();
+        } else {
+            chat.post(() -> ChatPreviewSource.load(chat, currentAccount, lines -> {
+                int pair = ChatPreviewSource.pair(lines);
+                if (pair < 0 || chat.getParent() != body) return;
+                conversation = new ChatPreviewSource.Line[]{lines.get(pair), lines.get(pair + 1)};
+                render.run();
+            }));
+        }
     }
 
     @Override public void onResume(){

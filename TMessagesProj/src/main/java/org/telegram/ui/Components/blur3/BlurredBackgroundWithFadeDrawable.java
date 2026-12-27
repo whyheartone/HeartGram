@@ -124,26 +124,26 @@ public class BlurredBackgroundWithFadeDrawable extends Drawable implements Theme
         this.ignoreFastWay = ignoreFastWay;
     }
 
-    public void setOverrideFadeColor(int color) {
-        if (overrideFadeColor != color) {
-            overrideFadeColor = color;
-            overrideFadeShader = null;
-        }
+    public boolean setOverrideFadeColor(int color) {
+        if (overrideFadeEnabled && overrideFadeColor == color) return false;
+        overrideFadeColor = color;
+        overrideFadeShader = null;
         overrideFadeEnabled = true;
         invalidateSelf();
+        return true;
     }
 
     private static LinearGradient createOverrideFadeGradient(int color, int height) {
         final float[] alphas = {
             1f, 1f, 1f,
-            0.62f, 0.4f, 0.18f, 0.05f, 0.0f
+            0.8f, 0.5f, 0.18f, 0.05f, 0.0f
         };
         final int[] colors = new int[alphas.length];
         for (int i = 0; i < colors.length; i++) {
             colors[i] = ColorUtils.setAlphaComponent(color, Math.round(alphas[i] * 255));
         }
         return new LinearGradient(0, 0, 0, Math.max(1, height), colors,
-            new float[]{0.0f, 0.5f, 0.65f, 0.75f, 0.84f, 0.92f, 0.97f, 1.0f}, Shader.TileMode.CLAMP);
+            new float[]{0.0f, 0.5f, 0.76f, 0.82f, 0.875f, 0.93f, 0.97f, 1.0f}, Shader.TileMode.CLAMP);
     }
 
     private void drawOverrideFade(Canvas canvas, Rect bounds) {
@@ -186,7 +186,7 @@ public class BlurredBackgroundWithFadeDrawable extends Drawable implements Theme
                 canvas.drawRect(bounds, bitmapPaint);
 
                 overrideFadeShader.setLocalMatrix(matrixTmp);
-                overrideFadePaint.setAlpha(Math.round(alpha * 0.8f));
+                overrideFadePaint.setAlpha(Math.round(alpha * 0.58f));
                 canvas.drawRect(bounds, overrideFadePaint);
                 return;
             }

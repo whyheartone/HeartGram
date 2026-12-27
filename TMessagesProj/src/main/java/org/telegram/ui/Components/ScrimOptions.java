@@ -348,35 +348,22 @@ public class ScrimOptions extends Dialog {
     }
 
     public static void makeGlobalBlurBitmaps(Utilities.Callback2<Bitmap, Bitmap> bitmaps) {
-        AndroidUtilities.makeGlobalBlurBitmap(bitmap -> {
-            if (bitmap == null) return;
-            final ColorMatrix colorMatrixBg = new ColorMatrix();
-            AndroidUtilities.adjustSaturationColorMatrix(colorMatrixBg, Theme.isCurrentThemeDark() ? .04f : +.25f);
-            AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixBg, Theme.isCurrentThemeDark() ? -.04f : -.07f);
-            final Bitmap bitmapBg = AndroidUtilities.applyColorMatrix(bitmap, colorMatrixBg);
-            bitmapBg.setHasAlpha(false);
-
-            final ColorMatrix colorMatrixOptions = new ColorMatrix();
-            colorMatrixOptions.setSaturation(Theme.isCurrentThemeDark() ? 2 : 3);
-            if (!Theme.isCurrentThemeDark()) {
-                AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixOptions, Theme.isCurrentThemeDark() ? -.2f : -.07f);
-            }
-            final Bitmap bitmapOptions = AndroidUtilities.applyColorMatrix(bitmap, colorMatrixOptions);
-            bitmapOptions.setHasAlpha(false);
-
-            bitmap.recycle();
-            bitmaps.run(bitmapBg, bitmapOptions);
-        }, 15);
+        makeGlobalBlurBitmaps(null, bitmaps);
     }
 
     public static void makeGlobalBlurBitmaps(View cutToContainer, Utilities.Callback2<Bitmap, Bitmap> bitmaps) {
-        if (cutToContainer == null) {
-            makeGlobalBlurBitmaps(bitmaps);
-            return;
-        }
+        captureMenu(cutToContainer, true, bitmaps);
+    }
+
+    /** Detached menus do not need a full-screen dim layer. Avoid a second bitmap and color pass. */
+    public static void makeMenuBlurBitmap(View cutToContainer, Utilities.Callback<Bitmap> callback) {
+        captureMenu(cutToContainer, false, (unused, menu) -> callback.run(menu));
+    }
+
+    private static void captureMenu(View cutToContainer, boolean includeBackdrop, Utilities.Callback2<Bitmap, Bitmap> bitmaps) {
         AndroidUtilities.makeGlobalBlurBitmap(bitmap -> {
             if (bitmap == null) return;
-            if (cutToContainer.getWidth() > 0 && cutToContainer.getHeight() > 0) {
+            if (cutToContainer != null && cutToContainer.getWidth() > 0 && cutToContainer.getHeight() > 0) {
                 int[] pos = new int[2];
                 cutToContainer.getLocationOnScreen(pos);
                 final int x = Utilities.clamp((int) ((float) pos[0] / AndroidUtilities.displaySize.x * bitmap.getWidth()), bitmap.getWidth(), 0);
@@ -384,19 +371,26 @@ public class ScrimOptions extends Dialog {
                 final int w = Utilities.clamp((int) ((float) (cutToContainer.getWidth()) / AndroidUtilities.displaySize.x * bitmap.getWidth()), bitmap.getWidth() - x, 0);
                 final int h = Utilities.clamp((int) ((float) (cutToContainer.getHeight()) / (AndroidUtilities.displaySize.y + AndroidUtilities.statusBarHeight + AndroidUtilities.navigationBarHeight) * bitmap.getHeight()), bitmap.getHeight() - y, 0);
                 if ((x != 0 || y != 0 || w != bitmap.getWidth() || h != bitmap.getHeight()) && w > 0 && h > 0) {
-                    bitmap = Bitmap.createBitmap(bitmap, x, y, w, h);
+                    Bitmap full = bitmap;
+                    bitmap = Bitmap.createBitmap(full, x, y, w, h);
+                    if (full != bitmap) full.recycle();
                 }
             }
 
-            final ColorMatrix colorMatrixBg = new ColorMatrix();
-            AndroidUtilities.adjustSaturationColorMatrix(colorMatrixBg, Theme.isCurrentThemeDark() ? .04f : +.25f);
-            AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixBg, Theme.isCurrentThemeDark() ? -.04f : -.07f);
-            final Bitmap bitmapBg = AndroidUtilities.applyColorMatrix(bitmap, colorMatrixBg);
-            bitmapBg.setHasAlpha(false);
-
+            final boolean dark = Theme.isCurrentThemeDark();
+            Bitmap bitmapBg = null;
+            if (includeBackdrop) {
+                final ColorMatrix colorMatrixBg = new ColorMatrix();
+                AndroidUtilities.adjustSaturationColorMatrix(colorMatrixBg, dark ? .04f : +.25f);
+                AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixBg, dark ? -.04f : -.07f);
+                bitmapBg = AndroidUtilities.applyColorMatrix(bitmap, colorMatrixBg);
+                bitmapBg.setHasAlpha(false);
+            }
             final ColorMatrix colorMatrixOptions = new ColorMatrix();
-            colorMatrixOptions.setSaturation(Theme.isCurrentThemeDark() ? 2 : 3);
-            AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixOptions, Theme.isCurrentThemeDark() ? -.2f : -.07f);
+            colorMatrixOptions.setSaturation(dark ? 2 : 3);
+            if (!dark || cutToContainer != null) {
+                AndroidUtilities.adjustBrightnessColorMatrix(colorMatrixOptions, dark ? -.2f : -.07f);
+            }
             final Bitmap bitmapOptions = AndroidUtilities.applyColorMatrix(bitmap, colorMatrixOptions);
             bitmapOptions.setHasAlpha(false);
 

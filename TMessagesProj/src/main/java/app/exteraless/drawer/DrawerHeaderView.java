@@ -92,6 +92,7 @@ public class DrawerHeaderView extends FrameLayout {
     private final android.content.SharedPreferences.OnSharedPreferenceChangeListener onWallpaperChange = (p, key) -> {
         if (key == null || key.startsWith("drawer_wallpaper")) updateWallpaper();
     };
+    private final int previewAccount;
     private boolean showWallpaper = true;
     private float zoom = 1, horizontal = .5f, vertical = .5f;
 
@@ -102,7 +103,8 @@ public class DrawerHeaderView extends FrameLayout {
     }
 
     private void updateWallpaper() {
-        showWallpaper = prefs.getBoolean("drawer_wallpaper", true);
+        // The preview itself is removed when switched off. Keep the last image throughout the exit.
+        showWallpaper = previewAccount >= 0 || prefs.getBoolean("drawer_wallpaper", true);
         zoom = Math.max(100, Math.min(300, prefs.getInt("drawer_wallpaper_zoom", 100))) / 100f;
         horizontal = Math.max(0, Math.min(100, prefs.getInt("drawer_wallpaper_x", 50))) / 100f;
         vertical = Math.max(0, Math.min(100, prefs.getInt("drawer_wallpaper_y", 50))) / 100f;
@@ -146,7 +148,28 @@ public class DrawerHeaderView extends FrameLayout {
     }
 
     public DrawerHeaderView(Context context) {
+        this(context, -1);
+    }
+
+    /** Settings display the same crop, account and area behind the status bar as the drawer. */
+    public static DrawerHeaderView preview(Context context, int account) {
+        DrawerHeaderView header = new DrawerHeaderView(context, account);
+        header.setStatusBarInset(AndroidUtilities.statusBarHeight);
+        header.updateColors();
+        return header;
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        if (previewAccount >= 0) {
+            int width = Math.min(MeasureSpec.getSize(widthSpec), Math.max(1, DrawerContainer.calculateDrawerWidth()));
+            widthSpec = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY);
+        }
+        super.onMeasure(widthSpec, heightSpec);
+    }
+
+    private DrawerHeaderView(Context context, int previewAccount) {
         super(context);
+        this.previewAccount = previewAccount;
         setWillNotDraw(false);
 
         avatarView = new BackupImageView(context);
@@ -155,6 +178,7 @@ public class DrawerHeaderView extends FrameLayout {
         addView(avatarView, LayoutHelper.createFrame(72, 72.0f, Gravity.LEFT | Gravity.TOP, 16.0f, 16.0f, 0.0f, 0.0f));
         avatarView.setOnClickListener(v -> {
             if (onNavigateToProfile != null) {
+                app.heartgram.Haptics.tap(v, app.heartgram.Haptics.Action.OPEN);
                 onNavigateToProfile.run();
             }
         });
@@ -175,6 +199,7 @@ public class DrawerHeaderView extends FrameLayout {
         themeToggleBg.setOnClickListener(v -> {
             resetThemeTogglePressAnimation();
             if (onThemeToggle != null) {
+                app.heartgram.Haptics.tap(v, app.heartgram.Haptics.Action.SWITCH);
                 onThemeToggle.run();
             }
         });
@@ -223,6 +248,7 @@ public class DrawerHeaderView extends FrameLayout {
                 Gravity.LEFT | Gravity.BOTTOM, 0.0f, 0.0f, 0.0f, 10.0f));
         nameBlock.setOnClickListener(v -> {
             if (onChevronClick != null) {
+                app.heartgram.Haptics.tap(v, app.heartgram.Haptics.Action.MENU_ITEM);
                 onChevronClick.run();
             }
         });
@@ -338,7 +364,7 @@ public class DrawerHeaderView extends FrameLayout {
     }
 
     public void updateUserInfo() {
-        final int account = UserConfig.selectedAccount;
+        final int account = previewAccount >= 0 ? previewAccount : UserConfig.selectedAccount;
         final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
         if (user == null) {
             return;
@@ -404,7 +430,7 @@ public class DrawerHeaderView extends FrameLayout {
     /** Три состояния пилюли. */
     public void updateProxyStatus() {
         final boolean proxyEnabled = SharedConfig.isProxyEnabled();
-        final int connectionState = ConnectionsManager.getInstance(UserConfig.selectedAccount).getConnectionState();
+        final int connectionState = ConnectionsManager.getInstance(previewAccount >= 0 ? previewAccount : UserConfig.selectedAccount).getConnectionState();
         final boolean connected = connectionState == ConnectionsManager.ConnectionStateConnected
                 || connectionState == ConnectionsManager.ConnectionStateUpdating;
 

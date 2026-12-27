@@ -19,6 +19,9 @@ class Fixture {
     }
     static class View {
         boolean allowed=true, system=true;
+        boolean up, down, left, right;
+        boolean canScrollVertically(int direction){return direction<0?up:down;}
+        boolean canScrollHorizontally(int direction){return direction<0?left:right;}
         List<Integer> events=new ArrayList<>();
         boolean isHapticFeedbackEnabled(){return allowed;}
         boolean performHapticFeedback(int type,int flags){assert flags==0;return performHapticFeedback(type);}
@@ -53,7 +56,9 @@ class Fixture {
     }
     static class AndroidUtilities { static void vibrateCursor(View view){throw new AssertionError();} }
     static class TouchEffects {
-        static boolean available(){return false;}
+        static boolean hardware;
+        static boolean available(){return hardware;}
+        static boolean supports(int pattern){return hardware;}
         static boolean play(View view, Haptics.Kind kind, int profile, int power){return false;}
     }
     HAPTICS_SOURCE
@@ -74,6 +79,69 @@ class Fixture {
             assert view.events.equals(List.of(3));
             Haptics.setEnabled(true);
             assert Haptics.profile()==Haptics.EXPRESSIVE;
+            TouchEffects.hardware=true;
+            var edge=new Haptics.ScrollEdges();
+            var list=new View();
+            edge.start(1); edge.step(list,0,0,0,9); edge.finish(list);
+            assert list.events.isEmpty(); // short list
+            list.up=true; list.down=true;
+            edge.start(2); edge.step(list,0,4,0,0); edge.finish(list);
+            assert list.events.isEmpty(); // no boundary yet, including parent consumption
+            list.down=false;
+            edge.step(list,0,0,0,12); edge.finish(list);
+            assert list.events.isEmpty(); // programmatic
+            edge.start(3); edge.step(list,0,4,0,8);
+            for (int i=0;i<5;i++){
+                SystemClock.now+=100;
+                edge.start(3); edge.step(list,0,0,0,32);
+            }
+            edge.finish(list);
+            assert list.events.size()==1;
+            list.up=false; list.down=true;
+            edge.start(4); edge.step(list,0,-12,0,0); edge.finish(list);
+            assert list.events.size()==2; // exact end
+            SystemClock.now+=100;
+            list.right=true;
+            edge.start(5); edge.cancel(); edge.step(list,0,0,-33,0);
+            assert list.events.size()==2;
+            edge.start(6); edge.step(list,0,0,-33,0); edge.finish(list);
+            assert list.events.size()==3;
+            Haptics.select(Haptics.Action.BOUNDARY,Haptics.OFF);
+            SystemClock.now+=100;
+            edge.start(7); edge.step(list,0,0,0,-8); edge.finish(list);
+            assert list.events.size()==3;
+            Haptics.select(Haptics.Action.BOUNDARY,Haptics.FOLLOW);
+            var play=Haptics.Action.PLAY;
+            assert Haptics.patternCount()==(sdk>=31?7:0);
+            Haptics.setAction(play,Haptics.SPIN,Haptics.FAINT);
+            assert Haptics.strength(play)==4 && Haptics.effectivePower(play)==4;
+            assert Haptics.effectivePower(seek)==2;
+            Haptics.setAction(play,Haptics.FOLLOW,5);
+            assert Haptics.strength(play)==4;
+            Haptics.setPower(0);
+            assert Haptics.effectivePower(play)==0;
+            Haptics.setPower(Haptics.FAINT);
+            assert Haptics.effectivePower(seek)==4;
+            Haptics.setPower(2);
+            Haptics.setAction(play,Haptics.FOLLOW,0);
+            assert Haptics.strength(play)==0 && !prefs.values.containsKey("haptic_play_strength");
+            Haptics.select(play,Haptics.SPIN);
+            assert Haptics.choice(play)==Haptics.SPIN;
+            assert Haptics.resolve(play,Haptics.SPIN)==(sdk>=31?Haptics.SPIN:Haptics.EXPRESSIVE);
+            assert !Haptics.supportsPattern(seek,Haptics.THUD);
+            assert Haptics.supportsPattern(seek,Haptics.CLICK)==(sdk>=31);
+            Haptics.setPower(0);
+            assert Haptics.patternCount()==0 && Haptics.resolve(play,Haptics.SPIN)==Haptics.EXPRESSIVE;
+            Haptics.setPower(2);
+            Haptics.setEnabled(false);
+            Haptics.sampleChoice(view,play,Haptics.SPIN,Haptics.FAINT);
+            Haptics.setEnabled(true);
+            Haptics.setGroupEnabled(play.group,false);
+            Haptics.sampleChoice(view,play,Haptics.SOFT,0);
+            assert view.events.equals(List.of(3));
+            Haptics.setGroupEnabled(play.group,true);
+            Haptics.select(play,Haptics.FOLLOW);
+            TouchEffects.hardware=false;
             SystemClock.now+=100;
             Haptics.toggle(view,true); SystemClock.now+=100; Haptics.toggle(view,false);
             if(sdk>=34) assert view.events.equals(List.of(3,9,10));
@@ -182,7 +250,7 @@ def test_compositions_support_power_and_system_policy(tmp_path):
     effects = effects[effects.index("final class TouchEffects"):].replace("final class TouchEffects", "static final class TouchEffects", 1)
     effects = effects.replace("@RequiresApi(33)", "")
     haptics = (root / "Haptics.java").read_text(encoding="utf-8")
-    kind = next(line for line in haptics.splitlines() if "enum Kind" in line)
+    kind = "\n".join(line for line in haptics.splitlines() if "enum Kind" in line or "static final int LIGHT_TICK" in line or "static final int FAINT" in line)
     run_fixture(tmp_path, '''
 import java.util.*;
 class Fixture {
@@ -228,11 +296,12 @@ class Fixture {
         final List<Float> scales=new ArrayList<>();
         final List<Integer> atoms=new ArrayList<>();
         static class Composition {
-            static final int PRIMITIVE_TICK=4, PRIMITIVE_CLICK=5;
+            static final int PRIMITIVE_TICK=4, PRIMITIVE_CLICK=5, PRIMITIVE_LOW_TICK=6, PRIMITIVE_THUD=7,
+                    PRIMITIVE_QUICK_RISE=8, PRIMITIVE_QUICK_FALL=9, PRIMITIVE_SPIN=10;
             final VibrationEffect result=new VibrationEffect();
             Composition addPrimitive(int p,float scale){return addPrimitive(p,scale,0);}
             Composition addPrimitive(int p,float scale,int delay){
-                assert p==4||p==5;
+                assert AndroidUtilities.motor.allowed.contains(p): "unsupported primitive "+p;
                 assert scale>0 && scale<=1 && delay>=0 && delay<=60;
                 result.atoms.add(p);
                 result.scales.add(scale);
@@ -249,14 +318,17 @@ class Fixture {
         static Vibrator getVibrator(){return motor;}
     }
     static class Vibrator {
-        boolean both, denied;
+        final Set<Integer> allowed=new HashSet<>();
+        boolean denied;
         int checks, calls;
         VibrationEffect last;
         boolean hasVibrator(){return true;}
-        boolean areAllPrimitivesSupported(int... p) {
-            assert Arrays.equals(p,new int[]{4,5});
+        boolean[] arePrimitivesSupported(int... p) {
+            assert Arrays.equals(p,new int[]{4,6,5,7,8,9,10});
             checks++;
-            return both;
+            boolean[] out=new boolean[p.length];
+            for (int i=0;i<p.length;i++) out[i]=allowed.contains(p[i]);
+            return out;
         }
         void vibrate(VibrationEffect e,Object attr) {
             assert (Build.VERSION.SDK_INT>=33 ? attr instanceof VibrationAttributes : attr instanceof AudioAttributes);
@@ -272,7 +344,7 @@ class Fixture {
         var tap=Haptics.Kind.TOUCH;
         Build.VERSION.SDK_INT=31;
         assert !TouchEffects.play(v,tap,1,1) && m.calls==0;
-        m.both=true;
+        m.allowed.addAll(List.of(4,5));
         TouchEffects.supported=null;
         v.shown=false;
         assert !TouchEffects.play(v,tap,1,1);
@@ -286,20 +358,48 @@ class Fixture {
             Build.VERSION.SDK_INT=sdk;
             for(var k:Haptics.Kind.values()) for(int style=1;style<=3;style++){
                 float prev=0;
-                for(int power=1;power<=3;power++){
+                for(int power:new int[]{Haptics.FAINT,1,2,3}){
                     assert TouchEffects.play(v,k,style,power);
-                    assert m.last.scales.get(0)>prev;
+                    if(power==Haptics.FAINT) assert m.last.atoms.size()==1 && m.last.scales.get(0)<.1f;
+                    else if(power!=1) assert m.last.scales.get(0)>prev;
                     prev=m.last.scales.get(0);
                     cache.add(m.last);
                 }
             }
-            assert cache.size()==9*Haptics.Kind.values().length;
+            assert cache.size()==12*Haptics.Kind.values().length;
         }
         assert m.checks==2;
         assert TouchEffects.play(v,Haptics.Kind.TOGGLE,2,2);
         assert m.last.atoms.equals(List.of(4,5));
         assert TouchEffects.play(v,Haptics.Kind.RELEASE,2,2);
         assert m.last.atoms.equals(List.of(5,4));
+        for(int mask=0;mask<128;mask++){
+            m.allowed.clear();
+            TouchEffects.supported=null;
+            Arrays.fill(TouchEffects.CACHE,null);
+            for (int i=0;i<7;i++) if ((mask&(1<<i))!=0) m.allowed.add(i+4);
+            boolean usable=(mask&7)!=0;
+            assert TouchEffects.available()==usable;
+            for(var k:Haptics.Kind.values()) for(int style=1;style<=3;style++) {
+                assert TouchEffects.play(v,k,style,2)==usable;
+                if (usable) assert m.allowed.containsAll(m.last.atoms);
+                assert TouchEffects.play(v,k,style,Haptics.FAINT)==usable;
+                if (usable) assert m.allowed.containsAll(m.last.atoms) && m.last.atoms.size()==1;
+            }
+            int[] primitives={4,6,5,7,8,9,10};
+            for(int i=0;i<primitives.length;i++){
+                boolean can=usable && m.allowed.contains(primitives[i]);
+                assert TouchEffects.play(v,tap,5+i,3)==can;
+                if (can) assert m.last.atoms.equals(List.of(primitives[i]));
+            }
+        }
+        assert m.checks==130;
+        assert TouchEffects.play(v,Haptics.Kind.TOGGLE,2,2) && m.last.atoms.equals(List.of(8));
+        assert TouchEffects.play(v,Haptics.Kind.RELEASE,2,2) && m.last.atoms.equals(List.of(9));
+        assert TouchEffects.play(v,Haptics.Kind.HOLD,2,2) && m.last.atoms.equals(List.of(7));
+        assert !TouchEffects.play(v,tap,4,3);
+        assert !TouchEffects.play(v,tap,12,3);
+        assert !TouchEffects.play(v,tap,1,0);
         m.denied=true;
         assert !TouchEffects.play(v,tap,1,1) && !TouchEffects.available();
     }

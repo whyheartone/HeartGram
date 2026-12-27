@@ -60,6 +60,7 @@ final class MessageMenuPreview extends FrameLayout {
     private Bitmap source;
     private int panelColor;
     private int sampleAccount = -1;
+    private java.util.List<ChatPreviewSource.Line> localLines;
     private final ChatMessageCell[] samples = new ChatMessageCell[7];
     private final FrameLayout backdrop;
     private MessageMenuStyle previewStyle;
@@ -149,11 +150,41 @@ final class MessageMenuPreview extends FrameLayout {
         }
     }
 
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        requestLines();
+    }
+
+    private void requestLines() {
+        int account = sampleAccount;
+        if (account < 0 || localLines != null || !isAttachedToWindow()) return;
+        ChatPreviewSource.load(this, account, lines -> {
+            if (sampleAccount != account || localLines != null) return;
+            localLines = lines;
+            // Keep the popup, its gesture targets and the in-flight reveal intact.
+            for (int i = 0; i < samples.length; i++) {
+                ChatMessageCell cell = samples[i];
+                if (cell == null) continue;
+                if (i >= lines.size()) {
+                    cell.setVisibility(GONE);
+                    continue;
+                }
+                ChatPreviewSource.Line line = lines.get(i);
+                cell.setMessageObject(ThemePreviewMessagesCell.createTextSample(
+                        account, line.text(), line.outgoing(), line.date()), null, false, false, false);
+            }
+            sourceGlass.setBitmap(null);
+            requestLayout();
+        });
+    }
+
     void refresh(int account) {
         scene.removeAllViews();
         if (sampleAccount != account) {
             java.util.Arrays.fill(samples, null);
+            localLines = null;
             sampleAccount = account;
+            requestLines();
         }
         MessageMenuStyle style = previewStyle = MessageMenuStyle.current();
         boolean elevate = MessageMenuStyle.elevated();
@@ -386,7 +417,7 @@ final class MessageMenuPreview extends FrameLayout {
         super.onLayout(changed, l, t, r, b);
         int width = backdrop.getWidth(), height = backdrop.getHeight();
         if (!capture || width == 0 || height == 0 || (!changed && sourceGlass.getBitmap() != null)) return;
-        // Only sample the preview. Never capture the settings page or a real conversation.
+        // Only sample this local stack. Never capture a chat window or the settings page.
         Bitmap sample = Bitmap.createBitmap(Math.max(1, width / 8), Math.max(1, height / 8), Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(sample);
         canvas.scale((float) sample.getWidth() / width, (float) sample.getHeight() / height);
@@ -394,8 +425,7 @@ final class MessageMenuPreview extends FrameLayout {
         if (Build.VERSION.SDK_INT < 26 || source == null || source.getConfig() != Bitmap.Config.HARDWARE) {
             backdrop.draw(canvas);
         } else {
-            // Software Canvas cannot sample a HARDWARE wallpaper. Keep the synthetic
-            // message bubbles as the source, not a featureless flat gray rectangle.
+            // Software Canvas cannot sample a HARDWARE wallpaper. Keep the preview bubbles.
             conversation.draw(canvas);
         }
         Utilities.stackBlurBitmap(sample, 6);
@@ -435,12 +465,15 @@ final class MessageMenuPreview extends FrameLayout {
     }
 
     private void bubble(LinearLayout parent, int index, boolean out, String text, int minutesAgo) {
+        if (localLines != null && index >= localLines.size()) return;
         var cell = samples[index];
         // Keep one inert local cell per line. Menu toggles must not repeatedly construct a
         // chat's image receivers or approximate its selected font, time and status glyphs.
-        if (cell == null || !android.text.TextUtils.equals(cell.getMessageObject().messageText, text)) {
-            var sample = ThemePreviewMessagesCell.createTextSample(sampleAccount, text, out,
-                    (int) (System.currentTimeMillis() / 1000L) - minutesAgo * 60);
+        if (cell == null) {
+            var line = localLines == null ? null : localLines.get(index);
+            var sample = line == null ? ThemePreviewMessagesCell.createTextSample(sampleAccount, text, out,
+                    (int) (System.currentTimeMillis() / 1000L) - minutesAgo * 60)
+                    : ThemePreviewMessagesCell.createTextSample(sampleAccount, line.text(), line.outgoing(), line.date());
             cell = new ChatMessageCell(getContext(), sampleAccount, false, null, resources) {
                 @Override public int getParentWidth() {
                     return parentWidth > 0 ? parentWidth : super.getParentWidth();
@@ -448,7 +481,7 @@ final class MessageMenuPreview extends FrameLayout {
                 @Override protected void onMeasure(int w, int h) {
                     int width = MeasureSpec.getSize(w);
                     if (width > 0) {
-                        sample.setEmbeddedSampleWidth(width);
+                        getMessageObject().setEmbeddedSampleWidth(width);
                         setParentViewSize(width, getParent() instanceof android.view.View v ? v.getHeight() : 0);
                     }
                     super.onMeasure(w, h);

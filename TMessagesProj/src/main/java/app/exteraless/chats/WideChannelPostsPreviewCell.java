@@ -26,7 +26,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
-import org.telegram.messenger.UserConfig;
+import app.heartgram.settings.ChatPreviewSource;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -68,13 +68,13 @@ public class WideChannelPostsPreviewCell extends FrameLayout {
         shadowDrawable = Theme.getThemedDrawable(context, R.drawable.greydivider_bottom,
                 Theme.getColor(Theme.key_windowBackgroundGrayShadow, resourcesProvider));
 
-        messageObject = createMessage(ChatsConfig.wideChannelPosts.Bool());
+        messageObject = createMessage(fragment.getCurrentAccount(), ChatsConfig.wideChannelPosts.Bool());
         cell = createCell(context, messageObject);
         addView(cell);
     }
 
     private ChatMessageCell createCell(Context context, MessageObject messageObject) {
-        ChatMessageCell cell = new ChatMessageCell(context, UserConfig.selectedAccount, false, null, resourcesProvider) {
+        ChatMessageCell cell = new ChatMessageCell(context, messageObject.currentAccount, false, null, resourcesProvider) {
             @Override
             public int getParentWidth() {
                 int width = WideChannelPostsPreviewCell.this.previewContentWidth;
@@ -95,28 +95,31 @@ public class WideChannelPostsPreviewCell extends FrameLayout {
         return cell;
     }
 
-    private PreviewMessageObject createMessage(boolean wide) {
-        int account = UserConfig.selectedAccount;
-        int date = (int) (System.currentTimeMillis() / 1000) - 3600;
+    private PreviewMessageObject createMessage(int account, boolean wide) {
+        TLRPC.Message post = ChatPreviewSource.channelPost(account);
+        int date = post == null ? (int) (System.currentTimeMillis() / 1000) - 3600 : post.date;
 
         TLRPC.TL_message message = new TLRPC.TL_message();
         message.date = date;
         message.dialog_id = -1;
-        message.flags = TLRPC.MESSAGE_FLAG_HAS_FROM_ID
-                | TLRPC.MESSAGE_FLAG_HAS_VIEWS
-                | TLRPC.MESSAGE_FLAG_REPLY;
+        message.flags = TLRPC.MESSAGE_FLAG_HAS_FROM_ID | TLRPC.MESSAGE_FLAG_HAS_VIEWS;
         message.id = 1;
-        message.message = getString(R.string.OEChatsWideChannelPostsPreviewText);
+        message.message = post == null ? getString(R.string.OEChatsWideChannelPostsPreviewText) : post.message;
         message.media = new TLRPC.TL_messageMediaEmpty();
-        message.reply_to = new TLRPC.TL_messageReplyHeader();
-        message.reply_to.flags |= 16;
-        message.reply_to.reply_to_msg_id = 10;
-        message.views = 1240;
-        message.forwards = 18;
-        message.replies = new TLRPC.TL_messageReplies();
-        message.replies.comments = true;
-        message.replies.channel_id = 2;
-        message.replies.replies = 3;
+        message.views = post == null ? 1240 : post.views;
+        message.forwards = post == null ? 18 : post.forwards;
+        if (post == null) {
+            message.flags |= TLRPC.MESSAGE_FLAG_REPLY;
+            message.reply_to = new TLRPC.TL_messageReplyHeader();
+            message.reply_to.flags |= 16;
+            message.reply_to.reply_to_msg_id = 10;
+        }
+        if (post == null || post.replies != null && post.replies.comments) {
+            message.replies = new TLRPC.TL_messageReplies();
+            message.replies.comments = true;
+            message.replies.channel_id = 2;
+            message.replies.replies = post == null ? 3 : post.replies.replies;
+        }
 
         message.from_id = new TLRPC.TL_peerChannel();
         message.from_id.channel_id = 1;
@@ -126,8 +129,10 @@ public class WideChannelPostsPreviewCell extends FrameLayout {
         message.post = true;
 
         PreviewMessageObject messageObject = new PreviewMessageObject(account, message, wide);
-        messageObject.customReplyName = getString(R.string.OEChatsChannelPosts);
-        messageObject.replyMessageObject = createReplyMessage(account, date);
+        if (post == null) {
+            messageObject.customReplyName = getString(R.string.OEChatsChannelPosts);
+            messageObject.replyMessageObject = createReplyMessage(account, date);
+        }
         messageObject.viewsReloaded = true;
         messageObject.resetLayout();
         return messageObject;

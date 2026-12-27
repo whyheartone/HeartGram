@@ -99,6 +99,8 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
 
     private UniversalRecyclerView listView;
     private ActionBarMenuItem resetItem;
+    private UItem intensityItem;
+    private final ArrayList<UItem> wallpaperItems = new ArrayList<>();
 
     private final ArrayList<Integer> stableDividerIds = new ArrayList<>();
     private int nextDividerId = DIVIDER_ID_BASE;
@@ -119,7 +121,17 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
         final FrameLayout contentView = new FrameLayout(context);
         contentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
 
+        intensityItem = null;
+        wallpaperItems.clear();
         listView = new UniversalRecyclerView(this, this::fillItems, this::onItemClick, this::onItemLongClick);
+        var animator = listView.getItemAnimator();
+        if (!org.telegram.messenger.SharedConfig.animationsEnabled()) {
+            listView.setItemAnimator(null);
+        } else if (animator != null) {
+            animator.setRemoveDuration(105);
+            animator.setAddDuration(155);
+            animator.setMoveDuration(200);
+        }
         listView.setSettingsSections(false);
         listView.adapter.setApplyBackground(false);
         listView.allowReorder(true);
@@ -174,7 +186,8 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
         items.add(UItem.asShadow(getString(R.string.OEBackAnimationInfo)));
 
         if (android.os.Build.VERSION.SDK_INT >= 34) {
-            items.add(UItem.asCustom(ID_PREDICTIVE_INTENSITY, createIntensitySlider()));
+            if (intensityItem == null) intensityItem = UItem.asCustom(ID_PREDICTIVE_INTENSITY, createIntensitySlider());
+            items.add(intensityItem);
             items.add(UItem.asShadow(getString(R.string.OEPredictiveBackInfo)));
         }
 
@@ -209,15 +222,8 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
             boolean wallpaper = app.heartgram.HeartGramPrefs.prefs().getBoolean("drawer_wallpaper", true);
             items.add(UItem.asCheck(ID_WALLPAPER, app.heartgram.HeartGramLabels.tr("Обои в боковом меню", "Drawer wallpaper")).setChecked(wallpaper));
             if (wallpaper) {
-                UItem preview = UItem.asCustom(ID_WALLPAPER_PREVIEW, wallpaperPreview());
-                preview.intValue = LayoutHelper.WRAP_CONTENT;
-                items.add(preview);
-                items.add(UItem.asCustom(ID_HEIGHT, wallpaperSlider("height", 150, 280, 160, "Высота шапки", "Header height", " dp")));
-                items.add(UItem.asCustom(ID_ZOOM, wallpaperSlider("zoom", 100, 300, 100, "Приближение", "Zoom", "%")));
-                items.add(UItem.asCustom(ID_X, wallpaperSlider("x", 0, 100, 50, "По горизонтали", "Horizontal position", "%")));
-                items.add(UItem.asCustom(ID_Y, wallpaperSlider("y", 0, 100, 50, "По вертикали", "Vertical position", "%")));
-                items.add(UItem.asButton(ID_RESET_WALLPAPER, R.drawable.msg_reset,
-                        app.heartgram.HeartGramLabels.tr("Сбросить настройки обоев", "Reset wallpaper adjustments")));
+                if (wallpaperItems.isEmpty()) createWallpaperRows();
+                items.addAll(wallpaperItems);
             }
         }
         items.add(UItem.asShadow(getString(R.string.OENavigationDrawerInfo)));
@@ -284,6 +290,20 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
         return UItem.asButton(id, DrawerIconSet.icon(id, info.iconRes()), info.text());
     }
 
+    // A custom UItem is identified by its view instance. Keep these across drawer edits, including
+    // reorder and icon changes, so DiffUtil never replaces the header or a slider under a finger.
+    private void createWallpaperRows() {
+        UItem preview = UItem.asCustom(ID_WALLPAPER_PREVIEW, wallpaperPreview());
+        preview.intValue = LayoutHelper.WRAP_CONTENT;
+        wallpaperItems.add(preview);
+        wallpaperItems.add(UItem.asCustom(ID_HEIGHT, wallpaperSlider("height", 150, 280, 160, "Высота шапки", "Header height", " dp")));
+        wallpaperItems.add(UItem.asCustom(ID_ZOOM, wallpaperSlider("zoom", 100, 300, 100, "Приближение", "Zoom", "%")));
+        wallpaperItems.add(UItem.asCustom(ID_X, wallpaperSlider("x", 0, 100, 50, "По горизонтали", "Horizontal position", "%")));
+        wallpaperItems.add(UItem.asCustom(ID_Y, wallpaperSlider("y", 0, 100, 50, "По вертикали", "Vertical position", "%")));
+        wallpaperItems.add(UItem.asButton(ID_RESET_WALLPAPER, R.drawable.msg_reset,
+                app.heartgram.HeartGramLabels.tr("Сбросить настройки обоев", "Reset wallpaper adjustments")));
+    }
+
     private View wallpaperPreview() {
         // Use the drawer's actual image crop and preference listener. The preview
         // does not expose profile, proxy or theme actions to touches or accessibility.
@@ -292,9 +312,8 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
         };
         frame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         frame.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-        var header = new app.exteraless.drawer.DrawerHeaderView(getContext());
-        header.updateColors();
-        frame.addView(header, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 160));
+        var header = app.exteraless.drawer.DrawerHeaderView.preview(getContext(), currentAccount);
+        frame.addView(header, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 160, android.view.Gravity.CENTER_HORIZONTAL));
         return frame;
     }
 
@@ -386,13 +405,15 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
             showChoice(view, tabletModes(),
                     NekoConfig.tabletMode.Int(), which -> {
                         NekoConfig.tabletMode.setConfigInt(which);
-                        update();
+                        setChoiceValue(item, tabletModes()[which]);
                     });
             return;
         }
         if (id == ID_BOTTOM_NAVIGATION_BAR) {
             showChoice(view, bottomNavigationModes(),
                     MainTabsLayout.getBottomNavigationMode(), which -> {
+                        if (which == MainTabsLayout.getBottomNavigationMode()) return;
+                        item.textValue = bottomNavigationModes()[which];
                         MainTabsLayout.setBottomNavigationMode(which);
                         if (which == MainTabsLayout.BOTTOM_NAVIGATION_MODE_FLOATING) {
                             AppearanceConfig.newNavigationBarStyle.setConfigBool(false);
@@ -411,7 +432,7 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
             showChoice(view, backAnimations(),
                     NaConfig.INSTANCE.getBackAnimationStyle().Int(), which -> {
                         NaConfig.INSTANCE.getBackAnimationStyle().setConfigInt(which);
-                        update();
+                        setChoiceValue(item, backAnimations()[which]);
                     });
             return;
         }
@@ -431,8 +452,9 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
         }
         if (id == ID_WALLPAPER) {
             var prefs = app.heartgram.HeartGramPrefs.prefs();
-            prefs.edit().putBoolean("drawer_wallpaper", !prefs.getBoolean("drawer_wallpaper", true)).apply();
-            update();
+            boolean show = !prefs.getBoolean("drawer_wallpaper", true);
+            prefs.edit().putBoolean("drawer_wallpaper", show).apply();
+            toggleDrawerRows(position, view, show);
             return;
         }
         if (id == ID_DRAWER_ICONS) {
@@ -456,8 +478,7 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
             if (getParentActivity() instanceof LaunchActivity launchActivity) {
                 launchActivity.syncDrawerContainerEnabled();
             }
-            getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
-            update();
+            toggleDrawerRows(position, view, AppearanceConfig.navigationDrawer());
             if (getParentLayout() != null) {
                 getParentLayout().rebuildFragments(0);
             }
@@ -465,25 +486,28 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
         }
         if (id == ID_IMMERSIVE) {
             AppearanceConfig.immersiveDrawerAnimation.setConfigBool(!AppearanceConfig.immersiveDrawerAnimation());
-            update();
+            setChecked(item, view, AppearanceConfig.immersiveDrawerAnimation());
             return;
         }
         if (id == ID_HIDE_TAB_TITLES || id == ID_HIDE_CONTACTS_TAB
                 || id == ID_HIDE_CALLS_TAB || id == ID_HIDE_PROFILE_TAB) {
-            toggleMainTab(mainTabConfig(id));
+            ConfigItem tab = mainTabConfig(id);
+            tab.setConfigBool(!tab.Bool());
+            setChecked(item, view, tab.Bool());
+            if (getParentLayout() != null) getParentLayout().rebuildFragments(0);
             return;
         }
         if (id == ID_TELEGRAM_NEWS_TAB) {
             ConfigItem news = AppearanceConfig.showTelegramNewsTab;
             news.setConfigBool(!news.Bool());
+            setChecked(item, view, news.Bool());
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.telegramNewsTabVisibleToggled);
-            update();
             return;
         }
         if (id == ID_ALWAYS_DOWNLOADS) {
             ConfigItem downloads = NaConfig.INSTANCE.getAlwaysShowDownloadIcon();
             downloads.setConfigBool(!downloads.Bool());
-            update();
+            setChecked(item, view, downloads.Bool());
             getNotificationCenter().postNotificationName(NotificationCenter.onDownloadingFilesChanged);
             return;
         }
@@ -603,7 +627,6 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
             }
         }
         updateResetButtonVisibility(true);
-        getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
     }
 
     private void update() {
@@ -620,7 +643,9 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
         final int current = clamp(selected, choices.length);
         for (int i = 0; i < choices.length; i++) {
             final int choice = i;
-            popup.addChecked(i == current, choices[i], () -> onSelected.run(choice));
+            popup.addChecked(i == current, choices[i], () -> {
+                if (choice != current) onSelected.run(choice);
+            });
         }
         popup.show();
     }
@@ -636,12 +661,32 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
         return NaConfig.INSTANCE.getMainTabsHideProfile();
     }
 
-    private void toggleMainTab(ConfigItem item) {
-        item.setConfigBool(!item.Bool());
-        update();
-        if (getParentLayout() != null) {
-            getParentLayout().rebuildFragments(0);
+    private void setChecked(UItem item, View view, boolean checked) {
+        item.setChecked(checked);
+        if (view instanceof org.telegram.ui.Cells.TextCheckCell cell) {
+            cell.setChecked(checked);
         }
+    }
+
+    private void setChoiceValue(UItem item, CharSequence label) {
+        if (listView == null || android.text.TextUtils.equals(item.textValue, label)) return;
+        int position = listView.findPositionByItemId(item.id);
+        if (position < 0) return;
+        listView.adapter.getItem(position).textValue = label;
+        listView.adapter.notifyItemChanged(position, Boolean.TRUE);
+    }
+
+    /** These two switches insert/remove a single contiguous block immediately below the switch.
+     * Refresh the adapter's reorder bounds but leave all unrelated holders and their animations alone. */
+    private void toggleDrawerRows(int position, View view, boolean checked) {
+        UniversalAdapter adapter = listView.adapter;
+        int before = adapter.getItemCount();
+        adapter.updateWithoutNotify();
+        int delta = adapter.getItemCount() - before;
+        if (delta > 0) adapter.notifyItemRangeInserted(position + 1, delta);
+        if (delta < 0) adapter.notifyItemRangeRemoved(position + 1, -delta);
+        setChecked(adapter.getItem(position), view, checked);
+        if (view instanceof org.telegram.ui.Cells.TextCheckCell cell) cell.setDivider(checked);
     }
 
     private boolean hasBottomTabs() {

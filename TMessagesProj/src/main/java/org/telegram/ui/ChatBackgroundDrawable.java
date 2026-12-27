@@ -272,6 +272,11 @@ public class ChatBackgroundDrawable extends Drawable {
         }
     }
 
+    /** The header should follow the full photo as soon as the receiver replaces its thumbnail. */
+    public Drawable getHeaderPhoto() {
+        return motionBackgroundDrawable == null ? imageReceiver.getDrawable() : null;
+    }
+
     public Drawable getDrawable(boolean prioritizeThumb) {
         if (motionBackgroundDrawable != null) {
             return motionBackgroundDrawable;

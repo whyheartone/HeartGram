@@ -840,12 +840,13 @@ public class AvatarDrawable extends Drawable {
     private void drawBackgroundShape(Canvas canvas, int size, float scale, Paint paint) {
         final float half = size / 2.0f;
         int radius = roundRadius;
-        if (radius <= 0 && !app.exteraless.appearance.AppearanceConfig.avatarCornersDefault()) {
-            radius = app.exteraless.appearance.AppearanceConfig.getAvatarCorners(size);
-        }
         if (radius <= 0) {
-            canvas.drawCircle(half, half, half * scale, paint);
-            return;
+            if (app.exteraless.appearance.AppearanceConfig.avatarCornersDefault()) {
+                canvas.drawCircle(half, half, half * scale, paint);
+                return;
+            }
+            // Zero is a valid user-selected square, including for avatars made of initials.
+            radius = app.exteraless.appearance.AppearanceConfig.getAvatarCorners(size);
         }
         final float inset = half * (1f - scale);
         AndroidUtilities.rectTmp.set(inset, inset, size - inset, size - inset);

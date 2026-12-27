@@ -150,7 +150,7 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(f"package {key.rpartition('.')[0]};\n" + body)
         files.append(dest)
-    classes = sorted(set(re.findall(r'new (\w+Activity)\(', route)) - {"OpenExteraChatsActivity", "NekoTranslatorSettingsActivity", "ThemeActivity"})
+    classes = sorted(set(re.findall(r'new (\w+Activity)\(', route)) - {"OpenExteraChatsActivity", "NekoTranslatorSettingsActivity", "ThemeActivity", "HapticsActivity"})
     fragments = "\n".join(f"static class {name} extends BaseNekoSettingsActivity {{}}" for name in classes)
     destinations = {"inlineResults": "InlineResultsActivity", "media": "OpenExteraChatsActivity:media", "chats": "OpenExteraChatsActivity:chats",
                     "appearance": "OpenExteraAppearanceActivity", "general": "OpenExteraGeneralActivity",
@@ -183,6 +183,9 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
           }
           static class BaseNekoXSettingsActivity extends BaseNekoSettingsActivity {
             void importToRow(String k,String v,Runnable r){throw new AssertionError();}
+          }
+          static class HapticsActivity extends BaseNekoSettingsActivity {
+              static HapticsActivity forRow(String key) {return new HapticsActivity();}
           }
           static class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {}
           static class OpenExteraChatsActivity extends BaseNekoSettingsActivity {

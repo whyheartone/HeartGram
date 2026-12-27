@@ -72,7 +72,6 @@ public class DrawerAccountPickerView extends FrameLayout {
 
     private static final int COLOR_KEY_BACKGROUND = Theme.key_windowBackgroundGray;
     private static final int COLOR_KEY_SELECTOR = Theme.key_listSelector;
-    private static final int COLOR_KEY_SURFACE = Theme.key_windowBackgroundWhite;
     private static final int COLOR_KEY_TEXT = Theme.key_windowBackgroundWhiteBlackText;
     private static final int COLOR_KEY_STATUS = Theme.key_profile_verifiedBackground;
     private static final int COLOR_KEY_ACCENT = Theme.key_featuredStickers_addButton;
@@ -94,7 +93,11 @@ public class DrawerAccountPickerView extends FrameLayout {
     private final Paint topGradientPaint = new Paint();
     private final Paint bottomGradientPaint = new Paint();
     private final RectF bgRect = new RectF();
-    private final float cornerRadius = AndroidUtilities.dp(16.0f);
+    private float cornerRadius;
+    private static final int SIDE_DP = 10;
+    private static final int GAP_DP = 8;
+    private int cardColor;
+    private boolean addAccountShown;
 
     private LinearGradient topGradient;
     private LinearGradient bottomGradient;
@@ -109,6 +112,7 @@ public class DrawerAccountPickerView extends FrameLayout {
 
     public DrawerAccountPickerView(Context context) {
         super(context);
+        readCardStyle();
         expanded = MessagesController.getGlobalMainSettings().getBoolean("accountsShown", true);
 
         clipMaskPaint.setStyle(Paint.Style.FILL);
@@ -120,10 +124,15 @@ public class DrawerAccountPickerView extends FrameLayout {
         clipWrapper = new FrameLayout(context) {
             @Override
             protected void dispatchDraw(Canvas canvas) {
-                bgPaint.setColor(Theme.getColor(COLOR_KEY_BACKGROUND));
+                bgPaint.setColor(cardColor);
                 bgRect.set(0.0f, 0.0f, getWidth(), getHeight());
                 canvas.drawRoundRect(bgRect, cornerRadius, cornerRadius, bgPaint);
 
+                // Most account lists fit. The outline already clips their corners.
+                if (!recyclerView.canScrollVertically(-1) && !recyclerView.canScrollVertically(1)) {
+                    super.dispatchDraw(canvas);
+                    return;
+                }
                 final int save = canvas.saveLayer(0.0f, 0.0f, getWidth(), getHeight(), null);
                 super.dispatchDraw(canvas);
 
@@ -159,9 +168,9 @@ public class DrawerAccountPickerView extends FrameLayout {
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 final int maxHeight = getMaxListHeight();
                 final int width = MeasureSpec.getSize(widthMeasureSpec);
-                measureChildren(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-                        MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.EXACTLY));
                 if (currentAnimatedHeight >= 0) {
+                    measureChildren(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                            MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.EXACTLY));
                     setMeasuredDimension(width, currentAnimatedHeight);
                     return;
                 }
@@ -179,12 +188,16 @@ public class DrawerAccountPickerView extends FrameLayout {
             }
         });
         clipWrapper.setClipToOutline(true);
-        addView(clipWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0.0f, Gravity.TOP, 12.0f, 0.0f, 12.0f, 0.0f));
+        addView(clipWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                Gravity.TOP, SIDE_DP, 0, SIDE_DP, 0));
 
         adapter = new AccountAdapter();
         recyclerView = new RecyclerView(context);
         recyclerView.setLayoutManager(new LinearLayoutManager(context));
         recyclerView.setAdapter(adapter);
+        if (recyclerView.getItemAnimator() instanceof androidx.recyclerview.widget.SimpleItemAnimator animator) {
+            animator.setSupportsChangeAnimations(false);
+        }
         final int listPadding = AndroidUtilities.dp(4.0f);
         recyclerView.setPadding(listPadding, listPadding, listPadding, listPadding);
         recyclerView.setClipToPadding(false);
@@ -276,17 +289,21 @@ public class DrawerAccountPickerView extends FrameLayout {
             return;
         }
         loadAccounts();
-        setVisibility(View.VISIBLE);
-        final ViewGroup.LayoutParams lp = clipWrapper.getLayoutParams();
-        lp.height = LayoutHelper.WRAP_CONTENT;
-        clipWrapper.setLayoutParams(lp);
+        setPadding(0, AndroidUtilities.dp(GAP_DP), 0, 0);
     }
 
-    /** exteraGram: высота списка = 48dp * min(itemCount, 5.5) + 4dp сверху и снизу. */
+    private void readCardStyle() {
+        boolean tiles = app.heartgram.tiles.ChatTiles.enabled();
+        cornerRadius = AndroidUtilities.dp(tiles ? app.heartgram.tiles.ChatTiles.radius() : 16);
+        cardColor = tiles ? app.heartgram.tiles.ChatTiles.tileColor() : Theme.getColor(COLOR_KEY_BACKGROUND);
+    }
+
     private int getMaxListHeight() {
-        final int itemCount = adapter.getItemCount();
-        return (int) ((AndroidUtilities.dp(48.0f) * (itemCount <= 6 ? itemCount : 5.5f))
-                + (AndroidUtilities.dp(4.0f) * 2));
+        int count = adapter.getItemCount();
+        int gap = AndroidUtilities.dp(4);
+        int row = AndroidUtilities.dp(44) + gap;
+        // A single gap between rows, plus padding at both ends.
+        return count <= 6 ? count * row + gap : Math.round(row * 5.5f) + gap;
     }
 
     /** Перетаскиваемая строка рисуется поверх остальных. */
@@ -323,22 +340,32 @@ public class DrawerAccountPickerView extends FrameLayout {
 
     /** Порядок по {@code loginTime}. */
     public void loadAccounts() {
-        accounts.clear();
+        ArrayList<Integer> next = new ArrayList<>();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             if (UserConfig.getInstance(a).isClientActivated() && !PasscodeHelper.isAccountHidden(a)) {
-                accounts.add(a);
+                next.add(a);
             }
         }
-        // Компаратор восстановлен по поведению:
-        // но swapElements меняет местами именно loginTime — сортировка по нему.
-        accounts.sort(Comparator.comparingLong(account -> UserConfig.getInstance(account).loginTime));
+        next.sort(Comparator.comparingLong(account -> UserConfig.getInstance(account).loginTime));
+        boolean add = canAddAccount();
+        readCardStyle();
+        clipWrapper.invalidateOutline();
+        clipWrapper.invalidate();
+        if (accounts.equals(next) && addAccountShown == add) {
+            if (expanded) adapter.notifyItemRangeChanged(0, next.size(), Boolean.TRUE);
+            return;
+        }
+        accounts.clear();
+        accounts.addAll(next);
+        addAccountShown = add;
         adapter.notifyDataSetChanged();
     }
 
     public void updateColors() {
-        bgPaint.setColor(Theme.getColor(COLOR_KEY_BACKGROUND));
-        invalidate();
-        adapter.notifyDataSetChanged();
+        readCardStyle();
+        clipWrapper.invalidateOutline();
+        clipWrapper.invalidate();
+        adapter.notifyItemRangeChanged(0, adapter.getItemCount(), Boolean.TRUE);
     }
 
     public void updateUnreadCounters() {
@@ -351,81 +378,56 @@ public class DrawerAccountPickerView extends FrameLayout {
     }
 
     public void dispose() {
-        if (expandAnimator != null) {
-            expandAnimator.cancel();
-            expandAnimator = null;
-        }
+        // The same drawer can attach again after a configuration change.
+        if (expandAnimator != null) expandAnimator.end();
         draggingItemView = null;
         recyclerView.setChildDrawingOrderCallback(null);
         recyclerView.stopScroll();
     }
 
-    /** 250 мс по высоте. */
     public void setExpanded(boolean expand) {
-        if (expanded == expand) {
-            return;
-        }
+        if (expanded == expand) return;
         expanded = expand;
         MessagesController.getGlobalMainSettings().edit().putBoolean("accountsShown", expand).apply();
+        // Keep the measured list stable during the reveal, including a mid-flight reversal.
+        int start = currentAnimatedHeight >= 0 ? currentAnimatedHeight : (expand ? 0 : clipWrapper.getHeight());
+        if (expandAnimator != null) {
+            expandAnimator.cancel();
+            expandAnimator = null;
+        }
         if (expand) {
             loadAccounts();
             setVisibility(View.VISIBLE);
         }
-        if (expandAnimator != null) {
-            expandAnimator.cancel();
-        }
-        int startHeight = currentAnimatedHeight;
-        if (startHeight < 0) {
-            startHeight = clipWrapper.getLayoutParams().height;
-            if (startHeight < 0) {
-                startHeight = clipWrapper.getHeight();
-            }
-            if (startHeight < 0) {
-                startHeight = expand ? 0 : clipWrapper.getMeasuredHeight();
-            }
-        }
-        currentAnimatedHeight = -1;
-        final View parent = (View) getParent();
-        final int parentWidth = parent != null ? parent.getMeasuredWidth() : getMeasuredWidth();
-        clipWrapper.measure(
-                MeasureSpec.makeMeasureSpec(Math.max(0, parentWidth - AndroidUtilities.dp(24.0f)), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(getMaxListHeight(), MeasureSpec.AT_MOST));
-        final int endHeight = expand ? clipWrapper.getMeasuredHeight() : 0;
-        currentAnimatedHeight = startHeight;
-
-        final ValueAnimator animator = ValueAnimator.ofInt(startHeight, endHeight);
+        final int full = getMaxListHeight();
+        final int end = expand ? full : 0;
+        ValueAnimator animator = ValueAnimator.ofInt(start, end);
         expandAnimator = animator;
-        animator.setDuration(250L);
-        animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
-        animator.addUpdateListener(a -> {
-            currentAnimatedHeight = (int) a.getAnimatedValue();
-            clipWrapper.requestLayout();
-        });
+        animator.setDuration(Math.max(100, Math.round(220f * Math.abs(end - start) / Math.max(1, full))));
+        animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        setRevealHeight(start, full);
+        animator.addUpdateListener(a -> setRevealHeight((int) a.getAnimatedValue(), full));
         animator.addListener(new AnimatorListenerAdapter() {
-            private boolean cancelled;
-
-            @Override
-            public void onAnimationCancel(Animator animation) {
-                cancelled = true;
+            @Override public void onAnimationCancel(Animator animation) {
+                if (expandAnimator == animation) expandAnimator = null;
             }
 
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                if (cancelled || expandAnimator != animation) {
-                    return;
-                }
+            @Override public void onAnimationEnd(Animator animation) {
+                if (expandAnimator != animation) return;
                 expandAnimator = null;
                 currentAnimatedHeight = -1;
-                if (!expanded) {
-                    setVisibility(View.GONE);
-                    return;
-                }
-                final ViewGroup.LayoutParams lp = clipWrapper.getLayoutParams();
-                lp.height = LayoutHelper.WRAP_CONTENT;
-                clipWrapper.setLayoutParams(lp);
+                setPadding(0, expanded ? AndroidUtilities.dp(GAP_DP) : 0, 0, 0);
+                setVisibility(expanded ? View.VISIBLE : View.GONE);
+                clipWrapper.requestLayout();
             }
         });
         animator.start();
+    }
+
+    private void setRevealHeight(int height, int full) {
+        currentAnimatedHeight = height;
+        setPadding(0, Math.round(AndroidUtilities.dp(GAP_DP) * Math.min(1f, height / (float) Math.max(1, full))), 0, 0);
+        clipWrapper.requestLayout();
     }
 
     // ---- добавление аккаунта ----
@@ -488,11 +490,6 @@ public class DrawerAccountPickerView extends FrameLayout {
         return Theme.createRadSelectorDrawable(Theme.getColor(COLOR_KEY_SELECTOR), 12, 12);
     }
 
-    private static Drawable createSelectedAccountBackgroundDrawable() {
-        return Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(12.0f),
-                Theme.getColor(COLOR_KEY_SURFACE), Theme.getColor(COLOR_KEY_SELECTOR));
-    }
-
     // ---- строка аккаунта ----
 
     /** 44dp, аватар 34dp. */
@@ -519,7 +516,7 @@ public class DrawerAccountPickerView extends FrameLayout {
             avatarDrawable.setTextSize(AndroidUtilities.dp(20.0f));
             avatarView = new BackupImageView(context);
             updateAvatarRadius();
-            addView(avatarView, LayoutHelper.createFrame(34, 34.0f, Gravity.LEFT | Gravity.CENTER_VERTICAL, 8.0f, 0.0f, 0.0f, 0.0f));
+            addView(avatarView, LayoutHelper.createFrame(34, 34.0f, Gravity.LEFT | Gravity.CENTER_VERTICAL, 11.0f, 0.0f, 0.0f, 0.0f));
 
             nameView = new SimpleTextView(context);
             nameView.setTextSize(15);
@@ -530,7 +527,7 @@ public class DrawerAccountPickerView extends FrameLayout {
             nameView.setCanHideRightDrawable(false);
             nameView.setRightDrawableOutside(true);
             addView(nameView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT,
-                    Gravity.LEFT, 54.0f, 0.0f, 12.0f, 0.0f));
+                    Gravity.LEFT, 64.0f, 0.0f, 12.0f, 0.0f));
 
             premiumStatusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(nameView, AndroidUtilities.dp(18.0f));
             hgBadgeDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(nameView, AndroidUtilities.dp(18.0f));
@@ -589,7 +586,8 @@ public class DrawerAccountPickerView extends FrameLayout {
             final float scale = selected ? 0.785f : 1.0f;
             avatarView.setScaleX(scale);
             avatarView.setScaleY(scale);
-            setBackground(selected ? createSelectedAccountBackgroundDrawable() : createAccountItemRippleDrawable());
+            setBackground(createAccountItemRippleDrawable());
+            setSelected(selected);
             setPadding(0, 0, 0, 0);
             invalidate();
         }
@@ -662,7 +660,7 @@ public class DrawerAccountPickerView extends FrameLayout {
             };
             combinedDrawable.setCustomSize(AndroidUtilities.dp(24.0f), AndroidUtilities.dp(24.0f));
             imageView.setImageDrawable(combinedDrawable);
-            addView(imageView, LayoutHelper.createLinear(34, 34, Gravity.CENTER_VERTICAL, 8, 0, 0, 0));
+            addView(imageView, LayoutHelper.createLinear(34, 34, Gravity.CENTER_VERTICAL, 11, 0, 0, 0));
 
             textView = new SimpleTextView(context);
             textView.setTextSize(15);
@@ -670,7 +668,7 @@ public class DrawerAccountPickerView extends FrameLayout {
             textView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
             textView.setText(LocaleController.getString(R.string.AddAccount));
             addView(textView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT,
-                    Gravity.CENTER_VERTICAL, 12, 0, 12, 0));
+                    Gravity.CENTER_VERTICAL, 19, 0, 12, 0));
 
             updateColors();
         }
@@ -714,7 +712,7 @@ public class DrawerAccountPickerView extends FrameLayout {
 
         @Override
         public int getItemCount() {
-            return accounts.size() + (canAddAccount() ? 1 : 0);
+            return accounts.size() + (addAccountShown ? 1 : 0);
         }
 
         @Override
@@ -733,6 +731,7 @@ public class DrawerAccountPickerView extends FrameLayout {
                 if (account == UserConfig.selectedAccount) {
                     return;
                 }
+                app.heartgram.Haptics.tap(v, app.heartgram.Haptics.Action.TAB);
                 if (onAccountSelected != null) {
                     onAccountSelected.run();
                 }

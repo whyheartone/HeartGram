@@ -334,7 +334,7 @@ public class SettingsHelper {
                     fragment = new InlineResultsActivity();
                     break;
                 case "haptics":
-                    fragment = neko_fragment = new HapticsActivity();
+                    fragment = neko_fragment = HapticsActivity.forRow(row);
                     break;
                 case "messageMenu":
                     fragment = neko_fragment = new MessageMenuSettingsActivity();
@@ -609,8 +609,9 @@ public class SettingsHelper {
                     continue;
                 }
                 Runnable open = () -> {
-                    callback.presentFragment(fragment);
-                    AndroidUtilities.runOnUIThread(() -> fragment.scrollToRow(key, null));
+                    BaseNekoSettingsActivity target = fragment instanceof HapticsActivity ? HapticsActivity.forRow(key) : fragment;
+                    callback.presentFragment(target);
+                    AndroidUtilities.runOnUIThread(() -> target.scrollToRow(key, null));
                 };
                 items.add(new SettingsSearchResult(
                         uid + entry.getKey(), title, e_title, f_title, drawable, open));

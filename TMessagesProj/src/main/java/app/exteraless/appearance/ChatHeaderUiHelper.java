@@ -69,9 +69,9 @@ public final class ChatHeaderUiHelper {
         return AndroidUtilities.dp(isMaterial3ChatHeaderStyle() ? 78.0f : 48.0f);
     }
 
-    /** M3 ? height + dp(42) : height. */
+    /** Leave a short fade below the title, clear of the first message. */
     public static int getChatTopFadeZone(int height) {
-        return isMaterial3ChatHeaderStyle() ? height + AndroidUtilities.dp(42.0f) : height;
+        return isMaterial3ChatHeaderStyle() ? height + AndroidUtilities.dp(18.0f) : height;
     }
 
     public static int getScaledChatTopFadeZone(ActionBar actionBar, int height) {
@@ -88,6 +88,7 @@ public final class ChatHeaderUiHelper {
     }
 
     public static void setupChatTopFade(ChatActivityFadeView fadeView, ActionBar actionBar, int fadeColor, int actionBarHeight) {
+        fadeView.useChatWallpaper(isMaterial3ChatHeaderStyle());
         fadeView.setFadeTopAlpha(actionBar.getVisibility() == ActionBar.VISIBLE ? 255 : 0);
         final int zone = getChatTopFadeZone(actionBarHeight);
         if (isMaterial3ChatHeaderStyle()) {

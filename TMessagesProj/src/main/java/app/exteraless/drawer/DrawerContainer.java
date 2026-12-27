@@ -754,7 +754,7 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
 
     // ---- геометрия и жесты ----
 
-    private int calculateDrawerWidth() {
+    static int calculateDrawerWidth() {
         return Math.min(AndroidUtilities.dp(300.0f), AndroidUtilities.displaySize.x - AndroidUtilities.dp(56.0f));
     }
 

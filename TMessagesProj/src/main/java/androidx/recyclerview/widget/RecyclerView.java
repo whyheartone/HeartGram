@@ -97,6 +97,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import app.heartgram.Haptics;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 
@@ -553,6 +554,8 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
     private boolean mPreserveFocusAfterLayout = true;
 
     final ViewFlinger mViewFlinger = new ViewFlinger();
+    private final Haptics.ScrollEdges mScrollEdges = new Haptics.ScrollEdges();
+    private boolean mDispatchingTouchFling;
 
     GapWorker mGapWorker;
     GapWorker.LayoutPrefetchRegistryImpl mPrefetchRegistry =
@@ -2045,6 +2048,12 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
         unconsumedX -= mReusableIntPair[0];
         unconsumedY -= mReusableIntPair[1];
 
+        if (ev != null && ev.getActionMasked() == MotionEvent.ACTION_MOVE && mScrollState == SCROLL_STATE_DRAGGING
+                && !MotionEventCompat.isFromSource(ev, InputDevice.SOURCE_MOUSE)) {
+            mScrollEdges.start(ev.getDownTime());
+            mScrollEdges.step(this, consumedX, consumedY, unconsumedX, unconsumedY);
+        }
+
         // Update the last touch co-ords, taking any scroll offset into account
         mLastTouchX -= mScrollOffset[0];
         mLastTouchY -= mScrollOffset[1];
@@ -3357,6 +3366,7 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
         final int actionIndex = e.getActionIndex();
 
         if (action == MotionEvent.ACTION_DOWN) {
+            mScrollEdges.cancel();
             mNestedOffsets[0] = mNestedOffsets[1] = 0;
         }
         vtev.offsetLocation(mNestedOffsets[0], mNestedOffsets[1]);
@@ -3458,8 +3468,15 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
                         ? -mVelocityTracker.getXVelocity(mScrollPointerId) : 0;
                 final float yvel = canScrollVertically
                         ? -mVelocityTracker.getYVelocity(mScrollPointerId) : 0;
-                if (!((xvel != 0 || yvel != 0) && fling((int) xvel, (int) yvel))) {
-                    setScrollState(SCROLL_STATE_IDLE);
+                mDispatchingTouchFling = mScrollState == SCROLL_STATE_DRAGGING
+                        && !MotionEventCompat.isFromSource(e, InputDevice.SOURCE_MOUSE);
+                try {
+                    if (!((xvel != 0 || yvel != 0) && fling((int) xvel, (int) yvel))) {
+                        mScrollEdges.finish(this);
+                        setScrollState(SCROLL_STATE_IDLE);
+                    }
+                } finally {
+                    mDispatchingTouchFling = false;
                 }
                 resetScroll();
             } break;
@@ -3486,6 +3503,7 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
     }
 
     private void cancelScroll() {
+        mScrollEdges.cancel();
         resetScroll();
         setScrollState(SCROLL_STATE_IDLE);
     }
@@ -5300,6 +5318,7 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
     }
 
     class ViewFlinger implements Runnable {
+        private boolean fromTouch;
         private int mLastFlingX;
         private int mLastFlingY;
         OverScroller mOverScroller;
@@ -5403,6 +5422,9 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
                         TYPE_NON_TOUCH, mReusableIntPair);
                 unconsumedX -= mReusableIntPair[0];
                 unconsumedY -= mReusableIntPair[1];
+                if (fromTouch) {
+                    mScrollEdges.step(RecyclerView.this, consumedX, consumedY, unconsumedX, unconsumedY);
+                }
 
                 if (consumedX != 0 || consumedY != 0) {
                     dispatchOnScrolled(consumedX, consumedY);
@@ -5431,6 +5453,10 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
                         smoothScroller != null && smoothScroller.isPendingInitialRun();
 
                 if (!smoothScrollerPending && doneScrolling) {
+                    if (fromTouch) {
+                        fromTouch = false;
+                        mScrollEdges.finish(RecyclerView.this);
+                    }
                     // If we are done scrolling and the layout's SmoothScroller is not pending,
                     // do the things we do at the end of a scroll and don't postOnAnimation.
 
@@ -5485,6 +5511,7 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
         }
 
         public void fling(int velocityX, int velocityY) {
+            fromTouch = mDispatchingTouchFling;
             setScrollState(SCROLL_STATE_SETTLING);
             mLastFlingX = mLastFlingY = 0;
             // Because you can't define a custom interpolator for flinging, we should make sure we
@@ -5502,6 +5529,7 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
         public void smoothScrollBy(int dx, int dy, int duration,
                 @Nullable Interpolator interpolator) {
 
+            fromTouch = false;
             // Handle cases where parameter values aren't defined.
             if (duration == UNDEFINED_DURATION) {
                 duration = computeScrollDuration(dx, dy, 0, 0);
@@ -5563,6 +5591,7 @@ public class RecyclerView extends ViewGroup implements ScrollingView,
         }
 
         public void stop() {
+            fromTouch = false;
             if (!canStopFlinger) return;
             removeCallbacks(this);
             mOverScroller.abortAnimation();

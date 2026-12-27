@@ -1,5 +1,6 @@
 package app.heartgram.badges;
 
+import static app.heartgram.HeartGramLabels.tr;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.app.Activity;
@@ -7,7 +8,8 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Typeface;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.method.LinkMovementMethod;
 import android.util.TypedValue;
@@ -22,60 +24,57 @@ import androidx.core.graphics.ColorUtils;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
+import org.telegram.ui.Components.ColoredImageSpan;
+import org.telegram.ui.Components.EmojiTextView;
 import org.telegram.ui.Components.Premium.GLIcon.GLIconRenderer;
 import org.telegram.ui.Components.Premium.GLIcon.GLIconTextureView;
 import org.telegram.ui.Components.Premium.GLIcon.Icon3D;
 import org.telegram.ui.Components.Premium.StarParticlesView;
 
-import java.util.Random;
 
 /**
  * Окно значка: сердце на фоне мерцающих звёзд, номер, кто это, подпись владельца значка и кнопка.
  */
 public final class HeartGramBadgeSheet {
 
-    private static final String CHANNEL = "heartgramclient";
-
     private HeartGramBadgeSheet() {
     }
 
     public static boolean show(final BaseFragment fragment, TLObject peer) {
-        android.util.Log.d("HeartGramSheet", "show " + (peer == null ? "null" : peer.getClass().getSimpleName()));
         Activity activity = fragment == null ? null : fragment.getParentActivity();
         HeartGramBadges.Info info = HeartGramBadges.infoFor(peer);
         long document = HeartGramBadges.documentFor(peer);
         if (activity == null || info == null || document == 0) {
             return false;
         }
-        boolean isSelf = peer instanceof TLRPC.User && ((TLRPC.User) peer).id == UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
-        // поддержавший без своего текста: то же окно, что «Поддержать HeartGram» (как на ПК)
-        if ("supporter".equals(info.kind) && TextUtils.isEmpty(info.text)) {
-            HeartGramSupportSheet.show(fragment, false, document, isSelf, info.number);
-            return true;
-        }
+        boolean isSelf = peer instanceof TLRPC.User user && user.id == fragment.getUserConfig().getClientUserId();
+        boolean supporter = "supporter".equals(info.kind);
+        Theme.ResourcesProvider provider = fragment.getResourceProvider();
+        int background = Theme.getColor(Theme.key_dialogBackground, provider);
+        int accent = Theme.getColor(Theme.key_featuredStickers_addButton, provider);
+        int ink = Theme.getColor(Theme.key_dialogTextBlack, provider);
         final Context context = activity;
         final BottomSheet sheet = new BottomSheet(context, false, fragment.getResourceProvider());
 
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(8), dp(20), dp(20));
-        root.setBackgroundColor(Theme.getColor(Theme.key_dialogBackground));
+        root.setPadding(dp(16), dp(4), dp(16), dp(12));
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setBackgroundColor(background);
 
         FrameLayout art = new FrameLayout(context);
-        // 3D-сердце показываем только для поддержавших без кастомного эмодзи; разработчикам и сменившим эмодзи — их эмодзи
-        final boolean showHeart3d = "supporter".equals(info.kind) && !HeartGramBadges.isCustomEmoji(peer);
+        boolean showHeart3d = supporter && !HeartGramBadges.isCustomEmoji(peer);
         if (showHeart3d) {
-            GLIconTextureView heart3d = createHeart3DView(context, null, fragment.getResourceProvider());
-            art.addView(heart3d, new FrameLayout.LayoutParams(dp(168), dp(168), Gravity.CENTER));
+            art.addView(new HeartGramSupportHeartView(context, provider, dp(118)),
+                    new FrameLayout.LayoutParams(-1, dp(118), Gravity.CENTER));
         } else {
-            final StarsView stars = new StarsView(context, 50, 128);
+            final StarsView stars = new StarsView(context, 39, 105);
             // звёзды появляются, когда цвет эмодзи уже известен (иначе они сначала в цвете темы, потом перекрашиваются)
             stars.setAlpha(0f);
             final Integer knownColor = EmojiColor.cachedFor(document);
@@ -86,57 +85,31 @@ public final class HeartGramBadgeSheet {
                 stars.postDelayed(stars::showNow, 900);
             }
             art.addView(stars, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-            art.addView(new EmojiView(context, document, stars::setColor), new FrameLayout.LayoutParams(dp(112), dp(112), Gravity.CENTER));
+            art.addView(new EmojiView(context, document, stars::setColor), new FrameLayout.LayoutParams(dp(80), dp(80), Gravity.CENTER));
         }
-        root.addView(art, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(200)));
+        root.addView(art, new LinearLayout.LayoutParams(-1, dp(showHeart3d ? 118 : 108)));
 
-        if (info.number > 0) {
-            TextView pill = text(context, LocaleController.formatString(R.string.HGBadgeNumber, info.number), 14, true,
-                    Theme.getColor(Theme.key_featuredStickers_buttonText));
-            pill.setPadding(dp(14), dp(5), dp(14), dp(5));
-            pill.setBackground(Theme.createRoundRectDrawable(dp(14), Theme.getColor(Theme.key_featuredStickers_addButton)));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.gravity = Gravity.CENTER_HORIZONTAL;
-            lp.topMargin = dp(4);
-            root.addView(pill, lp);
-        }
-
+        // Only a role from the badge registry gets the seal. A caption cannot opt in.
         boolean developer = "developer".equals(info.kind);
-        if (developer || TextUtils.isEmpty(info.text)) {
-            TextView title = text(context, titleFor(info, peer), 20, true, Theme.getColor(Theme.key_dialogTextBlack));
-            if (developer) {
-                title.setIncludeFontPadding(false);
-                title.setCompoundDrawablePadding(dp(6));
-                android.graphics.drawable.Drawable verified = context.getResources().getDrawable(R.drawable.verified_area).mutate();
-                verified.setTint(Theme.getColor(Theme.key_featuredStickers_addButton));
-                verified.setBounds(0, 0, dp(22), dp(22));
-                android.graphics.drawable.Drawable check = context.getResources().getDrawable(R.drawable.verified_check).mutate();
-                check.setTint(Theme.getColor(Theme.key_featuredStickers_buttonText));
-                android.graphics.drawable.LayerDrawable seal = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{verified, check});
-                seal.setBounds(0, 0, dp(22), dp(22));
-                title.setCompoundDrawablesRelative(null, null, seal, null);
-            }
-            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            tl.topMargin = dp(14);
-            root.addView(title, tl);
+        if (developer || supporter || TextUtils.isEmpty(info.text)) {
+            CharSequence heading = supporter && TextUtils.isEmpty(info.text)
+                    ? tr("За поддержку " + info.project, "Supporting " + info.project) : title(info);
+            addHeading(root, heading, developer, ink, provider);
         }
+        if (info.number > 0) addNumber(root, info.number, provider);
 
         if (!TextUtils.isEmpty(info.text)) {
-            TextView bubble = text(context, HeartGramMarkup.render(context, info.text), 15, false, Theme.getColor(Theme.key_dialogTextBlack));
-            bubble.setMovementMethod(LinkMovementMethod.getInstance());
-            bubble.setLinkTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteLinkText));
-            bubble.setPadding(dp(16), dp(10), dp(16), dp(10));
-            bubble.setBackground(Theme.createRoundRectDrawable(dp(16), Theme.getColor(Theme.key_windowBackgroundGray)));
-            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            bl.gravity = Gravity.CENTER_HORIZONTAL;
-            bl.topMargin = dp(12);
-            root.addView(bubble, bl);
-        }
-
-        // поддержавший без своего текста: то же пояснение, что в разделе «Поддержка» (как на ПК)
-        if ("supporter".equals(info.kind) && TextUtils.isEmpty(info.text)) {
-            root.addView(supportBlock(context, app.heartgram.HeartGramLabels.tr("Что получите", "What you get"), HeartGramBadges.supportWhatText(), 14));
-            root.addView(supportBlock(context, app.heartgram.HeartGramLabels.tr("Как получить", "How to get it"), HeartGramBadges.supportHowText(), 12));
+            TextView caption = text(context, HeartGramMarkup.render(context, info.text), 15, false, ink);
+            caption.setMovementMethod(LinkMovementMethod.getInstance());
+            caption.setLinkTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteLinkText, provider));
+            caption.setPadding(dp(10), dp(3), dp(10), dp(3));
+            caption.setLineSpacing(dp(2), 1f);
+            if (android.os.Build.VERSION.SDK_INT >= 23) {
+                caption.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+            }
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+            params.topMargin = dp(8);
+            root.addView(caption, params);
         }
 
         for (final String[] extra : HeartGramBadges.buttonsFor(peer, info)) {
@@ -151,26 +124,23 @@ public final class HeartGramBadgeSheet {
             el.topMargin = dp(12);
             root.addView(eb, el);
         }
-        final boolean channelButton = false;
-        TextView button = text(context, LocaleController.getString(R.string.HGBadgeOk), 16, true, Theme.getColor(Theme.key_featuredStickers_buttonText));
-        button.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(10), Theme.getColor(Theme.key_featuredStickers_addButton),
-                Theme.blendOver(Theme.getColor(Theme.key_featuredStickers_addButton), 0x33FFFFFF)));
+        boolean offerSupport = supporter && TextUtils.isEmpty(info.text) && !isSelf;
+        TextView button = text(context, offerSupport ? tr("Поддержать", "Support") : LocaleController.getString(R.string.HGBadgeOk),
+                16, true, Theme.getColor(Theme.key_featuredStickers_buttonText, provider));
+        button.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24), accent,
+                Theme.blendOver(accent, 0x33FFFFFF)));
         button.setOnClickListener(v -> {
             sheet.dismiss();
-            if (channelButton) {
-                fragment.getMessagesController().openByUserName(CHANNEL, fragment, 1);
-            }
+            if (offerSupport) HeartGramSupportSheet.show(fragment, false, document, false, info.number);
         });
-        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
-        ll.topMargin = dp(20);
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-1, dp(48));
+        ll.topMargin = dp(16);
         root.addView(button, ll);
 
-        // свой значок можно изменить: владелец, разработчики и те, кому это разрешил кабинет
-        if (peer instanceof TLRPC.User && ((TLRPC.User) peer).id == UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId()
-                && !"client".equals(info.kind)) {
+        if (isSelf && !"client".equals(info.kind)) {
             TextView edit = text(context, LocaleController.getString(R.string.HGBadgeEdit), 15, true,
                     Theme.getColor(Theme.key_featuredStickers_addButton));
-            edit.setPadding(dp(12), dp(12), dp(12), dp(4));
+            edit.setMinHeight(dp(48));
             edit.setOnClickListener(v -> {
                 sheet.dismiss();
                 HeartGramEditor.open(fragment);
@@ -178,32 +148,52 @@ public final class HeartGramBadgeSheet {
             root.addView(edit, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
 
-        sheet.setCustomView(root);
+        app.heartgram.HapticScrollView scroll = new app.heartgram.HapticScrollView(context);
+        scroll.addView(root);
+        sheet.setCustomView(scroll);
         fragment.showDialog(sheet);
         return true;
     }
 
-    private static View supportBlock(Context context, String title, String body, int topMarginDp) {
-        LinearLayout block = new LinearLayout(context);
-        block.setOrientation(LinearLayout.VERTICAL);
-        TextView head = text(context, title, 15, true, Theme.getColor(Theme.key_dialogTextBlack));
-        head.setGravity(Gravity.START);
-        block.addView(head);
-        TextView text = text(context, body, 14, false, Theme.getColor(Theme.key_dialogTextGray2));
-        text.setGravity(Gravity.START);
-        text.setPadding(0, dp(4), 0, 0);
-        block.addView(text);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(topMarginDp);
-        block.setLayoutParams(lp);
-        return block;
+    static void addNumber(LinearLayout root, int number, Theme.ResourcesProvider provider) {
+        int base = Theme.getColor(Theme.key_dialogBackground, provider);
+        int accent = Theme.getColor(Theme.key_featuredStickers_addButton, provider);
+        int label = Theme.getColor(Theme.key_dialogTextBlack, provider);
+        TextView chip = text(root.getContext(), LocaleController.formatString(R.string.HGBadgeNumber, number),
+                13, true, ColorUtils.blendARGB(label, accent, .35f));
+        chip.setPadding(dp(10), dp(4), dp(10), dp(4));
+        chip.setBackground(Theme.createRoundRectDrawable(dp(16), ColorUtils.blendARGB(base, accent, .13f)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        lp.topMargin = dp(7);
+        root.addView(chip, lp);
+    }
+
+    private static void addHeading(LinearLayout root, CharSequence label, boolean developer,
+                                   int ink, Theme.ResourcesProvider provider) {
+        Context context = root.getContext();
+        TextView title = text(context, label, 20, true, ink);
+        if (developer) {
+            android.graphics.drawable.Drawable badge = context.getDrawable(R.drawable.verified_area).mutate();
+            android.graphics.drawable.Drawable check = context.getDrawable(R.drawable.verified_check).mutate();
+            badge.setTint(Theme.getColor(Theme.key_featuredStickers_addButton, provider));
+            check.setTint(Theme.getColor(Theme.key_featuredStickers_buttonText, provider));
+            android.graphics.drawable.LayerDrawable seal = new android.graphics.drawable.LayerDrawable(
+                    new android.graphics.drawable.Drawable[]{badge, check});
+            ColoredImageSpan span = new ColoredImageSpan(seal, ColoredImageSpan.ALIGN_CENTER);
+            span.recolorDrawable = false;
+            span.setSize(Math.round(title.getTextSize()));
+            SpannableStringBuilder heading = new SpannableStringBuilder(label).append("\u00a0\ufffc");
+            heading.setSpan(span, heading.length() - 1, heading.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            title.setText(heading);
+            title.setContentDescription(label);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(5);
+        root.addView(title, lp);
     }
 
     static CharSequence title(HeartGramBadges.Info info) {
-        return titleFor(info, null);
-    }
-
-    private static CharSequence titleFor(HeartGramBadges.Info info, TLObject peer) {
         String project = info.project;
         switch (info.kind) {
             case "developer":
@@ -234,14 +224,14 @@ public final class HeartGramBadgeSheet {
     }
 
     private static TextView text(Context context, CharSequence value, int sp, boolean bold, int color) {
-        TextView tv = new TextView(context);
-        tv.setText(value);
+        TextView tv = new EmojiTextView(context);
+        tv.setTypeface(bold ? org.telegram.messenger.AndroidUtilities.bold() : org.telegram.messenger.AndroidUtilities.regular());
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        tv.setIncludeFontPadding(false);
         tv.setTextColor(color);
         tv.setGravity(Gravity.CENTER);
-        if (bold) {
-            tv.setTypeface(org.telegram.messenger.AndroidUtilities.bold());
-        }
+        // Emoji spans use the final font metrics, including the active custom typeface.
+        tv.setText(value);
         return tv;
     }
 

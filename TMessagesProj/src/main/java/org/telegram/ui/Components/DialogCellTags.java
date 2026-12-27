@@ -104,6 +104,10 @@ public class DialogCellTags {
     }
 
     public boolean update(int currentAccount, int dialogsType, long dialogId) {
+        return update(currentAccount, dialogsType, dialogId, null);
+    }
+
+    public boolean update(int currentAccount, int dialogsType, long dialogId, MessagesController.DialogFilter previewFilter) {
         final AccountInstance account = AccountInstance.getInstance(currentAccount);
         final MessagesController controller = MessagesController.getInstance(currentAccount);
 
@@ -114,7 +118,7 @@ public class DialogCellTags {
         }
 
         ArrayList<MessagesController.DialogFilter> allFilters = controller.dialogFilters;
-        MessagesController.DialogFilter currentFilter = null;
+        MessagesController.DialogFilter currentFilter = previewFilter;
         if (dialogsType == DialogsActivity.DIALOGS_TYPE_FOLDER1) {
             currentFilter = controller.selectedDialogFilter[0];
         } else if (dialogsType == DialogsActivity.DIALOGS_TYPE_FOLDER2) {

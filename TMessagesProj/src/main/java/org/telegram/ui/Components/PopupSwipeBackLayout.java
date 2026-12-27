@@ -80,7 +80,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
             @Override
             public boolean onScroll(MotionEvent e1, MotionEvent e2, float distanceX, float distanceY) {
                 if (!isProcessingSwipe && !isSwipeDisallowed) {
-                    if (!isSwipeBackDisallowed && transitionProgress == 1 && distanceX <= -touchSlop && Math.abs(distanceX) >= Math.abs(distanceY * 1.5f) && !isDisallowedView(e2, getChildAt(transitionProgress > 0.5f ? 1 : 0))) {
+                    if (!isSwipeBackDisallowed && transitionProgress == 1 && distanceX <= -touchSlop && Math.abs(distanceX) >= Math.abs(distanceY * 1.5f) && !isDisallowedView(e2, getChildAt(currentForegroundIndex))) {
                         isProcessingSwipe = true;
 
                         MotionEvent c = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0);
@@ -153,9 +153,11 @@ public class PopupSwipeBackLayout extends FrameLayout {
     @Override
     protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
         int i = indexOfChild(child);
-        final boolean fadeNoBacking = foregroundDrawable == null
-                && (foregroundOnGlass || getParent() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout popup
-                && popup.usesMenuTiles());
+        // The parent draws the single moving plate for a message menu. Painting a
+        // second rectangle here fills the gap over the action bar and squares off its corners.
+        final boolean fadeNoBacking = foregroundOnGlass
+                || getParent() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout popup
+                && (popup.isMessageMenu() || popup.usesMenuTiles());
         if (fadeNoBacking) {
             // the main page is gone by the middle of the slide, so the two never read over each other
             final float alpha = i == 0 ? 1f - Math.min(1f, transitionProgress * 2f) : Math.max(0f, transitionProgress * 2f - 1f);
@@ -220,7 +222,11 @@ public class PopupSwipeBackLayout extends FrameLayout {
         backgroundView.setTranslationX(-transitionProgress * getWidth() * 0.5f);
         float bSc = 0.95f + (1f - transitionProgress) * 0.05f;
         backgroundView.setScaleX(bSc);
-        backgroundView.setScaleY(bSc);
+        // The footer is a child of the sliding list, but the plate is drawn by its
+        // parent. Scaling the list around y=0 moves the footer up through the gap.
+        boolean messageMenu = getParent() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout owner
+                && owner.isMessageMenu();
+        backgroundView.setScaleY(messageMenu ? 1f : bSc);
         if (foregroundView != null) {
             foregroundView.setTranslationX((1f - transitionProgress) * getWidth());
         }
@@ -483,7 +489,8 @@ public class PopupSwipeBackLayout extends FrameLayout {
 
         int s = canvas.save();
         mPath.rewind();
-        int rad = AndroidUtilities.dp(12);
+        int rad = getParent() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout popup
+                ? popup.pageCornerRadius() : AndroidUtilities.dp(12);
         if (stickToRight) {
             mRect.set(getWidth() - w, y, getWidth(), y + h);
         } else if (stickToCenterHorizontal) {
@@ -516,6 +523,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
      * @return If we should ignore view
      */
     private boolean isDisallowedView(MotionEvent e, View v) {
+        if (v == null) return false;
         v.getHitRect(hitRect);
         if (hitRect.contains((int) e.getX(), (int) e.getY()) && (v.canScrollHorizontally(-1) || v instanceof ActionBarMenuSlider))
             return true;

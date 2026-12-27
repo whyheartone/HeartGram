@@ -888,7 +888,23 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         setDialog(dialog, type, folder, false);
     }
 
+    private boolean settingsPreview;
+    private MessagesController.DialogFilter previewFilter;
+
+    public void setDialogPreview(TLRPC.Dialog dialog, MessagesController.DialogFilter filter) {
+        settingsPreview = true;
+        previewFilter = filter;
+        bindDialog(dialog, DialogsActivity.DIALOGS_TYPE_DEFAULT, 0,
+                FolderPreviewSettings.isDetailed(currentAccount, filter == null ? 0 : filter.id));
+    }
+
     public void setDialog(TLRPC.Dialog dialog, int type, int folder, boolean detailedAttachmentPreview) {
+        settingsPreview = false;
+        previewFilter = null;
+        bindDialog(dialog, type, folder, detailedAttachmentPreview);
+    }
+
+    private void bindDialog(TLRPC.Dialog dialog, int type, int folder, boolean detailedAttachmentPreview) {
         this.detailedAttachmentPreview = detailedAttachmentPreview;
         if (currentDialogId != dialog.id) {
             if (statusDrawableAnimator != null) {
@@ -933,7 +949,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
         checkOnline();
         checkGroupCall();
-        checkChatTheme();
+        if (!settingsPreview) checkChatTheme();
         checkTtl();
     }
 
@@ -3562,7 +3578,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                             boolean softReplyCheckPending = needsReplyTargetCheck && !hardFiltered;
                             boolean inNullRetryCooldown = lastFilteredNullMessageId == currentMessageId && System.currentTimeMillis() - lastFilteredNullTime < FILTERED_NULL_RETRY_COOLDOWN_MS;
                             if (hardFiltered || softReplyCheckPending) {
-                                if (filteredMessageCache != null && filteredMessageCache.getDialogId() == dialog.id) {
+                                if (settingsPreview) {
+                                    // No history lookups or unfiltered fallback text in a settings preview.
+                                    message = null;
+                                    groupMessages = null;
+                                } else if (filteredMessageCache != null && filteredMessageCache.getDialogId() == dialog.id) {
                                     message = filteredMessageCache;
                                     groupMessages = null;
                                     lastFilteredNullMessageId = 0;
@@ -3644,7 +3664,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         markUnread = dialog.unread_mark;
                         currentEditDate = message != null ? message.messageOwner.edit_date : 0;
                         lastMessageDate = message != null ? message.messageOwner.date : dialog.last_message_date; // Show time of the preview message we actually display
-                        if (dialogsType == 7 || dialogsType == 8) {
+                        if (previewFilter != null && !previewFilter.isDefault()) {
+                            drawPin = previewFilter.pinnedDialogs.indexOfKey(dialog.id) >= 0;
+                        } else if (dialogsType == 7 || dialogsType == 8) {
                             MessagesController.DialogFilter filter = MessagesController.getInstance(currentAccount).selectedDialogFilter[dialogsType == 8 ? 1 : 0];
                             drawPin = filter != null && filter.pinnedDialogs.indexOfKey(dialog.id) >= 0;
                         } else {
@@ -3679,7 +3701,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
             if (tags != null) {
                 final boolean tagsWereEmpty = tags.isEmpty();
-                if (tags.update(currentAccount, dialogsType, currentDialogId)) {
+                if (tags.update(currentAccount, dialogsType, currentDialogId, previewFilter)) {
                     if (tagsWereEmpty != tags.isEmpty()) {
                         rebuildLayout = true;
                         requestLayout = true;

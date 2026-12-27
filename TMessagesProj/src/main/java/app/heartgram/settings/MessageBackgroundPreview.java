@@ -39,9 +39,12 @@ final class MessageBackgroundPreview extends FrameLayout {
     private final WallpaperPhoto photo = new WallpaperPhoto();
     private Drawable source;
     private boolean comparing;
+    private final int account;
+    private boolean hasConversation;
 
-    MessageBackgroundPreview(Context context, Theme.ResourcesProvider resources, MessagePalette original) {
+    MessageBackgroundPreview(Context context, Theme.ResourcesProvider resources, MessagePalette original, int account) {
         super(context);
+        this.account = account;
         this.resources = resources;
         this.original = draft = original;
         setBackgroundColor(color(Theme.key_chat_wallpaper));
@@ -54,7 +57,7 @@ final class MessageBackgroundPreview extends FrameLayout {
         addView(overlay = new View(context), createFrame(MATCH_PARENT, MATCH_PARENT));
         theme = new PreviewTheme();
         theme.setPalette(original);
-        messages = new ThemePreviewMessagesCell(context, null, theme,
+        messages = new ThemePreviewMessagesCell(context, null, theme, account,
                 getString(R.string.HGScreenSampleIn), getString(R.string.HGScreenSampleOut)) {
             @Override protected void onDraw(Canvas canvas) {
                 // Wallpaper and its local effects are already drawn below this transparent stack.
@@ -75,6 +78,21 @@ final class MessageBackgroundPreview extends FrameLayout {
 
     private int color(int key) {
         return Theme.getColor(key, resources);
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (!hasConversation) ChatPreviewSource.load(this, account, lines -> {
+            int pair = ChatPreviewSource.pair(lines);
+            if (pair < 0 || hasConversation) return;
+            hasConversation = true;
+            for (int i = 0; i < 2; i++) {
+                ChatPreviewSource.Line line = lines.get(pair + i);
+                messages.getCells()[i].setMessageObject(ThemePreviewMessagesCell.createTextSample(
+                        account, line.text(), line.outgoing(), line.date()), null, false, false, false);
+            }
+            messages.requestLayout();
+        });
     }
 
     void update(MessagePalette next) {

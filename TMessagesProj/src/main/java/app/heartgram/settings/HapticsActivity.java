@@ -7,6 +7,14 @@ import static org.telegram.messenger.LocaleController.getString;
 import android.content.Context;
 import android.graphics.Color;
 import android.view.View;
+import android.view.Gravity;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.TextView;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MediaController;
+import org.telegram.messenger.MessageObject;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 
@@ -21,7 +29,8 @@ import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCheckCell;
-import org.telegram.ui.Cells.TextCheckCell2;
+import org.telegram.ui.Cells.TextDetailSettingsCell;
+import org.telegram.ui.Cells.HeaderCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.LayoutHelper;
@@ -32,23 +41,34 @@ import app.heartgram.Haptics;
 import app.heartgram.Haptics.Action;
 import app.heartgram.Haptics.Group;
 
-import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.List;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 
 public final class HapticsActivity extends BaseNekoSettingsActivity {
-    private static final int TYPE_PREVIEW = 100;
+    private static final int TYPE_PREVIEW = 100, TYPE_PROFILES = 101, TYPE_GROUP = 102;
     private static final String MASTER = "expressiveHaptics", PROFILE = "hapticProfile";
     private static final String POWER = "hapticPower", DENSITY = "hapticDensity";
     private static final Group[] GROUPS = Group.values();
     private static final Action[] ACTIONS = Action.values();
-    private final EnumSet<Group> expanded = EnumSet.noneOf(Group.class);
+    private final Group section;
     private final HashMap<Integer, Group> sections = new HashMap<>();
     private final HashMap<Integer, Action> actions = new HashMap<>();
-    private int enabled, profile, power, density, info, preview, reset, hint;
+    private int enabled, profile, power, density, info, preview, reset, header;
+
+    public HapticsActivity() { this(null); }
+
+    private HapticsActivity(Group section) {
+        this.section = section;
+    }
+
+    /** Search and shared settings links open the right page before its first frame. */
+    public static HapticsActivity forRow(String key) {
+        for (Action action : ACTIONS) {
+            if (action.key.equals(key)) return new HapticsActivity(action.group);
+        }
+        return new HapticsActivity();
+    }
 
     private static String label(Group group) {
         return switch (group) {
@@ -70,6 +90,7 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
             case FOLDER -> tr("Папки чатов", "Chat folders");
             case OPEN -> tr("Открытие чата", "Opening chats");
             case BACK -> tr("Назад", "Back");
+            case BOUNDARY -> tr("Края списка", "List boundaries");
             case LIST -> tr("Пункты настроек", "Settings rows");
             case CONTEXT -> tr("Долгое нажатие", "Long press");
             case MENU_ITEM -> tr("Пункты меню", "Menu items");
@@ -113,105 +134,151 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
         return null;
     }
 
-    private static String style(int value) {
+    static String style(int value) {
         return switch (value) {
             case Haptics.SOFT -> tr("Мягкий", "Soft");
             case Haptics.EXPRESSIVE -> tr("Выразительный", "Expressive");
             case Haptics.DISTINCT -> tr("Чёткий", "Distinct");
             case Haptics.OFF -> tr("Выкл.", "Off");
+            case Haptics.LIGHT_TICK -> tr("Лёгкий тик", "Light tick");
+            case Haptics.DEEP_TICK -> tr("Низкий тик", "Low tick");
+            case Haptics.CLICK -> tr("Щелчок", "Click");
+            case Haptics.THUD -> tr("Глухой удар", "Thud");
+            case Haptics.RISE -> tr("Нарастание", "Rise");
+            case Haptics.FALL -> tr("Затухание", "Fall");
+            case Haptics.SPIN -> tr("Вращение", "Spin");
             default -> tr("Общий", "Default");
         };
     }
 
     @Override protected boolean useSimpleActionBar() { return true; }
     @Override protected String getKey() { return "haptics"; }
-    @Override protected String getActionBarTitle() { return title(); }
+    @Override protected String getActionBarTitle() { return section == null ? title() : label(section); }
     @Override public int getSearchGuid() { return 29600; }
     @Override public int getSearchIcon() { return R.drawable.msg_media; }
 
     @Override
     protected void updateRows() {
         super.updateRows();
-        enabled = addRow(MASTER);
-        profile = addRow(PROFILE);
-        power = addRow(POWER);
-        density = addRow(DENSITY);
-        info = addRow();
-        preview = addRow();
         sections.clear();
         actions.clear();
-        for (Group group : GROUPS) {
-            sections.put(addRow(group.key), group);
-            if (expanded.contains(group)) {
-                for (Action action : ACTIONS) {
-                    if (action.group == group) actions.put(addRow(action.key), action);
-                }
+        profile = power = density = preview = header = reset = -1;
+        if (section == null) {
+            enabled = addRow(MASTER);
+            profile = addRow(PROFILE);
+            power = addRow(POWER);
+            density = addRow(DENSITY);
+            info = addRow();
+            header = addRow();
+            for (Group group : GROUPS) sections.put(addRow(group.key), group);
+            addRow();
+            reset = addRow();
+        } else {
+            enabled = addRow(section.key);
+            info = addRow();
+            if (section == Group.PLAYER) preview = addRow();
+            header = addRow();
+            for (Action action : ACTIONS) {
+                if (action.group == section) actions.put(addRow(action.key), action);
             }
         }
-        hint = addRow();
-        reset = addRow();
     }
 
-    @Override
-    protected List<CollapsibleGroup> collapsibleGroups() {
-        List<CollapsibleGroup> result = new ArrayList<>();
-        for (Group group : GROUPS) result.add(new CollapsibleGroup(() -> expanded.contains(group), open -> {
-            if (open) expanded.add(group);
-            else expanded.remove(group);
-        }));
-        return result;
+    @Override public void buildRowsForSearch() {
+        super.buildRowsForSearch();
+        int index = rowCount;
+        if (section == null) {
+            for (Action action : ACTIONS) getSearchRows().put(index++, action.key);
+        }
     }
 
-    private static CharSequence[] strengths() {
-        return new CharSequence[]{tr("Системная", "System"), tr("Слабая", "Low"),
-                tr("Средняя", "Medium"), tr("Высокая", "High")};
+    // Display in ascending order while keeping existing preference and backup IDs.
+    static final int[] POWERS = {0, Haptics.FAINT, 1, 2, 3};
+
+    static String strengthTitle(int value, boolean perAction) {
+        return switch (value) {
+            case Haptics.FAINT -> tr("Едва заметная", "Barely there");
+            case 1 -> tr("Слабая", "Low");
+            case 2 -> tr("Средняя", "Medium");
+            case 3 -> tr("Высокая", "High");
+            default -> perAction ? tr("Общая", "Default") : tr("Системная", "System");
+        };
+    }
+
+    private void choosePower(View view) {
+        CharSequence[] titles = new CharSequence[POWERS.length];
+        int current = Haptics.power(), checked = 0;
+        for (int i = 0; i < POWERS.length; i++) {
+            titles[i] = strengthTitle(POWERS[i], false);
+            if (POWERS[i] == current) checked = i;
+        }
+        GlassMenuHelper.showChoices(this, view, getBaseSimpleGlass().menuFactory, titles, checked, index -> {
+            Haptics.setPower(POWERS[index]);
+            Haptics.sample(view, null);
+            listAdapter.notifyItemChanged(power, PARTIAL);
+            listAdapter.notifyItemChanged(info, PARTIAL);
+        });
+    }
+
+    private static String actionValue(Action action) {
+        int value = displayChoice(action);
+        int level = Haptics.strength(action);
+        if (value == Haptics.OFF || level == 0 || !Haptics.canScale() || Haptics.power() == 0) return style(value);
+        return style(value) + " · " + (level == Haptics.FAINT ? tr("Мин.", "Min") : strengthTitle(level, true));
     }
 
     private static CharSequence[] frequencies() {
         return new CharSequence[]{tr("Редко", "Sparse"), tr("Обычно", "Normal"), tr("Часто", "Frequent")};
     }
 
-    private static String count(Group group) {
-        int count = 0, total = 0;
+    private static String summary(Group group) {
+        if (!Haptics.groupEnabled(group)) return tr("Отклик выключен", "Feedback off");
+        int custom = 0, on = 0, total = 0;
         for (Action action : ACTIONS) {
             if (action.group != group) continue;
             total++;
-            if (Haptics.choice(action) != Haptics.OFF) count++;
+            int value = displayChoice(action);
+            if (value != Haptics.OFF) on++;
+            if (value != Haptics.FOLLOW || Haptics.strength(action) != 0) custom++;
         }
-        return count + "/" + total;
+        if (custom > 0) return tr("Включено " + on + " из " + total, on + " of " + total + " enabled");
+        return switch (group) {
+            case NAVIGATION -> tr("Вкладки, переходы и края списка", "Tabs, transitions and list edges");
+            case CHAT -> tr("Ответы, реакции и отправка", "Replies, reactions and sending");
+            case MEDIA -> tr("Камера, вложения и истории", "Camera, attachments and stories");
+            case PLAYER -> tr("Пауза, смена трека и перемотка", "Pause, skip and seek");
+            case CONTROLS -> tr("Кнопки, ползунки и жесты", "Buttons, sliders and gestures");
+        };
     }
 
-    private void updateSection(Group group) {
-        Integer position = rowMap.get(group.key);
-        if (position == null || listAdapter == null) return;
-        listAdapter.notifyItemChanged(position, PARTIAL);
-        if (expanded.contains(group)) {
-            int length = 0;
-            while (actions.containsKey(position + 1 + length)) length++;
-            listAdapter.notifyItemRangeChanged(position + 1, length, PARTIAL);
-        }
-    }
-
-    private void toggleSection(View view, Group group) {
-        boolean on = !Haptics.groupEnabled(group);
-        Haptics.setGroupEnabled(group, on);
-        Haptics.toggle(view, on);
-        updateSection(group);
+    private static int icon(Group group) {
+        return switch (group) {
+            case NAVIGATION -> R.drawable.msg_newphone;
+            case CHAT -> R.drawable.msg_message;
+            case MEDIA -> R.drawable.msg_gallery;
+            case PLAYER -> R.drawable.hg_appearance_headphones;
+            case CONTROLS -> R.drawable.msg_settings;
+        };
     }
 
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
         if (position == enabled) {
-            boolean on = !Haptics.enabled();
-            Haptics.setEnabled(on);
+            boolean on;
+            if (section == null) {
+                on = !Haptics.enabled();
+                Haptics.setEnabled(on);
+            } else {
+                on = !Haptics.groupEnabled(section);
+                Haptics.setGroupEnabled(section, on);
+            }
             ((TextCheckCell) view).setChecked(on);
+            Haptics.toggle(view, on);
             listAdapter.notifyItemChanged(info, PARTIAL);
             return;
         }
         if (sections.containsKey(position)) {
-            Group group = sections.get(position);
-            if (!expanded.remove(group)) expanded.add(group);
-            updateGroupRows(position);
+            presentFragment(new HapticsActivity(sections.get(position)));
             return;
         }
         if (position == power || position == density) {
@@ -224,16 +291,15 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
                         .setPositiveButton(getString(R.string.OK), null).create());
                 return;
             }
-            GlassMenuHelper.showChoices(this, view, getBaseSimpleGlass().menuFactory,
-                    adjustPower ? strengths() : frequencies(), adjustPower ? Haptics.power() : Haptics.density() - 1, index -> {
-                if (adjustPower) {
-                    Haptics.setPower(index);
-                    Haptics.sample(view, null);
-                } else {
+            if (adjustPower) {
+                choosePower(view);
+            } else {
+                GlassMenuHelper.showChoices(this, view, getBaseSimpleGlass().menuFactory,
+                        frequencies(), Haptics.density() - 1, index -> {
                     Haptics.setDensity(index + 1);
-                }
-                listAdapter.notifyItemChanged(position, PARTIAL);
-            });
+                    listAdapter.notifyItemChanged(density, PARTIAL);
+                });
+            }
             return;
         }
         if (position == reset) {
@@ -243,83 +309,120 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
                             "All actions will use the default Expressive profile."))
                     .setPositiveButton(getString(R.string.Reset), (d, which) -> {
                         Haptics.resetStyles();
-                        listAdapter.notifyItemRangeChanged(profile, 3, PARTIAL);
-                        for (Group group : GROUPS) updateSection(group);
+                        listAdapter.notifyItemRangeChanged(profile, info - profile + 1, PARTIAL);
+                        listAdapter.notifyItemRangeChanged(header + 1, GROUPS.length, PARTIAL);
                     })
                     .setNegativeButton(getString(R.string.Cancel), null).create());
             return;
         }
         Action action = actions.get(position);
-        if (position != profile && action == null) return;
-        int first = action == null ? Haptics.SOFT : Haptics.FOLLOW;
-        int last = action == null ? Haptics.DISTINCT : Haptics.OFF;
-        CharSequence[] choices = new CharSequence[last - first + 1];
-        for (int i = first; i <= last; i++) choices[i - first] = style(i);
-        int selected = action == null ? Haptics.profile() : Haptics.choice(action);
-        GlassMenuHelper.showChoices(this, view, getBaseSimpleGlass().menuFactory, choices, selected - first, index -> {
-            Haptics.select(action, first + index);
-            if (Haptics.enabled()) Haptics.sample(view, action);
+        if (action == null) return;
+        int current = displayChoice(action);
+        if (Haptics.patternCount() != 0) {
+            showDialog(new HapticPatternSheet(getParentActivity(), getResourceProvider(), action, label(action),
+                    current, (index, strength) -> {
+                Haptics.setAction(action, index, strength);
+                listAdapter.notifyItemChanged(position, PARTIAL);
+            }));
+            return;
+        }
+        CharSequence[] choices = new CharSequence[Haptics.OFF + 1];
+        for (int i = Haptics.FOLLOW; i <= Haptics.OFF; i++) choices[i] = style(i);
+        choices[Haptics.FOLLOW] = style(Haptics.FOLLOW) + " · " + style(Haptics.profile());
+        GlassMenuHelper.showChoices(this, view, getBaseSimpleGlass().menuFactory, choices, current, index -> {
+            Haptics.select(action, index);
+            Haptics.sample(view, action);
             listAdapter.notifyItemChanged(position, PARTIAL);
-            if (action != null) {
-                Integer header = rowMap.get(action.group.key);
-                if (header != null) listAdapter.notifyItemChanged(header, PARTIAL);
-            }
         });
+    }
+
+    private static int displayChoice(Action action) {
+        int value = Haptics.choice(action);
+        return value > Haptics.OFF && !Haptics.supportsPattern(action, value) ? Haptics.FOLLOW : value;
+    }
+
+    private String deviceInfo() {
+        if (!Haptics.canScale()) {
+            return tr("Телефон использует системную вибрацию.", "This device uses system feedback.");
+        }
+        int count = Haptics.patternCount();
+        if (count == 0) return tr("Силой отклика управляет Android.", "Android controls feedback strength.");
+        return tr("Импульсы телефона для отдельных действий · " + count, "Device patterns for individual actions · " + count);
     }
 
     private String instruction() {
         if (NekoConfig.disableVibration.Bool()) {
-            return tr("Вибрация отключена. Включите «Вибрация в приложении» в разделе «Основные».",
-                    "Turn on In-App Vibration in General settings to feel feedback.");
+            return tr("Включите «Вибрация в приложении» в разделе «Основные», чтобы почувствовать отклик.",
+                    "Turn on In-App Vibration in General to feel feedback.");
         }
         if (!Haptics.enabled()) {
-            return tr("Сейчас действует стандартный отклик. Включите свой профиль, чтобы проверить кнопки и перемотку ниже.",
-                    "Standard feedback is active. Enable your profile to try the controls and seek bar below.");
+            return (section == null ? deviceInfo() + "\n" : "") + tr(
+                    "Включите отклик MD3 Expressive, чтобы попробовать свой профиль.",
+                    "Enable MD3 Expressive feedback to try your profile.");
         }
-        return tr("Попробуйте кнопки и перемотку. Этот плеер не включает музыку.",
-                "Try the buttons and seek bar. This preview plays no audio.");
+        if (section == null) {
+            return deviceInfo() + "\n" + tr(
+                    "Нажмите на профиль для пробы. Частота шагов влияет на перемотку и ползунки.",
+                    "Tap a profile to try it. Tick frequency affects seeking and sliders.");
+        }
+        if (!Haptics.groupEnabled(section)) {
+            return tr("Отклик для этого раздела выключен. Настройки действий сохранены.",
+                    "Feedback for this section is off. Your choices are saved.");
+        }
+        if (section == Group.PLAYER) {
+            return tr("Попробуйте кнопки и перемотку. Воспроизведение музыки не изменится.",
+                    "Try the controls and seek bar without affecting playback.");
+        }
+        return tr("Для действий с пометкой «Общий» выбран профиль «" + style(Haptics.profile()) + "».",
+                "Actions set to Default use the " + style(Haptics.profile()) + " profile.");
     }
 
     @Override
     protected BaseListAdapter createAdapter(Context context) {
         return new BaseListAdapter(context) {
-            @Override
-            public int getItemViewType(int position) {
+            @Override public int getItemViewType(int position) {
                 if (position == preview) return TYPE_PREVIEW;
+                if (position == profile) return TYPE_PROFILES;
                 if (position == enabled) return TYPE_CHECK;
-                if (sections.containsKey(position)) return TYPE_CHECK2;
-                if (position == info || position == hint) return TYPE_INFO_PRIVACY;
-                return TYPE_SETTINGS;
+                if (position == header) return TYPE_HEADER;
+                if (sections.containsKey(position)) return TYPE_GROUP;
+                if (position == info) return TYPE_INFO_PRIVACY;
+                if (position == reset || position == power || position == density || actions.containsKey(position)) return TYPE_SETTINGS;
+                return TYPE_SHADOW;
             }
 
-            @Override
-            public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
-                if (type == TYPE_PREVIEW) return new RecyclerListView.Holder(new Preview(mContext));
+            @Override protected boolean isSectionContent(int type) {
+                return type == TYPE_PROFILES || type == TYPE_GROUP || type == TYPE_PREVIEW || super.isSectionContent(type);
+            }
+
+            @Override public boolean isEnabled(RecyclerView.ViewHolder holder) {
+                return holder.getItemViewType() == TYPE_GROUP || super.isEnabled(holder);
+            }
+
+            @Override public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
+                if (type == TYPE_PREVIEW) return new RecyclerListView.Holder(new Preview(mContext, currentAccount));
+                if (type == TYPE_PROFILES) return new RecyclerListView.Holder(new HapticProfileSelector(mContext, getResourceProvider()));
+                if (type == TYPE_GROUP) return new RecyclerListView.Holder(new GroupRow(mContext));
                 return super.onCreateViewHolder(parent, type);
             }
 
-            @Override
-            public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position, boolean partial) {
+            @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position, boolean partial) {
                 View view = holder.itemView;
-                view.setAlpha(1f);
                 if (position == preview) {
                     ((Preview) view).refresh(getResourceProvider());
                 } else if (position == enabled) {
-                    ((TextCheckCell) view).setTextAndCheck(rowTitle(MASTER), Haptics.enabled(), true, true);
+                    ((TextCheckCell) view).setTextAndCheck(section == null ? rowTitle(MASTER)
+                                    : tr("Отклик в этом разделе", "Feedback in this section"),
+                            section == null ? Haptics.enabled() : Haptics.groupEnabled(section), false, true);
                 } else if (position == info) {
                     ((TextInfoPrivacyCell) view).setText(instruction());
-                } else if (position == hint) {
-                    ((TextInfoPrivacyCell) view).setText(tr(
-                            "Нажмите на раздел, чтобы выбрать отклик для каждого действия. Переключатель отключает весь раздел, сохраняя выбор. Частота шагов влияет на ползунки и перемотку.",
-                            "Tap a section to customize actions. Its switch mutes the section without changing your choices. Tick frequency controls sliders and seeking."));
+                } else if (position == header) {
+                    ((HeaderCell) view).setText(section == null ? tr("По разделам", "By section") : tr("Действия", "Actions"));
                 } else if (sections.containsKey(position)) {
                     Group group = sections.get(position);
-                    TextCheckCell2 cell = (TextCheckCell2) view;
-                    cell.useStandardSwitchColors();
-                    cell.setTextAndCheck(label(group), Haptics.groupEnabled(group), position + 1 != hint, partial);
-                    cell.setCollapseArrow(count(group), !expanded.contains(group), partial, () -> toggleSection(cell, group));
+                    ((GroupRow) view).bind(group, sections.containsKey(position + 1));
                 } else if (position == power) {
-                    ((TextSettingsCell) view).setTextAndValue(rowTitle(POWER), strengths()[Haptics.canScale() ? Haptics.power() : 0],
+                    ((TextSettingsCell) view).setTextAndValue(rowTitle(POWER), strengthTitle(Haptics.canScale() ? Haptics.power() : 0, false),
                             partial, true, true);
                 } else if (position == density) {
                     ((TextSettingsCell) view).setTextAndValue(rowTitle(DENSITY), frequencies()[Haptics.density() - 1],
@@ -327,35 +430,72 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
                 } else if (position == reset) {
                     ((TextSettingsCell) view).setText(tr("Сбросить профили", "Reset profiles"), false);
                 } else if (position == profile) {
-                    ((TextSettingsCell) view).setTextAndValue(rowTitle(PROFILE), style(Haptics.profile()), partial, true, true);
-                } else {
+                    ((HapticProfileSelector) view).refresh();
+                } else if (actions.containsKey(position)) {
                     Action action = actions.get(position);
-                    if (!Haptics.groupEnabled(action.group)) view.setAlpha(.62f);
-                    ((TextSettingsCell) view).setTextAndValue(label(action), style(Haptics.choice(action)), partial,
-                            position + 1 != hint, true);
+                    ((TextSettingsCell) view).setTextAndValue(label(action), actionValue(action), partial,
+                            position + 1 < rowCount, true);
                 }
             }
         };
     }
 
-    /** Actual transport controls with local state. No MediaController, current account or song. */
+    private static final class GroupRow extends FrameLayout {
+        private final TextDetailSettingsCell text;
+
+        GroupRow(Context context) {
+            super(context);
+            boolean rtl = LocaleController.isRTL;
+            text = new TextDetailSettingsCell(context);
+            text.useSettingsTextRhythm();
+            addView(text, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP,
+                    rtl ? 28 : 0, 0, rtl ? 0 : 28, 0));
+            ImageView arrow = new ImageView(context);
+            arrow.setImageResource(R.drawable.msg_arrowright);
+            arrow.setScaleX(rtl ? -1 : 1);
+            arrow.setScaleType(ImageView.ScaleType.CENTER);
+            arrow.setColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon));
+            arrow.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(arrow, LayoutHelper.createFrame(28, 32, Gravity.CENTER_VERTICAL | (rtl ? Gravity.LEFT : Gravity.RIGHT), 9, 0, 9, 0));
+        }
+
+        void bind(Group group, boolean divider) {
+            text.setTextAndValueAndIcon(label(group), summary(group), icon(group), divider);
+        }
+    }
+
+    /** Snapshot of this account's track. Buttons and seeking only touch this card. */
     private static final class Preview extends LinearLayout implements PlayerControlsView.Delegate {
         private final PlayerControlsView controls;
         private final WavySeekBar seek;
         private boolean playing;
+        private final TextView track;
+        private final int duration;
 
-        Preview(Context context) {
+        Preview(Context context, int account) {
             super(context);
             setOrientation(VERTICAL);
-            setPadding(dp(16), 0, dp(16), dp(18));
+            setPadding(dp(16), dp(16), dp(16), dp(18));
+            MessageObject current = MediaController.getInstance().getPlayingMessageObject();
+            boolean live = current != null && current.currentAccount == account && current.isMusic();
+            duration = live && current.getDuration() > 0 ? (int) current.getDuration() : 180;
+            track = new TextView(context);
+            track.setText(live ? current.getMusicTitle() : tr("Проверка отклика", "Try feedback"));
+            track.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15);
+            track.setTypeface(AndroidUtilities.bold());
+            track.setMaxLines(1);
+            track.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            track.setGravity(Gravity.CENTER);
+            track.setIncludeFontPadding(false);
+            addView(track, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
             seek = new WavySeekBar(context);
             seek.setDelegate(new WavySeekBar.Delegate() {
                 @Override public void onSeek(float value) {}
                 @Override public CharSequence getTimeLabel(float value) {
-                    return org.telegram.messenger.AndroidUtilities.formatShortDuration(Math.round(180 * value));
+                    return org.telegram.messenger.AndroidUtilities.formatShortDuration(Math.round(duration * value));
                 }
             });
-            seek.setProgress(0.42f, false);
+            seek.setProgress(live ? Math.min(1f, Math.max(0, current.audioProgressSec) / (float) duration) : .42f, false);
             addView(seek, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 60));
             controls = new PlayerControlsView(context);
             controls.setDelegate(this);
@@ -364,7 +504,8 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
 
         void refresh(Theme.ResourcesProvider provider) {
             int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, provider);
-            int background = Theme.getColor(Theme.key_windowBackgroundGray, provider);
+            int background = Theme.getColor(Theme.key_windowBackgroundWhite, provider);
+            track.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, provider));
             int onAccent = ColorUtils.calculateLuminance(accent) > 0.18 ? Color.BLACK : Color.WHITE;
             controls.setColors(ColorUtils.blendARGB(background, accent, 0.16f), accent, accent, onAccent);
             seek.setColors(accent, ColorUtils.blendARGB(background, accent, 0.18f), accent, accent, onAccent);

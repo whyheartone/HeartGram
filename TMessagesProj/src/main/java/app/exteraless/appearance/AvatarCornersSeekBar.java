@@ -37,6 +37,19 @@ public class AvatarCornersSeekBar extends FrameLayout {
         void run(int value);
     }
 
+    private Runnable onDragFinished;
+    private boolean valueChanged;
+
+    public void setOnDragFinished(Runnable listener) {
+        onDragFinished = listener;
+    }
+
+    private void finishDrag() {
+        if (!valueChanged) return;
+        valueChanged = false;
+        if (onDragFinished != null) onDragFinished.run();
+    }
+
     private final AnimatedTextView headerValue;
     private final TextView leftTextView;
     private final TextView rightTextView;
@@ -102,11 +115,14 @@ public class AvatarCornersSeekBar extends FrameLayout {
                 if (Math.round(newValue) != roundedValue) {
                     setProgress(progress);
                     onDrag.run(roundedValue);
+                    valueChanged = true;
                 }
+                if (stop) finishDrag();
             }
 
             @Override
             public void onSeekBarPressed(boolean pressed) {
+                if (!pressed) finishDrag();
             }
         });
         addView(seekBarView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 56, Gravity.TOP, 6, 56, 6, 0));

@@ -1489,9 +1489,11 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private DialogFilter sortingDialogFilter;
-    private final Comparator<TLRPC.Dialog> dialogDateComparator = (dialog1, dialog2) -> {
-        int pinnedNum1 = sortingDialogFilter == null ? Integer.MIN_VALUE : sortingDialogFilter.pinnedDialogs.get(dialog1.id, Integer.MIN_VALUE);
-        int pinnedNum2 = sortingDialogFilter == null ? Integer.MIN_VALUE : sortingDialogFilter.pinnedDialogs.get(dialog2.id, Integer.MIN_VALUE);
+    private final Comparator<TLRPC.Dialog> dialogDateComparator = (a, b) -> compareFilterDialogs(sortingDialogFilter, a, b);
+
+    private int compareFilterDialogs(DialogFilter filter, TLRPC.Dialog dialog1, TLRPC.Dialog dialog2) {
+        int pinnedNum1 = filter == null ? Integer.MIN_VALUE : filter.pinnedDialogs.get(dialog1.id, Integer.MIN_VALUE);
+        int pinnedNum2 = filter == null ? Integer.MIN_VALUE : filter.pinnedDialogs.get(dialog2.id, Integer.MIN_VALUE);
         if (dialog1 instanceof TLRPC.TL_dialogFolder && !(dialog2 instanceof TLRPC.TL_dialogFolder)) {
             return -1;
         } else if (!(dialog1 instanceof TLRPC.TL_dialogFolder) && dialog2 instanceof TLRPC.TL_dialogFolder) {
@@ -1525,7 +1527,46 @@ public class MessagesController extends BaseController implements NotificationCe
             return -1;
         }
         return 0;
-    };
+    }
+
+    /** Read-only view for settings. Unlike getDialogs(0) this never creates or removes the archive. */
+    public List<TLRPC.Dialog> mainDialogsForPreview() {
+        List<TLRPC.Dialog> source = isAllChatsUnreadOnly() ? dialogsUnreadOnly : dialogsByFolder.get(0);
+        return source == null ? Collections.emptyList() : Collections.unmodifiableList(source);
+    }
+
+    /** A settings tab must not select a global filter, sort allDialogs or populate the filter cache. */
+    public List<TLRPC.Dialog> topDialogsForPreview(DialogFilter filter, int limit) {
+        if (limit <= 0 || filter != null && filter.locked) return Collections.emptyList();
+        boolean main = filter == null || filter.isDefault();
+        // The visible folder already has an ordered list. Other folders may keep
+        // stale caches, so only reuse lists still owned by an active page.
+        boolean active = !main && (filter == selectedDialogFilter[0] || filter == selectedDialogFilter[1]);
+        List<TLRPC.Dialog> candidates = main ? mainDialogsForPreview() : active ? filter.dialogs : allDialogs;
+        ArrayList<TLRPC.Dialog> result = new ArrayList<>();
+        boolean unreadOnly = !main && !active && isFilterUnreadOnly(filter);
+        boolean hidesRead = !main && !active && filterHidesRead(filter);
+        for (int i = 0; i < candidates.size(); i++) {
+            TLRPC.Dialog d = candidates.get(i);
+            if (!(d instanceof TLRPC.TL_dialog) || DialogObject.isEncryptedDialog(d.id)
+                    || ChatObject.isHiddenInCommunity(currentAccount, d.id)) continue;
+            if (main || active) {
+                result.add(d);
+                if (result.size() == limit) break;
+            } else {
+                boolean kept = hidesRead && isKeptInUnreadList(d, d.id);
+                if (!filter.includesDialog(getAccountInstance(), d.id, d, kept)
+                        || unreadOnly && !kept && !isDialogUnreadForList(d)) continue;
+                // Keep only the first few rows, including pins specific to this folder.
+                int at = result.size();
+                while (at > 0 && compareFilterDialogs(filter, d, result.get(at - 1)) < 0) at--;
+                if (at >= limit) continue;
+                if (result.size() == limit) result.remove(limit - 1);
+                result.add(at, d);
+            }
+        }
+        return result;
+    }
 
     public void sortDialogsList(ArrayList<TLRPC.Dialog> dialogs) {
         if (dialogs == null) {

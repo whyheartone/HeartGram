@@ -16,7 +16,7 @@ import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
+import app.heartgram.HapticScrollView;
 
 import androidx.annotation.NonNull;
 import androidx.core.graphics.ColorUtils;
@@ -31,7 +31,7 @@ import org.telegram.ui.FiltersSetupActivity;
 import java.util.ArrayList;
 import java.util.Objects;
 
-public class SectionsScrollView extends ScrollView implements IBlur3Capture {
+public class SectionsScrollView extends HapticScrollView implements IBlur3Capture {
 
     private static final float OPAQUE_BACKGROUND_OVERLAP = 1.0f;
     private static final int SECTION_VALUES_COUNT = 5;

@@ -1007,7 +1007,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     break;
                 }
                 case TYPE_AVATAR_CORNERS:
-                    avatarCornersPreviewCell = new AvatarCornersPreviewCell(mContext,
+                    avatarCornersPreviewCell = new AvatarCornersPreviewCell(mContext, currentAccount,
                             OpenExteraAppearanceActivity.this::rebuildAll);
                     avatarCornersPreviewCell.setNeedDivider(true);
                     view = avatarCornersPreviewCell;
@@ -1045,7 +1045,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     });
                     break;
                 case TYPE_FOLDERS:
-                    foldersPreviewCell = new FoldersPreviewCell(mContext, resourcesProvider);
+                    foldersPreviewCell = new FoldersPreviewCell(mContext, resourcesProvider, currentAccount);
                     view = foldersPreviewCell;
                     break;
                 case TYPE_FAB_SHAPE:

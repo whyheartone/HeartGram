@@ -36,20 +36,22 @@ public final class PortablePreferences {
             "camera_ois_only"
     );
 
+    private static final Range HAPTIC_ACTION = new Range(0, 11);
+    private static final Range ACTION_STRENGTH = new Range(1, 4);
     private static final Map<String, Range> INTEGERS = Map.ofEntries(
-            integer("haptic_profile", 1, 3), integer("haptic_power", 0, 3), integer("haptic_density", 1, 3),
-            integer("haptic_tab", 0, 4), integer("haptic_folder", 0, 4), integer("haptic_open", 0, 4),
-            integer("haptic_back", 0, 4), integer("haptic_list", 0, 4), integer("haptic_context", 0, 4),
-            integer("haptic_menu_item", 0, 4), integer("haptic_menu", 0, 4), integer("haptic_reaction", 0, 4),
-            integer("haptic_reply", 0, 4), integer("haptic_select", 0, 4), integer("haptic_send", 0, 4),
-            integer("haptic_record", 0, 4), integer("haptic_emoji", 0, 4), integer("haptic_text", 0, 4),
-            integer("haptic_gallery", 0, 4), integer("haptic_viewer", 0, 4), integer("haptic_camera", 0, 4),
-            integer("haptic_editor", 0, 4), integer("haptic_story", 0, 4), integer("haptic_call", 0, 4),
-            integer("haptic_play", 0, 4), integer("haptic_skip", 0, 4), integer("haptic_seek", 0, 4),
-            integer("haptic_options", 0, 4), integer("haptic_switch", 0, 4), integer("haptic_slider", 0, 4),
-            integer("haptic_picker", 0, 4), integer("haptic_drag", 0, 4), integer("haptic_dialog", 0, 4),
-            integer("haptic_key", 0, 4), integer("haptic_error", 0, 4), integer("haptic_web", 0, 4),
-            integer("haptic_effect", 0, 4),
+            integer("haptic_profile", 1, 3), integer("haptic_power", 0, 4), integer("haptic_density", 1, 3),
+            Map.entry("haptic_tab", HAPTIC_ACTION), Map.entry("haptic_folder", HAPTIC_ACTION), Map.entry("haptic_open", HAPTIC_ACTION),
+            Map.entry("haptic_back", HAPTIC_ACTION), Map.entry("haptic_list", HAPTIC_ACTION), Map.entry("haptic_context", HAPTIC_ACTION),
+            Map.entry("haptic_menu_item", HAPTIC_ACTION), Map.entry("haptic_menu", HAPTIC_ACTION), Map.entry("haptic_reaction", HAPTIC_ACTION),
+            Map.entry("haptic_reply", HAPTIC_ACTION), Map.entry("haptic_select", HAPTIC_ACTION), Map.entry("haptic_send", HAPTIC_ACTION),
+            Map.entry("haptic_record", HAPTIC_ACTION), Map.entry("haptic_emoji", HAPTIC_ACTION), Map.entry("haptic_text", HAPTIC_ACTION),
+            Map.entry("haptic_gallery", HAPTIC_ACTION), Map.entry("haptic_viewer", HAPTIC_ACTION), Map.entry("haptic_camera", HAPTIC_ACTION),
+            Map.entry("haptic_editor", HAPTIC_ACTION), Map.entry("haptic_story", HAPTIC_ACTION), Map.entry("haptic_call", HAPTIC_ACTION),
+            Map.entry("haptic_play", HAPTIC_ACTION), Map.entry("haptic_skip", HAPTIC_ACTION), Map.entry("haptic_seek", HAPTIC_ACTION),
+            Map.entry("haptic_options", HAPTIC_ACTION), Map.entry("haptic_switch", HAPTIC_ACTION), Map.entry("haptic_slider", HAPTIC_ACTION),
+            Map.entry("haptic_picker", HAPTIC_ACTION), Map.entry("haptic_drag", HAPTIC_ACTION), Map.entry("haptic_dialog", HAPTIC_ACTION),
+            Map.entry("haptic_key", HAPTIC_ACTION), Map.entry("haptic_error", HAPTIC_ACTION), Map.entry("haptic_web", HAPTIC_ACTION),
+            Map.entry("haptic_effect", HAPTIC_ACTION), Map.entry("haptic_boundary", HAPTIC_ACTION),
             integer("bubble_in_color", -16777216, 0), integer("bubble_out_color", -16777216, 0),
             integer("bubble_in_opacity", 20, 100), integer("bubble_out_opacity", 20, 100),
             integer("bubble_in_dim", -100, 100), integer("bubble_out_dim", -100, 100),
@@ -91,6 +93,14 @@ public final class PortablePreferences {
         return Map.entry(key, new Range(min, max));
     }
 
+    private static Range rangeFor(String key) {
+        if (key.startsWith("haptic_") && key.endsWith("_strength")) {
+            Range action = INTEGERS.get(key.substring(0, key.length() - "_strength".length()));
+            return action == HAPTIC_ACTION ? ACTION_STRENGTH : null;
+        }
+        return INTEGERS.get(key);
+    }
+
     public static Map<String, Object> exportValues(Map<String, ?> stored) {
         Map<String, Object> result = new LinkedHashMap<>();
         for (var entry : stored.entrySet()) {
@@ -98,9 +108,9 @@ public final class PortablePreferences {
             Object value = entry.getValue();
             if (value instanceof Boolean && BOOLEANS.contains(key)) {
                 result.put(key, value);
-            } else if (value instanceof Integer && INTEGERS.containsKey(key)
-                    && INTEGERS.get(key).contains((Integer) value)) {
-                result.put(key, value);
+            } else if (value instanceof Integer number) {
+                Range range = rangeFor(key);
+                if (range != null && range.contains(number)) result.put(key, value);
             }
         }
         return result;
@@ -126,13 +136,14 @@ public final class PortablePreferences {
             JsonPrimitive value = element.getAsJsonPrimitive();
             if (BOOLEANS.contains(key)) {
                 if (value.isBoolean()) result.put(key, value.getAsBoolean());
-            } else if (INTEGERS.containsKey(key)) {
-                if (!value.isNumber()) continue;
+            } else if (value.isNumber()) {
+                Range range = rangeFor(key);
+                if (range == null) continue;
                 try {
                     String number = value.getAsString();
                     if (number.length() > 32) continue;
                     int integer = new BigDecimal(number).intValueExact();
-                    if (INTEGERS.get(key).contains(integer)) result.put(key, integer);
+                    if (range.contains(integer)) result.put(key, integer);
                 } catch (NumberFormatException | ArithmeticException invalid) {
                     // Ignore a malformed value without overwriting the user's setting.
                 }

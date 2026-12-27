@@ -5,7 +5,6 @@ import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 
@@ -41,7 +40,6 @@ import app.exteraless.plugins.PluginsController;
 public class PluginsMenuWrapper {
 
     private static final int GAP_ITEM_HEIGHT = 8;
-    private static final int ITEM_HEIGHT = 48;
     private static final int SUBTITLE_ITEM_HEIGHT = 56;
     /** Выше этого подменю скроллится, а не растёт. Значение exteraGram. */
     private static final int MAX_HEIGHT_DP = 436;
@@ -51,6 +49,7 @@ public class PluginsMenuWrapper {
     private final Theme.ResourcesProvider resourcesProvider;
     private final LinearLayout swipeBack;
     private final LinearLayout menuItemsContainer;
+    private final int itemHeight;
 
     public PluginsMenuWrapper(PopupSwipeBackLayout swipeBackLayout,
                               MenuItemRecord.MenuType menuType,
@@ -61,11 +60,14 @@ public class PluginsMenuWrapper {
         this.resourcesProvider = resourcesProvider;
 
         Context context = swipeBackLayout.getContext();
+        itemHeight = menuType == MenuItemRecord.MenuType.MESSAGE_CONTEXT_MENU
+                && swipeBackLayout.getParent() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout host
+                && (host.usesMenuTiles() || host.getGlassBackgroundFactory() != null) ? 52 : 48;
         swipeBack = new LinearLayout(context);
         swipeBack.setOrientation(LinearLayout.VERTICAL);
 
         ActionBarMenuSubItem back = new ActionBarMenuSubItem(context, true, false, resourcesProvider);
-        back.setItemHeight(44);
+        back.setItemHeight(menuType == MenuItemRecord.MenuType.MESSAGE_CONTEXT_MENU ? itemHeight : 44);
         back.setTextAndIcon(LocaleController.getString(R.string.Back), R.drawable.msg_arrow_back);
         back.getTextView().setPadding(
                 LocaleController.isRTL ? 0 : AndroidUtilities.dp(40),
@@ -115,7 +117,6 @@ public class PluginsMenuWrapper {
         menuItemsContainer.addView(createGap(),
                 LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, GAP_ITEM_HEIGHT));
 
-        int totalHeight = 0;
         for (final MenuItemRecord record : items) {
             if (record.text == null || record.text.isEmpty()) {
                 continue;
@@ -138,39 +139,15 @@ public class PluginsMenuWrapper {
                             record.pluginId, record.itemId, contextData, true);
                 });
             }
-            int height = ITEM_HEIGHT;
+            int height = itemHeight;
             if (!TextUtils.isEmpty(record.subtext)) {
                 item.setSubtext(record.subtext);
                 height = SUBTITLE_ITEM_HEIGHT;
-                item.setItemHeight(SUBTITLE_ITEM_HEIGHT);
             }
+            item.setItemHeight(height);
             menuItemsContainer.addView(item,
                     LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, height));
-            totalHeight += height;
         }
-
-        applyHeight(totalHeight);
-    }
-
-    /**
-     * Подменю растёт по содержимому, пока помещается; дальше фиксируется и
-     * скроллится. Запас в 112 dp — чтобы не включать скролл ради одного пункта.
-     */
-    private void applyHeight(int totalHeight) {
-        ViewGroup parent = menuItemsContainer.getParent() instanceof ViewGroup
-                ? (ViewGroup) menuItemsContainer.getParent() : null;
-        if (parent == null) {
-            return;
-        }
-        int maxHeight = AndroidUtilities.dp(MAX_HEIGHT_DP);
-        ViewGroup.LayoutParams params = parent.getLayoutParams();
-        LinearLayout.LayoutParams linearParams = params instanceof LinearLayout.LayoutParams
-                ? (LinearLayout.LayoutParams) params
-                : LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT);
-        linearParams.height = (totalHeight <= maxHeight || Math.abs(totalHeight - maxHeight) <= 112)
-                ? LayoutHelper.WRAP_CONTENT
-                : maxHeight;
-        parent.setLayoutParams(linearParams);
     }
 
     private View createGap() {
@@ -182,7 +159,18 @@ public class PluginsMenuWrapper {
 
     /** ScrollView с затенением верхней кромки, когда содержимое уехало вверх. */
     private ScrollView createScrollView(Context context) {
-        return new ScrollView(context) {
+        return new app.heartgram.HapticScrollView(context) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                // Both the window limit and MeasureSpec are pixels. A short popup
+                // should shrink to its rows, even with multi-line plugin labels.
+                int cap = AndroidUtilities.dp(MAX_HEIGHT_DP);
+                if (MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED) {
+                    cap = Math.min(cap, MeasureSpec.getSize(heightSpec));
+                }
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
+            }
+
             private final AnimatedFloat shadowAlpha =
                     new AnimatedFloat(this, 350, CubicBezierInterpolator.EASE_OUT_QUINT);
             private Drawable topShadow;
