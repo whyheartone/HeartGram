@@ -56,6 +56,7 @@ final class VoiceMarkTimeline extends SeekBar {
         cursor.setCornerRadius(dp(4));
         setThumbTintList(null);
         setThumb(cursor);
+        paint.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         paint.setTextSize(sp(12));
         fontBottom = paint.getFontMetrics().bottom;
     }

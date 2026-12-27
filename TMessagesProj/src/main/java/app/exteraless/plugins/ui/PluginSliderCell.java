@@ -26,20 +26,28 @@ final class PluginSliderCell extends LinearLayout {
     private boolean tracking;
     private String pendingValue;
 
+    @Override
+    public boolean canScrollHorizontally(int direction) {
+        return isEnabled() && slider.isEnabled();
+    }
+
     PluginSliderCell(Context context) {
         super(context);
         setOrientation(VERTICAL);
         setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(12), AndroidUtilities.dp(21), AndroidUtilities.dp(6));
         title = new TextView(context);
-        title.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
+        title.setTypeface(AndroidUtilities.regular());
+        title.setIncludeFontPadding(false);
         title.setTextSize(16);
         addView(title, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         subtitle = new TextView(context);
-        subtitle.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
+        subtitle.setTypeface(AndroidUtilities.regular());
+        subtitle.setIncludeFontPadding(false);
         subtitle.setTextSize(13);
+        subtitle.setPadding(0, AndroidUtilities.dp(3), 0, 0);
         addView(subtitle, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         slider = new SeekBar(context);
-        addView(slider, new LayoutParams(LayoutParams.MATCH_PARENT, AndroidUtilities.dp(40)));
+        addView(slider, new LayoutParams(LayoutParams.MATCH_PARENT, AndroidUtilities.dp(48)));
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {

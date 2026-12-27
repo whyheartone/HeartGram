@@ -35,6 +35,7 @@ public class CheckBox extends View {
     private static Paint checkPaint;
     private static Paint backgroundPaint;
     private TextPaint textPaint;
+    private final DigitMetrics digits = new DigitMetrics();
 
     private Bitmap drawBitmap;
     private Bitmap checkBitmap;
@@ -268,7 +269,7 @@ public class CheckBox extends View {
             checkBitmap.eraseColor(0);
             if (checkedText != null) {
                 int w = (int) Math.ceil(textPaint.measureText(checkedText));
-                checkCanvas.drawText(checkedText, (getMeasuredWidth() - w) / 2, AndroidUtilities.dp(size == 40 ? 28 : 21), textPaint);
+                checkCanvas.drawText(checkedText, (getMeasuredWidth() - w) / 2, digits.baseline(textPaint, getMeasuredHeight() * .5f), textPaint);
             } else {
                 int w = checkDrawable.getIntrinsicWidth();
                 int h = checkDrawable.getIntrinsicHeight();

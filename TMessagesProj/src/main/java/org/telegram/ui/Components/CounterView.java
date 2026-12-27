@@ -89,6 +89,7 @@ public class CounterView extends View {
         public float countChangeProgress = 1f;
         private float countLayoutWidth;
         private StaticLayout countLayout;
+        private final DigitMetrics digits = new DigitMetrics();
         private StaticLayout countOldLayout;
         private StaticLayout countAnimationStableLayout;
         private StaticLayout countAnimationInLayout;
@@ -168,7 +169,7 @@ public class CounterView extends View {
             }
             if (countLayout != null) {
                 canvas.save();
-                canvas.translate(countLeft, countTop + AndroidUtilities.dp(4));
+                canvas.translate(countLeft, digits.layoutTop(countLayout, rectF.centerY()));
                 countLayout.draw(canvas);
                 canvas.restore();
             }
@@ -378,13 +379,13 @@ public class CounterView extends View {
                     boolean increment = reverseAnimation != countAnimationIncrement;
                     if (countAnimationInLayout != null) {
                         canvas.save();
-                        canvas.translate(countLeft, countTop + AndroidUtilities.dp(4) + (increment ? AndroidUtilities.dp(13) : -AndroidUtilities.dp(13)) * (1f - progressHalf));
+                        canvas.translate(countLeft, digits.layoutTop(countAnimationInLayout, rectF.centerY()) + (increment ? AndroidUtilities.dp(13) : -AndroidUtilities.dp(13)) * (1f - progressHalf));
                         textPaint.setAlpha((int) (255 * progressHalf));
                         countAnimationInLayout.draw(canvas);
                         canvas.restore();
                     } else if (countLayout != null) {
                         canvas.save();
-                        canvas.translate(countLeft, countTop + AndroidUtilities.dp(4) + (increment ? AndroidUtilities.dp(13) : -AndroidUtilities.dp(13)) * (1f - progressHalf));
+                        canvas.translate(countLeft, digits.layoutTop(countLayout, rectF.centerY()) + (increment ? AndroidUtilities.dp(13) : -AndroidUtilities.dp(13)) * (1f - progressHalf));
                         textPaint.setAlpha((int) (255 * progressHalf));
                         countLayout.draw(canvas);
                         canvas.restore();
@@ -392,7 +393,7 @@ public class CounterView extends View {
 
                     if (countOldLayout != null) {
                         canvas.save();
-                        canvas.translate(countLeft, countTop + AndroidUtilities.dp(4) + (increment ? -AndroidUtilities.dp(13) : AndroidUtilities.dp(13)) * (progressHalf));
+                        canvas.translate(countLeft, digits.layoutTop(countOldLayout, rectF.centerY()) + (increment ? -AndroidUtilities.dp(13) : AndroidUtilities.dp(13)) * (progressHalf));
                         textPaint.setAlpha((int) (255 * (1f - progressHalf)));
                         countOldLayout.draw(canvas);
                         canvas.restore();
@@ -400,7 +401,7 @@ public class CounterView extends View {
 
                     if (countAnimationStableLayout != null) {
                         canvas.save();
-                        canvas.translate(countLeft, countTop + AndroidUtilities.dp(4));
+                        canvas.translate(countLeft, digits.layoutTop(countAnimationStableLayout, rectF.centerY()));
                         textPaint.setAlpha(255);
                         countAnimationStableLayout.draw(canvas);
                         canvas.restore();

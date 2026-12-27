@@ -6,4 +6,5 @@
     <string name="HGDrawerIconsWinter">New Year</string>
     <string name="HGDrawerIconsValentine">Valentine’s Day</string>
     <string name="HGDrawerIconsHalloween">Halloween</string>
+    <string name="HGDrawerIconsFilled">Filled</string>
 </resources>

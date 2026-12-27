@@ -40,6 +40,7 @@ public class CheckBoxBase {
     public float checkScale = 1.0f;
     private Paint backgroundPaint;
     private TextPaint textPaint;
+    private final DigitMetrics digits = new DigitMetrics();
     private static Paint forbidPaint;
 
     private float alpha = 1;
@@ -598,27 +599,12 @@ public class CheckBoxBase {
                         textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
                         textPaint.setTypeface(AndroidUtilities.bold());
                     }
-                    final float textSize, y;
-                    switch (checkedText.length()) {
-                        case 0:
-                        case 1:
-                        case 2:
-                            textSize = 14f;
-                            y = 18f;
-                            break;
-                        case 3:
-                            textSize = 10f;
-                            y = 16.5f;
-                            break;
-                        default:
-                            textSize = 8f;
-                            y = 15.75f;
-                    }
+                    float textSize = checkedText.length() <= 2 ? 14f : checkedText.length() == 3 ? 10f : 8f;
                     textPaint.setTextSize(dp(textSize));
                     textPaint.setColor(getThemedColor(checkColorKey));
                     canvas.save();
                     canvas.scale(checkProgress, 1.0f, cx, cy);
-                    canvas.drawText(checkedText, cx - textPaint.measureText(checkedText) / 2f, dp(y), textPaint);
+                    canvas.drawText(checkedText, cx - textPaint.measureText(checkedText) / 2f, digits.baseline(textPaint, cy), textPaint);
                     canvas.restore();
                 } else {
                     path.reset();

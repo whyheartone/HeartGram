@@ -979,6 +979,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
 
         if (secondTitle != null && title != null) {
             secondTitleTextView = new TextView(getContext());
+            secondTitleTextView.setTypeface(AndroidUtilities.regular());
+            secondTitleTextView.setIncludeFontPadding(false);
             secondTitleTextView.setText(secondTitle);
             ThemeBind.textColor(secondTitleTextView, Theme.key_dialogTextGray3, themedColors);
             secondTitleTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
@@ -988,6 +990,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
 
         if (subtitle != null) {
             subtitleTextView = new TextView(getContext());
+            subtitleTextView.setTypeface(AndroidUtilities.regular());
+            subtitleTextView.setIncludeFontPadding(false);
             subtitleTextView.setText(subtitle);
             ThemeBind.textColor(subtitleTextView, Theme.key_dialogIcon, themedColors);
             subtitleTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);

@@ -8,6 +8,8 @@ import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.view.HapticFeedbackConstants;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -106,7 +108,7 @@ public class AvatarCornersSeekBar extends FrameLayout {
             public void onSeekBarPressed(boolean pressed) {
             }
         });
-        addView(seekBarView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38 + 6, Gravity.TOP, 6, 62, 6, 0));
+        addView(seekBarView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 56, Gravity.TOP, 6, 56, 6, 0));
 
         FrameLayout valuesView = new FrameLayout(context);
 
@@ -129,6 +131,48 @@ public class AvatarCornersSeekBar extends FrameLayout {
         valuesView.addView(rightTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
 
         addView(valuesView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.FILL_HORIZONTAL, 21, 44, 21, 0));
+    }
+
+    // ActionBarLayout probes the touched subtree before starting a back swipe.
+    // Include the labels and end caps even when the thumb is already at its limit.
+    @Override
+    public boolean canScrollHorizontally(int direction) {
+        return isEnabled();
+    }
+
+    private final int touchSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+    private float downX, downY;
+    private boolean forwarded, dragging;
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        final int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            downX = event.getX();
+            downY = event.getY();
+            dragging = false;
+            forwarded = isEnabled() && downY >= seekBarView.getTop() - dp(14);
+            if (forwarded) requestDisallowInterceptTouchEvent(true);
+        }
+        if (!forwarded) return super.dispatchTouchEvent(event);
+        final float dx = Math.abs(event.getX() - downX);
+        final float dy = Math.abs(event.getY() - downY);
+        boolean vertical = action == MotionEvent.ACTION_MOVE && !dragging && dy > dx && dy > touchSlop;
+        if (!vertical && dx > touchSlop) dragging = true;
+        // Project touches on the end labels onto the rail, but hand vertical scrolling back to the list.
+        MotionEvent mapped = MotionEvent.obtain(event);
+        try {
+            mapped.setLocation(event.getX() - seekBarView.getLeft(), seekBarView.getHeight() / 2f);
+            if (vertical) mapped.setAction(MotionEvent.ACTION_CANCEL);
+            seekBarView.dispatchTouchEvent(mapped);
+        } finally {
+            mapped.recycle();
+        }
+        if (vertical || action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            forwarded = dragging = false;
+            requestDisallowInterceptTouchEvent(false);
+        }
+        return true;
     }
 
     private void updateValues() {
@@ -158,13 +202,16 @@ public class AvatarCornersSeekBar extends FrameLayout {
     }
 
     public void setProgress(float progress) {
+        progress = Math.max(0f, Math.min(1f, progress));
         currentValue = min + (max - min) * progress;
         roundedValue = Math.round(currentValue);
         seekBarView.setProgress(progress);
         headerValue.cancelAnimation();
-        headerValue.setText(getTextForHeader(), true);
-        if ((roundedValue == min || roundedValue == max) && roundedValue != vibro) {
-            vibro = (int) currentValue;
+        CharSequence label = getTextForHeader();
+        headerValue.getDrawable().setCenterDigits(label.length() > 0 && Character.isDigit(label.charAt(0)));
+        headerValue.setText(label, isLaidOut() && org.telegram.messenger.SharedConfig.animationsEnabled());
+        if (dragging && (roundedValue == min || roundedValue == max) && roundedValue != vibro) {
+            vibro = roundedValue;
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
         } else if (roundedValue > min && roundedValue < max) {
             vibro = -1;
@@ -180,7 +227,7 @@ public class AvatarCornersSeekBar extends FrameLayout {
     private String valueSuffix = "";
 
     public void setValueSuffix(String suffix) {
-        valueSuffix = suffix == null ? "" : suffix;
+        valueSuffix = suffix == null ? "" : suffix.trim();
     }
 
     public CharSequence getTextForHeader() {
@@ -190,7 +237,7 @@ public class AvatarCornersSeekBar extends FrameLayout {
         } else if (roundedValue == max) {
             text = rightTextView.getText();
         } else {
-            text = valueSuffix.isEmpty() ? String.valueOf(roundedValue) : roundedValue + " " + valueSuffix;
+            text = valueSuffix.isEmpty() ? String.valueOf(roundedValue) : roundedValue + ("%".equals(valueSuffix) ? "" : " ") + valueSuffix;
         }
         // Верхний регистр нужен закруглению аватарок («CIRCLE»), но не радиусу секций:
         // у экстеры там «20 dp», «Off», «Max» как есть.

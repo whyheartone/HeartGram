@@ -1646,6 +1646,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             };
             int height = 48;
             titleView.setText(title);
+            titleView.setIncludeFontPadding(false);
             if (bigTitle) {
                 ThemeBind.textColor(titleView, Theme.key_dialogTextBlack, resourcesProvider);
                 titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
@@ -1654,6 +1655,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             } else {
                 ThemeBind.textColor(titleView, Theme.key_dialogTextGray2, resourcesProvider);
                 titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+                titleView.setTypeface(AndroidUtilities.regular());
                 titleView.setPadding(dp(16), dp(multipleLinesTitle ? 8 : 0), dp(16), dp(8));
             }
             if (multipleLinesTitle) {

@@ -5,7 +5,9 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Context;
-import android.graphics.Typeface;
+import android.animation.ValueAnimator;
+import android.view.Gravity;
+import android.widget.ImageView;
 import android.text.SpannableString;
 import android.text.style.ForegroundColorSpan;
 import android.widget.LinearLayout;
@@ -22,7 +24,7 @@ import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
-import org.telegram.ui.Components.ColoredImageSpan;
+import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
@@ -71,8 +73,7 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
     private static final int ID_FORMAT = 12;
     private static final int ID_RUB_TARGET = 13;
     private static final int ID_GROUP_BASE = 50;
-    private static final int ID_EXAMPLE_BASE = 100;
-    private UItem[] rowsForGroupToggle;
+    private ExampleGroup[] exampleGroups;
 
     private static final String[] KEYS = {null, "inlineMathResult", "inlineCalculator", "inlineCurrencyRates",
             "inlineUnitConversion", "inlineTimeZones", "inlineDigitGrouping", "inlineDegrees", "inlineTargetCurrency",
@@ -174,6 +175,7 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
 
         FrameLayout contentView = new FrameLayout(context);
         contentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
+        exampleGroups = new ExampleGroup[GROUP_TITLES.length];
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setSettingsSections(true);
         listView.adapter.setApplyBackground(false);
@@ -296,30 +298,14 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
         String[][] examples = examples();
         InlineOptions options = null;
         for (int group = 0; group < examples.length; group++) {
-            SpannableString arrow = new SpannableString(expanded[group] ? "⌃" : "⌄");
-            arrow.setSpan(new ColoredImageSpan(expanded[group] ? R.drawable.baseline_keyboard_arrow_up_24
-                    : R.drawable.baseline_keyboard_arrow_down_24, ColoredImageSpan.ALIGN_CENTER), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            // The arrow is row content, not identity. Keep the header attached while inserting its examples.
-            UItem groupHeader = new UItem(UniversalAdapter.VIEW_TYPE_TEXT, false) {
-                @Override
-                public boolean itemEquals(UItem other) {
-                    return id == other.id;
-                }
-            };
-            groupHeader.id = ID_GROUP_BASE + group;
-            groupHeader.iconResId = ICONS[group];
-            groupHeader.text = getString(GROUP_TITLES[group]);
-            groupHeader.subtext = description(group);
-            groupHeader.intValue = 60;
-            items.add(groupHeader.accentIcon().setValue(arrow));
-            if (!expanded[group]) continue;
-            UItem block = rowsForGroupToggle == null ? null : rowsForGroupToggle[group];
-            if (block == null) {
+            if (exampleGroups[group] == null) exampleGroups[group] = new ExampleGroup(group);
+            if (expanded[group]) {
                 if (options == null) options = InlineResults.options(decimalSeparator(), this::onRatesUpdated, true, currentAccount);
-                block = UItem.asCustom(exampleBlock(group, examples[group], options), LayoutHelper.WRAP_CONTENT);
-                block.id = ID_EXAMPLE_BASE + group;
+                exampleGroups[group].setExamples(exampleBlock(group, examples[group], options));
             }
-            items.add(block);
+            UItem row = UItem.asCustom(exampleGroups[group], LayoutHelper.WRAP_CONTENT);
+            row.id = ID_GROUP_BASE + group;
+            items.add(row);
         }
         items.add(UItem.asShadow(getString(R.string.OEInlineTapToCopy)));
         items.add(check(ID_BOT, ChatsConfig.inlineMathCalcmula, 0));
@@ -352,17 +338,21 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
             SpannableString line = new SpannableString(expression + (result == null ? "" : " " + result.value));
             line.setSpan(new ForegroundColorSpan(muted), input.length(), line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             TextView chip = new TextView(getContext());
-            chip.setText(line);
-            chip.setTypeface(Typeface.MONOSPACE);
-            chip.setTextSize(13);
+            chip.setTypeface(AndroidUtilities.regular());
+            chip.setIncludeFontPadding(false);
+            chip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14);
             chip.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
-            chip.setPadding(dp(7), dp(4), dp(7), dp(4));
-            chip.setBackground(Theme.createRoundRectDrawable(dp(6), Theme.multAlpha(chip.getCurrentTextColor(), .08f)));
+            chip.setText(line);
+            chip.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            chip.setMinHeight(dp(44));
+            chip.setPaddingRelative(dp(12), dp(8), dp(12), dp(8));
+            chip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12),
+                    Theme.multAlpha(chip.getCurrentTextColor(), .06f), getThemedColor(Theme.key_listSelector)));
             chip.setOnClickListener(v -> {
                 AndroidUtilities.addToClipboard(expression);
                 BulletinFactory.of(this).createCopyBulletin(getString(R.string.TextCopied)).show();
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT);
             lp.bottomMargin = dp(6);
             block.addView(chip, lp);
         }
@@ -436,27 +426,109 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
             default:
                 break;
         }
-        if (item.id >= ID_GROUP_BASE && item.id < ID_GROUP_BASE + expanded.length) {
-            int group = item.id - ID_GROUP_BASE;
-            // Keep the user’s scroll position. RecyclerView already clamps at the content edge.
-            toggleExamples(group);
-        }
     }
 
-    private void toggleExamples(int group) {
-        // Reusing the unchanged blocks for this one diff avoids a remove + insert for every
-        // open group above the user's finger. Rates, settings and a recreated view still rebind.
-        rowsForGroupToggle = new UItem[expanded.length];
-        try {
-            for (int i = 0; i < expanded.length; i++) {
-                if (expanded[i] && i != group) {
-                    rowsForGroupToggle[i] = listView.findItemByItemId(ID_EXAMPLE_BASE + i);
+    /** One section row owns both the disclosure and the examples, including its rounded outline. */
+    private final class ExampleGroup extends LinearLayout {
+        private final int group;
+        private final ImageView arrow;
+        private final FrameLayout body;
+        private ValueAnimator animator;
+        private float fraction;
+
+        ExampleGroup(int group) {
+            super(InlineResultsActivity.this.getContext());
+            this.group = group;
+            setOrientation(VERTICAL);
+            LinearLayout header = new LinearLayout(getContext());
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            header.setMinimumHeight(dp(60));
+            header.setPaddingRelative(dp(20), dp(10), dp(14), dp(10));
+            header.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 2));
+            ImageView icon = new ImageView(getContext());
+            icon.setImageResource(ICONS[group]);
+            icon.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteGrayIcon));
+            header.addView(icon, LayoutHelper.createLinear(24, 24));
+            LinearLayout labels = new LinearLayout(getContext());
+            labels.setOrientation(VERTICAL);
+            labels.setPaddingRelative(dp(16), 0, dp(8), 0);
+            labels.addView(label(getString(GROUP_TITLES[group]), 16, Theme.key_windowBackgroundWhiteBlackText));
+            TextView subtitle = label(description(group), 13, Theme.key_windowBackgroundWhiteGrayText);
+            subtitle.setPadding(0, dp(3), 0, 0);
+            labels.addView(subtitle);
+            header.addView(labels, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+            arrow = new ImageView(getContext());
+            arrow.setImageResource(R.drawable.baseline_keyboard_arrow_down_24);
+            arrow.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteGrayIcon));
+            header.addView(arrow, LayoutHelper.createLinear(24, 24));
+            addView(header, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            body = new FrameLayout(getContext()) {
+                @Override public boolean onInterceptTouchEvent(android.view.MotionEvent event) {
+                    return fraction < 1f || super.onInterceptTouchEvent(event);
                 }
-            }
+
+                @Override protected void onMeasure(int width, int height) {
+                    super.onMeasure(width, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                    setMeasuredDimension(getMeasuredWidth(), Math.round(getMeasuredHeight() * fraction));
+                }
+            };
+            addView(body, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            header.setOnClickListener(v -> toggle());
+            reveal(expanded[group] ? 1f : 0f);
+        }
+
+        private TextView label(CharSequence text, int size, int key) {
+            TextView label = new TextView(getContext());
+            label.setTypeface(AndroidUtilities.regular());
+            label.setIncludeFontPadding(false);
+            label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size);
+            label.setTextColor(getThemedColor(key));
+            label.setText(text);
+            return label;
+        }
+
+        void setExamples(View content) {
+            body.removeAllViews();
+            body.addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        }
+
+        private void reveal(float value) {
+            fraction = value;
+            arrow.setRotation(180f * value);
+            body.setImportantForAccessibility(value == 1f ? IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                    : IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            body.setVisibility(value == 0f ? GONE : VISIBLE);
+            body.setAlpha(value);
+            body.requestLayout();
+        }
+
+        private void toggle() {
+            if (animator != null) animator.cancel();
             expanded[group] = !expanded[group];
-            listView.adapter.update(true);
-        } finally {
-            rowsForGroupToggle = null;
+            if (expanded[group] && fraction == 0f) {
+                InlineOptions options = InlineResults.options(decimalSeparator(), InlineResultsActivity.this::onRatesUpdated, true, currentAccount);
+                setExamples(exampleBlock(group, examples()[group], options));
+            }
+            float target = expanded[group] ? 1f : 0f;
+            if (!org.telegram.messenger.SharedConfig.animationsEnabled()
+                    || android.os.Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) {
+                reveal(target);
+                return;
+            }
+            animator = ValueAnimator.ofFloat(fraction, target);
+            animator.setDuration(Math.max(80, Math.round(220 * Math.abs(target - fraction))));
+            animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+            animator.addUpdateListener(a -> reveal((float) a.getAnimatedValue()));
+            animator.start();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (animator != null) {
+                animator.cancel();
+                animator = null;
+                reveal(expanded[group] ? 1f : 0f);
+            }
+            super.onDetachedFromWindow();
         }
     }
 

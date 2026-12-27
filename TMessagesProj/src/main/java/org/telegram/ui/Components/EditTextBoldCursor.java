@@ -664,7 +664,7 @@ public class EditTextBoldCursor extends EditTextEffects {
                 setHintText(hint, false, hintLayout.getPaint());
             }
             if (hintLayoutYFix) {
-                lineY = getExtendedPaddingTop() + getPaddingTop() + (getMeasuredHeight() - getPaddingTop() - getPaddingBottom() - hintLayout.getHeight()) / 2.0f + hintLayout.getHeight() - dp(1);
+                lineY = getPaddingTop() + (getMeasuredHeight() - getPaddingTop() - getPaddingBottom() + hintLayout.getHeight()) / 2f + dp(7);
             } else {
                 lineY = (getMeasuredHeight() - hintLayout.getHeight()) / 2.0f + hintLayout.getHeight() + dp(6);
             }
@@ -915,7 +915,7 @@ public class EditTextBoldCursor extends EditTextEffects {
                 float offset = getMeasuredWidth() - hintWidth;
                 canvas.translate(hintLayoutX = left + getScrollX() + offset, hintLayoutY = lineY - hintLayout.getHeight() - dp(7));
             } else {
-                canvas.translate(hintLayoutX = left + getScrollX()+ hintLayoutOffset, hintLayoutY = lineY - hintLayout.getHeight() - AndroidUtilities.dp2(7));
+                canvas.translate(hintLayoutX = left + getScrollX()+ hintLayoutOffset, hintLayoutY = lineY - hintLayout.getHeight() - (hintLayoutYFix ? dp(7) : AndroidUtilities.dp2(7)));
             }
             if (transformHintToHeader) {
                 float scale = 1.0f - 0.3f * headerAnimationProgress;

@@ -177,6 +177,16 @@ public class CaptionContainerView extends FrameLayout {
 
         editText = new EditTextEmoji(context, sizeNotifierFrameLayout, null, getEditTextStyle(), true, new DarkThemeResourceProvider()) {
             @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                if (CaptionContainerView.this instanceof CaptionPhotoViewer && getText().length() == 0) {
+                    int lineHeight = getEditText().getLineHeight() + getEditText().getPaddingTop() + getEditText().getPaddingBottom();
+                    int height = resolveSize(Math.max(dp(40), lineHeight), heightSpec);
+                    heightSpec = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
+                }
+                super.onMeasure(widthSpec, heightSpec);
+            }
+
+            @Override
             public boolean dispatchTouchEvent(MotionEvent ev) {
                 if (CaptionContainerView.this instanceof CaptionStory && ((CaptionStory) CaptionContainerView.this).isRecording()) {
                     return false;
@@ -318,6 +328,10 @@ public class CaptionContainerView extends FrameLayout {
         editText.getEditText().addTextChangedListener(new EditTextSuggestionsFix());
         editText.setFocusable(true);
         editText.setFocusableInTouchMode(true);
+        if (this instanceof CaptionPhotoViewer) {
+            editText.getEditText().setIncludeFontPadding(false);
+            editText.getEditText().setPadding(0, dp(8), 0, dp(8));
+        }
         editText.getEditText().hintLayoutYFix = true;
         editText.getEditText().drawHint = this::drawHint;
         editText.getEditText().setSupportRtlHint(true);
@@ -1012,7 +1026,7 @@ public class CaptionContainerView extends FrameLayout {
             if (onHeightUpdate != null) {
                 onHeightUpdate.run(heightAnimated);
             }
-            lastHeight = height;
+            lastHeight = heightAnimated;
         }
         updateMentionsLayoutPosition();
 
@@ -1399,7 +1413,8 @@ public class CaptionContainerView extends FrameLayout {
                 hintTextBitmap = null;
             }
             hintTextPaint.setColor(0xff000000);
-            hintTextPaint.setTextSize(dp(16));
+            hintTextPaint.setTypeface(editText.getEditText().getTypeface());
+            hintTextPaint.setTextSize(editText.getEditText().getTextSize());
             final String text = LocaleController.getString(R.string.AddCaption);
             final int w = (int) Math.ceil(hintTextPaint.measureText(text));
             final int h = (int) Math.ceil(hintTextPaint.getFontMetrics().descent - hintTextPaint.getFontMetrics().ascent);
@@ -1458,14 +1473,18 @@ public class CaptionContainerView extends FrameLayout {
             strokePaint.setStrokeCap(Paint.Cap.ROUND);
 
             textDrawable.setAnimationProperties(.3f, 0, 250, CubicBezierInterpolator.EASE_OUT_QUINT);
-            textDrawable.setTypeface(AndroidUtilities.getTypeface("fonts/num.otf"));
+            android.graphics.Typeface digits = app.heartgram.settings.FontLibrary.face(500, false);
+            if (digits == null) digits = AndroidUtilities.getTypeface("fonts/num.otf");
+            textDrawable.setTypeface(digits);
             textDrawable.setTextSize(dpf2(12));
             textDrawable.setGravity(Gravity.CENTER);
+            textDrawable.setCenterDigits(true);
 
             activeTextDrawable.setAnimationProperties(.3f, 0, 250, CubicBezierInterpolator.EASE_OUT_QUINT);
-            activeTextDrawable.setTypeface(AndroidUtilities.getTypeface("fonts/num.otf"));
+            activeTextDrawable.setTypeface(digits);
             activeTextDrawable.setTextSize(dpf2(12));
             activeTextDrawable.setGravity(Gravity.CENTER);
+            activeTextDrawable.setCenterDigits(true);
 
             updateColors(0xffffffff, 0xff1A9CFF, 0xffffffff);
         }

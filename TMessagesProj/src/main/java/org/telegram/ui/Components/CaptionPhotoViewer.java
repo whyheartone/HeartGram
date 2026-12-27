@@ -223,6 +223,16 @@ public class CaptionPhotoViewer extends CaptionContainerView {
         }
     };
 
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        // Keep the side buttons centred on a single line even with a tall custom typeface.
+        float shift = editText.getEditText().getLineCount() <= 1
+                ? (editText.getHeight() - dp(40)) * .5f * (isAtTop() ? 1f : -1f) : 0f;
+        timerButton.setTranslationY(shift);
+        addPhotoButton.setTranslationY(shift);
+    }
+
     protected void openedKeyboard() {
         expandMoveButton();
     }
@@ -299,7 +309,7 @@ public class CaptionPhotoViewer extends CaptionContainerView {
             addPhotoButton.setVisibility(View.VISIBLE);
             addPhotoButton.animate().alpha(visible ? 1f : 0f).translationX(visible ? 0 : dp(-8)).withEndAction(() -> {
                 if (!visible) {
-                    timerButton.setVisibility(View.GONE);
+                    addPhotoButton.setVisibility(View.GONE);
                 }
             }).start();
         } else {

@@ -142,11 +142,34 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         final int insets = edgeInsetTop + edgeInsetBottom;
-        int height = itemHeight;
-        super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(dp(height + extraHeightOverride) + insets, View.MeasureSpec.EXACTLY));
-        if (expandIfMultiline && textView.getLayout().getLineCount() > 1) {
-            super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(dp(height + extraHeightOverride + 8) + insets, View.MeasureSpec.EXACTLY));
+        int height = dp(itemHeight + extraHeightOverride) + insets;
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+        int needed = height;
+        if (expandIfMultiline && textView.getLineCount() > 1) {
+            needed += dp(8);
         }
+        boolean hasSubtitle = subtextView != null && subtextView.getVisibility() == VISIBLE;
+        if (hasSubtitle || textView.getLineCount() > 1) {
+            int content = textView.getMeasuredHeight();
+            if (hasSubtitle) {
+                content += dp(2) + subtextView.getMeasuredHeight();
+            }
+            needed = Math.max(needed, content + getPaddingTop() + getPaddingBottom() + dp(8));
+        }
+        if (needed > height) {
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(needed, MeasureSpec.EXACTLY));
+        }
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (subtextView == null || subtextView.getVisibility() != VISIBLE) return;
+        // Stack the measured lines, so taller families cannot overlap the subtitle.
+        int content = textView.getHeight() + dp(2) + subtextView.getHeight();
+        int y = getPaddingTop() + (getHeight() - getPaddingTop() - getPaddingBottom() - content) / 2;
+        textView.offsetTopAndBottom(y - textView.getTop());
+        subtextView.offsetTopAndBottom(textView.getBottom() + dp(2) - subtextView.getTop());
     }
 
     private int edgeInsetTop, edgeInsetBottom;
@@ -435,12 +458,8 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
     public void setSubtext(CharSequence text) {
         if (subtextView == null) {
             subtextView = new TextView(getContext());
-            // The row title already uses the selected app face. Keep the system
-            // subtitle unchanged when there is no custom family.
-            final android.graphics.Typeface custom = app.heartgram.settings.FontLibrary.face(400, false);
-            if (custom != null) {
-                subtextView.setTypeface(custom);
-            }
+            subtextView.setTypeface(AndroidUtilities.regular());
+            subtextView.setIncludeFontPadding(false);
             subtextView.setLines(1);
             subtextView.setSingleLine(true);
             subtextView.setGravity(Gravity.LEFT);
@@ -449,15 +468,12 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
             subtextView.setVisibility(GONE);
             subtextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             subtextView.setPadding(LocaleController.isRTL ? 0 : dp(43), 0, LocaleController.isRTL ? dp(43) : 0, 0);
-            addView(subtextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL, 0, 10, 0, 0));
+            addView(subtextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL));
         }
         boolean visible = !TextUtils.isEmpty(text);
         boolean oldVisible = subtextView.getVisibility() == VISIBLE;
         if (visible != oldVisible) {
             subtextView.setVisibility(visible ? VISIBLE : GONE);
-            FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) textView.getLayoutParams();
-            layoutParams.bottomMargin = visible ? dp(10) : 0;
-            textView.setLayoutParams(layoutParams);
         }
         subtextView.setText(text);
     }

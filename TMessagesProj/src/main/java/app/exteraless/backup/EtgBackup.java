@@ -407,7 +407,7 @@ public final class EtgBackup {
         bool(list, "customThemes", AppearanceConfig.customThemes);
         bool(list, "glassMessageMenu", AppearanceConfig.glassMessageMenu);
         bool(list, "navigationDrawer", AppearanceConfig.navigationDrawer);
-        integer(list, "hgDrawerIconSet", AppearanceConfig.drawerIconSet, 0, 4);
+        integer(list, "hgDrawerIconSet", AppearanceConfig.drawerIconSet, 0, app.exteraless.drawer.DrawerIconSet.COUNT - 1);
         bool(list, "immersiveDrawerAnimation", AppearanceConfig.immersiveDrawerAnimation);
         bool(list, "showFeedTab", AppearanceConfig.showFeedTab);
         bool(list, "showTelegramNewsTab", AppearanceConfig.showTelegramNewsTab);

@@ -530,6 +530,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     void setBackInTransitionOverlay(boolean shared) {
         if (backInTransitionOverlay == shared) return;
         backInTransitionOverlay = shared;
+        // The header can stay attached but its list may have scrolled during the slide.
+        if (!shared && glassBack != null) glassBack.invalidateDisplayList();
         invalidate();
     }
 
@@ -646,7 +648,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     /** The glass pills over the content: the back and done buttons, the menu's pill, and screens' own glass children. */
     @Override
     public void getScrimOcclusions(Utilities.Callback<Path> shapes) {
-        if (glassBack != null && backButton.getVisibility() == VISIBLE && backButton.getAlpha() > 0) {
+        if (!backInTransitionOverlay && glassBack != null && backButton.getVisibility() == VISIBLE && backButton.getAlpha() > 0) {
             addButtonOcclusion(backButton, shapes);
         }
         if (glassDone != null && doneButton != null && doneButton.drawsGlass() && doneButton.getVisibility() == VISIBLE && doneButton.getAlpha() > 0) {
@@ -1713,6 +1715,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         searchFieldLayout.addView(searchFilterLayout, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 32, Gravity.CENTER_VERTICAL));
 
         searchCaptionView = new TextView(context);
+        searchCaptionView.setTypeface(AndroidUtilities.regular());
+        searchCaptionView.setIncludeFontPadding(false);
         searchCaptionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
         searchCaptionView.setSingleLine(true);
         searchCaptionView.setEllipsize(TextUtils.TruncateAt.END);

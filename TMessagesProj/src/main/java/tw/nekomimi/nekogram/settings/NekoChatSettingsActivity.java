@@ -574,6 +574,7 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
             setWillNotDraw(false);
 
             textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            textPaint.setTypeface(AndroidUtilities.regular());
             textPaint.setTextSize(AndroidUtilities.dp(16));
 
             sizeBar = new SeekBarView(context);
@@ -593,7 +594,8 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
         @Override
         protected void onDraw(Canvas canvas) {
             textPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteValueText));
-            canvas.drawText("" + Math.round(NekoConfig.stickerSize.Float()), getMeasuredWidth() - AndroidUtilities.dp(39), AndroidUtilities.dp(28), textPaint);
+            canvas.drawText("" + Math.round(NekoConfig.stickerSize.Float()), getMeasuredWidth() - AndroidUtilities.dp(39), sizeBar.getY() + sizeBar.getHeight() / 2f
+                    - (textPaint.ascent() + textPaint.descent()) / 2f, textPaint);
         }
 
         @Override

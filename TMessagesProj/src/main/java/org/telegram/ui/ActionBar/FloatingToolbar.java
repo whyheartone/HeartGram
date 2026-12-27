@@ -448,6 +448,8 @@ public final class FloatingToolbar {
             mOverflowButtonIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             mOverflowButtonIcon.setImageDrawable(mOverflow);
             mOverflowButtonText = new TextView(mContext);
+            mOverflowButtonText.setTypeface(AndroidUtilities.regular());
+            mOverflowButtonText.setIncludeFontPadding(false);
             mOverflowButtonText.setText(LocaleController.getString(R.string.Back));
             mOverflowButtonText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
             mOverflowButtonText.setAlpha(0f);

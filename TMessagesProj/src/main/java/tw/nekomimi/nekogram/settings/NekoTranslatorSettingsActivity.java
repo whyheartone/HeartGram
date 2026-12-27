@@ -509,6 +509,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity im
             setWillNotDraw(false);
 
             textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            textPaint.setTypeface(AndroidUtilities.regular());
             textPaint.setTextSize(AndroidUtilities.dp(16));
 
             sizeBar = new SeekBarView(context);
@@ -528,7 +529,8 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity im
         protected void onDraw(Canvas canvas) {
             textPaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteValueText));
             @SuppressLint("DefaultLocale") String text = String.format("%.1f", NaConfig.INSTANCE.getLlmTemperature().Float());
-            canvas.drawText(text, getMeasuredWidth() - AndroidUtilities.dp(39), AndroidUtilities.dp(28), textPaint);
+            canvas.drawText(text, getMeasuredWidth() - AndroidUtilities.dp(39), sizeBar.getY() + sizeBar.getHeight() / 2f
+                    - (textPaint.ascent() + textPaint.descent()) / 2f, textPaint);
         }
 
         @Override

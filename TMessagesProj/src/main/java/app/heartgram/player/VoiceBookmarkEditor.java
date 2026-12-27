@@ -334,6 +334,8 @@ final class VoiceBookmarkEditor {
 
     private Button button(int title, int color, Runnable listener) {
         Button view = new Button(context, null, android.R.attr.borderlessButtonStyle);
+        view.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
+        view.setIncludeFontPadding(false);
         view.setAllCaps(false);
         view.setTextSize(14);
         view.setMinHeight(dp(48));

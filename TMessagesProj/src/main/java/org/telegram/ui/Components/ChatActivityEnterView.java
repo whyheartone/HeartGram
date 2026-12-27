@@ -21756,6 +21756,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             count.setTextSize(dp(12));
             count.setTypeface(AndroidUtilities.bold());
             count.setGravity(Gravity.CENTER);
+            count.setCenterDigits(true);
         }
 
         private boolean locked;
@@ -22157,18 +22158,16 @@ public class ChatActivityEnterView extends FrameLayout implements
             // when locked, the badge cut-out is drawn in draw() so it can punch through the View background too
             if (!locked) {
                 final float sz = Math.max(dp(9) + count.getCurrentWidth(), dp(18));
-                final float _cx, _cy, o;
+                final float _cx, _cy;
                 if (newCounterPos) {
                     _cx = right - dp(50f) + wOffset;
                     _cy = cy - getCircleHeight() / 2f + sz / 2f;
-                    o = dp(0.66f);
                 } else {
                     _cx = getMeasuredWidth() - circlePadX - sz / 2f;
                     _cy = getMeasuredHeight() - circlePadY - sz / 2f;
-                    o = 0;
                 }
 
-                count.setBounds((int) (_cx - sz / 2f), (int) (_cy - sz / 2f - o), (int) (_cx + sz / 2f), (int) (_cy + sz / 2f - o));
+                count.setBounds(Math.round(_cx - sz / 2f), Math.round(_cy - sz / 2f), Math.round(_cx + sz / 2f), Math.round(_cy + sz / 2f));
                 if (countScale > 0) {
                     final float eS2 = lerp(1, 0.85f, ephemeralFactor);
                     canvas.save();

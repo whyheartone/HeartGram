@@ -48,12 +48,23 @@ public class TilesPreviewView extends View {
     private final TextPaint messagePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint timePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
 
+    private final int rowHeight;
+    private final float titleBaseline, messageBaseline;
+
     public TilesPreviewView(Context context) {
         super(context);
         titlePaint.setTypeface(AndroidUtilities.bold());
         titlePaint.setTextSize(dp(16));
+        messagePaint.setTypeface(AndroidUtilities.regular());
+        timePaint.setTypeface(AndroidUtilities.regular());
         messagePaint.setTextSize(dp(14));
         timePaint.setTextSize(dp(12));
+        float ascent = Math.min(titlePaint.ascent(), timePaint.ascent());
+        float gap = Math.max(titlePaint.descent(), timePaint.descent()) + dp(4) - messagePaint.ascent();
+        float block = -ascent + gap + messagePaint.descent();
+        rowHeight = Math.max(dp(70), (int) Math.ceil(block) + dp(16));
+        titleBaseline = (rowHeight - block) / 2f - ascent;
+        messageBaseline = titleBaseline + gap;
         load();
     }
 
@@ -137,14 +148,10 @@ public class TilesPreviewView extends View {
         }
     }
 
-    private static int rowHeight() {
-        return dp(70);
-    }
-
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int n = Math.max(rows.size(), 1);
-        int h = dp(12) + n * rowHeight() + (n - 1) * dp(ChatTiles.gap()) + dp(8);
+        int h = dp(12) + n * rowHeight + (n - 1) * dp(ChatTiles.gap()) + dp(8);
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), h);
     }
 
@@ -170,7 +177,7 @@ public class TilesPreviewView extends View {
             boolean first = i == 0 || rows.get(i - 1).pinned != r.pinned;
             boolean last = i == rows.size() - 1 || rows.get(i + 1).pinned != r.pinned;
             float top = y + (first && i > 0 ? dp(3) : 0);
-            float h = rowHeight();
+            float h = rowHeight;
             if (tiles) {
                 float upper = first ? big : small, lower = last ? big : small;
                 rect.set(side, top, getWidth() - side, top + h);
@@ -186,11 +193,11 @@ public class TilesPreviewView extends View {
             float tx = ax + dp(52) + dp(14);
             float timeW = timePaint.measureText(r.time);
             float right = getWidth() - side - dp(16);
-            canvas.drawText(r.time, right - timeW, top + dp(28), timePaint);
+            canvas.drawText(r.time, right - timeW, top + titleBaseline, timePaint);
             canvas.drawText(TextUtils.ellipsize(r.title, titlePaint, right - timeW - tx - dp(8), TextUtils.TruncateAt.END).toString(),
-                    tx, top + dp(28), titlePaint);
+                    tx, top + titleBaseline, titlePaint);
             canvas.drawText(TextUtils.ellipsize(r.message, messagePaint, right - tx, TextUtils.TruncateAt.END).toString(),
-                    tx, top + dp(52), messagePaint);
+                    tx, top + messageBaseline, messagePaint);
             y = top + h + gap;
         }
     }

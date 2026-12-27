@@ -31,6 +31,7 @@ public final class FolderStyleView extends View {
         super(context);
         this.onChange = onChange;
         text.setTextAlign(Paint.Align.CENTER);
+        text.setTypeface(AndroidUtilities.regular());
         text.setTextSize(dp(13));
     }
 
@@ -117,7 +118,8 @@ public final class FolderStyleView extends View {
                 c.drawCircle(rx, ry, dp(2.5f), paint);
             }
             text.setColor(textColor);
-            c.drawText(NAMES[i], left + w / 2f, top + h + dp(22), text);
+            float center = (top + h + getHeight()) / 2f;
+            c.drawText(NAMES[i], left + w / 2f, center - (text.ascent() + text.descent()) / 2f, text);
         }
     }
 

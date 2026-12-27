@@ -1467,6 +1467,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     private void onSlideAnimationEnd(final boolean backAnimation) {
+        setSharedBackHeaders(null, null);
         // openExtera: контейнеры ниже меняются местами — масштаб карточки надо снять до этого
         springRouteYRatio = 0f;
         springRouteBackgroundDrawable = null;
@@ -3826,6 +3827,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     private void onCloseAnimationEnd() {
         if (transitionAnimationInProgress && onCloseAnimationEndRunnable != null) {
+            setSharedBackHeaders(null, null);
             if (currentAnimation != null) {
                 AnimatorSet animatorSet = currentAnimation;
                 currentAnimation = null;
@@ -3864,6 +3866,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     private void onOpenAnimationEnd() {
         if (transitionAnimationInProgress && onOpenAnimationEndRunnable != null) {
+            setSharedBackHeaders(null, null);
             transitionAnimationInProgress = false;
             layoutToIgnore = null;
             transitionAnimationPreviewMode = false;
@@ -4281,6 +4284,10 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     /** This nested screen keeps both the Back arrow and its existing glass in the shared overlay. */
     public interface SharedGlassBackTransition {}
 
+    private boolean returningToPreviousScreen() {
+        return startedTracking || animationInProgress || onCloseAnimationEndRunnable != null;
+    }
+
     private ActionBar sharedBackPlate() {
         if (AndroidUtilities.isTablet() || !isActionBarInCrossfade()) return null;
         final BaseFragment front = getLastFragment(), back = getBackgroundFragment();
@@ -4289,10 +4296,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         final ActionBar fg = front.getActionBar(), bg = back.getActionBar();
         if (fg == null || bg == null || !fg.hasGlassBack() || !bg.hasGlassBack()
                 || fg.getOccupyStatusBar() != bg.getOccupyStatusBar()) return null;
-        // The source is already displayed when a nested screen opens. Switch to the actual
-        // destination's drawable at the end; no resource allocation, timer or competing animator.
-        if (bg.getHeight() > 0) return bg;
-        return fg.getHeight() > 0 ? fg : null;
+        // The page being restored may not have a fresh blur capture yet.
+        ActionBar source = returningToPreviousScreen() ? fg : bg;
+        return source.getHeight() > 0 ? source : null;
     }
 
     boolean drawsSharedBackPlate(ActionBar bar) {
@@ -4353,6 +4359,15 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         if (target != null) target.setBackInTransitionOverlay(true);
     }
 
+    // Ignore the sliding containers' transforms. Include the real laid-out insets of both headers.
+    private static int backLeft(SimpleActionBar bar) {
+        return ((View) bar.getParent()).getLeft() + bar.getLeft() + bar.getBackButton().getLeft();
+    }
+
+    private static int backTop(SimpleActionBar bar) {
+        return ((View) bar.getParent()).getTop() + bar.getTop() + bar.getBackButton().getTop();
+    }
+
     private void prepareSharedBackHeaders() {
         // SimpleActionBar lives inside the moving fragment, outside the legacy ActionBar
         // crossfade. Keep one real button at its laid-out position during a normal slide.
@@ -4361,11 +4376,13 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 && !isLayersLayout && !inBubbleMode && !inPreviewMode && !transitionAnimationPreviewMode
                 && !newBackTransitions() && !AndroidUtilities.isTablet()
                 && getLastFragment() instanceof SharedGlassBackTransition) {
-            SimpleActionBar source = transitionHeader(getBackgroundFragment());
-            SimpleActionBar target = transitionHeader(getLastFragment());
+            boolean returning = returningToPreviousScreen();
+            SimpleActionBar source = transitionHeader(returning ? getLastFragment() : getBackgroundFragment());
+            SimpleActionBar target = transitionHeader(returning ? getBackgroundFragment() : getLastFragment());
             if (source != null && target != null && source != target
-                    && source.getBackButton().getLeft() == target.getBackButton().getLeft()
-                    && source.getBackButton().getTop() == target.getBackButton().getTop()) {
+                    && source.getBackButton().getWidth() == target.getBackButton().getWidth()
+                    && source.getBackButton().getHeight() == target.getBackButton().getHeight()
+                    && backLeft(source) == backLeft(target) && backTop(source) == backTop(target)) {
                 setSharedBackHeaders(source, target);
                 return;
             }

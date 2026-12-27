@@ -62,7 +62,7 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
 
     // id строк-настроек. Отрицательные, чтобы не пересечься с id пунктов меню,
     // которые совпадают с id самих MainMenuItem.
-    private static final int ID_WALLPAPER_PREVIEW = -119;
+    private static final int ID_WALLPAPER_PREVIEW = -119, ID_RESET_WALLPAPER = -120;
     private static final int ID_WALLPAPER = -114, ID_HEIGHT = -115, ID_ZOOM = -116, ID_X = -117, ID_Y = -118;
     private static final int ID_DRAWER_ICONS = -113;
     private static final int ID_TABLET_MODE = -101;
@@ -211,6 +211,8 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
                 items.add(UItem.asCustom(ID_ZOOM, wallpaperSlider("zoom", 100, 300, 100, "Приближение", "Zoom", "%")));
                 items.add(UItem.asCustom(ID_X, wallpaperSlider("x", 0, 100, 50, "По горизонтали", "Horizontal position", "%")));
                 items.add(UItem.asCustom(ID_Y, wallpaperSlider("y", 0, 100, 50, "По вертикали", "Vertical position", "%")));
+                items.add(UItem.asButton(ID_RESET_WALLPAPER, R.drawable.msg_reset,
+                        app.heartgram.HeartGramLabels.tr("Сбросить настройки обоев", "Reset wallpaper adjustments")));
             }
         }
         items.add(UItem.asShadow(getString(R.string.OENavigationDrawerInfo)));
@@ -285,8 +287,6 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
         };
         frame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         frame.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-        frame.setBackground(Theme.createRoundRectDrawable(org.telegram.messenger.AndroidUtilities.dp(16), 0xff30343b));
-        frame.setClipToOutline(true);
         var header = new app.exteraless.drawer.DrawerHeaderView(getContext());
         header.updateColors();
         frame.addView(header, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 160));
@@ -408,6 +408,20 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
                         NaConfig.INSTANCE.getBackAnimationStyle().setConfigInt(which);
                         update();
                     });
+            return;
+        }
+        if (id == ID_RESET_WALLPAPER) {
+            app.heartgram.HeartGramPrefs.prefs().edit()
+                    .remove("drawer_wallpaper_height").remove("drawer_wallpaper_zoom")
+                    .remove("drawer_wallpaper_x").remove("drawer_wallpaper_y").apply();
+            // The preview and the real drawer listen to these preferences. Keep the four
+            // slider views attached so resetting the crop doesn't restart the whole list.
+            for (int sliderId : new int[]{ID_HEIGHT, ID_ZOOM, ID_X, ID_Y}) {
+                UItem slider = listView.findItemByItemId(sliderId);
+                if (slider != null && slider.view instanceof AvatarCornersSeekBar bar) {
+                    bar.setValue(sliderId == ID_HEIGHT ? 160 : sliderId == ID_ZOOM ? 100 : 50);
+                }
+            }
             return;
         }
         if (id == ID_WALLPAPER) {

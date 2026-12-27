@@ -226,6 +226,7 @@ public class AnimatedTextView extends View {
         }
 
         public AnimatedTextDrawable(boolean splitByWords, boolean preserveIndex, boolean startFromEnd, boolean enforceByLetter, boolean startEndDiff) {
+            textPaint.setTypeface(AndroidUtilities.regular());
             this.splitByWords = splitByWords;
             this.preserveIndex = preserveIndex;
             this.startFromEnd = startFromEnd;
@@ -305,6 +306,18 @@ public class AnimatedTextView extends View {
         }
 
         public boolean centerY = true;
+        private DigitMetrics digitMetrics;
+
+        public void setCenterDigits(boolean enabled) {
+            if (enabled == (digitMetrics != null)) return;
+            digitMetrics = enabled ? new DigitMetrics() : null;
+            invalidateSelf();
+        }
+
+        private float centeredTop(int fullHeight, float height, float baseline) {
+            return digitMetrics == null ? (fullHeight - height) / 2f
+                    : digitMetrics.baseline(textPaint, fullHeight * .5f) - baseline;
+        }
 
         @Override
         public void draw(@NonNull Canvas canvas) {
@@ -321,7 +334,7 @@ public class AnimatedTextView extends View {
                 float width = lerp(oldWidth, currentWidth, t);
                 float height = lerp(oldHeight, currentHeight, t);
                 float baseline = lerp(oldBaseline, currentBaseline, t);
-                if (centerY) canvas.translate(0, (fullHeight - height) / 2f);
+                if (centerY) canvas.translate(0, centeredTop(fullHeight, height, baseline));
                 for (int i = 0; i < currentParts.length; ++i) {
                     Part current = currentParts[i];
                     int j = current.toOppositeIndex;
@@ -393,7 +406,7 @@ public class AnimatedTextView extends View {
                     canvas.restore();
                 }
             } else {
-                if (centerY) canvas.translate(0, (fullHeight - currentHeight) / 2f);
+                if (centerY) canvas.translate(0, centeredTop(fullHeight, currentHeight, currentBaseline));
                 if (currentParts != null) {
                     for (int i = 0; i < currentParts.length; ++i) {
                         canvas.save();
@@ -1342,7 +1355,6 @@ public class AnimatedTextView extends View {
                 toSetMoveDown = false;
             }
         });
-        setTypeface(AndroidUtilities.regular());
     }
 
     public void setMaxWidth(int width) {
