@@ -4063,6 +4063,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     @Override
     protected void onDetachedFromWindow() {
+        setSharedBackHeaders(null, null);
         super.onDetachedFromWindow();
         attached = false;
     }
@@ -4329,10 +4330,61 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 backgroundFragment != null && backgroundFragment.isActionBarCrossfadeEnabled();
     }
 
+    private SimpleActionBar sharedBackSource;
+    private SimpleActionBar sharedBackTarget;
+
+    private SimpleActionBar transitionHeader(BaseFragment fragment) {
+        if (fragment == null) return null;
+        SimpleActionBar bar = fragment.getSimpleActionBar();
+        View root = fragment.getFragmentView();
+        if (root == null || bar == null || bar.getParent() != root || !bar.canShareBackButton()) return null;
+        if (root.getParent() != containerView && root.getParent() != containerViewBack) return null;
+        return bar;
+    }
+
+    private void setSharedBackHeaders(SimpleActionBar source, SimpleActionBar target) {
+        if (sharedBackSource != source || sharedBackTarget != target) {
+            if (sharedBackSource != null) sharedBackSource.setBackInTransitionOverlay(false);
+            if (sharedBackTarget != null) sharedBackTarget.setBackInTransitionOverlay(false);
+            sharedBackSource = source;
+            sharedBackTarget = target;
+        }
+        if (source != null) source.setBackInTransitionOverlay(true);
+        if (target != null) target.setBackInTransitionOverlay(true);
+    }
+
+    private void prepareSharedBackHeaders() {
+        // SimpleActionBar lives inside the moving fragment, outside the legacy ActionBar
+        // crossfade. Keep one real button at its laid-out position during a normal slide.
+        // A predictive card, sheet or search field must instead own its own controls.
+        if ((isTransitionAnimationInProgress() || isSwipeInProgress())
+                && !isLayersLayout && !inBubbleMode && !inPreviewMode && !transitionAnimationPreviewMode
+                && !newBackTransitions() && !AndroidUtilities.isTablet()
+                && getLastFragment() instanceof SharedGlassBackTransition) {
+            SimpleActionBar source = transitionHeader(getBackgroundFragment());
+            SimpleActionBar target = transitionHeader(getLastFragment());
+            if (source != null && target != null && source != target
+                    && source.getBackButton().getLeft() == target.getBackButton().getLeft()
+                    && source.getBackButton().getTop() == target.getBackButton().getTop()) {
+                setSharedBackHeaders(source, target);
+                return;
+            }
+        }
+        setSharedBackHeaders(null, null);
+    }
+
     @Override
     public void draw(@NonNull Canvas canvas) {
+        prepareSharedBackHeaders();
         super.draw(canvas);
 
+        if (sharedBackSource != null && sharedBackSource.getParent() instanceof View root) {
+            int save = canvas.save();
+            canvas.translate(getPaddingLeft() + root.getLeft() + sharedBackSource.getLeft(),
+                    getPaddingTop() + root.getTop() + sharedBackSource.getTop());
+            sharedBackSource.drawTransitionBack(canvas);
+            canvas.restoreToCount(save);
+        }
         if (isActionBarInCrossfade()) {
             if (containerView == null || containerViewBack == null) {
                 return;

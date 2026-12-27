@@ -358,7 +358,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             listAdapter.notifyItemChanged(md3GroupRow);
         }
         if (listAdapter != null && iosGroupRow >= 0) {
-            listAdapter.notifyItemChanged(iosGroupRow);
+            listAdapter.notifyItemChanged(iosGroupRow, PARTIAL);
         }
         if (listView != null) {
             for (int i = 0; i < listView.getChildCount(); i++) {
@@ -620,6 +620,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         // без applyCommonTheme новые значения не подхватят уже созданные ячейки.
         Theme.applyCommonTheme();
         if (listView != null) {
+            listView.setSettingsSections(true);
             listView.invalidate();
             listView.invalidateItemDecorations();
         }
@@ -831,7 +832,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             return;
         } else if (position == iosGroupRow) {
             iosExpanded = !iosExpanded;
-            rebuildRowsAndNotify();
+            updateGroupRows(position);
             return;
         } else if (position == iosNavBarRow) {
             boolean enable = !AppearanceConfig.iosNavigationBarStyle.Bool();
@@ -1210,8 +1211,8 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     cell.useStandardSwitchColors();
                     if (position == iosGroupRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceIosDesign),
-                                iosSelectedCount() > 0, true);
-                        cell.setCollapseArrow(iosSelectedCount() + "/" + IOS_STYLE_COUNT, !iosExpanded,
+                                iosSelectedCount() > 0, true, partial);
+                        cell.setCollapseArrow(iosSelectedCount() + "/" + IOS_STYLE_COUNT, !iosExpanded, partial,
                                 OpenExteraAppearanceActivity.this::toggleAllIosStyles);
                         break;
                     }
@@ -1219,7 +1220,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                             md3SelectedCount() > 0, true);
                     // Правая зона (76 dp за разделителем) — сам переключатель, как у exteraGram:
                     // туда уходит клик по мастер-тумблеру. Тело строки сворачивает группу.
-                    cell.setCollapseArrow(md3SelectedCount() + "/" + MD3_STYLE_COUNT, !md3Expanded,
+                    cell.setCollapseArrow(md3SelectedCount() + "/" + MD3_STYLE_COUNT, !md3Expanded, partial,
                             OpenExteraAppearanceActivity.this::toggleAllMd3StylesFromCell);
                     break;
                 }
@@ -1228,40 +1229,40 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                             (org.telegram.ui.Cells.CheckBoxCell) holder.itemView;
                     if (position == md3LoadingRow) {
                         cell.setText(getString(R.string.OEAppearanceNewLoadingStyle), "",
-                                AppearanceConfig.newLoadingStyle.Bool(), true, true);
+                                AppearanceConfig.newLoadingStyle.Bool(), true, partial);
                     } else if (position == md3SliderRow) {
                         cell.setText(getString(R.string.OEAppearanceSliderStyle), "",
-                                isMd3(NaConfig.INSTANCE.getSliderStyle().Int()), true, true);
+                                isMd3(NaConfig.INSTANCE.getSliderStyle().Int()), true, partial);
                     } else if (position == md3SwitchRow) {
                         cell.setText(getString(R.string.OEAppearanceSwitchStyle), "",
-                                isMd3Switch(NaConfig.INSTANCE.getSwitchStyle().Int()), true, true);
+                                isMd3Switch(NaConfig.INSTANCE.getSwitchStyle().Int()), true, partial);
                     } else if (position == md3ChatHeaderRow) {
                         cell.setText(getString(R.string.OEAppearanceNewChatHeaderStyle), "",
-                                AppearanceConfig.newChatHeaderStyle.Bool(), true, true);
+                                AppearanceConfig.newChatHeaderStyle.Bool(), true, partial);
                     } else if (position == md3NavBarRow) {
                         cell.setText(getString(R.string.OEAppearanceNewNavigationBarStyle), "",
-                                AppearanceConfig.newNavigationBarStyle.Bool(), true, true);
+                                AppearanceConfig.newNavigationBarStyle.Bool(), true, partial);
                     } else if (position == md3ListItemsRow) {
                         cell.setText(getString(R.string.OEAppearanceM3ListItems), "",
-                                AppearanceConfig.m3ListItems.Bool(), true, true);
+                                AppearanceConfig.m3ListItems.Bool(), true, partial);
                     } else if (position == md3PlayerRow) {
                         cell.setText(getString(R.string.OEAppearanceMd3Player), "",
-                                AppearanceConfig.md3Player.Bool(), true, true);
+                                AppearanceConfig.md3Player.Bool(), true, partial);
                     } else if (position == md3MiniPlayerRow) {
                         cell.setText(getString(R.string.OEAppearanceMd3MiniPlayer), "",
-                                AppearanceConfig.md3MiniPlayer.Bool(), true, true);
+                                AppearanceConfig.md3MiniPlayer.Bool(), true, partial);
                     } else if (position == md3ProfileActionsRow) {
                         cell.setText(getString(R.string.NewProfileActionsStyle), "",
-                                AppearanceConfig.newProfileActionsStyle.Bool(), true, true);
+                                AppearanceConfig.newProfileActionsStyle.Bool(), true, partial);
                     } else if (position == md3TilesRow) {
                         cell.setText(getString(R.string.HGMd3Tiles), "",
-                                app.heartgram.tiles.ChatTiles.enabled(), false, true);
+                                app.heartgram.tiles.ChatTiles.enabled(), false, partial);
                     } else if (position == iosNavBarRow) {
                         cell.setText(getString(R.string.OEAppearanceIosNavigationBarStyle), "",
-                                AppearanceConfig.iosNavigationBarStyle.Bool(), true, true);
+                                AppearanceConfig.iosNavigationBarStyle.Bool(), true, partial);
                     } else if (position == iosChatHeaderRow) {
                         cell.setText(getString(R.string.OEAppearanceIosChatHeader), "",
-                                AppearanceConfig.iosChatHeader.Bool(), false, true);
+                                AppearanceConfig.iosChatHeader.Bool(), false, partial);
                     }
                     cell.setPad(1);
                     // По умолчанию ячейка этого типа красит текст серым; у exteraGram
@@ -1536,7 +1537,9 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             AppearanceConfig.newNavigationBarStyle.setConfigBool(false);
         }
         rebuildAll();
-        rebuildRowsAndNotify();
+        if (listAdapter != null && iosGroupRow >= 0) {
+            listAdapter.notifyItemRangeChanged(iosGroupRow, iosExpanded ? iosChatHeaderRow - iosGroupRow + 1 : 1, PARTIAL);
+        }
     }
 
     private void toggleAllMd3Styles() {

@@ -243,7 +243,7 @@ object AppearanceConfig {
     }
 
     @JvmStatic
-    fun settingsSeparateHeaders(): Boolean = m3SettingsSections.Bool() && separateHeaders()
+    fun settingsSeparateHeaders(): Boolean = m3SettingsSections.Bool() && sectionsSeparatedHeaders()
 
     @JvmStatic
     fun m3ListItems(): Boolean {
@@ -709,12 +709,12 @@ object AppearanceConfig {
      */
     @JvmStatic
     fun sectionsSeparatedHeaders(): Boolean {
-        return separateHeaders() || dividerStyle() == DIVIDER_SEGMENTS || m3ListItems()
+        return separateHeaders() || sectionsSeparatedHeadersForced()
     }
 
     @JvmStatic
     fun sectionsSeparatedHeadersForced(): Boolean {
-        return dividerStyle() == DIVIDER_SEGMENTS || m3ListItems()
+        return dividerStyle() == DIVIDER_SEGMENTS || M3ListItems.enabled()
     }
 
     /** Стиль разделителя внутри карточки: 0 — скрыт, 1 — линия, 2 — сегменты. */
@@ -746,7 +746,7 @@ object AppearanceConfig {
         val cached = dividerHiddenCache
         if (cached != null) return cached
         val value = try {
-            dividerStyle() != DIVIDER_LINE || m3ListItems()
+            dividerStyle() != DIVIDER_LINE || M3ListItems.enabled()
         } catch (e: Exception) {
             false
         }

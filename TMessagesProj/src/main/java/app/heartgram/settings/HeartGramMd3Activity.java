@@ -134,7 +134,9 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
         final String key = rowMapReverse.get(position);
         if (HeartGramOption.toggle(key, view)) {
             if ("md3_expressive".equals(key)) {
-                refreshExpressiveSectionGeometry();
+                AppearanceConfig.invalidateDividerStyle();
+                Theme.applyCommonTheme();
+                if (listView != null) listView.setSettingsSections(true);
                 if (listAdapter != null) listAdapter.notifyDataSetChanged();
             }
             return;

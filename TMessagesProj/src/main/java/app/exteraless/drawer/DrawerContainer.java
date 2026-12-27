@@ -766,7 +766,7 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
     }
 
     private void applyDrawerPanelPadding() {
-        drawerPanel.setPadding(0, AndroidUtilities.statusBarHeight, 0, 0);
+        headerView.setStatusBarInset(AndroidUtilities.statusBarHeight);
     }
 
     private boolean isClosingAnimationInProgress() {

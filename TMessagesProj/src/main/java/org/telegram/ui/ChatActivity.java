@@ -35553,7 +35553,6 @@ public class ChatActivity extends BaseFragment implements
             ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(
                     getParentActivity(), R.drawable.popup_fixed_alert4, themeDelegate, flags, menuStyle.tiles(), noMenuBacking);
             popupLayout.setMinimumWidth(AndroidUtilities.dp(200));
-            popupLayout.setCascadeEnabled(animateMessagePopup && !noMenuBacking);
             if (glassMenu && popupLayout.getSwipeBack() != null) {
                 popupLayout.getSwipeBack().setForegroundOnGlass(true);
             }
@@ -35578,7 +35577,6 @@ public class ChatActivity extends BaseFragment implements
 
             boolean addGap = false;
 
-            android.widget.LinearLayout pluginPage = null;
             if (optionsView == null) {
                 if (showWelcomeMessageRevertOption(selectedObject)) {
                     View tapAndHoldView = createMenuTextOption(getContext(), themeDelegate, getString(R.string.EphemeralWelcomeMessageMenuHint), 13);
@@ -36606,7 +36604,7 @@ public class ChatActivity extends BaseFragment implements
                         });
                     }
                     if (option == app.exteraless.plugins.menus.MenuInjector.MESSAGE_PLUGINS_OPTION) {
-                        pluginPage = app.exteraless.plugins.menus.MenuInjector
+                        android.widget.LinearLayout pluginPage = app.exteraless.plugins.menus.MenuInjector
                                 .createMessagePluginsMenu(popupLayout.getSwipeBack(), this::closeMenu, getResourceProvider());
                         int swipeBackIndex = popupLayout.addViewToSwipeBack(pluginPage);
                         cell.setRightIcon(R.drawable.msg_arrowright);
@@ -36675,12 +36673,9 @@ public class ChatActivity extends BaseFragment implements
                 if (GroupedIconsView.useGroupedIcons() && lastMessageMenuStatus.hasActions()) {
                     final MessageObject actionMessage = selectedObject;
                     final var menuActionsStatus = this.lastMessageMenuStatus;
-                    java.util.function.Supplier<GroupedIconsView> makeActions = () -> new GroupedIconsView(getContext(), ChatActivity.this, actionMessage, menuActionsStatus.allowReply, menuActionsStatus.allowReplyPm, menuActionsStatus.allowEdit, menuActionsStatus.allowDelete, menuActionsStatus.allowForward, menuActionsStatus.allowCopy, menuActionsStatus.allowCopyPhoto, menuActionsStatus.allowCopyLink, menuActionsStatus.allowCopyLinkPm, savedFileActions);
-                    GroupedIconsView.appendActions(popupLayout, menuStyle, makeActions.get().linearLayout, themeDelegate, glassMenu);
-                    if (pluginPage != null) {
-                        GroupedIconsView.appendPluginActions(popupLayout, pluginPage, menuStyle,
-                                makeActions.get().linearLayout, themeDelegate, glassMenu);
-                    }
+                    GroupedIconsView actions = new GroupedIconsView(getContext(), ChatActivity.this, actionMessage, menuActionsStatus.allowReply, menuActionsStatus.allowReplyPm, menuActionsStatus.allowEdit, menuActionsStatus.allowDelete, menuActionsStatus.allowForward, menuActionsStatus.allowCopy, menuActionsStatus.allowCopyPhoto, menuActionsStatus.allowCopyLink, menuActionsStatus.allowCopyLinkPm, savedFileActions);
+                    GroupedIconsView.appendActions(popupLayout, menuStyle, actions.linearLayout, themeDelegate, glassMenu);
+
                 }
 
             }
@@ -37082,27 +37077,17 @@ public class ChatActivity extends BaseFragment implements
             final int finalPopupY = scrimPopupY = popupY;
             scrimPopupContainerLayout.setMaxHeight(maxY + height - popupY);
             scrimPopupContainerLayout.measure(popupWidthSpec, popupHeightSpec);
-            final boolean groupMotion = glassMenu && animateMessagePopup
-                    && (reactionsLayout == null || ReactionsContainerLayout.allowSmoothEnterTransition())
-                    && popupLayout.prepareMessageGroupMotion();
-            if (glassMenu && !animateMessagePopup) scrimPopupWindow.setAnimationEnabled(false);
-            if (animateMessagePopup && !groupMotion && !menuStyle.tiles() && (!isReactionsAvailable || reactionsLayout == null
-                    || !ReactionsContainerLayout.allowSmoothEnterTransition())) {
-                scrimPopupWindow.setAnimationStyle(R.style.PopupContextAnimation);
-            } else {
-                scrimPopupWindow.setAnimationStyle(0);
-            }
+            // A single clock owns both the popup and its rows, including MD3 and ungrouped lists.
+            if (animateMessagePopup) popupLayout.prepareMessageGroupMotion();
+            else scrimPopupWindow.setAnimationEnabled(false);
+            scrimPopupWindow.setAnimationStyle(0);
             ReactionsContainerLayout finalReactionsLayout = reactionsLayout;
             Runnable showMenu = () -> {
                 if (scrimPopupWindow == null || fragmentView == null || scrimPopupWindow.isShowing() || !AndroidUtilities.isActivityRunning(getParentActivity())) {
                     return;
                 }
                 scrimPopupWindow.showAtLocation(chatListView, Gravity.LEFT | Gravity.TOP, finalPopupX, finalPopupY);
-                if (groupMotion) {
-                    popupLayout.startMessageGroupMotion();
-                } else if (animateMessagePopup) {
-                    ActionBarPopupWindow.startAnimation(popupLayout);
-                }
+                if (animateMessagePopup) popupLayout.startMessageGroupMotion();
                 if (isReactionsAvailableFinal && finalReactionsLayout != null) {
                     if (animateMessagePopup) finalReactionsLayout.startEnterAnimation(true);
                     else {

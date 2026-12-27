@@ -2314,9 +2314,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
         });
         headerMoreItem = simpleActionBar.createMenu().addItem(HEADER_MORE, R.drawable.ic_ab_other);
-        simpleActionBar.setUnbackedLeadingMenuItem(headerMoreItem);
-        // Keep the overflow button readable over bright photos without adding a glass rim.
-        headerMoreItem.setBackground(Theme.createSimpleSelectorCircleDrawable(dp(46), 0x66000000, 0x88000000));
         headerMoreItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
         headerMoreItem.setShown(false, false);
         headerMotionItem = simpleActionBar.getMenu().addItem(HEADER_MOTION, headerMotionIcon = new MotionPhotoDrawable());
@@ -3005,11 +3002,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 }
                 // the panel's top without the keyboard's shift: a line change while the keyboard moves animates the line only
                 final int panelTop = frameLayout2.getTop() + keyboardMetrics.bottomPanelShift;
-                if (chatActivityEnterViewAnimateFromTop != 0 && chatActivityEnterViewAnimateFromTop != panelTop + chatActivityEnterViewAnimateFromTop) {
+                float previousTop = chatActivityEnterViewAnimateFromTop;
+                chatActivityEnterViewAnimateFromTop = 0;
+                if (previousTop != 0 && previousTop != panelTop + captionEditTextTopOffset) {
                     if (topBackgroundAnimator != null) {
                         topBackgroundAnimator.cancel();
                     }
-                    captionEditTextTopOffset = chatActivityEnterViewAnimateFromTop - (panelTop + captionEditTextTopOffset);
+                    captionEditTextTopOffset = previousTop - panelTop;
                     topBackgroundAnimator = ValueAnimator.ofFloat(captionEditTextTopOffset, 0);
                     topBackgroundAnimator.addUpdateListener(valueAnimator -> {
                         captionEditTextTopOffset = (float) valueAnimator.getAnimatedValue();
@@ -3020,7 +3019,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     topBackgroundAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
                     topBackgroundAnimator.setDuration(200);
                     topBackgroundAnimator.start();
-                    chatActivityEnterViewAnimateFromTop = 0;
                 }
             }
 
@@ -3136,6 +3134,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         currentLimit = MessagesController.getInstance(UserConfig.selectedAccount).getCaptionMaxLengthLimit();
 
         commentTextView = new EditTextEmoji(context, sizeNotifierFrameLayout, null, EditTextEmoji.STYLE_DIALOG, true, resourcesProvider) {
+
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                // A wrapped hint must not enlarge the panel above the send and emoji buttons.
+                if (TextUtils.isEmpty(getText())) {
+                    int height = Math.max(dp(48), getEditText().getLineHeight() + dp(16));
+                    heightMeasureSpec = MeasureSpec.makeMeasureSpec(resolveSize(height, heightMeasureSpec), MeasureSpec.EXACTLY);
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            }
 
             private boolean shouldAnimateEditTextWithBounds;
             private int messageEditTextPredrawHeigth;
@@ -3254,7 +3262,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         commentTextView.setKeyboardHost(emojiKeyboardHost);
         commentTextView.setHint(getString("AddCaption", R.string.AddCaption));
         commentTextView.onResume();
-        commentTextView.getEditText().setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 48, 0, 36, 0));
+        commentTextView.getEditText().setIncludeFontPadding(false);
+        commentTextView.getEditText().setPadding(0, dp(8), 0, dp(8));
+        commentTextView.getEditText().setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 48, 0, 12, 0));
         commentTextView.getEditText().addTextChangedListener(new TextWatcher() {
 
             private boolean processChange;
@@ -3287,6 +3297,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         currentAttachLayout.onSelectedItemsCountChanged(currentAttachLayout.getSelectedItemsCount());
                     }
                     wasEmpty = !wasEmpty;
+                    commentTextView.requestLayout();
                 }
                 if (processChange) {
                     ImageSpan[] spans = editable.getSpans(0, editable.length(), ImageSpan.class);

@@ -40,7 +40,7 @@ import tw.nekomimi.nekogram.NekoConfig;
 import static app.heartgram.HeartGramLabels.tr;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
-public final class FontsActivity extends BaseFragment {
+public final class FontsActivity extends BaseFragment implements org.telegram.ui.ActionBar.ActionBarLayout.SharedGlassBackTransition {
     @Override
     protected boolean useSimpleActionBar() {
         return true;

@@ -1023,6 +1023,16 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         return selected;
     }
 
+    private void refreshGroup(int header) {
+        if (listAdapter == null || header < 0) return;
+        int end = header + 1;
+        while (end < rowCount && (groupHeaderFor(end) == header
+                || (header == extendedSettingsGroupRow && end == stabilizationModeRow))) {
+            end++;
+        }
+        listAdapter.notifyItemRangeChanged(header, end - header, PARTIAL);
+    }
+
     private void toggleAllReplies() {
         boolean enable = repliesSelectedCount() == 0;
         ChatsConfig.replyColors.setConfigBool(enable);
@@ -1032,7 +1042,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             stickerSizeCell.invalidate();
         }
         rebuildChats();
-        reloadList();
+        refreshGroup(repliesGroupRow);
     }
 
     private void toggleAllHideReactions() {
@@ -1041,21 +1051,21 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         ChatsConfig.hideReactionsInGroups.setConfigBool(enable);
         ChatsConfig.hideReactionsInPrivate.setConfigBool(enable);
         rebuildChats();
-        reloadList();
+        refreshGroup(hideReactionsGroupRow);
     }
 
     private void toggleAllUnlimited() {
         boolean enable = unlimitedSelectedCount() == 0;
         setUnlimitedRecentStickers(enable);
         NaConfig.INSTANCE.getUnlimitedSavedGifs().setConfigBool(enable);
-        reloadList();
+        refreshGroup(unlimitedGroupRow);
     }
 
     private void toggleAllQuickTransitions() {
         boolean enable = quickTransitionsSelectedCount() == 0;
         NekoConfig.disableSwipeToNext.setConfigBool(!enable);
         NekoConfig.disableSwipeToNextTopic.setConfigBool(!enable);
-        reloadList();
+        refreshGroup(quickTransitionGroupRow);
     }
 
     private void toggleAllChatMenu() {
@@ -1074,7 +1084,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         NaConfig.INSTANCE.getChatMenuItemClearDeleted().setConfigBool(enable);
         NaConfig.INSTANCE.getChatMenuItemDeleteOwnMessages().setConfigBool(enable);
         rebuildChats();
-        reloadList();
+        refreshGroup(chatMenuGroupRow);
     }
 
     private void toggleAllMediaViewerMenu() {
@@ -1085,7 +1095,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         NaConfig.INSTANCE.getMediaViewerMenuItemCopyPhoto().setConfigBool(enable);
         NaConfig.INSTANCE.getMediaViewerMenuItemSetProfilePhoto().setConfigBool(enable);
         NaConfig.INSTANCE.getMediaViewerMenuItemScanQRCode().setConfigBool(enable);
-        reloadList();
+        refreshGroup(mediaViewerMenuGroupRow);
     }
 
     private void toggleAllActionBarButtons() {
@@ -1096,7 +1106,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         NaConfig.INSTANCE.getActionBarButtonCopy().setConfigBool(enable);
         NaConfig.INSTANCE.getActionBarButtonForward().setConfigBool(enable);
         rebuildChats();
-        reloadList();
+        refreshGroup(actionBarButtonsGroupRow);
     }
 
     private void toggleAllCameraSettings() {
@@ -1107,7 +1117,11 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         }
         ChatsConfig.extendedFramesPerSecond.setConfigBool(enable);
         ChatsConfig.cameraStabilization.setConfigBool(enable);
-        reloadList();
+        if (cameraTypeIndex() == CAMERA_TYPE_CAMERA_X) {
+            ChatsConfig.cameraMirrorMode.setConfigBool(enable);
+            ChatsConfig.startWithWideAngleCamera.setConfigBool(enable);
+        }
+        refreshGroup(extendedSettingsGroupRow);
     }
 
     private void toggleAllPause() {
@@ -1115,7 +1129,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         NekoConfig.autoPauseVideo.setConfigBool(enable);
         ChatsConfig.pauseOnMinimizeVoice.setConfigBool(enable);
         ChatsConfig.pauseOnMinimizeRound.setConfigBool(enable);
-        reloadList();
+        refreshGroup(pauseGroupRow);
     }
 
     private static ConfigItem[] premiumElementItems() {
@@ -1163,13 +1177,13 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             stickerSizeCell.invalidate();
         }
         rebuildChats();
-        reloadList();
+        refreshGroup(premiumElementsGroupRow);
     }
 
     private void toggleAllDeleteMenu() {
         ConfigItem[] items = deleteMenuItems();
         setAll(items, selectedCount(items) == 0);
-        reloadList();
+        refreshGroup(deleteMenuGroupRow);
     }
 
     private static ConfigItem[] askWhenItems() {
@@ -1191,7 +1205,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     private void toggleAllAskWhen() {
         ConfigItem[] items = askWhenItems();
         setAll(items, selectedCount(items) == 0);
-        reloadList();
+        refreshGroup(askWhenGroupRow);
     }
 
     private static ConfigItem[] stripTrackingItems() {
@@ -1201,7 +1215,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     private void toggleAllStripTracking() {
         ConfigItem[] items = stripTrackingItems();
         setAll(items, selectedCount(items) == 0);
-        reloadList();
+        refreshGroup(stripTrackingGroupRow);
         LinkCleaner.preloadIfEnabled();
     }
 
@@ -1214,7 +1228,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         ConfigItem[] items = hideAiItems();
         setAll(items, selectedCount(items) == 0);
         rebuildChats();
-        reloadList();
+        refreshGroup(hideAiGroupRow);
     }
 
     private static ConfigItem[] hideSettingsItems() {
@@ -1225,7 +1239,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         ConfigItem[] items = hideSettingsItems();
         setAll(items, selectedCount(items) == 0);
         rebuildChats();
-        reloadList();
+        refreshGroup(hideSettingsGroupRow);
         showRestartHint();
     }
 
@@ -1698,66 +1712,66 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         // в правой зоне TextCheckCell2 за разделителем.
         if (position == repliesGroupRow) {
             repliesExpanded = !repliesExpanded;
-            reloadList();
+            updateGroupRows(position);
             return;
         } else if (position == hideReactionsGroupRow) {
             hideReactionsExpanded = !hideReactionsExpanded;
-            reloadList();
+            updateGroupRows(position);
             return;
         } else if (position == unlimitedGroupRow) {
             unlimitedExpanded = !unlimitedExpanded;
-            reloadList();
+            updateGroupRows(position);
             return;
         } else if (position == quickTransitionGroupRow) {
             quickTransitionExpanded = !quickTransitionExpanded;
-            reloadList();
+            updateGroupRows(position);
             return;
         } else if (position == chatMenuGroupRow) {
             chatMenuExpanded = !chatMenuExpanded;
-            reloadList();
+            updateGroupRows(position);
             return;
         } else if (position == messageMenuRow) {
             presentFragment(new MessageMenuSettingsActivity());
             return;
         } else if (position == mediaViewerMenuGroupRow) {
             mediaViewerMenuExpanded = !mediaViewerMenuExpanded;
-            reloadList();
+            updateGroupRows(position);
             return;
         } else if (position == actionBarButtonsGroupRow) {
             actionBarButtonsExpanded = !actionBarButtonsExpanded;
-            reloadList();
+            updateGroupRows(position);
             return;
         } else if (position == extendedSettingsGroupRow) {
             extendedSettingsExpanded = !extendedSettingsExpanded;
-            reloadList();
+            updateGroupRows(position);
             return;
         } else if (position == pauseGroupRow) {
             pauseExpanded = !pauseExpanded;
-            reloadList();
+            updateGroupRows(position);
             return;
         } else if (position == premiumElementsGroupRow) {
             premiumElementsExpanded = !premiumElementsExpanded;
-            reloadList();
+            updateGroupRows(position);
             return;
         } else if (position == deleteMenuGroupRow) {
             deleteMenuExpanded = !deleteMenuExpanded;
-            reloadList();
+            updateGroupRows(position);
             return;
         } else if (position == askWhenGroupRow) {
             askWhenExpanded = !askWhenExpanded;
-            reloadList();
+            updateGroupRows(position);
             return;
         } else if (position == stripTrackingGroupRow) {
             stripTrackingExpanded = !stripTrackingExpanded;
-            reloadList();
+            updateGroupRows(position);
             return;
         } else if (position == hideAiGroupRow) {
             hideAiExpanded = !hideAiExpanded;
-            reloadList();
+            updateGroupRows(position);
             return;
         } else if (position == hideSettingsGroupRow) {
             hideSettingsExpanded = !hideSettingsExpanded;
-            reloadList();
+            updateGroupRows(position);
             return;
         } else if (position == trackingFilterRow) {
             showTrackingFilterOptions(view);
@@ -1912,7 +1926,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 } else if (wasConfirmAVMessageRow == -1 && confirmAVMessageRow != -1) {
                     listAdapter.notifyItemInserted(confirmAVMessageRow);
                 }
-                listAdapter.notifyItemChanged(askWhenGroupRow);
+                listAdapter.notifyItemChanged(askWhenGroupRow, PARTIAL);
             }
             return;
         }
@@ -1970,7 +1984,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         }
         int header = groupHeaderFor(position);
         if (header != -1 && listAdapter != null) {
-            listAdapter.notifyItemChanged(header);
+            listAdapter.notifyItemChanged(header, PARTIAL);
         }
         if (header == repliesGroupRow || header == hideReactionsGroupRow) {
             if (stickerSizeCell != null) {
@@ -2442,10 +2456,10 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                     bindCheck((TextCheckCell) holder.itemView, position);
                     break;
                 case TYPE_EXPANDABLE_SWITCH:
-                    bindGroupHeader((TextCheckCell2) holder.itemView, position);
+                    bindGroupHeader((TextCheckCell2) holder.itemView, position, partial);
                     break;
                 case TYPE_ROUND_CHECK:
-                    bindRoundCheck((CheckBoxCell) holder.itemView, position);
+                    bindRoundCheck((CheckBoxCell) holder.itemView, position, partial);
                     break;
                 case TYPE_TEXT:
                     bindText((TextCell) holder.itemView, position);
@@ -2513,7 +2527,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
          * Заголовок сворачиваемой группы: мастер-переключатель слева от шеврона,
          * счётчик «N/M» рядом с ним.
          */
-        private void bindGroupHeader(TextCheckCell2 cell, int position) {
+        private void bindGroupHeader(TextCheckCell2 cell, int position, boolean partial) {
             // Иначе заголовок группы красный, пока в ней ничего не выбрано:
             // Switch по умолчанию идёт в «разрешительных» цветах экрана прав.
             cell.useStandardSwitchColors();
@@ -2522,226 +2536,220 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             // висела бы в воздухе; поэтому разделитель = «группа раскрыта».
             if (position == repliesGroupRow) {
                 int selected = repliesSelectedCount();
-                cell.setTextAndCheck(getString(R.string.OEChatsReplies), selected > 0, repliesExpanded);
-                cell.setCollapseArrow(ratio(selected, REPLIES_TOTAL), !repliesExpanded, sameGroup(cell, R.string.OEChatsReplies),
+                cell.setTextAndCheck(getString(R.string.OEChatsReplies), selected > 0, repliesExpanded, partial);
+                cell.setCollapseArrow(ratio(selected, REPLIES_TOTAL), !repliesExpanded, partial,
                         OpenExteraChatsActivity.this::toggleAllReplies);
             } else if (position == hideReactionsGroupRow) {
                 int selected = hideReactionsSelectedCount();
-                cell.setTextAndCheck(getString(R.string.OEChatsHideReactions), selected > 0, hideReactionsExpanded);
-                cell.setCollapseArrow(ratio(selected, HIDE_REACTIONS_TOTAL), !hideReactionsExpanded, sameGroup(cell, R.string.OEChatsHideReactions),
+                cell.setTextAndCheck(getString(R.string.OEChatsHideReactions), selected > 0, hideReactionsExpanded, partial);
+                cell.setCollapseArrow(ratio(selected, HIDE_REACTIONS_TOTAL), !hideReactionsExpanded, partial,
                         OpenExteraChatsActivity.this::toggleAllHideReactions);
             } else if (position == unlimitedGroupRow) {
                 int selected = unlimitedSelectedCount();
-                cell.setTextAndCheck(getString(R.string.OEChatsUnlimited), selected > 0, unlimitedExpanded);
-                cell.setCollapseArrow(ratio(selected, UNLIMITED_TOTAL), !unlimitedExpanded, sameGroup(cell, R.string.OEChatsUnlimited),
+                cell.setTextAndCheck(getString(R.string.OEChatsUnlimited), selected > 0, unlimitedExpanded, partial);
+                cell.setCollapseArrow(ratio(selected, UNLIMITED_TOTAL), !unlimitedExpanded, partial,
                         OpenExteraChatsActivity.this::toggleAllUnlimited);
             } else if (position == quickTransitionGroupRow) {
                 int selected = quickTransitionsSelectedCount();
-                cell.setTextAndCheck(getString(R.string.OEChatsQuickTransitions), selected > 0, quickTransitionExpanded);
-                cell.setCollapseArrow(ratio(selected, QUICK_TRANSITIONS_TOTAL), !quickTransitionExpanded, sameGroup(cell, R.string.OEChatsQuickTransitions),
+                cell.setTextAndCheck(getString(R.string.OEChatsQuickTransitions), selected > 0, quickTransitionExpanded, partial);
+                cell.setCollapseArrow(ratio(selected, QUICK_TRANSITIONS_TOTAL), !quickTransitionExpanded, partial,
                         OpenExteraChatsActivity.this::toggleAllQuickTransitions);
             } else if (position == chatMenuGroupRow) {
                 int selected = chatMenuSelectedCount();
-                cell.setTextAndCheck(getString(R.string.ChatMenu), selected > 0, chatMenuExpanded);
-                cell.setCollapseArrow(ratio(selected, CHAT_MENU_TOTAL), !chatMenuExpanded, sameGroup(cell, R.string.ChatMenu),
+                cell.setTextAndCheck(getString(R.string.ChatMenu), selected > 0, chatMenuExpanded, partial);
+                cell.setCollapseArrow(ratio(selected, CHAT_MENU_TOTAL), !chatMenuExpanded, partial,
                         OpenExteraChatsActivity.this::toggleAllChatMenu);
             } else if (position == mediaViewerMenuGroupRow) {
                 int selected = mediaViewerMenuSelectedCount();
-                cell.setTextAndCheck(getString(R.string.MediaViewerMenu), selected > 0, mediaViewerMenuExpanded);
-                cell.setCollapseArrow(ratio(selected, MEDIA_VIEWER_MENU_TOTAL), !mediaViewerMenuExpanded, sameGroup(cell, R.string.MediaViewerMenu),
+                cell.setTextAndCheck(getString(R.string.MediaViewerMenu), selected > 0, mediaViewerMenuExpanded, partial);
+                cell.setCollapseArrow(ratio(selected, MEDIA_VIEWER_MENU_TOTAL), !mediaViewerMenuExpanded, partial,
                         OpenExteraChatsActivity.this::toggleAllMediaViewerMenu);
             } else if (position == actionBarButtonsGroupRow) {
                 int selected = actionBarButtonsSelectedCount();
-                cell.setTextAndCheck(getString(R.string.ActionBarButtons), selected > 0, actionBarButtonsExpanded);
-                cell.setCollapseArrow(ratio(selected, ACTION_BAR_BUTTONS_TOTAL), !actionBarButtonsExpanded, sameGroup(cell, R.string.ActionBarButtons),
+                cell.setTextAndCheck(getString(R.string.ActionBarButtons), selected > 0, actionBarButtonsExpanded, partial);
+                cell.setCollapseArrow(ratio(selected, ACTION_BAR_BUTTONS_TOTAL), !actionBarButtonsExpanded, partial,
                         OpenExteraChatsActivity.this::toggleAllActionBarButtons);
             } else if (position == extendedSettingsGroupRow) {
                 int selected = cameraSettingsSelected();
-                cell.setTextAndCheck(getString(R.string.OEChatsExtendedSettings), selected > 0, extendedSettingsExpanded);
-                cell.setCollapseArrow(ratio(selected, cameraSettingsTotal()), !extendedSettingsExpanded, sameGroup(cell, R.string.OEChatsExtendedSettings),
+                cell.setTextAndCheck(getString(R.string.OEChatsExtendedSettings), selected > 0, extendedSettingsExpanded, partial);
+                cell.setCollapseArrow(ratio(selected, cameraSettingsTotal()), !extendedSettingsExpanded, partial,
                         OpenExteraChatsActivity.this::toggleAllCameraSettings);
             } else if (position == pauseGroupRow) {
                 int selected = pauseSelectedCount();
-                cell.setTextAndCheck(getString(R.string.OEChatsPauseOnMinimize), selected > 0, pauseExpanded);
-                cell.setCollapseArrow(ratio(selected, PAUSE_TOTAL), !pauseExpanded, sameGroup(cell, R.string.OEChatsPauseOnMinimize),
+                cell.setTextAndCheck(getString(R.string.OEChatsPauseOnMinimize), selected > 0, pauseExpanded, partial);
+                cell.setCollapseArrow(ratio(selected, PAUSE_TOTAL), !pauseExpanded, partial,
                         OpenExteraChatsActivity.this::toggleAllPause);
             } else if (position == premiumElementsGroupRow) {
                 ConfigItem[] items = premiumElementItems();
                 int selected = selectedCount(items);
-                cell.setTextAndCheck(getString(R.string.PremiumElements), selected > 0, premiumElementsExpanded);
-                cell.setCollapseArrow(ratio(selected, items.length), !premiumElementsExpanded, sameGroup(cell, R.string.PremiumElements),
+                cell.setTextAndCheck(getString(R.string.PremiumElements), selected > 0, premiumElementsExpanded, partial);
+                cell.setCollapseArrow(ratio(selected, items.length), !premiumElementsExpanded, partial,
                         OpenExteraChatsActivity.this::toggleAllPremiumElements);
             } else if (position == deleteMenuGroupRow) {
                 ConfigItem[] items = deleteMenuItems();
                 int selected = selectedCount(items);
-                cell.setTextAndCheck(getString(R.string.DefaultDeleteMenu), selected > 0, deleteMenuExpanded);
-                cell.setCollapseArrow(ratio(selected, items.length), !deleteMenuExpanded, sameGroup(cell, R.string.DefaultDeleteMenu),
+                cell.setTextAndCheck(getString(R.string.DefaultDeleteMenu), selected > 0, deleteMenuExpanded, partial);
+                cell.setCollapseArrow(ratio(selected, items.length), !deleteMenuExpanded, partial,
                         OpenExteraChatsActivity.this::toggleAllDeleteMenu);
             } else if (position == askWhenGroupRow) {
                 ConfigItem[] items = askWhenItems();
                 int selected = selectedCount(items);
-                cell.setTextAndCheck(getString(R.string.OEChatsAskWhen), selected > 0, askWhenExpanded);
-                cell.setCollapseArrow(ratio(selected, items.length), !askWhenExpanded, sameGroup(cell, R.string.OEChatsAskWhen),
+                cell.setTextAndCheck(getString(R.string.OEChatsAskWhen), selected > 0, askWhenExpanded, partial);
+                cell.setCollapseArrow(ratio(selected, items.length), !askWhenExpanded, partial,
                         OpenExteraChatsActivity.this::toggleAllAskWhen);
             } else if (position == stripTrackingGroupRow) {
                 ConfigItem[] items = stripTrackingItems();
                 int selected = selectedCount(items);
-                cell.setTextAndCheck(getString(R.string.OEChatsStripTracking), selected > 0, stripTrackingExpanded);
-                cell.setCollapseArrow(ratio(selected, items.length), !stripTrackingExpanded, sameGroup(cell, R.string.OEChatsStripTracking),
+                cell.setTextAndCheck(getString(R.string.OEChatsStripTracking), selected > 0, stripTrackingExpanded, partial);
+                cell.setCollapseArrow(ratio(selected, items.length), !stripTrackingExpanded, partial,
                         OpenExteraChatsActivity.this::toggleAllStripTracking);
             } else if (position == hideAiGroupRow) {
                 ConfigItem[] items = hideAiItems();
                 int selected = selectedCount(items);
-                cell.setTextAndCheck(getString(R.string.OEAppearanceHideAi), selected > 0, true);
-                cell.setCollapseArrow(ratio(selected, items.length), !hideAiExpanded, sameGroup(cell, R.string.OEAppearanceHideAi),
+                cell.setTextAndCheck(getString(R.string.OEAppearanceHideAi), selected > 0, true, partial);
+                cell.setCollapseArrow(ratio(selected, items.length), !hideAiExpanded, partial,
                         OpenExteraChatsActivity.this::toggleAllHideAi);
             } else if (position == hideSettingsGroupRow) {
                 ConfigItem[] items = hideSettingsItems();
                 int selected = selectedCount(items);
-                cell.setTextAndCheck(getString(R.string.OEAppearanceHideSettingsSections), selected > 0, hideSettingsExpanded);
-                cell.setCollapseArrow(ratio(selected, items.length), !hideSettingsExpanded, sameGroup(cell, R.string.OEAppearanceHideSettingsSections),
+                cell.setTextAndCheck(getString(R.string.OEAppearanceHideSettingsSections), selected > 0, hideSettingsExpanded, partial);
+                cell.setCollapseArrow(ratio(selected, items.length), !hideSettingsExpanded, partial,
                         OpenExteraChatsActivity.this::toggleAllHideSettings);
             }
         }
 
-        private boolean sameGroup(TextCheckCell2 cell, int titleRes) {
-            final boolean same = Integer.valueOf(titleRes).equals(cell.getTag());
-            cell.setTag(titleRes);
-            return same;
-        }
-
-        private void bindRoundCheck(CheckBoxCell cell, int position) {
+        private void bindRoundCheck(CheckBoxCell cell, int position, boolean partial) {
             if (position == replyColorsRow) {
-                cell.setText(getString(R.string.OEChatsReplyColors), "", ChatsConfig.replyColors.Bool(), true, true);
+                cell.setText(getString(R.string.OEChatsReplyColors), "", ChatsConfig.replyColors.Bool(), true, partial);
             } else if (position == replyEmojiRow) {
-                cell.setText(getString(R.string.OEChatsReplyEmoji), "", ChatsConfig.replyEmoji.Bool(), true, true);
+                cell.setText(getString(R.string.OEChatsReplyEmoji), "", ChatsConfig.replyEmoji.Bool(), true, partial);
             } else if (position == replyBackgroundRow) {
-                cell.setText(getString(R.string.OEChatsReplyBackground), "", ChatsConfig.replyBackground.Bool(), false, true);
+                cell.setText(getString(R.string.OEChatsReplyBackground), "", ChatsConfig.replyBackground.Bool(), false, partial);
             } else if (position == hideReactionsChannelsRow) {
-                cell.setText(getString(R.string.OEChatsHideReactionsChannels), "", ChatsConfig.hideReactionsInChannels.Bool(), true, true);
+                cell.setText(getString(R.string.OEChatsHideReactionsChannels), "", ChatsConfig.hideReactionsInChannels.Bool(), true, partial);
             } else if (position == hideReactionsGroupsRow) {
-                cell.setText(getString(R.string.OEChatsHideReactionsGroups), "", ChatsConfig.hideReactionsInGroups.Bool(), true, true);
+                cell.setText(getString(R.string.OEChatsHideReactionsGroups), "", ChatsConfig.hideReactionsInGroups.Bool(), true, partial);
             } else if (position == hideReactionsPrivateRow) {
-                cell.setText(getString(R.string.OEChatsHideReactionsPrivate), "", ChatsConfig.hideReactionsInPrivate.Bool(), true, true);
+                cell.setText(getString(R.string.OEChatsHideReactionsPrivate), "", ChatsConfig.hideReactionsInPrivate.Bool(), true, partial);
             } else if (position == unlimitedStickersRow) {
-                cell.setText(getString(R.string.OEChatsUnlimitedStickers), "", isUnlimitedRecentStickers(), true, true);
+                cell.setText(getString(R.string.OEChatsUnlimitedStickers), "", isUnlimitedRecentStickers(), true, partial);
             } else if (position == unlimitedGifsRow) {
-                cell.setText(getString(R.string.OEChatsUnlimitedGifs), "", NaConfig.INSTANCE.getUnlimitedSavedGifs().Bool(), false, true);
+                cell.setText(getString(R.string.OEChatsUnlimitedGifs), "", NaConfig.INSTANCE.getUnlimitedSavedGifs().Bool(), false, partial);
             } else if (position == quickTransitionChannelsRow) {
-                cell.setText(getString(R.string.OEChatsQuickTransitionChannels), "", quickTransitionForChannels(), true, true);
+                cell.setText(getString(R.string.OEChatsQuickTransitionChannels), "", quickTransitionForChannels(), true, partial);
             } else if (position == quickTransitionTopicsRow) {
-                cell.setText(getString(R.string.OEChatsQuickTransitionTopics), "", quickTransitionForTopics(), true, true);
+                cell.setText(getString(R.string.OEChatsQuickTransitionTopics), "", quickTransitionForTopics(), true, partial);
             } else if (position == chatMenuAdminsRow) {
-                cell.setText(getString(R.string.ChannelAdministrators), "", NaConfig.INSTANCE.getShortcutsAdministrators().Bool(), true, true);
+                cell.setText(getString(R.string.ChannelAdministrators), "", NaConfig.INSTANCE.getShortcutsAdministrators().Bool(), true, partial);
             } else if (position == chatMenuRecentActionsRow) {
-                cell.setText(getString(R.string.EventLog), "", NaConfig.INSTANCE.getShortcutsRecentActions().Bool(), true, true);
+                cell.setText(getString(R.string.EventLog), "", NaConfig.INSTANCE.getShortcutsRecentActions().Bool(), true, partial);
             } else if (position == chatMenuStatisticsRow) {
-                cell.setText(getString(R.string.Statistics), "", NaConfig.INSTANCE.getShortcutsStatistics().Bool(), true, true);
+                cell.setText(getString(R.string.Statistics), "", NaConfig.INSTANCE.getShortcutsStatistics().Bool(), true, partial);
             } else if (position == chatMenuPermissionsRow) {
-                cell.setText(getString(R.string.ChannelPermissions), "", NaConfig.INSTANCE.getShortcutsPermissions().Bool(), true, true);
+                cell.setText(getString(R.string.ChannelPermissions), "", NaConfig.INSTANCE.getShortcutsPermissions().Bool(), true, partial);
             } else if (position == chatMenuMembersRow) {
-                cell.setText(getString(R.string.GroupMembers), "", NaConfig.INSTANCE.getShortcutsMembers().Bool(), true, true);
+                cell.setText(getString(R.string.GroupMembers), "", NaConfig.INSTANCE.getShortcutsMembers().Bool(), true, partial);
             } else if (position == chatMenuBoostRow) {
-                cell.setText(getString(R.string.BoostingBoostGroupMenu), "", NaConfig.INSTANCE.getChatMenuItemBoostGroup().Bool(), true, true);
+                cell.setText(getString(R.string.BoostingBoostGroupMenu), "", NaConfig.INSTANCE.getChatMenuItemBoostGroup().Bool(), true, partial);
             } else if (position == chatMenuLinkedChatRow) {
-                cell.setText(getString(R.string.LinkedGroupChat), "", NaConfig.INSTANCE.getChatMenuItemLinkedChat().Bool(), true, true);
+                cell.setText(getString(R.string.LinkedGroupChat), "", NaConfig.INSTANCE.getChatMenuItemLinkedChat().Bool(), true, partial);
             } else if (position == chatMenuToBeginningRow) {
-                cell.setText(getString(R.string.ToTheBeginning), "", NaConfig.INSTANCE.getChatMenuItemToBeginning().Bool(), true, true);
+                cell.setText(getString(R.string.ToTheBeginning), "", NaConfig.INSTANCE.getChatMenuItemToBeginning().Bool(), true, partial);
             } else if (position == chatMenuGoToMessageRow) {
-                cell.setText(getString(R.string.ToTheMessage), "", NaConfig.INSTANCE.getChatMenuItemGoToMessage().Bool(), true, true);
+                cell.setText(getString(R.string.ToTheMessage), "", NaConfig.INSTANCE.getChatMenuItemGoToMessage().Bool(), true, partial);
             } else if (position == chatMenuHideTitleRow) {
-                cell.setText(getString(R.string.HideTitle), "", NaConfig.INSTANCE.getChatMenuItemHideTitle().Bool(), true, true);
+                cell.setText(getString(R.string.HideTitle), "", NaConfig.INSTANCE.getChatMenuItemHideTitle().Bool(), true, partial);
             } else if (position == chatMenuViewDeletedRow) {
-                cell.setText(getString(R.string.ViewDeleted), "", NaConfig.INSTANCE.getChatMenuItemViewDeleted().Bool(), true, true);
+                cell.setText(getString(R.string.ViewDeleted), "", NaConfig.INSTANCE.getChatMenuItemViewDeleted().Bool(), true, partial);
             } else if (position == chatMenuClearDeletedRow) {
-                cell.setText(getString(R.string.ClearDeleted), "", NaConfig.INSTANCE.getChatMenuItemClearDeleted().Bool(), true, true);
+                cell.setText(getString(R.string.ClearDeleted), "", NaConfig.INSTANCE.getChatMenuItemClearDeleted().Bool(), true, partial);
             } else if (position == chatMenuDeleteOwnRow) {
-                cell.setText(getString(R.string.DeleteAllFromSelf), "", NaConfig.INSTANCE.getChatMenuItemDeleteOwnMessages().Bool(), true, true);
+                cell.setText(getString(R.string.DeleteAllFromSelf), "", NaConfig.INSTANCE.getChatMenuItemDeleteOwnMessages().Bool(), true, partial);
             } else if (position == mediaMenuForwardRow) {
-                cell.setText(getString(R.string.Forward), "", NaConfig.INSTANCE.getMediaViewerMenuItemForward().Bool(), true, true);
+                cell.setText(getString(R.string.Forward), "", NaConfig.INSTANCE.getMediaViewerMenuItemForward().Bool(), true, partial);
             } else if (position == mediaMenuNoQuoteForwardRow) {
-                cell.setText(getString(R.string.NoQuoteForward), "", NaConfig.INSTANCE.getMediaViewerMenuItemNoQuoteForward().Bool(), true, true);
+                cell.setText(getString(R.string.NoQuoteForward), "", NaConfig.INSTANCE.getMediaViewerMenuItemNoQuoteForward().Bool(), true, partial);
             } else if (position == mediaMenuCopyFrameRow) {
-                cell.setText(getString(R.string.CopyVideoFrame), "", NaConfig.INSTANCE.getMediaViewerMenuItemCopyFrame().Bool(), true, true);
+                cell.setText(getString(R.string.CopyVideoFrame), "", NaConfig.INSTANCE.getMediaViewerMenuItemCopyFrame().Bool(), true, partial);
             } else if (position == mediaMenuCopyPhotoRow) {
-                cell.setText(getString(R.string.CopyPhoto), "", NaConfig.INSTANCE.getMediaViewerMenuItemCopyPhoto().Bool(), true, true);
+                cell.setText(getString(R.string.CopyPhoto), "", NaConfig.INSTANCE.getMediaViewerMenuItemCopyPhoto().Bool(), true, partial);
             } else if (position == mediaMenuProfilePhotoRow) {
-                cell.setText(getString(R.string.SetProfilePhoto), "", NaConfig.INSTANCE.getMediaViewerMenuItemSetProfilePhoto().Bool(), true, true);
+                cell.setText(getString(R.string.SetProfilePhoto), "", NaConfig.INSTANCE.getMediaViewerMenuItemSetProfilePhoto().Bool(), true, partial);
             } else if (position == mediaMenuQrRow) {
-                cell.setText(getString(R.string.ScanQRCode), "", NaConfig.INSTANCE.getMediaViewerMenuItemScanQRCode().Bool(), true, true);
+                cell.setText(getString(R.string.ScanQRCode), "", NaConfig.INSTANCE.getMediaViewerMenuItemScanQRCode().Bool(), true, partial);
             } else if (position == actionBarReplyRow) {
-                cell.setText(getString(R.string.Reply), "", NaConfig.INSTANCE.getActionBarButtonReply().Bool(), true, true);
+                cell.setText(getString(R.string.Reply), "", NaConfig.INSTANCE.getActionBarButtonReply().Bool(), true, partial);
             } else if (position == actionBarEditRow) {
-                cell.setText(getString(R.string.Edit), "", NaConfig.INSTANCE.getActionBarButtonEdit().Bool(), true, true);
+                cell.setText(getString(R.string.Edit), "", NaConfig.INSTANCE.getActionBarButtonEdit().Bool(), true, partial);
             } else if (position == actionBarSelectBetweenRow) {
-                cell.setText(getString(R.string.SelectBetween), "", NaConfig.INSTANCE.getActionBarButtonSelectBetween().Bool(), true, true);
+                cell.setText(getString(R.string.SelectBetween), "", NaConfig.INSTANCE.getActionBarButtonSelectBetween().Bool(), true, partial);
             } else if (position == actionBarCopyRow) {
-                cell.setText(getString(R.string.Copy), "", NaConfig.INSTANCE.getActionBarButtonCopy().Bool(), true, true);
+                cell.setText(getString(R.string.Copy), "", NaConfig.INSTANCE.getActionBarButtonCopy().Bool(), true, partial);
             } else if (position == actionBarForwardRow) {
-                cell.setText(getString(R.string.Forward), "", NaConfig.INSTANCE.getActionBarButtonForward().Bool(), true, true);
+                cell.setText(getString(R.string.Forward), "", NaConfig.INSTANCE.getActionBarButtonForward().Bool(), true, partial);
             } else if (position == seamlessSwitchingRow) {
-                cell.setText(getString(R.string.OEChatsSeamlessSwitching), "", isSeamlessSwitchingEnabled(), true, true);
+                cell.setText(getString(R.string.OEChatsSeamlessSwitching), "", isSeamlessSwitchingEnabled(), true, partial);
             } else if (position == extendedFpsRow) {
-                cell.setText(getString(R.string.OEChatsExtendedFps), "", ChatsConfig.extendedFramesPerSecond.Bool(), true, true);
+                cell.setText(getString(R.string.OEChatsExtendedFps), "", ChatsConfig.extendedFramesPerSecond.Bool(), true, partial);
             } else if (position == cameraStabilizationRow) {
                 cell.setText(getString(R.string.OEChatsCameraStabilization), "",
-                        ChatsConfig.cameraStabilization.Bool(), true, true);
+                        ChatsConfig.cameraStabilization.Bool(), true, partial);
             } else if (position == cameraMirrorModeRow) {
-                cell.setText(getString(R.string.OEChatsCameraMirrorMode), "", ChatsConfig.cameraMirrorMode.Bool(), true, true);
+                cell.setText(getString(R.string.OEChatsCameraMirrorMode), "", ChatsConfig.cameraMirrorMode.Bool(), true, partial);
             } else if (position == startWithWideAngleRow) {
-                cell.setText(getString(R.string.OEChatsStartWithWideAngle), "", ChatsConfig.startWithWideAngleCamera.Bool(), true, true);
+                cell.setText(getString(R.string.OEChatsStartWithWideAngle), "", ChatsConfig.startWithWideAngleCamera.Bool(), true, partial);
             } else if (position == pauseVideoRow) {
-                cell.setText(getString(R.string.OEChatsPauseVideo), "", NekoConfig.autoPauseVideo.Bool(), true, true);
+                cell.setText(getString(R.string.OEChatsPauseVideo), "", NekoConfig.autoPauseVideo.Bool(), true, partial);
             } else if (position == pauseVoiceRow) {
-                cell.setText(getString(R.string.OEChatsPauseVoice), "", ChatsConfig.pauseOnMinimizeVoice.Bool(), true, true);
+                cell.setText(getString(R.string.OEChatsPauseVoice), "", ChatsConfig.pauseOnMinimizeVoice.Bool(), true, partial);
             } else if (position == pauseRoundRow) {
-                cell.setText(getString(R.string.OEChatsPauseRound), "", ChatsConfig.pauseOnMinimizeRound.Bool(), false, true);
+                cell.setText(getString(R.string.OEChatsPauseRound), "", ChatsConfig.pauseOnMinimizeRound.Bool(), false, partial);
             } else if (position == premiumEmojiStatusRow) {
-                cell.setText(getString(R.string.PremiumItemEmojiStatus), "", NaConfig.INSTANCE.getPremiumItemEmojiStatus().Bool(), true, true);
+                cell.setText(getString(R.string.PremiumItemEmojiStatus), "", NaConfig.INSTANCE.getPremiumItemEmojiStatus().Bool(), true, partial);
             } else if (position == premiumEmojiInRepliesRow) {
-                cell.setText(getString(R.string.PremiumItemEmojiInReplies), "", NaConfig.INSTANCE.getPremiumItemEmojiInReplies().Bool(), true, true);
+                cell.setText(getString(R.string.PremiumItemEmojiInReplies), "", NaConfig.INSTANCE.getPremiumItemEmojiInReplies().Bool(), true, partial);
             } else if (position == premiumColorsInRepliesRow) {
-                cell.setText(getString(R.string.PremiumItemCustomColorInReplies), "", NaConfig.INSTANCE.getPremiumItemCustomColorInReplies().Bool(), true, true);
+                cell.setText(getString(R.string.PremiumItemCustomColorInReplies), "", NaConfig.INSTANCE.getPremiumItemCustomColorInReplies().Bool(), true, partial);
             } else if (position == premiumWallpapersRow) {
-                cell.setText(getString(R.string.PremiumItemCustomWallpaper), "", NaConfig.INSTANCE.getPremiumItemCustomWallpaper().Bool(), true, true);
+                cell.setText(getString(R.string.PremiumItemCustomWallpaper), "", NaConfig.INSTANCE.getPremiumItemCustomWallpaper().Bool(), true, partial);
             } else if (position == premiumVideoAvatarsRow) {
-                cell.setText(getString(R.string.PremiumItemVideoAvatar), "", NaConfig.INSTANCE.getPremiumItemVideoAvatar().Bool(), true, true);
+                cell.setText(getString(R.string.PremiumItemVideoAvatar), "", NaConfig.INSTANCE.getPremiumItemVideoAvatar().Bool(), true, partial);
             } else if (position == premiumStarReactionsRow) {
-                cell.setText(getString(R.string.PremiumItemStarInReactions), "", NaConfig.INSTANCE.getPremiumItemStarInReactions().Bool(), true, true);
+                cell.setText(getString(R.string.PremiumItemStarInReactions), "", NaConfig.INSTANCE.getPremiumItemStarInReactions().Bool(), true, partial);
             } else if (position == premiumStickerEffectsRow) {
-                cell.setText(getString(R.string.PremiumItemStickerEffects), "", NaConfig.INSTANCE.getPremiumItemStickerEffects().Bool(), true, true);
+                cell.setText(getString(R.string.PremiumItemStickerEffects), "", NaConfig.INSTANCE.getPremiumItemStickerEffects().Bool(), true, partial);
             } else if (position == premiumBoostsRow) {
-                cell.setText(getString(R.string.PremiumItemBoosts), "", NaConfig.INSTANCE.getPremiumItemBoosts().Bool(), false, true);
+                cell.setText(getString(R.string.PremiumItemBoosts), "", NaConfig.INSTANCE.getPremiumItemBoosts().Bool(), false, partial);
             } else if (position == deleteMenuBanUsersRow) {
-                cell.setText(getString(R.string.DeleteBanUsers), "", NaConfig.INSTANCE.getDefaultDeleteMenuBanUsers().Bool(), true, true);
+                cell.setText(getString(R.string.DeleteBanUsers), "", NaConfig.INSTANCE.getDefaultDeleteMenuBanUsers().Bool(), true, partial);
             } else if (position == deleteMenuReportSpamRow) {
-                cell.setText(getString(R.string.DeleteReportSpam), "", NaConfig.INSTANCE.getDefaultDeleteMenReportSpam().Bool(), true, true);
+                cell.setText(getString(R.string.DeleteReportSpam), "", NaConfig.INSTANCE.getDefaultDeleteMenReportSpam().Bool(), true, partial);
             } else if (position == deleteMenuDeleteAllRow) {
-                cell.setText(getString(R.string.DeleteAll), "", NaConfig.INSTANCE.getDefaultDeleteMenuDeleteAll().Bool(), true, true);
+                cell.setText(getString(R.string.DeleteAll), "", NaConfig.INSTANCE.getDefaultDeleteMenuDeleteAll().Bool(), true, partial);
             } else if (position == deleteMenuCommonGroupsRow) {
-                cell.setText(getString(R.string.DoActionsInCommonGroups), "", NaConfig.INSTANCE.getDefaultDeleteMenuDoActionsInCommonGroups().Bool(), false, true);
+                cell.setText(getString(R.string.DoActionsInCommonGroups), "", NaConfig.INSTANCE.getDefaultDeleteMenuDoActionsInCommonGroups().Bool(), false, partial);
             } else if (position == confirmAVMessageRow) {
-                cell.setText(getString(R.string.OEChatsAskWhenVoiceVideo), "", NekoConfig.confirmAVMessage.Bool(), true, true);
+                cell.setText(getString(R.string.OEChatsAskWhenVoiceVideo), "", NekoConfig.confirmAVMessage.Bool(), true, partial);
             } else if (position == askBeforeCallRow) {
-                cell.setText(getString(R.string.OEChatsAskWhenCalling), "", NekoConfig.askBeforeCall.Bool(), true, true);
+                cell.setText(getString(R.string.OEChatsAskWhenCalling), "", NekoConfig.askBeforeCall.Bool(), true, partial);
             } else if (position == repeatConfirmRow) {
-                cell.setText(getString(R.string.OEChatsAskWhenRepeating), "", NekoConfig.repeatConfirm.Bool(), true, true);
+                cell.setText(getString(R.string.OEChatsAskWhenRepeating), "", NekoConfig.repeatConfirm.Bool(), true, partial);
             } else if (position == disableClickCommandToSendRow) {
-                cell.setText(getString(R.string.OEChatsAskWhenBotCommands), "", NaConfig.INSTANCE.getDisableClickCommandToSend().Bool(), false, true);
+                cell.setText(getString(R.string.OEChatsAskWhenBotCommands), "", NaConfig.INSTANCE.getDisableClickCommandToSend().Bool(), false, partial);
             } else if (position == stripTrackingOpenRow) {
-                cell.setText(getString(R.string.OEChatsStripTrackingOnOpen), "", ChatsConfig.stripTrackingOnOpen.Bool(), true, true);
+                cell.setText(getString(R.string.OEChatsStripTrackingOnOpen), "", ChatsConfig.stripTrackingOnOpen.Bool(), true, partial);
             } else if (position == stripTrackingPasteRow) {
-                cell.setText(getString(R.string.OEChatsStripTrackingOnPaste), "", ChatsConfig.stripTrackingOnPaste.Bool(), false, true);
+                cell.setText(getString(R.string.OEChatsStripTrackingOnPaste), "", ChatsConfig.stripTrackingOnPaste.Bool(), false, partial);
             } else if (position == hideAiEditorRow) {
-                cell.setText(getString(R.string.OEAppearanceHideAiEditor), "", AppearanceConfig.hideAiEditor.Bool(), true, true);
+                cell.setText(getString(R.string.OEAppearanceHideAiEditor), "", AppearanceConfig.hideAiEditor.Bool(), true, partial);
             } else if (position == hideAiSummaryRow) {
-                cell.setText(getString(R.string.OEAppearanceHideAiSummary), "", AppearanceConfig.hideMessageSummary.Bool(), true, true);
+                cell.setText(getString(R.string.OEAppearanceHideAiSummary), "", AppearanceConfig.hideMessageSummary.Bool(), true, partial);
             } else if (position == hideAiIvRow) {
-                cell.setText(getString(R.string.OEAppearanceHideAiIv), "", AppearanceConfig.hideIvSummary.Bool(), true, true);
+                cell.setText(getString(R.string.OEAppearanceHideAiIv), "", AppearanceConfig.hideIvSummary.Bool(), true, partial);
             } else if (position == hidePremiumSectionRow) {
-                cell.setText(getString(R.string.TelegramPremium), "", NaConfig.INSTANCE.getHidePremiumSection().Bool(), true, true);
+                cell.setText(getString(R.string.TelegramPremium), "", NaConfig.INSTANCE.getHidePremiumSection().Bool(), true, partial);
             } else if (position == hideHelpSectionRow) {
-                cell.setText(getString(R.string.SettingsHelp), "", NaConfig.INSTANCE.getHideHelpSection().Bool(), false, true);
+                cell.setText(getString(R.string.SettingsHelp), "", NaConfig.INSTANCE.getHideHelpSection().Bool(), false, partial);
             }
             cell.setPad(1);
             // По умолчанию ячейка этого типа красит текст серым; вложенные пункты

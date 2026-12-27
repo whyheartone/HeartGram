@@ -42,7 +42,6 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
-import android.os.Build;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -1547,7 +1546,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (m3) {
                 iconBackground.setMonetColor(app.exteraless.appearance.M3ListItems.tonalBackground(iconColorTop, iconColorBottom));
                 iconView.setColorFilter(app.exteraless.appearance.M3ListItems.tonalForeground(iconColorTop, iconColorBottom), PorterDuff.Mode.SRC_IN);
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Theme.getActiveTheme().isMonet()) {
+            } else if (Theme.isCurrentThemeMonet(resourcesProvider)) {
                 iconBackground.setMonetColor(MonetHelper.getUiAccentColor(dark ? "a1_200" : "a1_600"));
                 iconView.setColorFilter(MonetHelper.getUiAccentColor(dark ? "a1_800" : "a1_100"), PorterDuff.Mode.SRC_IN);
             } else {

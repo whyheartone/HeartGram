@@ -26,6 +26,11 @@ import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 
 public class RegexChatFiltersListActivity extends BaseNekoSettingsActivity {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
 
     private final long dialogId;
     private int headerRow;

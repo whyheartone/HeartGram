@@ -46,6 +46,8 @@ public class TextCheckCell2 extends FrameLayout {
     private LinearLayout collapseViewContainer;
     private AnimatedTextView animatedTextView;
     private View collapsedArrow;
+    private boolean arrowCollapsed;
+    private boolean wrappingGroupTitle;
     private View checkBoxClickArea;
 
     public void setCollapseArrow(String text, boolean collapsed, Runnable onCheckClick) {
@@ -53,6 +55,8 @@ public class TextCheckCell2 extends FrameLayout {
     }
 
     public void setCollapseArrow(String text, boolean collapsed, boolean animated, Runnable onCheckClick) {
+        animated &= collapseViewContainer != null && collapseViewContainer.getVisibility() == VISIBLE
+                && isAttachedToWindow() && isLaidOut() && org.telegram.messenger.SharedConfig.animationsEnabled();
         if (collapseViewContainer == null) {
             collapseViewContainer = new LinearLayout(getContext());
             collapseViewContainer.setOrientation(LinearLayout.HORIZONTAL);
@@ -61,7 +65,7 @@ public class TextCheckCell2 extends FrameLayout {
             animatedTextView.getDrawable().setAllowCancel(true);
             ThemeBind.textColor(animatedTextView, Theme.key_windowBackgroundWhiteBlackText);
             animatedTextView.setTypeface(AndroidUtilities.bold());
-            animatedTextView.setAnimationProperties(.4f, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
+            animatedTextView.setAnimationProperties(.4f, 0, 160, CubicBezierInterpolator.EASE_OUT_QUINT);
             collapseViewContainer.addView(animatedTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT,20));
 
             collapsedArrow = new View(getContext());
@@ -77,7 +81,8 @@ public class TextCheckCell2 extends FrameLayout {
                 @Override
                 protected void onDraw(Canvas canvas) {
                     super.onDraw(canvas);
-                    canvas.drawLine(0, dp(14), 2, getMeasuredHeight()- dp(14), Theme.dividerPaint);
+                    int x = LocaleController.isRTL ? getWidth() - 1 : 0;
+                    canvas.drawLine(x, dp(14), x, getHeight() - dp(14), Theme.dividerPaint);
                 }
             };
             checkBoxClickArea.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 2));
@@ -85,22 +90,52 @@ public class TextCheckCell2 extends FrameLayout {
         }
         collapseViewContainer.setVisibility(View.VISIBLE);
         checkBoxClickArea.setVisibility(View.VISIBLE);
+        if (!animated) animatedTextView.cancelAnimation();
         animatedTextView.setText(text, animated);
-        collapsedArrow.animate().cancel();
-        if (animated) {
-            collapsedArrow.animate().rotation(collapsed ? 0 : 180).setDuration(340).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
-        } else {
-            collapsedArrow.setRotation(collapsed ? 0 : 180);
+        // Keep the title width stable while e.g. 9/13 changes to 10/13.
+        int slash = text == null ? -1 : text.indexOf('/');
+        int counterWidth = LayoutParams.WRAP_CONTENT;
+        if (slash > 0 && slash < text.length() - 1) {
+            String total = text.substring(slash + 1);
+            counterWidth = (int) Math.ceil(Math.max(animatedTextView.getPaint().measureText(text),
+                    animatedTextView.getPaint().measureText(total + "/" + total))) + dp(1);
         }
+        if (animatedTextView.getLayoutParams().width != counterWidth) {
+            animatedTextView.getLayoutParams().width = counterWidth;
+            collapseViewContainer.requestLayout();
+        }
+        updateArrow(collapsed, animated);
         checkBoxClickArea.setOnClickListener(v -> onCheckClick.run());
     }
 
-    public void setCollapsed(boolean collapsed) {
-        if (collapsedArrow == null) {
-            return;
-        }
+    private void updateArrow(boolean collapsed, boolean animated) {
+        if (animated && arrowCollapsed == collapsed) return;
+        arrowCollapsed = collapsed;
         collapsedArrow.animate().cancel();
-        collapsedArrow.animate().rotation(collapsed ? 0 : 180).setDuration(340).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+        float angle = collapsed ? 0f : 180f;
+        if (animated && collapsedArrow.getRotation() != angle) {
+            collapsedArrow.animate().rotation(angle).setDuration(165)
+                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+        } else {
+            collapsedArrow.setRotation(angle);
+        }
+    }
+
+    public void setCollapsed(boolean collapsed) {
+        if (collapsedArrow != null) {
+            updateArrow(collapsed, isAttachedToWindow() && isLaidOut()
+                    && collapseViewContainer.getVisibility() == VISIBLE
+                    && org.telegram.messenger.SharedConfig.animationsEnabled());
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (collapsedArrow != null) {
+            updateArrow(arrowCollapsed, false);
+            animatedTextView.cancelAnimation();
+        }
+        super.onDetachedFromWindow();
     }
 
     public View getCollapseContainer() {
@@ -109,9 +144,12 @@ public class TextCheckCell2 extends FrameLayout {
 
     public void hideCollapseArrow() {
         if (collapseViewContainer != null) {
+            updateArrow(true, false);
+            animatedTextView.cancelAnimation();
             collapseViewContainer.setVisibility(View.GONE);
         }
         if (checkBoxClickArea != null) {
+            checkBoxClickArea.setOnClickListener(null);
             checkBoxClickArea.setVisibility(View.GONE);
         }
     }
@@ -177,15 +215,18 @@ public class TextCheckCell2 extends FrameLayout {
             LayoutParams lp = (LayoutParams) textView.getLayoutParams();
             lp.leftMargin = LocaleController.isRTL ? end : dp(21);
             lp.rightMargin = LocaleController.isRTL ? dp(21) : end;
-            if (visible && !isMultiline && valueTextView.getVisibility() != VISIBLE) {
-                if (textView.getMaxLines() == 1) {
-                    textView.setSingleLine(false);
-                    textView.setMaxLines(Integer.MAX_VALUE);
-                }
+            boolean wrap = visible && !isMultiline && valueTextView.getVisibility() != VISIBLE;
+            if (wrappingGroupTitle != wrap) {
+                wrappingGroupTitle = wrap;
+                textView.setSingleLine(!wrap);
+                textView.setMaxLines(wrap ? Integer.MAX_VALUE : 1);
+            }
+            if (wrap) {
                 textView.measure(MeasureSpec.makeMeasureSpec(Math.max(1, width - end - dp(21)
                         - getPaddingLeft() - getPaddingRight()), MeasureSpec.AT_MOST),
                         MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-                int height = Math.max(dp(50), textView.getMeasuredHeight() + dp(16));
+                int height = Math.max(dp(app.exteraless.appearance.M3ListItems.rowHeight(50)),
+                        textView.getMeasuredHeight() + dp(16));
                 super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
                 return;
             }
@@ -200,12 +241,13 @@ public class TextCheckCell2 extends FrameLayout {
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
-        if (collapseViewContainer != null) {
-            if (LocaleController.isRTL) {
-                collapseViewContainer.setTranslationX(textView.getLeft() - collapseViewContainer.getLeft() - collapseViewContainer.getMeasuredWidth() - dp(8));
-            } else {
-                collapseViewContainer.setTranslationX(textView.getRight() - collapseViewContainer.getLeft() + dp(8));
-            }
+        if (collapseViewContainer != null && collapseViewContainer.getVisibility() == VISIBLE) {
+            int x = LocaleController.isRTL
+                    ? Math.max(checkBoxClickArea.getRight() + dp(4),
+                            textView.getLeft() - dp(8) - collapseViewContainer.getMeasuredWidth())
+                    : Math.min(checkBoxClickArea.getLeft() - dp(4) - collapseViewContainer.getMeasuredWidth(),
+                            textView.getRight() + dp(8));
+            collapseViewContainer.setTranslationX(x - collapseViewContainer.getLeft());
         }
     }
 

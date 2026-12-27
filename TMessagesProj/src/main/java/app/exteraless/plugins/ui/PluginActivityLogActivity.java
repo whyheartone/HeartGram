@@ -52,7 +52,7 @@ import app.exteraless.plugins.PythonPluginsEngine;
  * Источников два: {@link PluginAuditJournal} (Java-стоки) и кольцевой буфер
  * Python-гейта; {@link PluginAuditJournal#merged} сливает их по времени.
  */
-public class PluginActivityLogActivity extends BaseFragment {
+public class PluginActivityLogActivity extends BaseFragment implements org.telegram.ui.ActionBar.ActionBarLayout.SharedGlassBackTransition {
     @Override
     protected boolean useSimpleActionBar() {
         return true;
@@ -137,7 +137,7 @@ public class PluginActivityLogActivity extends BaseFragment {
         contentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
 
         listView = new UniversalRecyclerView(this, this::fillItems, this::onItemClick, this::onItemLongClick);
-        listView.setSections();
+        listView.setSettingsSections(false);
         listView.adapter.setApplyBackground(false);
         contentView.addView(listView,
                 LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));

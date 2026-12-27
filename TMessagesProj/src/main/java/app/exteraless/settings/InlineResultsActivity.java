@@ -50,7 +50,7 @@ import tw.nekomimi.nekogram.config.ConfigItem;
 import tw.nekomimi.nekogram.helpers.SettingsHelper;
 
 /** Settings and a live cheat sheet for the results shown after "=" in the message field. */
-public class InlineResultsActivity extends BaseFragment {
+public class InlineResultsActivity extends BaseFragment implements org.telegram.ui.ActionBar.ActionBarLayout.SharedGlassBackTransition {
     @Override
     protected boolean useSimpleActionBar() {
         return true;
@@ -176,11 +176,6 @@ public class InlineResultsActivity extends BaseFragment {
         contentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setSettingsSections(true);
-        // Preserve the list animator: it redraws the section background on every animation frame.
-        var animator = listView.getItemAnimator();
-        animator.setAddDuration(180);
-        animator.setRemoveDuration(150);
-        animator.setMoveDuration(200);
         listView.adapter.setApplyBackground(false);
         listView.setClipToPadding(false);
         contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -303,7 +298,7 @@ public class InlineResultsActivity extends BaseFragment {
         for (int group = 0; group < examples.length; group++) {
             SpannableString arrow = new SpannableString(expanded[group] ? "⌃" : "⌄");
             arrow.setSpan(new ColoredImageSpan(expanded[group] ? R.drawable.baseline_keyboard_arrow_up_24
-                    : R.drawable.baseline_keyboard_arrow_down_24), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    : R.drawable.baseline_keyboard_arrow_down_24, ColoredImageSpan.ALIGN_CENTER), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             // The arrow is row content, not identity. Keep the header attached while inserting its examples.
             UItem groupHeader = new UItem(UniversalAdapter.VIEW_TYPE_TEXT, false) {
                 @Override

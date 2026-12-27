@@ -155,7 +155,7 @@ class Fixture {
         static boolean menus(){return menus;}
         static boolean menuNoBacking(){return separate;}
     }
-    static class AppearanceConfig {static boolean glassMessageMenu(){return true;}}
+    static class AppearanceConfig {static boolean glass; static boolean glassMessageMenu(){return glass;}}
     static class HeartGramPrefs {
         static SharedPreferences p=new SharedPreferences();
         static SharedPreferences prefs(){return p;}
@@ -177,8 +177,12 @@ class Fixture {
         assert messageLiftHeight(641,800)==0;
         assert messageLiftHeight(55,270)==0;
         assert !MessageMenuStyle.elevated();
+        assert MessageMenuStyle.current()==MessageMenuStyle.STANDARD;
+        AppearanceConfig.glass=true;
         assert MessageMenuStyle.current()==MessageMenuStyle.GLASS;
         ChatTiles.menus=true;
+        assert MessageMenuStyle.current()==MessageMenuStyle.GLASS;
+        AppearanceConfig.glass=false;
         assert MessageMenuStyle.current()==MessageMenuStyle.MATERIAL;
         ChatTiles.separate=true;
         assert MessageMenuStyle.current()==MessageMenuStyle.SEPARATE;
@@ -211,12 +215,16 @@ def test_menu_adapter_binds_every_created_row(tmp_path):
             if qualified not in fixtures:
                 stub = tmp_path / (qualified.replace(".", "/") + ".java")
                 stub.parent.mkdir(exist_ok=True, parents=True)
-                stub.write_text("package " + qualified.rsplit(".", 1)[0] + "; public class " + name + " {}")
+                body = "public int icon; public void setIcon(int id) {icon=id;}" if kind == "CHECK" else ""
+                stub.write_text("package " + qualified.rsplit(".", 1)[0] + "; public class " + name + " {" + body + "}")
                 fixtures[qualified] = stub
             if owner is base:
                 create.append("case TYPE_" + kind + ": return new " + qualified + "();")
             else:
                 source = source.replace("(" + name + ") view", "(" + qualified + ") view")
+                source = source.replace("instanceof " + name + " ", "instanceof " + qualified + " ")
+                if kind == "CHECK":
+                    check = qualified
     rows = source.split("super.updateRows();", 1)[1].split("\n    }", 1)[0]
     types = source.split("int getItemViewType(int position) {", 1)[1].split("\n            }", 1)[0]
     loader = source.split("View view = holder.itemView;", 1)[1].split("\n            }", 1)[0]
@@ -227,23 +235,48 @@ class Fixture {
     static final int TYPE_PREVIEW=100, TYPE_CHECK=3, TYPE_SETTINGS=2, TYPE_HEADER=4;
     static class ChatsConfig { static void ensureLoaded() {} }
     static class MessageMenuPreview {}
-    record Action(String key) {}
+    static class MessageMenuStyle {
+        static MessageMenuStyle current() {return new MessageMenuStyle();}
+        boolean tiles(){return tilesEnabled;}
+    }
+    static class NaConfig {
+        static NaConfig INSTANCE = new NaConfig();
+        NaConfig getGroupedMessageMenu(){return this;}
+        boolean Bool(){return groupEnabled;}
+    }
+    static boolean tilesEnabled, groupEnabled;
+    record Action(String key, int icon) {}
     Action[] ACTIONS = new Action[SIZE];
     int rowCount, preview, appearance, style, elevated, grouped, roundBar, items, start, all;
     int addRow(String... keys) { return rowCount++; }
-    void updateRows() { java.util.Arrays.fill(ACTIONS, new Action("")); ROWS }
+    void updateRows() {
+        rowCount = 0;
+        for(int i=0; i<ACTIONS.length; i++) ACTIONS[i] = new Action("key"+i, i+1);
+        ROWS
+    }
     int type(int position) { TYPES }
     Object create(int kind) { switch(kind) { CREATE default: throw new AssertionError(); } }
     void bind(int position, Object view) { BIND }
     public static void main(String[] args) {
         Fixture f = new Fixture();
-        f.updateRows();
-        assert f.rowCount == f.ACTIONS.length + 8;
         java.util.Map<Integer, Object> pool = new java.util.HashMap<>();
-        for (int p=0; p<f.rowCount; ++p) f.bind(p, pool.computeIfAbsent(f.type(p), f::create));
-        assert pool.size() == 4;
+        for (int mask : new int[]{0, 1, 3, 2, 0}) {
+            tilesEnabled = (mask & 1) != 0;
+            groupEnabled = (mask & 2) != 0;
+            f.updateRows();
+            assert f.ACTIONS.length > 0;
+            assert f.rowCount == f.ACTIONS.length + (mask==3 ? 8 : 7);
+            assert f.roundBar == (mask==3 ? f.grouped+1 : -1);
+            for (int p=0; p<f.rowCount; ++p) {
+                Object view = pool.computeIfAbsent(f.type(p), f::create);
+                f.bind(p, view);
+                if (view instanceof CHECK_CLASS cell)
+                    assert cell.icon == (p>=f.start && p<f.all ? p-f.start+1 : 0);
+            }
+            assert pool.size() == 4;
+        }
     }
 }
-""".replace("SIZE", str(source.count("new Action("))).replace("ROWS", rows)
+""".replace("CHECK_CLASS", check).replace("SIZE", str(source.count("new Action("))).replace("ROWS", rows)
         .replace("TYPES", types).replace("CREATE", "\n".join(create)).replace("BIND", loader),
         *fixtures.values())

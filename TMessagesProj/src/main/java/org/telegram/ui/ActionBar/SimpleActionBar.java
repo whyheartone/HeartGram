@@ -74,6 +74,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     final Theme.ResourcesProvider resourcesProvider;
 
     private final BackButtonView backButton;
+    private boolean standardBackIcon;
+    private boolean backInTransitionOverlay;
     private final TitleLayout titleLayout;
     private SimpleActionBarMenu menu;
     private SimpleActionBarMenu actionMode;
@@ -519,12 +521,19 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         return false;
     }
 
-    @Override
-    protected void dispatchDraw(@NonNull Canvas canvas) {
-        animationsAllowed = attached;
+    boolean canShareBackButton() {
+        return standardBackIcon && glassBack != null && isShown() && getAlpha() == 1f
+                && backButton.getVisibility() == VISIBLE && backButton.getWidth() > 0 && backButton.getAlpha() == 1f
+                && !hasBackAction() && !isActionModeShowed() && getSearchFactor() == 0f && getActionModeFactor() == 0f;
+    }
 
-        final int p = dp(6);
+    void setBackInTransitionOverlay(boolean shared) {
+        if (backInTransitionOverlay == shared) return;
+        backInTransitionOverlay = shared;
+        invalidate();
+    }
 
+    private void drawBackGlass(Canvas canvas, int p) {
         if (glassBack != null && backButton.getVisibility() == VISIBLE && backButton.getAlpha() > 0) {
             final float cx = backButton.getX() + backButton.getWidth() / 2f, cy = backButton.getY() + backButton.getHeight() / 2f;
             final float hw = backButton.getWidth() / 2f * backButton.getScaleX(), hh = backButton.getHeight() / 2f * backButton.getScaleY();
@@ -532,6 +541,20 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
             glassBack.setAlpha((int) (255 * backButton.getAlpha()));
             glassBack.draw(canvas);
         }
+    }
+
+    void drawTransitionBack(Canvas canvas) {
+        drawBackGlass(canvas, dp(6));
+        super.drawChild(canvas, backButton, getDrawingTime());
+    }
+
+    @Override
+    protected void dispatchDraw(@NonNull Canvas canvas) {
+        animationsAllowed = attached;
+
+        final int p = dp(6);
+
+        if (!backInTransitionOverlay) drawBackGlass(canvas, p);
 
         if (glassDone != null && doneButton != null && doneButton.drawsGlass() && doneButton.getVisibility() == VISIBLE && doneButton.getAlpha() > 0) {
             // the scaled button around its pivot (the centre, or the corner it keeps when compact)
@@ -740,6 +763,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
     @Override
     protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
+        if (child == backButton && backInTransitionOverlay) return false;
         if (child == menu && isMenuPillInOverlay() || child == titleLayout && isTitleInOverlay()) {
             return false; // the overlay draws the buttons (the title) inside the menu growing out of them
         }
@@ -1055,6 +1079,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         attached = false;
+        backInTransitionOverlay = false;
         animationsAllowed = false;
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didSetNewTheme);
     }
@@ -1070,9 +1095,11 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
     public void setBackButtonImage(int resId) {
         setBackButtonDrawable(resId != 0 ? ContextCompat.getDrawable(getContext(), resId).mutate() : null);
+        standardBackIcon = resId == R.drawable.ic_ab_back;
     }
 
     public void setBackButtonDrawable(@Nullable Drawable drawable) {
+        standardBackIcon = false;
         backButton.setDrawable(drawable);
         applyFactors();
         requestLayout();
@@ -1082,6 +1109,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     public void setBackButtonImageAnimated(int resId) {
         final Drawable drawable = ContextCompat.getDrawable(getContext(), resId).mutate();
         final boolean hadBack = hasBackButton();
+        standardBackIcon = false;
         backButton.replaceDrawable(drawable);
         if (!hadBack) {
             applyFactors();

@@ -1175,7 +1175,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                         final float y = e.getY();
                         onChildPressed(cv, x, y, true);
                         final View view = cv;
-                        final int position = currentChildPosition;
+                        final int position = settingsSections ? getChildAdapterPosition(cv) : currentChildPosition;
                         if (instantClick && position != -1) {
                             try {
                                 view.playSoundEffect(SoundEffectConstants.CLICK);
@@ -1195,7 +1195,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                                 }
                                 if (view != null) {
                                     onChildPressed(view, 0, 0, false);
-                                    if (!instantClick) {
+                                    if (!instantClick && (!settingsSections || getChildAdapterPosition(view) == position)) {
                                         try {
                                             view.playSoundEffect(SoundEffectConstants.CLICK);
                                         } catch (Exception ignore) {}
@@ -1488,6 +1488,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
         @Override
         public void onItemRangeInserted(int positionStart, int itemCount) {
+            invalidateSettingsOffsets();
             checkIfEmpty(true);
             if (pinnedHeader != null && pinnedHeader.getAlpha() == 0) {
                 currentFirst = -1;
@@ -1497,7 +1498,21 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
         @Override
         public void onItemRangeRemoved(int positionStart, int itemCount) {
+            invalidateSettingsOffsets();
             checkIfEmpty(true);
+        }
+
+        @Override
+        public void onItemRangeMoved(int fromPosition, int toPosition, int itemCount) {
+            invalidateSettingsOffsets();
+        }
+
+        private void invalidateSettingsOffsets() {
+            // A surviving row may acquire a new neighbour or become the last row.
+            // RecyclerView otherwise keeps that row's cached decoration insets.
+            if (settingsSections && hasSections() && !isComputingLayout()) {
+                invalidateItemDecorations();
+            }
         }
     };
 
@@ -2589,6 +2604,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        if (settingsSections) setSettingsSections(settingsTopPadding);
         if (fastScroll != null && fastScroll.getParent() != getParent()) {
             ViewGroup parent = (ViewGroup) fastScroll.getParent();
             if (parent != null) {
@@ -3492,6 +3508,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
 
     public void disableSections() {
+        settingsSections = false;
         ThemeBind.listSelectorColor(this, Theme.key_listSelector, resourcesProvider);
         bitmapSectionsDrawBackground = false;
         this.isSectionView = null;
@@ -3563,14 +3580,21 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         invalidate();
     }
 
-    /** Settings lists can retain the segmented item geometry in a glass header capture. */
-    protected boolean preferSegmentedSettingsDecoration() {
-        return false;
+    private boolean settingsSections;
+    private boolean settingsTopPadding;
+    private boolean settingsSegments;
+    private boolean settingsSeparateHeaders;
+
+    private boolean segmentedStyle() {
+        return segmentedSectionsEnabled && (settingsSections ? settingsSegments
+                : app.exteraless.appearance.AppearanceConfig.sectionsSeparatedHeadersForced());
     }
 
     private boolean shouldUseBitmapSections() {
-        return !legacySections && !(canCaptureSectionsDecorator && !bitmapSectionsDrawBackground
-                && segmentedSectionsEnabled && preferSegmentedSettingsDecoration());
+        // The bitmap renderer joins adjacent cells. Settings can capture the same
+        // rounded, spaced rows that are drawn on screen with ListSectionsDecoration.
+        return !legacySections && !(settingsSections && canCaptureSectionsDecorator
+                && !bitmapSectionsDrawBackground && segmentedStyle());
     }
 
     private void refreshSectionDecorationKind() {
@@ -3644,15 +3668,41 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
     public void setSettingsSections(boolean topPadding) {
         final boolean cards = app.exteraless.appearance.AppearanceConfig.m3SettingsSections.Bool();
-        setSections(cards ? dp(12) : 0, dp(app.exteraless.appearance.AppearanceConfig.settingsSectionRadius()),
-                cards && topPadding, cards && app.exteraless.appearance.AppearanceConfig.sectionsSeparatedHeaders());
+        final boolean segments = cards && app.exteraless.appearance.AppearanceConfig.sectionsSeparatedHeadersForced();
+        final boolean headers = app.exteraless.appearance.AppearanceConfig.settingsSeparateHeaders();
+        final int padding = cards ? dp(12) : 0;
+        final int radius = dp(app.exteraless.appearance.AppearanceConfig.settingsSectionRadius());
+        final ItemAnimator animator = getItemAnimator();
+        if (animator != null) {
+            // Fade departing rows before their neighbours cross them. Use start delays on
+            // the actual animators so RecyclerView can cancel a rapid second toggle.
+            final boolean animate = SharedConfig.animationsEnabled();
+            animator.setRemoveDuration(animate ? 72 : 0);
+            animator.setMoveDelay(animate ? 40 : 0);
+            animator.setMoveDuration(animate ? 144 : 0);
+            animator.setAddDelay(animate ? 100 : 0);
+            animator.setAddDuration(animate ? 92 : 0);
+            animator.setChangeDuration(animate ? 140 : 0);
+        }
+        if (settingsSections && hasSections() && settingsTopPadding == topPadding
+                && sectionPadding == padding && sectionRadius == radius
+                && settingsSegments == segments && settingsSeparateHeaders == headers) {
+            return;
+        }
+        if (animator != null && animator.isRunning()) animator.endAnimations();
+        settingsSections = true;
+        settingsTopPadding = topPadding;
+        settingsSegments = segments;
+        settingsSeparateHeaders = headers;
+        setSections(padding, radius, cards && topPadding, headers);
     }
 
     public void setSections(int padding, float roundRadius, boolean topPadding) {
+        settingsSections = false;
         setSections(padding, roundRadius, topPadding, app.exteraless.appearance.AppearanceConfig.sectionsSeparatedHeaders());
     }
 
-    private void setSections(int padding, float roundRadius, boolean topPadding, boolean separateHeaders) {
+    protected void setSections(int padding, float roundRadius, boolean topPadding, boolean separateHeaders) {
         final Utilities.CallbackReturn<View, Boolean> isSectionView =
                 // Вынесенный заголовок секции в карточку не входит — иначе он
                 // оказывается её первой строкой, а смысл выноса ровно обратный
@@ -3797,8 +3847,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                         // зазор 2dp, иначе карточки склеятся в одну (exteraGram:
                         // getItemOffsets, rect.top += dp(2)).
                         if (!first && this.parent.useSegmentedSections()
-                                && this.parent.isViewTypeSection != null
-                                && this.parent.isViewTypeSection.run(adapter.getItemViewType(position - 1))) {
+                                && this.parent.isSectionPosition(position - 1)) {
                             outRect.top += dp(2);
                         }
                     }
@@ -3846,11 +3895,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
      * общей карточкой.
      */
     private boolean useSegmentedSections() {
-        return segmentedSectionsEnabled
-                && sectionsItemDecoration != null
-                && (app.exteraless.appearance.AppearanceConfig.dividerStyle()
-                        == app.exteraless.appearance.AppearanceConfig.DIVIDER_SEGMENTS
-                        || app.exteraless.appearance.M3ListItems.enabled());
+        return sectionsItemDecoration != null && segmentedStyle();
     }
 
     /** Внутренний угол сегмента: у exteraGram min(радиус секции, 4dp). */
@@ -3893,13 +3938,17 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
      * адаптера, а не по группе на экране: так частично видимая группа не меняет
      * форму строк при прокрутке.
      */
+    protected boolean isSectionPosition(int position) {
+        final Adapter adapter = getAdapter();
+        return adapter != null && position >= 0 && position < adapter.getItemCount()
+                && isViewTypeSection != null && isViewTypeSection.run(adapter.getItemViewType(position));
+    }
+
     private boolean hasSegmentedSectionNeighbor(View child, int delta) {
         if (child == null || getAdapter() == null || isViewTypeSection == null) return false;
         final int position = getChildAdapterPosition(child);
         if (position == NO_POSITION) return false;
-        final int neighbor = position + delta;
-        if (neighbor < 0 || neighbor >= getAdapter().getItemCount()) return false;
-        return isViewTypeSection.run(getAdapter().getItemViewType(neighbor));
+        return isSectionPosition(position + delta);
     }
 
     private boolean setSegmentedSectionRect(View child, RectF rect) {
@@ -3973,15 +4022,13 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         if (view == null || index > 0 || getAdapter() == null || isViewTypeSection == null) return false;
         final int position = getChildAdapterPosition(view);
         if (position == NO_POSITION || position == 0) return false;
-        final int viewType = getAdapter().getItemViewType(position - 1);
-        return isViewTypeSection.run(viewType);
+        return isSectionPosition(position - 1);
     }
     private boolean hasBelow(View view, int index) {
         if (view == null || index < getChildCount() - 1 || getAdapter() == null || isViewTypeSection == null) return false;
         final int position = getChildAdapterPosition(view);
         if (position == NO_POSITION || position == getAdapter().getItemCount() - 1) return false;
-        final int viewType = getAdapter().getItemViewType(position + 1);
-        return isViewTypeSection.run(viewType);
+        return isSectionPosition(position + 1);
     }
     private ArrayList<SectionsDrawer.Section> sections;
     public boolean isInsideForcedSection(int position) {

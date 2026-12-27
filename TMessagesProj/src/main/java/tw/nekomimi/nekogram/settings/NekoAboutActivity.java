@@ -16,6 +16,11 @@ import org.telegram.ui.Cells.TextSettingsCell;
 import tw.nekomimi.nekogram.DatacenterActivity;
 
 public class NekoAboutActivity extends BaseNekoSettingsActivity {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
 
     private int xChannelRow;
     private int channelRow;

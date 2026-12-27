@@ -1145,7 +1145,8 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
             case VIEW_TYPE_SWITCH:
             case VIEW_TYPE_EXPANDABLE_SWITCH:
                 TextCheckCell2 switchCell = (TextCheckCell2) holder.itemView;
-                switchCell.setTextAndCheck(item.text.toString(), item.checked, divider, switchCell.id == item.id);
+                boolean sameSwitch = switchCell.id == item.id && switchCell.isAttachedToWindow();
+                switchCell.setTextAndCheck(item.text.toString(), item.checked, divider, sameSwitch);
                 switchCell.getCheckBox().setDrawIconType(item.intValue);
                 switchCell.getCheckBox().setColors(item.intValue == 0 ? Theme.key_switchTrack : Theme.key_fill_RedNormal,
                     Theme.key_switchTrackChecked, Theme.key_windowBackgroundWhite, Theme.key_windowBackgroundWhite);
@@ -1157,7 +1158,7 @@ public class UniversalAdapter extends AdapterWithDiffUtils {
                     if (TextUtils.isEmpty(item.animatedText) || onSwitchClick == null) {
                         switchCell.hideCollapseArrow();
                     } else {
-                        switchCell.setCollapseArrow(item.animatedText.toString(), item.collapsed, () -> {
+                        switchCell.setCollapseArrow(item.animatedText.toString(), item.collapsed, sameSwitch, () -> {
                             onSwitchClick.onClick(switchCell);
                         });
                     }

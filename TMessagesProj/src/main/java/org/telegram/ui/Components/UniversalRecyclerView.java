@@ -458,15 +458,23 @@ public class UniversalRecyclerView extends RecyclerListView {
         }
     }
 
-    public void setSections(int padding, float roundRadius, boolean topPadding) {
+    protected boolean isSectionPosition(int position) {
+        if (!super.isSectionPosition(position)) return false;
+        final UItem item = adapter.getItem(position);
+        return item == null || !item.transparent;
+    }
+
+    @Override
+    protected void setSections(int padding, float roundRadius, boolean topPadding, boolean separateHeaders) {
         super.setSections(
             view -> {
-                if (view.getParent() != this) return false;
+                if (view.getParent() != this || java.util.Objects.equals(view.getTag(), TAG_NOT_SECTION)) return false;
                 final ViewHolder viewHolder = getChildViewHolder(view);
+                if (viewHolder == null) return false;
                 final int viewType = viewHolder.getItemViewType();
                 if (UniversalAdapter.isShadow(viewType)) return false;
                 if (UniversalAdapter.isHeader(viewType)
-                        && app.exteraless.appearance.AppearanceConfig.sectionsSeparatedHeaders()) {
+                        && separateHeaders) {
                     return false;
                 }
                 // Элемент, помеченный transparent, не должен получать карточку секции:
@@ -481,7 +489,7 @@ public class UniversalRecyclerView extends RecyclerListView {
             },
             viewType -> !UniversalAdapter.isShadow(viewType)
                     && !(UniversalAdapter.isHeader(viewType)
-                        && app.exteraless.appearance.AppearanceConfig.sectionsSeparatedHeaders()),
+                        && separateHeaders),
             padding, roundRadius,
             topPadding
         );

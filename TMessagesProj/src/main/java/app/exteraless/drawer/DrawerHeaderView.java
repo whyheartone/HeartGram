@@ -95,12 +95,18 @@ public class DrawerHeaderView extends FrameLayout {
     private boolean showWallpaper = true;
     private float zoom = 1, horizontal = .5f, vertical = .5f;
 
+    void setStatusBarInset(int inset) {
+        // Keep the controls clear of the status icons while drawing the wallpaper behind them.
+        setPadding(0, inset, 0, 0);
+        updateWallpaper();
+    }
+
     private void updateWallpaper() {
         showWallpaper = prefs.getBoolean("drawer_wallpaper", true);
         zoom = Math.max(100, Math.min(300, prefs.getInt("drawer_wallpaper_zoom", 100))) / 100f;
         horizontal = Math.max(0, Math.min(100, prefs.getInt("drawer_wallpaper_x", 50))) / 100f;
         vertical = Math.max(0, Math.min(100, prefs.getInt("drawer_wallpaper_y", 50))) / 100f;
-        int height = AndroidUtilities.dp(showWallpaper ? Math.max(150, Math.min(280, prefs.getInt("drawer_wallpaper_height", 160))) : 160);
+        int height = getPaddingTop() + AndroidUtilities.dp(showWallpaper ? Math.max(150, Math.min(280, prefs.getInt("drawer_wallpaper_height", 160))) : 160);
         if (getLayoutParams() != null && getLayoutParams().height != height) {
             getLayoutParams().height = height;
             requestLayout();

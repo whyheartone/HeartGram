@@ -30,6 +30,11 @@ import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 import xyz.nextalone.nagram.NaConfig;
 
 public class GhostModeActivity extends BaseNekoSettingsActivity {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
 
     private int ghostEssentialsHeaderRow;
     private int ghostModeToggleRow;
@@ -101,11 +106,13 @@ public class GhostModeActivity extends BaseNekoSettingsActivity {
         var isActive = NekoConfig.isGhostModeActive();
 
         listAdapter.notifyItemChanged(ghostModeToggleRow, PARTIAL);
-        listAdapter.notifyItemChanged(sendReadMessagePacketsRow, !isActive);
-        listAdapter.notifyItemChanged(sendOnlinePacketsRow, !isActive);
-        listAdapter.notifyItemChanged(sendUploadProgressRow, !isActive);
-        listAdapter.notifyItemChanged(sendReadStoriesPacketsRow, !isActive);
-        listAdapter.notifyItemChanged(sendOfflinePacketAfterOnlineRow, isActive);
+        if (ghostModeMenuExpanded) {
+            listAdapter.notifyItemChanged(sendReadMessagePacketsRow, !isActive);
+            listAdapter.notifyItemChanged(sendOnlinePacketsRow, !isActive);
+            listAdapter.notifyItemChanged(sendUploadProgressRow, !isActive);
+            listAdapter.notifyItemChanged(sendReadStoriesPacketsRow, !isActive);
+            listAdapter.notifyItemChanged(sendOfflinePacketAfterOnlineRow, isActive);
+        }
 
         NotificationCenter.getInstance(UserConfig.selectedAccount).postNotificationName(NotificationCenter.mainUserInfoChanged);
     }
@@ -115,13 +122,7 @@ public class GhostModeActivity extends BaseNekoSettingsActivity {
     protected void onItemClick(View view, int position, float x, float y) {
         if (position == ghostModeToggleRow) {
             ghostModeMenuExpanded ^= true;
-            updateRows();
-            listAdapter.notifyItemChanged(ghostModeToggleRow, PARTIAL);
-            if (ghostModeMenuExpanded) {
-                listAdapter.notifyItemRangeInserted(ghostModeToggleRow + 1, 6);
-            } else {
-                listAdapter.notifyItemRangeRemoved(ghostModeToggleRow + 1, 6);
-            }
+            updateGroupRows(position);
         } else if (position == sendReadMessagePacketsRow) {
             if (!view.isEnabled()) return;
             NekoConfig.sendReadMessagePackets.toggleConfigBool();
@@ -318,8 +319,8 @@ public class GhostModeActivity extends BaseNekoSettingsActivity {
                     if (position == ghostModeToggleRow) {
                         int selectedCount = getGhostModeSelectedCount();
                         boolean isActive = NekoConfig.isGhostModeActive();
-                        checkCell.setTextAndCheck(getString(R.string.GhostMode), isActive, true, true);
-                        checkCell.setCollapseArrow(String.format(Locale.US, "%d/5", selectedCount), !ghostModeMenuExpanded, () -> {
+                        checkCell.setTextAndCheck(getString(R.string.GhostMode), isActive, true, payload);
+                        checkCell.setCollapseArrow(String.format(Locale.US, "%d/5", selectedCount), !ghostModeMenuExpanded, payload, () -> {
                             NekoConfig.toggleGhostMode();
                             String msg = isActive
                                     ? getString(R.string.GhostModeDisabled)

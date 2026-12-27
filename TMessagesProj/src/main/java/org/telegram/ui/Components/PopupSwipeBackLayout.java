@@ -58,11 +58,6 @@ public class PopupSwipeBackLayout extends FrameLayout {
 
     private int currentForegroundIndex = -1;
 
-    public boolean isForegroundPage(android.view.ViewParent page) {
-        if (currentForegroundIndex <= 0) return false;
-        while (page != null && page.getParent() != this) page = page.getParent();
-        return page != null && getChildAt(currentForegroundIndex) == page;
-    }
     private AnimationNotificationsLocker notificationsLocker = new AnimationNotificationsLocker();
     Theme.ResourcesProvider resourcesProvider;
 

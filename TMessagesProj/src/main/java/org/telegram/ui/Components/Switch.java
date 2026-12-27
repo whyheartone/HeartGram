@@ -733,7 +733,7 @@ public class Switch extends View implements Theme.Colorable {
 
         int trackCheckedFillKey = trackCheckedColorKey;
         int thumbCheckedKey = thumbCheckedColorKey;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MonetHelper.useMonetMd3Colors()) {
+        if (MonetHelper.useMonetMd3Colors()) {
             trackCheckedFillKey = Theme.key_dialogRoundCheckBox;
             thumbCheckedKey = Theme.getActiveTheme().isMonetNight()
                     ? Theme.key_statisticChartRipple // a1_800
@@ -750,7 +750,7 @@ public class Switch extends View implements Theme.Colorable {
 
         int trackColor = processColor(Theme.getColor(trackColorKey, resourcesProvider));
         int md3PermissionTrackColor = trackColor;
-        if (isMd3PermissionStyle && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MonetHelper.useMonetMd3Colors()) {
+        if (isMd3PermissionStyle && MonetHelper.useMonetMd3Colors()) {
             md3PermissionTrackColor = processColor(MonetHelper.harmonizeColor(md3PermissionTrackColor));
         }
         int md3OffTrackFillColor = 0;

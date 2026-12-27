@@ -1,7 +1,6 @@
 package app.exteraless.appearance;
 
 import android.graphics.RectF;
-import android.os.Build;
 import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.animation.Interpolator;
 
@@ -57,7 +56,7 @@ public final class Material3SwitchHelper {
     }
 
     public static int selectedThumbColor(int thumbCheckedKey, Theme.ResourcesProvider resourcesProvider) {
-        if (Build.VERSION.SDK_INT >= 31 && Theme.isCurrentThemeMonet(resourcesProvider)) {
+        if (Theme.isCurrentThemeMonet(resourcesProvider)) {
             return Theme.getColor(Theme.key_switchTrackBlueThumbChecked, resourcesProvider);
         }
         return Theme.getColor(thumbCheckedKey, resourcesProvider);

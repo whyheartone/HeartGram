@@ -49,10 +49,14 @@ def test_palette_resume_and_switch_cache(tmp_path):
         public IntentFilter(String s){} public void addDataScheme(String s){}
         public void addDataSchemeSpecificPart(String s,int i){}''')
     stub('android.content.BroadcastReceiver', 'public void onReceive(Context c,Intent i){}')
+    stub('android.content.res.Resources', 'public static class NotFoundException extends RuntimeException {}')
     stub('android.content.Context', '''
         public int[] colors = new int[128];
         public Runnable duringRead;
+        public boolean missing;
         public int getColor(int i){
+            if (android.os.Build.VERSION.SDK_INT < 31) throw new AssertionError("system palette unavailable");
+            if (missing) throw new android.content.res.Resources.NotFoundException();
             int color = colors[i];
             if (duringRead != null) { Runnable r=duringRead; duringRead=null; r.run(); }
             return color;
@@ -188,10 +192,21 @@ def test_palette_resume_and_switch_cache(tmp_path):
             scopes.clear();
             refreshPalette();
             assert getThemeColorOrNull(token, "chat_outBubble")==25;
+            ctx.missing=true;
+            refreshPalette();
+            int fallback=getColor(token);
+            assert fallback!=0 && fallback!=25 : "missing system palette returned " + fallback;
+            applyCustomSeed(45);
+            assert getColor(token)==45;
+            ctx.missing=false;
             int applied = Theme.applies;
             android.os.Build.VERSION.SDK_INT=24;
             refreshPalette();
-            assert Theme.applies == applied;
+            assert Theme.applies == applied+1 && getColor(token)==45;
+            applyCustomSeed(0);
+            assert getColor(token)==fallback;
+            assert selectedThumbColor(3,null)==Theme.key_switchTrackBlueThumbChecked;
+            Theme.monet=false;
             assert selectedThumbColor(3,null)==3;
             for(int i=0;i<100;i++){
                 assert unselectedTrackColor(4,null)==90;

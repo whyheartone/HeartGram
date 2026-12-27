@@ -10,7 +10,7 @@ ALERT = JAVA / "org/telegram/ui/Components/ChatAttachAlert.java"
 CHAT = JAVA / "org/telegram/ui/ChatActivity.java"
 
 
-def test_attachment_overflow_does_not_contribute_glass(tmp_path):
+def test_attachment_overflow_uses_default_menu_glass(tmp_path):
     menu = MENU.read_text()
     bar = BAR.read_text()
     width = menu.split("    float getPillWidthWithout", 1)[1].split("\n    }", 1)[0] + "\n    }"
@@ -69,8 +69,8 @@ class Fixture {
 }
 '''.replace(" WIDTH", width).replace(" HAS_GLASS", has_glass))
     alert = ALERT.read_text()
-    assert alert.count("setUnbackedLeadingMenuItem(") == 1
-    assert "setUnbackedLeadingMenuItem(headerMoreItem)" in alert
+    assert "setUnbackedLeadingMenuItem(" not in alert
+    assert "headerMoreItem.setBackground(" not in alert
     assert "simpleActionBar.openMenu(headerMoreItem, selectedMenuItem)" in alert
     assert "headerMoreItem.setShown(spec.more, animated)" in alert
     assert "&& (photosEnabled || videosEnabled)" in alert.split("spec.more =", 1)[1].split(";", 1)[0]

@@ -929,17 +929,17 @@ public class MonetHelper {
 
     private static int[] readSystemPalette() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return new int[] { customSeed() };
-        Context context = ApplicationLoader.applicationContext;
-        if (context == null) return null;
+        if (ApplicationLoader.applicationContext == null) return null;
         // Never probe via getColor(): that would compare the cached color to itself
         // whenever an OEM missed the overlay broadcast. Check inactive previews too.
+        // An unavailable tone is a valid snapshot value on ROMs with a partial palette.
         try {
             return new int[] {
-                    context.getColor(android.R.color.system_accent1_600),
-                    context.getColor(android.R.color.system_accent2_700),
-                    context.getColor(android.R.color.system_accent3_600),
-                    context.getColor(android.R.color.system_neutral1_900),
-                    context.getColor(android.R.color.system_neutral2_800),
+                    systemColor(android.R.color.system_accent1_600),
+                    systemColor(android.R.color.system_accent2_700),
+                    systemColor(android.R.color.system_accent3_600),
+                    systemColor(android.R.color.system_neutral1_900),
+                    systemColor(android.R.color.system_neutral2_800),
                     customSeed()
             };
         } catch (RuntimeException e) {

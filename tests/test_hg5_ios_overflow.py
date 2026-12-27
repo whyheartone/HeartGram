@@ -30,8 +30,7 @@ def test_ios_header_roles_and_native_fallbacks():
     assert "avatarOptionsMenuItem" not in avatar
     assert "if (!onAvatarClick())" in avatar and "openProfile(true);" in avatar
 
-    # Only the chat header changed. Its attachment sheet retains the bare three-dot control.
-    assert "setUnbackedLeadingMenuItem(headerMoreItem)" in sheet
+    assert "setUnbackedLeadingMenuItem(headerMoreItem)" not in sheet
     assert "openMenu(headerMoreItem, selectedMenuItem)" in sheet
 
 

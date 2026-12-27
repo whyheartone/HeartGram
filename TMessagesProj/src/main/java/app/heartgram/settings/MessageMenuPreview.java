@@ -258,6 +258,17 @@ final class MessageMenuPreview extends FrameLayout {
         }
         if (menu.getItemsCount() != 0 || footer != null) {
             scene.addView(new MenuColumn(menu, footer), createLinear(WRAP_CONTENT, WRAP_CONTENT, Gravity.START));
+            if (isAttachedToWindow() && isLaidOut() && org.telegram.messenger.SharedConfig.animationsEnabled()
+                    && (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled())) {
+                if (menu.getItemsCount() > 0) {
+                    menu.prepareMessageGroupMotion(0, footer == null ? 0 : 1);
+                    menu.startMessageGroupMotion();
+                }
+                if (footer != null) {
+                    footer.prepareMessageGroupMotion(menu.getItemsCount(), 0);
+                    footer.startMessageGroupMotion();
+                }
+            }
         }
     }
 

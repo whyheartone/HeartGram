@@ -53,7 +53,7 @@ import xyz.nextalone.nagram.NaConfig;
  * Режим нижней панели трёхпозиционный, как в exteraGram: «Показать», «Скрыть»,
  * «Плавающая». Хранит его {@link MainTabsLayout}.
  */
-public class OpenExteraAppNavigationActivity extends BaseFragment {
+public class OpenExteraAppNavigationActivity extends BaseFragment implements org.telegram.ui.ActionBar.ActionBarLayout.SharedGlassBackTransition {
     @Override
     protected boolean useSimpleActionBar() {
         return true;

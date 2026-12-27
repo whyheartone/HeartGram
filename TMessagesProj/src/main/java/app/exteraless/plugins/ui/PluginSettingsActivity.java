@@ -63,7 +63,7 @@ import com.exteragram.messenger.preferences.BasePreferencesActivity;
  * {@link #fillItemsWithPermissions}: иначе плагин, заменивший или очистивший
  * список в своём хуке, убрал бы у пользователя вход в разрешения.
  */
-public class PluginSettingsActivity extends BasePreferencesActivity {
+public class PluginSettingsActivity extends BasePreferencesActivity implements org.telegram.ui.ActionBar.ActionBarLayout.SharedGlassBackTransition {
     @Override
     protected boolean useSimpleActionBar() {
         return true;
@@ -179,7 +179,7 @@ public class PluginSettingsActivity extends BasePreferencesActivity {
         // пережить хук плагина, а хук срабатывает на возврате из fillItems.
         listView = new UniversalRecyclerView(this, this::fillItemsWithPermissions,
                 this::onClick, this::onLongClick);
-        listView.setSections();
+        listView.setSettingsSections(false);
         listView.adapter.setApplyBackground(false);
         layoutManager = (LinearLayoutManager) listView.getLayoutManager();
         contentView.addView(listView,

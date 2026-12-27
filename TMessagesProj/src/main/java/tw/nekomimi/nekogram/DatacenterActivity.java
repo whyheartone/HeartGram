@@ -39,6 +39,11 @@ import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 
 public class DatacenterActivity extends BaseNekoSettingsActivity implements NotificationCenter.NotificationCenterDelegate {
+    @Override
+    protected boolean useSimpleActionBar() {
+        return true;
+    }
+
 
     private final int dcToHighlight;
 

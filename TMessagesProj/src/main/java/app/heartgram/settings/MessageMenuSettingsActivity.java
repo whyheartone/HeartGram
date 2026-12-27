@@ -140,8 +140,9 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
                     labels, MessageMenuStyle.current().ordinal(), index -> {
                 MessageMenuStyle option = styles[index];
                 option.select();
-                updateRows();
-                listAdapter.notifyDataSetChanged();
+                updateGroupRows(grouped);
+                listAdapter.notifyItemChanged(style, PARTIAL);
+                listAdapter.notifyItemChanged(preview, PARTIAL);
                 if (option == MessageMenuStyle.GLASS) offerBlur();
             });
             return;
@@ -149,7 +150,7 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
         if (position == all) {
             boolean enable = count() == 0;
             for (Action action : ACTIONS) action.option.setConfigBool(enable);
-            listAdapter.notifyItemRangeChanged(start, ACTIONS.length);
+            listAdapter.notifyItemRangeChanged(start, ACTIONS.length, PARTIAL);
         } else if (view instanceof TextCheckCell cell) {
             boolean on;
             if (position == elevated) {
@@ -157,14 +158,8 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
                 MessageMenuStyle.setElevated(on);
                 if (on) offerBlur();
             } else if (position == grouped) {
-                int previousBar = roundBar;
-                NaConfig.INSTANCE.getGroupedMessageMenu().toggleConfigBool();
-                on = NaConfig.INSTANCE.getGroupedMessageMenu().Bool();
-                updateRows();
-                if (previousBar != roundBar) {
-                    if (roundBar < 0) listAdapter.notifyItemRemoved(previousBar);
-                    else listAdapter.notifyItemInserted(roundBar);
-                }
+                on = NaConfig.INSTANCE.getGroupedMessageMenu().toggleConfigBool();
+                updateGroupRows(grouped);
             } else if (position == roundBar) {
                 on = ChatsConfig.messageMenuRoundBar.toggleConfigBool();
             } else if (position >= start && position < all) {

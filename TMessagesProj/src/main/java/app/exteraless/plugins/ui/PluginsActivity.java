@@ -61,7 +61,7 @@ import app.exteraless.plugins.ui.components.PluginSettingsLinkDelegate;
  * живут на втором экране, а не свалены сюда: раньше всё было одним списком, и
  * это ощутимо расходилось с оригиналом.
  */
-public class PluginsActivity extends BaseFragment {
+public class PluginsActivity extends BaseFragment implements org.telegram.ui.ActionBar.ActionBarLayout.SharedGlassBackTransition {
     @Override
     protected boolean useSimpleActionBar() {
         return true;
@@ -151,7 +151,7 @@ public class PluginsActivity extends BaseFragment {
                         && super.canHighlightChildAt(child, x, y);
             }
         };
-        listView.setSections();
+        listView.setSettingsSections(false);
         listView.adapter.setApplyBackground(false);
         contentView.addView(listView,
                 LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
