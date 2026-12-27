@@ -222,17 +222,17 @@ def test_recheck_uses_only_exact_release_artifacts(tmp_path):
 
 def test_signer_and_manifest_identity():
     checker = runpy.run_path(str(ROOT / ".github/scripts/verify_release.py"))
-    signer = checker["SIGNER"]
-    cert = f"Signer #1 certificate SHA-256 digest: {signer}\n"
+    import ssl
+
+    signer = hashlib.sha256(b"test-certificate").hexdigest()
+    cert = "Number of signers: 1\n" + ssl.DER_cert_to_PEM_cert(b"test-certificate")
     info = "package: name='com.heartgram.messenger' versionCode='520802' versionName='13.4.6-beta21' sdkVersion='24'\n"
     assert checker["identity"](cert, info) == ("com.heartgram.messenger", 520802, "13.4.6-beta21", signer)
-    v3 = "Number of signers: 1\n" + cert.replace("#1", "(minSdkVersion=28, maxSdkVersion=2147483647)")
-    assert checker["identity"](v3, info) == checker["identity"](cert, info)
-    for extra in (v3 + cert, v3.replace("signers: 1", "signers: 2"), cert.replace("#1", "#2"),
-                  cert.replace("certificate", "public key"), v3.replace(signer, "invalid"), ""):
+    label = "Signer (minSdkVersion=28, maxSdkVersion=2147483647) certificate SHA-256 digest: "
+    assert checker["identity"](label + "0"*64 + "\n" + cert, info)[3] == signer
+    for extra in (cert + cert, cert.replace("signers: 1", "signers: 2"), cert.split("\n", 1)[1],
+                  label + signer, cert.replace("BEGIN", "BROKEN"), ""):
         with pytest.raises(ValueError):
             checker["identity"](extra, info)
-    with pytest.raises(ValueError):
-        checker["identity"](cert + cert.replace("#1", "#2"), info)
     with pytest.raises(ValueError):
         checker["identity"](cert, "")

@@ -241,7 +241,10 @@ jobs:
           CHECK_ONLY: ${{ inputs.build_only }}
         run: |
           set -euo pipefail
-          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          sdk="$ANDROID_HOME/build-tools/36.0.0"
+          if [[ ! -x "$sdk/apksigner" || ! -x "$sdk/aapt" ]]; then
+            sdkmanager "build-tools;36.0.0"
+          fi
           python3 .github/scripts/verify_release.py "$sdk"
       - name: Create release
         if: ${{ github.event_name == 'push' || github.event.inputs.build_only == 'false' }}
