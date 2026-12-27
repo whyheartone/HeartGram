@@ -45,9 +45,17 @@ final class ReleaseApks {
         String abi = file.group(1);
         if ("universal".equalsIgnoreCase(abi)) return supported.length;
         for (int i = 0; i < supported.length; i++) {
-            if (abi.equalsIgnoreCase(supported[i])) return i;
+            if (!abi.equalsIgnoreCase(supported[i])) continue;
+            // Some x86 devices also advertise ARM via a translation layer. The
+            // universal APK contains native x86 code, so prefer it to emulation.
+            if (i > 0 && isX86(supported[0]) && !isX86(abi)) return supported.length + 2 + i;
+            return i;
         }
         return Integer.MAX_VALUE;
+    }
+
+    private static boolean isX86(String abi) {
+        return "x86".equalsIgnoreCase(abi) || "x86_64".equalsIgnoreCase(abi);
     }
 
     static String label(String name) {

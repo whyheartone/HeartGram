@@ -60,9 +60,21 @@ def test_apk_choice(tmp_path):
                 expect(a,"-armeabi-v7a","arm64-v8a","armeabi-v7a");
                 expect(a,"-universal","arm64-v8a");
                 a.add(new JSONObject(prefix+"-arm64-v8a.apk","uploaded"));
+                JSONArray three=new JSONArray();
+                three.add(new JSONObject(prefix+"-arm64-v8a.apk","uploaded"));
+                three.add(new JSONObject(prefix+"-armeabi-v7a.apk","uploaded"));
+                expect(three,"-arm64-v8a","x86_64","x86","arm64-v8a");
+                three.add(new JSONObject(prefix+"-universal.apk","uploaded"));
                 a.add(new JSONObject(prefix+"-x86.apk","uploaded"));
                 Random random=new Random(4711);
                 for(int i=0;i<200;i++){
+                    Collections.shuffle(three,random);
+                    expect(three,"-arm64-v8a","arm64-v8a","armeabi-v7a");
+                    expect(three,"-armeabi-v7a","armeabi-v7a");
+                    expect(three,"-universal","x86");
+                    expect(three,"-universal","x86_64","x86");
+                    expect(three,"-universal","x86_64","x86","arm64-v8a","armeabi-v7a");
+                    expect(three,"-universal","x86","armeabi-v7a");
                     Collections.shuffle(a,random);
                     expect(a,"-armeabi-v7a","armeabi-v7a");
                     expect(a,"-arm64-v8a","arm64-v8a","armeabi-v7a");
@@ -168,8 +180,10 @@ def test_release_targets_match():
     universal = re.search(r"if \(nativeTarget == 'universal'\) \{\s*targetAbis = \[(.*?)\]", gradle)[1]
     assert set(re.findall(r"'([^']+)'", universal)) == abis
     release = (ROOT / ".github/workflows/release.yml").read_text("utf-8")
-    assert set(re.search(r"target: \[(.*?)\]", release)[1].split(", ")) == abis | {"universal"}
-    assert set(re.search(r"for abi in (.*?); do", release)[1].split()) == abis | {"universal"}
+    files = ["arm64-v8a", "armeabi-v7a", "universal"]
+    assert re.search(r"target: \[(.*?)\]", release)[1].split(", ") == files
+    assert re.search(r"for abi in (.*?); do", release)[1].split() == files
+    assert 'test "${#files[@]}" -eq 3' in release
     assert "skip-decompress: true" in release
     assert "github.event.inputs.build_only == 'false'" in release
     regular = (ROOT / ".github/workflows/build.yml").read_text("utf-8")
