@@ -37,13 +37,22 @@ def files_for_release(directory, data, tag, sha, retry):
 
 
 def identity(certificates, badging):
-    signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*$",
-                         certificates, re.MULTILINE)
+    # apksigner labels v3 signers by their SDK range instead of their index.
+    # Reject extra or unknown signer formats instead of silently ignoring them.
+    cert_lines = [s.strip() for s in certificates.splitlines()
+                  if s.startswith("Signer ") and " certificate SHA-256 digest:" in s]
+    counts = re.findall(r"^Number of signers:\s*(\d+)\s*$", certificates, re.MULTILINE)
+    if len(cert_lines) != 1 or (counts and counts != ["1"]):
+        raise ValueError(f"Expected a single signing certificate, got {len(cert_lines)} records, counts={counts}")
+    signer = re.fullmatch(r"Signer (?:#1|\(minSdkVersion=\d+, maxSdkVersion=\d+\))"
+                          r" certificate SHA-256 digest:\s*([0-9a-fA-F]{64})", cert_lines[0])
+    if not signer:
+        raise ValueError(f"Unknown apksigner label: {cert_lines[0].partition(' certificate')[0][:95]!r}")
     packages = [line for line in badging.splitlines() if line.startswith("package: ")]
-    if len(signers) != 1 or len(packages) != 1:
-        raise ValueError(f"Expected one signer and one manifest, found {len(signers)} and {len(packages)}")
+    if len(packages) != 1:
+        raise ValueError(f"Expected one manifest, got {len(packages)}")
     fields = dict(re.findall(r"\b(name|versionCode|versionName)='([^']+)'", packages[0]))
-    return fields["name"], int(fields["versionCode"]), fields["versionName"], signers[0].lower()
+    return fields["name"], int(fields["versionCode"]), fields["versionName"], signer.group(1).lower()
 
 
 def main(sdk):
@@ -57,7 +66,7 @@ def main(sdk):
     identities = set()
     for apk, abi in files_for_release(Path("apks"), data, tag, env["RELEASE_SHA"], retry):
         verify(apk, abi)
-        certs = subprocess.check_output([sdk / "apksigner", "verify", "--print-certs", apk], text=True)
+        certs = subprocess.check_output([sdk / "apksigner", "verify", "--verbose", "--print-certs", apk], text=True)
         badging = subprocess.check_output([sdk / "aapt", "dump", "badging", apk], text=True)
         record = identity(certs, badging)
         package, code, version, signer = record
