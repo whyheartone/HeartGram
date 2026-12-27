@@ -182,7 +182,9 @@ def test_emoji_pack_details_stay_inside_the_message_menu_background():
     assert "new EmojiPacksAlert(" in chat[hint:actions]
     assert "popupLayout.addView(button," in chat[hint:actions]
     assert "popupLayout.addView(" not in chat[actions:end]
-    assert "popupLayout.precalculateHeight()" in chat[actions:end]
+    assert "button.setMinimumWidth(dp(MessageMenuStyle.MIN_ROW_WIDTH_DP))" in chat[hint:actions]
+    assert "button.checkWidth = false" in chat[hint:actions]
+    assert "popupLayout.precalculateHeight()" not in chat[hint:end]
 
 
 def test_footer_gap_and_lazy_pages(tmp_path):

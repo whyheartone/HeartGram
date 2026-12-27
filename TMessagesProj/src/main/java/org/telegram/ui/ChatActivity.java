@@ -36690,7 +36690,6 @@ public class ChatActivity extends BaseFragment implements
             if (optionsView == null) {
                 // The grouped action row paints its own pill and ends the list background.
                 // Keep the tappable emoji pack hint inside the list, even on an actions-only menu.
-                boolean hasEmojiPacks = false;
                 if (message.contentType == 0) {
                     AnimatedEmojiSpan[] animatedEmojiSpans1 = message.messageText instanceof Spanned ? ((Spanned) message.messageText).getSpans(0, message.messageText.length(), AnimatedEmojiSpan.class) : null;
                     CharSequence caption = getMessageCaption(selectedObject, selectedObjectGroup);
@@ -36726,7 +36725,11 @@ public class ChatActivity extends BaseFragment implements
                                 popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
                             }
 
-                            View button = new MessageContainsEmojiButton(currentAccount, contentView.getContext(), themeDelegate, stickerSets, MessageContainsEmojiButton.EMOJI_TYPE);
+                            MessageContainsEmojiButton button = new MessageContainsEmojiButton(currentAccount, contentView.getContext(), themeDelegate, stickerSets, MessageContainsEmojiButton.EMOJI_TYPE);
+                            // An all-icon menu has no text row to establish a readable width.
+                            // Use the final popup width even when a preliminary pass was narrower.
+                            button.setMinimumWidth(dp(MessageMenuStyle.MIN_ROW_WIDTH_DP));
+                            button.checkWidth = false;
                             button.setOnClickListener(e -> {
                                 final EmojiPacksAlert alert = new EmojiPacksAlert(ChatActivity.this, getParentActivity(), themeDelegate, stickerSets) {
                                     @Override
@@ -36741,7 +36744,6 @@ public class ChatActivity extends BaseFragment implements
                                 showDialog(alert);
                             });
                             popupLayout.addView(button, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-                            hasEmojiPacks = true;
                         }
                     }
                 }
@@ -36751,9 +36753,6 @@ public class ChatActivity extends BaseFragment implements
                     final var menuActionsStatus = this.lastMessageMenuStatus;
                     GroupedIconsView actions = new GroupedIconsView(getContext(), ChatActivity.this, actionMessage, menuActionsStatus.allowReply, menuActionsStatus.allowReplyPm, menuActionsStatus.allowEdit, menuActionsStatus.allowDelete, menuActionsStatus.allowForward, menuActionsStatus.allowCopy, menuActionsStatus.allowCopyPhoto, menuActionsStatus.allowCopyLink, menuActionsStatus.allowCopyLinkPm, savedFileActions);
                     GroupedIconsView.appendActions(popupLayout, menuStyle, actions.linearLayout, themeDelegate, glassMenu);
-                }
-                if (hasEmojiPacks) {
-                    popupLayout.precalculateHeight();
                 }
             }
 
