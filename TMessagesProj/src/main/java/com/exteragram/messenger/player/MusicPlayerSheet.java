@@ -614,7 +614,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         artistView.setPivotY(0);
         playerLayout.addOwnView(artistView);
 
-        profileButton = createIconButton(context, R.drawable.media_like, profileBackground = createToggle());
+        profileButton = createIconButton(context, R.drawable.hg_player_heart, profileBackground = createToggle());
         profileButton.setOnClickListener(v -> toggleProfile());
         playerLayout.addOwnView(profileButton);
 
@@ -725,7 +725,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         });
         playerLayout.addOwnView(shuffleButton);
 
-        repeatButton = createIconButton(context, R.drawable.player_new_repeatall, repeatBackground = createToggle());
+        repeatButton = createIconButton(context, R.drawable.hg_player_repeat, repeatBackground = createToggle());
         repeatButton.setOnClickListener(v -> {
             Haptics.tap(v, Haptics.Action.OPTIONS);
             SharedConfig.setRepeatMode((SharedConfig.repeatMode + 1) % 3);
@@ -1227,11 +1227,11 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
 
     private void showOrderMenu(View anchor) {
         final ItemOptions o = makeMenu(anchor, false, true);
-        o.addChecked(SharedConfig.repeatMode == 2, R.drawable.player_new_repeatone, getString(R.string.RepeatSong), () -> {
+        o.addChecked(SharedConfig.repeatMode == 2, R.drawable.hg_player_repeat_one, getString(R.string.RepeatSong), () -> {
             SharedConfig.setRepeatMode(SharedConfig.repeatMode == 2 ? 0 : 2);
             updateOrderButtons(true);
         });
-        o.addChecked(SharedConfig.repeatMode == 1, R.drawable.player_new_repeatall, getString(R.string.RepeatList), () -> {
+        o.addChecked(SharedConfig.repeatMode == 1, R.drawable.hg_player_repeat, getString(R.string.RepeatList), () -> {
             SharedConfig.setRepeatMode(SharedConfig.repeatMode == 1 ? 0 : 1);
             updateOrderButtons(true);
         });
@@ -2028,7 +2028,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         shuffleBackground.setSelected(SharedConfig.shuffleMusic, animated);
         shuffleButton.setContentDescription(getString(R.string.ShuffleList));
         repeatBackground.setSelected(repeatMode != 0, animated);
-        repeatButton.setImageResource(repeatMode == 2 ? R.drawable.player_new_repeatone : R.drawable.player_new_repeatall);
+        repeatButton.setImageResource(repeatMode == 2 ? R.drawable.hg_player_repeat_one : R.drawable.hg_player_repeat);
         repeatButton.setContentDescription(getString(repeatMode == 0 ? R.string.AccDescrRepeatOff : repeatMode == 1 ? R.string.AccDescrRepeatList : R.string.AccDescrRepeatOne));
         queueView.setReversed(SharedConfig.playOrderReversed, animated);
         updateToggleColors();
@@ -2049,7 +2049,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         final MessageObject messageObject = MediaController.getInstance().getPlayingMessageObject();
         final boolean inProfile = messageObject != null && actions.isInProfile(messageObject);
         profileBackground.setSelected(inProfile, animated);
-        profileButton.setImageResource(inProfile ? R.drawable.media_like_active : R.drawable.media_like);
+        profileButton.setImageResource(inProfile ? R.drawable.hg_player_heart_active : R.drawable.hg_player_heart);
         profileButton.setContentDescription(getString(inProfile ? R.string.AudioRemoveFromProfile : R.string.AudioAddToProfile));
         profileButton.setEnabled(!actions.isProfileIdsLoading());
         final boolean visible = messageObject != null && !noforwards && messageObject.getDocument() != null && !PlayerActions.isServiceTrack(messageObject);
