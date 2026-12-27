@@ -1,4 +1,5 @@
 """OTA choice and actual ABI payload checks. Does not publish or install anything."""
+import hashlib
 import re
 import runpy
 import struct
@@ -182,8 +183,9 @@ def test_release_targets_match():
     release = (ROOT / ".github/workflows/release.yml").read_text("utf-8")
     files = ["arm64-v8a", "armeabi-v7a", "universal"]
     assert re.search(r"target: \[(.*?)\]", release)[1].split(", ") == files
-    assert re.search(r"for abi in (.*?); do", release)[1].split() == files
-    assert 'test "${#files[@]}" -eq 3' in release
+    verify = runpy.run_path(str(ROOT / ".github/scripts/verify_release.py"))
+    assert list(verify["TARGETS"]) == files
+    assert "verify_release.py" in release and '--target "$RELEASE_SHA"' in release
     assert "skip-decompress: true" in release
     assert "github.event.inputs.build_only == 'false'" in release
     regular = (ROOT / ".github/workflows/build.yml").read_text("utf-8")
@@ -191,3 +193,40 @@ def test_release_targets_match():
     for workflow in (release, regular):
         assert "archive: false" in workflow
         assert "verify_apk.py" in workflow
+
+
+def test_recheck_uses_only_exact_release_artifacts(tmp_path):
+    checker = runpy.run_path(str(ROOT / ".github/scripts/verify_release.py"))
+    files = checker["files_for_release"]
+    tag, sha = "v13.4.6-beta.21", "a" * 40
+    artifacts = []
+    data = {"artifacts": artifacts}
+    for abi in checker["LEGACY_TARGETS"]:
+        file = tmp_path / f"HeartGram-{tag}-{abi}.apk"
+        file.write_bytes(abi.encode())
+        artifacts.append(dict(name=file.name, workflow_run={"head_sha": sha}, expired=False,
+                              size_in_bytes=file.stat().st_size, digest="sha256:" + hashlib.sha256(abi.encode()).hexdigest()))
+        if len(artifacts) == 3:
+            assert len(list(files(tmp_path, data, tag, sha, False))) == 3
+    assert len(list(files(tmp_path, data, tag, sha, True))) == 5
+    with pytest.raises(ValueError):
+        list(files(tmp_path, data, tag, sha, False))
+    with pytest.raises(ValueError):
+        list(files(tmp_path, data, "v13.4.6-beta.22", sha, True))
+    with pytest.raises(ValueError, match="source commit"):
+        list(files(tmp_path, data, tag, "b" * 40, True))
+    file.write_bytes(b"?" * file.stat().st_size)
+    with pytest.raises(ValueError, match="SHA-256"):
+        list(files(tmp_path, data, tag, sha, True))
+
+
+def test_signer_and_manifest_identity():
+    checker = runpy.run_path(str(ROOT / ".github/scripts/verify_release.py"))
+    signer = checker["SIGNER"]
+    cert = f"Signer #1 certificate SHA-256 digest: {signer}\n"
+    info = "package: name='com.heartgram.messenger' versionCode='520802' versionName='13.4.6-beta21' sdkVersion='24'\n"
+    assert checker["identity"](cert, info) == ("com.heartgram.messenger", 520802, "13.4.6-beta21", signer)
+    with pytest.raises(ValueError):
+        checker["identity"](cert + cert.replace("#1", "#2"), info)
+    with pytest.raises(ValueError):
+        checker["identity"](cert, "")

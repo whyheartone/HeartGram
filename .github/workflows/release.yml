@@ -21,6 +21,11 @@ on:
         description: 'Номер беты (например 19.1; пусто = номер запуска)'
         required: false
         default: ''
+      source_run:
+        description: 'ID завершённого запуска Release для повторной проверки его APK. Укажите тот же номер беты и канал'
+        type: string
+        required: false
+        default: ''
   push:
     tags:
       - 'v*'
@@ -54,10 +59,15 @@ jobs:
           CHECK_ONLY: ${{ inputs.build_only }}
           BETA: ${{ inputs.beta || github.run_number }}
           PRERELEASE: ${{ inputs.prerelease }}
+          SOURCE_RUN: ${{ inputs.source_run }}
         run: |
+          set -euo pipefail
+          if [[ -n "$SOURCE_RUN" ]]; then
+            [[ "$SOURCE_RUN" =~ ^[1-9][0-9]{0,18}$ && "$GITHUB_REF" == refs/heads/main ]]
+          fi
           echo "timestamp=$(date +%s)" >> "$GITHUB_OUTPUT"
           version=$(grep '^APP_VERSION_NAME=' gradle.properties | cut -d= -f2)
-          if [[ "$CHECK_ONLY" == true ]]; then
+          if [[ "$CHECK_ONLY" == true && -z "$SOURCE_RUN" ]]; then
             tag="v${version}-${GITHUB_SHA:0:7}"
           elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
             tag="$GITHUB_REF_NAME"
@@ -73,6 +83,7 @@ jobs:
 
   build:
     needs: prepare
+    if: ${{ !inputs.source_run }}
     name: Release APK (${{ matrix.target }})
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -181,15 +192,45 @@ jobs:
   publish:
     name: Verify release files
     needs: [prepare, build]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+          (needs.build.result == 'success' || (inputs.source_run != '' && needs.build.result == 'skipped')) }}
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     env:
       TAG: ${{ needs.prepare.outputs.tag }}
+      SOURCE_RUN: ${{ inputs.source_run }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Identify the original signed build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha="$GITHUB_SHA"
+          if [[ -n "$SOURCE_RUN" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > source.json
+            jq -e --arg repo "$GITHUB_REPOSITORY" '
+              .path == ".github/workflows/release.yml" and .event == "workflow_dispatch"
+              and .head_repository.full_name == $repo and .head_branch == "main"
+              and .status == "completed" and (.conclusion == "success" or .conclusion == "failure")
+            ' source.json
+            sha=$(jq -r .head_sha source.json)
+            [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$GITHUB_SHA?per_page=1" | jq -e '.behind_by == 0'
+          fi
+          echo "RELEASE_SHA=$sha" >> "$GITHUB_ENV"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/${SOURCE_RUN:-$GITHUB_RUN_ID}/artifacts?per_page=100" > artifacts.json
       - name: Download APKs without unpacking Android packages
         uses: actions/download-artifact@v8
         with:
+          github-token: ${{ inputs.source_run && github.token || '' }}
+          run-id: ${{ inputs.source_run || github.run_id }}
           pattern: 'HeartGram-*.apk'
           path: apks
           merge-multiple: true
@@ -201,27 +242,7 @@ jobs:
         run: |
           set -euo pipefail
           sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
-          files=(apks/*.apk)
-          test "${#files[@]}" -eq 3
-          for abi in arm64-v8a armeabi-v7a universal; do
-            file="apks/HeartGram-${TAG}-${abi}.apk"
-            "$sdk/apksigner" verify --print-certs "$file" | grep 'certificate SHA-256 digest:' >> signers
-            "$sdk/aapt" dump badging "$file" | grep '^package: ' >> packages
-          done
-          test "$(sort -u signers | wc -l)" -eq 1
-          test "$(sort -u packages | wc -l)" -eq 1
-          # A consistent fallback debug key would also pass the equality checks.
-          if [[ "$GITHUB_REPOSITORY" == 'whyheartone/HeartGram' ]]; then
-            grep -Fxq 'Signer #1 certificate SHA-256 digest: 609ca18b155fb21dc656669e606b29524b0ee51086fe84ab4236b866839644c4' signers
-            grep -Fq "package: name='com.heartgram.messenger' " packages
-          fi
-          if [[ "$CHECK_ONLY" != true && "$GITHUB_REF_TYPE" != tag ]]; then
-            base=${TAG#v}
-            grep -Fq "versionName='${base%%-*}-beta${BETA}'" packages
-          fi
-          head -n 1 packages
-          head -n 1 signers
-          sha256sum apks/*.apk
+          python3 .github/scripts/verify_release.py "$sdk"
       - name: Create release
         if: ${{ github.event_name == 'push' || github.event.inputs.build_only == 'false' }}
         env:
@@ -237,5 +258,5 @@ jobs:
           elif [[ "$GITHUB_REF_TYPE" != tag ]]; then
             title="HeartGram ${TAG/-beta./ Beta }"
           fi
-          gh release create "$TAG" apks/*.apk --target "$GITHUB_SHA" --title "$title" \
+          gh release create "$TAG" apks/*.apk --target "$RELEASE_SHA" --title "$title" \
             --notes "${NOTES_INPUT:-$title}" "${flags[@]}"
