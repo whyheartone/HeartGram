@@ -19,10 +19,11 @@
 
 Основная сборка идёт в GitHub Actions:
 
-- `build.yml` — на каждый пуш и pull request: проверка workflow, быстрая компиляция Java и Kotlin, debug APK (arm64-v8a;
-  `universal` по запросу). APK скачивается из артефактов запуска.
-- `release.yml` — релиз для OTA: запускается вручную (Actions → Release) или тегом `v*`. Собирает `arm64-v8a` и `universal`,
-  создаёт GitHub Release с APK. Клиент сам ищет там обновления (Настройки → Другое → Обновления).
+- `build.yml` проверяет компиляцию и workflow. Для сборки APK укажи `[apk]` в сообщении коммита или запусти Build вручную.
+  По умолчанию собирается ARM64. В разделе Artifacts можно сразу скачать файл `.apk`.
+- `release.yml` собирает один универсальный APK и четыре отдельных варианта для `arm64-v8a`, `armeabi-v7a`, `x86_64` и `x86`.
+  Обновлятор выбирает совместимый APK в порядке предпочтений Android и поддерживает старые релизы с одним файлом.
+  Релиз запускается вручную через Actions → Release или тегом `v*`. Для проверки без публикации включи «Только собрать и проверить APK».
 
 Нужно локально (если собирать не в CI): JDK 21, Android SDK (platform 37, build-tools 36.0.0), NDK 27.2.12479018,
 Python 3.11 (для Chaquopy), `nasm`. Подмодули: `git clone --recurse-submodules --shallow-submodules`.

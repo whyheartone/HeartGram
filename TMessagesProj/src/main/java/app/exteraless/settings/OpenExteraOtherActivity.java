@@ -274,7 +274,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
         } else if (position == exportDataRow) {
             com.exteragram.messenger.export.ui.ExportActivity.open(this);
         } else if (position == exportEtgRow) {
-            exportEtgSettings();
+            exportEtgSettings(view);
         } else if (position == importEtgRow) {
             openEtgFilePicker();
         } else if (position == glyphRow) {
@@ -458,25 +458,14 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
         }
     }
 
-    private void exportEtgSettings() {
+    private void exportEtgSettings(View row) {
         Activity activity = getParentActivity();
-        if (activity == null) {
-            return;
-        }
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity, getResourceProvider());
-        builder.setTitle(getString(R.string.OEGeneralExportEtgSettings));
-        builder.setItems(new CharSequence[]{
-                getString(R.string.OEGeneralExportFormatFull),
-                getString(R.string.OEGeneralExportFormatExtera)
-        }, (dialog, which) -> {
-            if (which == 0) {
-                SettingsBackupHelper.backupSettings(activity, getResourceProvider());
-            } else {
-                EtgBackupUi.export(this);
-            }
-        });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
+        if (activity == null) return;
+        var menu = app.exteraless.appearance.GlassMenuHelper.newChoiceMenu(this, row);
+        menu.add(R.drawable.msg_archive, getString(R.string.OEGeneralExportFormatFull),
+                () -> SettingsBackupHelper.backupSettings(activity, getResourceProvider()));
+        menu.add(R.drawable.msg_settings, getString(R.string.OEGeneralExportFormatExtera), () -> EtgBackupUi.export(this));
+        menu.show();
     }
 
     private void openEtgFilePicker() {

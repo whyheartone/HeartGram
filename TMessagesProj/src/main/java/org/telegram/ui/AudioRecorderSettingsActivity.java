@@ -13,7 +13,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
-import org.telegram.ui.ActionBar.AlertDialog;
+import app.exteraless.appearance.GlassMenuHelper;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -27,7 +27,7 @@ import org.telegram.utils.recorder.audio.AudioRecordingSession;
 import org.telegram.utils.settings.SharedSettings;
 
 /** Configures the second-generation voice-message recorder. */
-public class AudioRecorderSettingsActivity extends BaseFragment {
+public class AudioRecorderSettingsActivity extends BaseFragment implements org.telegram.ui.ActionBar.ActionBarLayout.SharedGlassBackTransition {
     private static final int TYPE_HEADER = 0;
     private static final int TYPE_CHECK = 1;
     private static final int TYPE_VALUE = 2;
@@ -70,7 +70,7 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
         listView.setLayoutManager(new LinearLayoutManager(context));
         listView.setVerticalScrollBarEnabled(false);
         listView.setAdapter(adapter = new ListAdapter(context));
-        listView.setOnItemClickListener((view, position) -> onRowClicked(position));
+        listView.setOnItemClickListener((view, position) -> onRowClicked(view, position));
         frameLayout.addView(listView, LayoutHelper.createFrame(
                 LayoutHelper.MATCH_PARENT,
                 LayoutHelper.MATCH_PARENT
@@ -78,7 +78,7 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
         return fragmentView;
     }
 
-    private void onRowClicked(int position) {
+    private void onRowClicked(View view, int position) {
         if (position == ROW_ENABLED) {
             SharedSettings.audioRecorderV2Enabled.set(!MediaController.shouldUseAudioRecorderV2(currentAccount));
             adapter.notifyDataSetChanged();
@@ -88,23 +88,18 @@ public class AudioRecorderSettingsActivity extends BaseFragment {
             return;
         }
         if (position == ROW_NOISE_SUPPRESSION) {
-            showNoiseSuppressionChoice();
+            int selected = SharedSettings.audioRecorderNoiseSuppression.get() == AudioRecordingSession.NoiseSuppression.RNNOISE ? 1 : 0;
+            GlassMenuHelper.showChoices(this, view, new CharSequence[]{
+                    LocaleController.getString(R.string.AudioRecorderNoiseSuppressionOff),
+                    LocaleController.getString(R.string.AudioRecorderNoiseSuppressionRNNoise)
+            }, selected, index -> {
+                if (index == selected) return;
+                SharedSettings.audioRecorderNoiseSuppression.set(index == 0
+                        ? AudioRecordingSession.NoiseSuppression.DISABLED
+                        : AudioRecordingSession.NoiseSuppression.RNNOISE);
+                adapter.notifyItemChanged(ROW_NOISE_SUPPRESSION);
+            }, false);
         }
-    }
-
-    private void showNoiseSuppressionChoice() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(LocaleController.getString(R.string.AudioRecorderNoiseSuppression));
-        builder.setItems(new CharSequence[]{
-                LocaleController.getString(R.string.AudioRecorderNoiseSuppressionOff),
-                LocaleController.getString(R.string.AudioRecorderNoiseSuppressionRNNoise)
-        }, (dialog, index) -> {
-            SharedSettings.audioRecorderNoiseSuppression.set(index == 0
-                    ? AudioRecordingSession.NoiseSuppression.DISABLED
-                    : AudioRecordingSession.NoiseSuppression.RNNOISE);
-            adapter.notifyItemChanged(ROW_NOISE_SUPPRESSION);
-        });
-        showDialog(builder.create());
     }
 
     private static String noiseSuppressionLabel(

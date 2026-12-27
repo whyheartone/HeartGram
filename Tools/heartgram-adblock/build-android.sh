@@ -13,7 +13,7 @@ case "$(uname -s)" in
 esac
 bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$host/bin"
 case "$1" in
-  universal) abis=(arm64-v8a x86_64) ;;
+  universal) abis=(arm64-v8a armeabi-v7a x86_64 x86) ;;
   arm64-v8a|armeabi-v7a|x86|x86_64) abis=("$1") ;;
   *) echo "Unsupported Android target" >&2; exit 1 ;;
 esac

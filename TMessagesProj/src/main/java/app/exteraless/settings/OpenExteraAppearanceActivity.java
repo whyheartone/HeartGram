@@ -142,11 +142,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     private int iosChatHeaderRow;
     private boolean iosExpanded;
     private int senderMiniAvatarsRow;
-    private int tilesRow = -1;
-    private int tilesRadiusRow = -1;
-    private int tilesGapRow = -1;
-    private int tilesBrightRow = -1;
-    private int tilesTintRow = -1;
     private int titleTextRow;
     private int chatListDividerRow;
 
@@ -218,9 +213,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         centerTitleRow = addRow("centerTitle");
         statusAlwaysRow = addRow("hgStatusAlways");
         senderMiniAvatarsRow = addRow("senderMiniAvatars");
-        tilesRow = -1;
-        // плитки настраиваются на экране «Material Design 3» (с живым предпросмотром), отдельных строк здесь нет
-        tilesRadiusRow = tilesGapRow = tilesBrightRow = tilesTintRow = -1;
         addRow("monet_panels");
         addRow("monet_bubbles");
         addRow("monet_accents");
@@ -412,11 +404,9 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     }
 
     /** Плитки изменились: список чатов пересчитывает отступы, при включении/выключении пересобираем строки. */
-    private void hgRefreshTiles(boolean rebuildRows) {
+    private void hgRefreshTiles() {
         org.telegram.messenger.NotificationCenter.getGlobalInstance().postNotificationName(org.telegram.messenger.NotificationCenter.reloadInterface);
-        if (rebuildRows) {
-            updateRows();
-        }
+        updateRows();
         if (listAdapter != null) {
             listAdapter.notifyDataSetChanged();
         }
@@ -695,61 +685,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             org.telegram.messenger.NotificationCenter.getGlobalInstance().postNotificationName(org.telegram.messenger.NotificationCenter.reloadInterface);
             return;
         }
-        if (position == tilesRow) {
-            boolean on = !app.heartgram.tiles.ChatTiles.enabled();
-            app.heartgram.HeartGramPrefs.prefs().edit().putBoolean("tiles", on).apply();
-            if (view instanceof TextCheckCell) {
-                ((TextCheckCell) view).setChecked(on);
-            }
-            hgRefreshTiles(true);
-            return;
-        } else if (position == tilesBrightRow || position == tilesTintRow) {
-            if (getParentActivity() == null) {
-                return;
-            }
-            AlertDialog.Builder b = new AlertDialog.Builder(getParentActivity());
-            if (position == tilesBrightRow) {
-                final int[] levels = {-30, -20, -10, 0, 10, 20, 30};
-                CharSequence[] names = new CharSequence[levels.length];
-                for (int i = 0; i < levels.length; i++) {
-                    names[i] = levels[i] == 0 ? app.heartgram.HeartGramLabels.tr("Как в теме", "Theme default")
-                            : (levels[i] > 0 ? "+" : "") + levels[i] + "%";
-                }
-                b.setTitle(app.heartgram.HeartGramLabels.tr("Яркость плиток", "Tile brightness"));
-                b.setItems(names, (d, which) -> {
-                    app.heartgram.HeartGramPrefs.prefs().edit().putInt("tiles_bright", levels[which]).apply();
-                    hgRefreshTiles(false);
-                });
-            } else {
-                b.setTitle(app.heartgram.HeartGramLabels.tr("Цвет плиток", "Tile color"));
-                b.setItems(new CharSequence[]{app.heartgram.HeartGramLabels.tr("Нейтральный", "Neutral"),
-                        app.heartgram.HeartGramLabels.tr("С оттенком акцента темы", "Tinted with the theme accent")}, (d, which) -> {
-                    app.heartgram.HeartGramPrefs.prefs().edit().putInt("tiles_tint", which).apply();
-                    hgRefreshTiles(false);
-                });
-            }
-            b.setNegativeButton(getString(R.string.Cancel), null);
-            showDialog(b.create());
-            return;
-        } else if (position == tilesRadiusRow || position == tilesGapRow) {
-            final boolean radius = position == tilesRadiusRow;
-            final int[] values = radius ? app.heartgram.tiles.ChatTiles.RADII : app.heartgram.tiles.ChatTiles.GAPS;
-            CharSequence[] names = new CharSequence[values.length];
-            for (int i = 0; i < values.length; i++) {
-                names[i] = values[i] + " dp";
-            }
-            if (getParentActivity() != null) {
-                AlertDialog.Builder b = new AlertDialog.Builder(getParentActivity());
-                b.setTitle(app.heartgram.HeartGramLabels.tr(radius ? "Скругление плиток" : "Зазор между плитками", radius ? "Tile corner radius" : "Gap between tiles"));
-                b.setItems(names, (d, which) -> {
-                    app.heartgram.HeartGramPrefs.prefs().edit().putInt(radius ? "tiles_radius" : "tiles_gap2", values[which]).apply();
-                    hgRefreshTiles(false);
-                });
-                b.setNegativeButton(getString(R.string.Cancel), null);
-                showDialog(b.create());
-            }
-            return;
-        }
         if (position == iconPacksRow) {
             presentFragment(new IconPacksActivity());
             return;
@@ -829,7 +764,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         } else if (position == md3TilesRow) {
             boolean on = !app.heartgram.tiles.ChatTiles.enabled();
             app.heartgram.HeartGramPrefs.prefs().edit().putBoolean("tiles", on).apply();
-            hgRefreshTiles(true);
+            hgRefreshTiles();
             rebuildAllAndSelf(view, on);
             rebuildRowsAndNotify();
             return;
@@ -1210,10 +1145,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                                 app.heartgram.HeartGramLabels.tr("В режиме «Только иконки». Если выключено, в заголовке остаётся имя или название клиента.",
                                         "In the icons-only mode. If off, the title keeps the username or the app name."),
                                 app.heartgram.HeartGramPrefs.folderTitleInHeader(), true, true);
-                    } else if (position == tilesRow) {
-                        cell.setTextAndValueAndCheck(app.heartgram.HeartGramLabels.tr("Чаты плитками", "Chats as tiles"),
-                                app.heartgram.HeartGramLabels.tr("Карточки с зазором вместо сплошного списка", "Cards with gaps instead of a flat list"),
-                                app.heartgram.tiles.ChatTiles.enabled(), true, true);
                     }
                     break;
                 }
@@ -1289,20 +1220,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     if (position == folderPillHeightRow) {
                         cell.setTextAndValue(app.heartgram.HeartGramLabels.tr("Высота кнопки", "Button height"),
                                 app.heartgram.HeartGramPrefs.folderPillHeight() + " dp", true);
-                    } else if (position == tilesRadiusRow) {
-                        cell.setTextAndValue(app.heartgram.HeartGramLabels.tr("Скругление плиток", "Tile corner radius"),
-                                app.heartgram.tiles.ChatTiles.radius() + " dp", true);
-                    } else if (position == tilesGapRow) {
-                        cell.setTextAndValue(app.heartgram.HeartGramLabels.tr("Зазор между плитками", "Gap between tiles"),
-                                app.heartgram.tiles.ChatTiles.gap() + " dp", true);
-                    } else if (position == tilesBrightRow) {
-                        int br = app.heartgram.tiles.ChatTiles.brightness();
-                        cell.setTextAndValue(app.heartgram.HeartGramLabels.tr("Яркость плиток", "Tile brightness"),
-                                br == 0 ? app.heartgram.HeartGramLabels.tr("Как в теме", "Theme default") : (br > 0 ? "+" : "") + br + "%", true);
-                    } else if (position == tilesTintRow) {
-                        cell.setTextAndValue(app.heartgram.HeartGramLabels.tr("Цвет плиток", "Tile color"),
-                                app.heartgram.tiles.ChatTiles.tint() == 1 ? app.heartgram.HeartGramLabels.tr("С оттенком акцента", "Accent tint")
-                                        : app.heartgram.HeartGramLabels.tr("Нейтральный", "Neutral"), true);
                     } else if (position == dividerStyleRow) {
                         String[] v = {getString(R.string.OEAppearanceDividerHidden), getString(R.string.OEAppearanceDividerLine), getString(R.string.OEAppearanceDividerSegments)};
                         cell.setTextAndValue(getString(R.string.OEAppearanceDividerStyle), v[clamp(AppearanceConfig.dividerStyle.Int(), v.length)], false);
@@ -1341,11 +1258,11 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                         cell.setTextAndValueAndIcon(getString(R.string.EmojiSets), getString(NekoConfig.useSystemEmoji.Bool()
                                 ? R.string.OEAppearanceUseSystemEmoji : R.string.OEAppearanceEmojiSetsInfo), R.drawable.msg_emoji_smiles, true);
                     } else if (position == pillStackRow) {
-                        cell.setTextAndValueAndIcon(getString(R.string.OEAppearancePillStack), getString(R.string.OEAppearancePillStackInfo), R.drawable.outline_header_search, true);
+                        cell.setTextAndValueAndIcon(getString(R.string.OEAppearancePillStack), getString(R.string.OEAppearancePillStackInfo), R.drawable.hg_appearance_pills, true);
                     } else if (position == fontsRow) {
                         cell.setTextAndValueAndIcon(app.heartgram.HeartGramLabels.tr("Шрифты", "Fonts"), app.heartgram.settings.FontsActivity.activeFontName(), R.drawable.hg_fonts, true);
                     } else if (position == playerStyleRow) {
-                        cell.setTextAndValueAndIcon(getString(R.string.PlayerSettings), getString(R.string.OEPlayerStyleInfo), R.drawable.msg_filled_data_music, true);
+                        cell.setTextAndValueAndIcon(getString(R.string.PlayerSettings), getString(R.string.OEPlayerStyleInfo), R.drawable.hg_appearance_headphones, true);
                     } else if (position == md3EditorRow) {
                         cell.setTextAndValueAndIcon("Material Design 3", getString(R.string.HGMd3EditorInfo), R.drawable.msg_theme, true);
                     } else if (position == hidingRow) {
@@ -1432,7 +1349,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     || position == md3PlayerRow || position == md3MiniPlayerRow || position == md3ProfileActionsRow || position == md3TilesRow
                     || position == iosNavBarRow || position == iosChatHeaderRow) {
                 return TYPE_ROUND_CHECK;
-            } else if (position == folderPillHeightRow || position == tilesRadiusRow || position == tilesGapRow || position == tilesBrightRow || position == tilesTintRow || position == dividerStyleRow || position == glassOutlineRow || position == headerBlurStyleRow
+            } else if (position == folderPillHeightRow || position == dividerStyleRow || position == glassOutlineRow || position == headerBlurStyleRow
                     || position == tabTitleStyleRow
                     || position == startupFolderRow
                     || position == tabCounterRow || position == titleTextRow) {
@@ -1566,7 +1483,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         AppearanceConfig.md3MiniPlayer.setConfigBool(enable);
         AppearanceConfig.newProfileActionsStyle.setConfigBool(enable);
         app.heartgram.HeartGramPrefs.prefs().edit().putBoolean("tiles", enable).apply();
-        hgRefreshTiles(true);
+        hgRefreshTiles();
         onM3ListItemsChanged();
         if (enable) {
             AppearanceConfig.iosNavigationBarStyle.setConfigBool(false);

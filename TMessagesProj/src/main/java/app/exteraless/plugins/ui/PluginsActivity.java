@@ -528,7 +528,7 @@ public class PluginsActivity extends BaseFragment implements org.telegram.ui.Act
         if (plugin == null) {
             return false;
         }
-        showPluginMenu(plugin);
+        showPluginMenu(plugin, view);
         return true;
     }
 
@@ -584,55 +584,27 @@ public class PluginsActivity extends BaseFragment implements org.telegram.ui.Act
         showDialog(builder.create());
     }
 
-    private void showPluginMenu(Plugin plugin) {
-        Activity activity = getParentActivity();
-        if (activity == null) {
-            return;
-        }
+    private void showPluginMenu(Plugin plugin, View row) {
+        if (getParentActivity() == null || row == null || !row.isAttachedToWindow()) return;
         PluginsController controller = PluginsController.getInstance();
-        ArrayList<CharSequence> labels = new ArrayList<>();
-        ArrayList<Integer> actions = new ArrayList<>();
+        var menu = app.exteraless.appearance.GlassMenuHelper.newChoiceMenu(this, row);
         if (plugin.hasSettings && plugin.loaded) {
-            labels.add(getString(R.string.PluginsMenuOpenSettings));
-            actions.add(0);
+            menu.add(R.drawable.msg_settings, getString(R.string.PluginsMenuOpenSettings),
+                    () -> PythonPluginsEngine.getInstance().openPluginSettings(plugin, this));
         }
         if (controller.isDeveloperMode()) {
-            labels.add(getString(R.string.PluginsMenuReload));
-            actions.add(1);
+            menu.add(R.drawable.msg_retry, getString(R.string.PluginsMenuReload),
+                    () -> controller.reloadPlugin(plugin.id, () -> {
+                        refreshPlugins(false);
+                        updateRows();
+                    }));
         }
-        // Разрешения — рядом с настройками плагина: это второе, что о плагине
-        // хотят узнать после того, что он умеет настраивать.
-        labels.add(getString(R.string.PluginPermissions));
-        actions.add(4);
-        labels.add(getString(R.string.PluginsMenuInfo));
-        actions.add(5);
-        labels.add(getString(R.string.PluginsMenuCopyId));
-        actions.add(2);
-        labels.add(getString(R.string.PluginsMenuDelete));
-        actions.add(3);
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
-        builder.setTitle(plugin.getDisplayName());
-        builder.setItems(labels.toArray(new CharSequence[0]), (dialog, which) -> {
-            int action = actions.get(which);
-            if (action == 0) {
-                PythonPluginsEngine.getInstance().openPluginSettings(plugin, this);
-            } else if (action == 1) {
-                controller.reloadPlugin(plugin.id, () -> {
-                    refreshPlugins(false);
-                    updateRows();
-                });
-            } else if (action == 2) {
-                AndroidUtilities.addToClipboard(plugin.id);
-            } else if (action == 3) {
-                showDeleteDialog(plugin);
-            } else if (action == 4) {
-                presentFragment(new PluginPermissionsActivity(plugin.id));
-            } else if (action == 5) {
-                showPluginInfo(plugin);
-            }
-        });
-        showDialog(builder.create());
+        menu.add(R.drawable.msg_permissions, getString(R.string.PluginPermissions),
+                () -> presentFragment(new PluginPermissionsActivity(plugin.id)));
+        menu.add(R.drawable.msg_info, getString(R.string.PluginsMenuInfo), () -> showPluginInfo(plugin));
+        menu.add(R.drawable.msg_copy, getString(R.string.PluginsMenuCopyId), () -> AndroidUtilities.addToClipboard(plugin.id));
+        menu.add(R.drawable.msg_delete, getString(R.string.PluginsMenuDelete), true, () -> showDeleteDialog(plugin));
+        menu.show();
     }
 
     private void showDeleteDialog(Plugin plugin) {

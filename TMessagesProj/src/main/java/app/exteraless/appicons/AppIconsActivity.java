@@ -30,6 +30,7 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AppIconBulletinLayout;
 import org.telegram.ui.Components.Bulletin;
+import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
@@ -185,7 +186,7 @@ public class AppIconsActivity extends BaseFragment {
     }
 
     private void apply() {
-        if (previewIcon == null) {
+        if (previewIcon == null || button.isLoading()) {
             return;
         }
         if (previewIcon == appliedIcon) {
@@ -196,10 +197,22 @@ public class AppIconsActivity extends BaseFragment {
             showDialog(new PremiumFeatureBottomSheet(this, PremiumPreviewFragment.PREMIUM_FEATURE_APPLICATION_ICONS, true));
             return;
         }
-        AppIcons.apply(previewIcon);
-        appliedIcon = previewIcon;
-        updateButton(true);
-        Bulletin.make(this, new AppIconBulletinLayout(getContext(), appliedIcon, getResourceProvider()), Bulletin.DURATION_SHORT).show();
+        LauncherIcon requested = previewIcon;
+        ButtonWithCounterView source = button;
+        source.setLoading(true);
+        AppIcons.apply(requested, success -> {
+            if (source != button) return;
+            source.setLoading(false);
+            if (success) appliedIcon = requested;
+            updateButton(true);
+            if (getParentActivity() == null || fragmentView == null || !fragmentView.isAttachedToWindow()) return;
+            if (success) {
+                Bulletin.make(this, new AppIconBulletinLayout(getContext(), appliedIcon, getResourceProvider()),
+                        Bulletin.DURATION_SHORT).show();
+            } else {
+                BulletinFactory.of(this).createErrorBulletin(getString(R.string.HGIconApplyError)).show();
+            }
+        });
     }
 
     private void updateButton(boolean animated) {

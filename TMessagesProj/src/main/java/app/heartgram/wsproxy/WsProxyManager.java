@@ -79,32 +79,42 @@ public final class WsProxyManager {
         return labels()[mode()] + (WsProxy.active.get()>0 ? tr(" · подключён"," · connected") : tr(" · подключение"," · connecting"));
     }
     public static void show(BaseFragment host, Runnable update) {
-        host.showDialog(new AlertDialog.Builder(host.getParentActivity(),host.getResourceProvider())
-            .setTitle("WebSocket · "+label()).setItems(labels(), (d,i) -> {
-                if (i < 3) {
-                    p().edit().putInt("ws_mode",i).apply();
+        show(host, null, update);
+    }
+
+    public static void show(BaseFragment host, android.view.View row, Runnable update) {
+        if (host.getParentActivity() == null) return;
+        java.util.function.IntConsumer select = i -> {
+            if (i < 3) {
+                p().edit().putInt("ws_mode",i).apply();
+                apply();
+                update.run();
+                return;
+            }
+            android.widget.EditText field = new android.widget.EditText(host.getParentActivity());
+            field.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
+            field.setText(relay());
+            field.setHint("wss://{kws}.example.org/apiws");
+            field.setSingleLine(true);
+            AndroidUtilities.runOnUIThread(() -> host.showDialog(new AlertDialog.Builder(host.getParentActivity(),host.getResourceProvider())
+                .setTitle(labels()[3]).setMessage(tr("Домен или wss://host:443/path с {dc} и {kws}. Пусто — без ретранслятора.","Domain or wss://host:443/path with {dc} and {kws}. Clear to disable."))
+                .setView(field).setPositiveButton("OK",(dialog,which)->{
+                    String domain = field.getText().toString().trim();
+                    if (!domain.isEmpty() && Relay.parse(domain,2,false)==null) {
+                        android.widget.Toast.makeText(field.getContext(),tr("Проверьте домен","Invalid domain"),0).show();
+                        return;
+                    }
+                    p().edit().putString("hgws_relay",domain).apply();
                     apply();
                     update.run();
-                    return;
-                }
-                android.widget.EditText field = new android.widget.EditText(host.getParentActivity());
-                field.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
-                field.setText(relay());
-                field.setHint("wss://{kws}.example.org/apiws");
-                field.setSingleLine(true);
-                AndroidUtilities.runOnUIThread(() -> host.showDialog(new AlertDialog.Builder(host.getParentActivity(),host.getResourceProvider())
-                    .setTitle(labels()[3]).setMessage(tr("Домен или wss://host:443/path с {dc} и {kws}. Пусто — без ретранслятора.","Domain or wss://host:443/path with {dc} and {kws}. Clear to disable."))
-                    .setView(field).setPositiveButton("OK",(dialog,which)->{
-                        String domain = field.getText().toString().trim();
-                        if (!domain.isEmpty() && Relay.parse(domain,2,false)==null) {
-                            android.widget.Toast.makeText(field.getContext(),tr("Проверьте домен","Invalid domain"),0).show();
-                            return;
-                        }
-                        p().edit().putString("hgws_relay",domain).apply();
-                        apply();
-                        update.run();
-                    }).create()));
-            }).create());
+                }).create()));
+        };
+        if (row != null && row.isAttachedToWindow()) {
+            app.exteraless.appearance.GlassMenuHelper.showChoices(host, row, labels(), mode(), select, false);
+        } else {
+            host.showDialog(new AlertDialog.Builder(host.getParentActivity(), host.getResourceProvider())
+                    .setTitle("WebSocket · " + label()).setItems(labels(), (d, i) -> select.accept(i)).create());
+        }
     }
     private static boolean owned() {
         SharedConfig.ProxyInfo c = SharedConfig.currentProxy;

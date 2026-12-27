@@ -135,7 +135,11 @@ public class AppIconsSelectorCell extends RecyclerListView implements Notificati
             smoothScroller.setTargetPosition(position);
             linearLayoutManager.startSmoothScroll(smoothScroller);
 
-            LauncherIconController.setIcon(icon);
+            if (!LauncherIconController.trySetIcon(icon)) {
+                org.telegram.ui.Components.BulletinFactory.of(fragment)
+                        .createErrorBulletin(org.telegram.messenger.LocaleController.getString(R.string.HGIconApplyError)).show();
+                return;
+            }
             holderView.setSelected(true, true);
 
             for (int i = 0; i < getChildCount(); i++) {

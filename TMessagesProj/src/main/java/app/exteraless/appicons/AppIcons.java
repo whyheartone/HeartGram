@@ -22,6 +22,7 @@ import org.telegram.ui.LauncherIconController.LauncherIcon;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.function.Consumer;
 
 public final class AppIcons {
 
@@ -100,12 +101,22 @@ public final class AppIcons {
     }
 
     public static void apply(LauncherIcon icon) {
+        apply(icon, null);
+    }
+
+    private static volatile int selectionId;
+
+    static void apply(LauncherIcon icon, Consumer<Boolean> result) {
         pending = icon;
+        int request = ++selectionId;
         Utilities.globalQueue.postRunnable(() -> {
-            LauncherIconController.setIcon(icon);
-            if (pending == icon) {
+            if (request != selectionId) return;
+            boolean applied = LauncherIconController.trySetIcon(icon);
+            org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                if (request != selectionId) return;
                 pending = null;
-            }
+                if (result != null) result.accept(applied);
+            });
         });
     }
 

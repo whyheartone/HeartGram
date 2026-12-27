@@ -44,7 +44,9 @@ def betaLabel = System.getenv('HG_BETA') ? "beta${System.getenv('HG_BETA')}" : '
 // в версии вместо хеша коммита пишется betaN (хеш остаётся в BUILD_COMMIT_ID)
 def verName = "${APP_VERSION_NAME}${betaLabel ? "-${betaLabel}" : (shortCommit ? "-${shortCommit}" : '')}"
 // versionCode для Android растёт сам (минуты с 1 января 2026): новая сборка всегда выше прежней, установка поверх работает
-def verCode = 1261 + (int) ((System.currentTimeMillis() / 60000L) - 29453760L)
+// All APKs for the same release must have the same versionCode, even on different runners.
+def buildSeconds = buildTimestamp == '0' ? System.currentTimeMillis().intdiv(1000L) : buildTimestamp.toLong()
+def verCode = 1261 + (int) (buildSeconds.intdiv(60L) - 29453760L)
 // число в скобках, которое видит человек: небольшое, растёт с каждым запуском сборки
 def hgBeta = System.getenv('HG_BETA')
 def buildNumber = 1261 + (hgBeta ? hgBeta.tokenize('.')[0].toInteger() : 0)
@@ -116,11 +118,10 @@ android {
 
     // Целевые ABI. Ограничение живёт в ndk.abiFilters — этого требует Chaquopy;
     // см. комментарий у splits ниже.
-    // Python 3.11 supports armeabi-v7a. Build it separately with
-    // NATIVE_TARGET=armeabi-v7a so its native dependencies can be verified.
+    // Chaquopy's 32-bit runtimes require Python 3.11 or older.
     def targetAbis
     if (nativeTarget == 'universal') {
-        targetAbis = ['arm64-v8a', 'x86_64']
+        targetAbis = ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86']
     } else if (nativeTarget == 'SKIP') {
         targetAbis = ['arm64-v8a']
     } else if (!nativeTarget.isBlank()) {

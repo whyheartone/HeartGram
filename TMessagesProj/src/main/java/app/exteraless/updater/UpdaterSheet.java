@@ -536,6 +536,11 @@ public class UpdaterSheet extends BottomSheet {
         if (release.apkSize > 0) {
             details.append(AndroidUtilities.formatFileSize(release.apkSize));
         }
+        String abi = ReleaseApks.label(release.apkName);
+        if (!abi.isEmpty()) {
+            if (details.length() > 0) details.append(" · ");
+            details.append(abi);
+        }
         if (release.published > 0) {
             if (details.length() > 0) {
                 details.append(" · ");

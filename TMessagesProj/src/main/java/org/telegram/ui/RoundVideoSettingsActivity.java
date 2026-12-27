@@ -15,7 +15,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.utils.settings.SharedSettings;
 import org.telegram.ui.ActionBar.ActionBar;
-import org.telegram.ui.ActionBar.AlertDialog;
+import app.exteraless.appearance.GlassMenuHelper;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -28,7 +28,7 @@ import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.utils.recorder.round.RoundVideoSession;
 
 /** Configures round-video recording. */
-public class RoundVideoSettingsActivity extends BaseFragment {
+public class RoundVideoSettingsActivity extends BaseFragment implements org.telegram.ui.ActionBar.ActionBarLayout.SharedGlassBackTransition {
     private static final int TYPE_HEADER = 0;
     private static final int TYPE_CHECK = 1;
     private static final int TYPE_VALUE = 2;
@@ -83,7 +83,7 @@ public class RoundVideoSettingsActivity extends BaseFragment {
         listView.setLayoutManager(new LinearLayoutManager(context));
         listView.setVerticalScrollBarEnabled(false);
         listView.setAdapter(adapter = new ListAdapter(context));
-        listView.setOnItemClickListener((view, position) -> onRowClicked(position));
+        listView.setOnItemClickListener((view, position) -> onRowClicked(view, position));
         frameLayout.addView(listView, LayoutHelper.createFrame(
                 LayoutHelper.MATCH_PARENT,
                 LayoutHelper.MATCH_PARENT
@@ -102,18 +102,18 @@ public class RoundVideoSettingsActivity extends BaseFragment {
         return listView;
     }
 
-    private void onRowClicked(int position) {
+    private void onRowClicked(View view, int position) {
         if (position == ROW_OUTPUT_RESOLUTION) {
-            showChoice(
-                    R.string.RoundVideoOutputResolution,
+            showChoice(view, position,
+                    SharedSettings.roundVideoOutputResolution.get() == RoundVideoSession.OutputResolution.P480 ? 0 : 1,
                     new CharSequence[]{"480p", "360p"},
                     index -> SharedSettings.roundVideoOutputResolution.set(index == 0
                             ? RoundVideoSession.OutputResolution.P480
                             : RoundVideoSession.OutputResolution.P360)
             );
         } else if (position == ROW_CAMERA_RESOLUTION) {
-            showChoice(
-                    R.string.RoundVideoCameraResolution,
+            showChoice(view, position,
+                    SharedSettings.roundVideoCameraResolution.get().ordinal(),
                     new CharSequence[]{
                             LocaleController.getString(R.string.RoundVideoCameraResolutionHigh),
                             LocaleController.getString(R.string.RoundVideoCameraResolutionMedium),
@@ -124,21 +124,22 @@ public class RoundVideoSettingsActivity extends BaseFragment {
                     )
             );
         } else if (position == ROW_FRAME_RATE) {
-            showChoice(
-                    R.string.RoundVideoFrameRate,
+            showChoice(view, position,
+                    SharedSettings.roundVideoFrameRate.get() == RoundVideoSession.FrameRate.FPS_30 ? 0 : 1,
                     new CharSequence[]{"30 FPS", "60 FPS"},
                     index -> SharedSettings.roundVideoFrameRate.set(index == 0
                             ? RoundVideoSession.FrameRate.FPS_30
                             : RoundVideoSession.FrameRate.FPS_60)
             );
         } else if (position == ROW_BITRATE) {
-            CharSequence[] labels = new CharSequence[BITRATES.length];
-            for (int i = 0; i < (BITRATES.length - (BuildVars.DEBUG_PRIVATE_VERSION ? 0 : 1)); i++) {
+            CharSequence[] labels = new CharSequence[BITRATES.length - (BuildVars.DEBUG_PRIVATE_VERSION ? 0 : 1)];
+            int selected = -1;
+            int current = SharedSettings.roundVideoVideoBitrate.get();
+            for (int i = 0; i < labels.length; i++) {
                 labels[i] = formatBitrate(BITRATES[i]);
+                if (current == BITRATES[i]) selected = i;
             }
-            showChoice(
-                    R.string.RoundVideoBitrate,
-                    labels,
+            showChoice(view, position, selected, labels,
                     index -> SharedSettings.roundVideoVideoBitrate.set(BITRATES[index])
             );
         } else if (position == ROW_COMPOSITION) {
@@ -147,14 +148,12 @@ public class RoundVideoSettingsActivity extends BaseFragment {
         }
     }
 
-    private void showChoice(int titleResId, CharSequence[] choices, ChoiceHandler handler) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(LocaleController.getString(titleResId));
-        builder.setItems(choices, (dialog, index) -> {
+    private void showChoice(View row, int position, int selected, CharSequence[] choices, ChoiceHandler handler) {
+        GlassMenuHelper.showChoices(this, row, choices, selected, index -> {
+            if (index == selected) return;
             handler.onChoice(index);
-            adapter.notifyDataSetChanged();
-        });
-        showDialog(builder.create());
+            adapter.notifyItemChanged(position);
+        }, false);
     }
 
     private static String formatBitrate(int bitrate) {

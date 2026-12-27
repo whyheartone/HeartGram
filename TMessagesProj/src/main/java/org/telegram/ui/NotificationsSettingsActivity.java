@@ -793,38 +793,21 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                     adapter.notifyItemChanged(position);
                 }));
             } else if (position == repeatRow) {
-                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-                builder.setTitle(getString("RepeatNotifications", R.string.RepeatNotifications));
-                builder.setItems(new CharSequence[]{
-                        getString("RepeatDisabled", R.string.RepeatDisabled),
-                        LocaleController.formatPluralString("Minutes", 5),
-                        LocaleController.formatPluralString("Minutes", 10),
-                        LocaleController.formatPluralString("Minutes", 30),
-                        LocaleController.formatPluralString("Hours", 1),
-                        LocaleController.formatPluralString("Hours", 2),
-                        LocaleController.formatPluralString("Hours", 4)
-                }, (dialog, which) -> {
-                    int minutes = 0;
-                    if (which == 1) {
-                        minutes = 5;
-                    } else if (which == 2) {
-                        minutes = 10;
-                    } else if (which == 3) {
-                        minutes = 30;
-                    } else if (which == 4) {
-                        minutes = 60;
-                    } else if (which == 5) {
-                        minutes = 60 * 2;
-                    } else if (which == 6) {
-                        minutes = 60 * 4;
-                    }
-                    SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
-                    preferences.edit().putInt("repeat_messages", minutes).commit();
+                SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
+                int[] delays = {0, 5, 10, 30, 60, 120, 240};
+                int selected = java.util.Arrays.binarySearch(delays, preferences.getInt("repeat_messages", 60));
+                CharSequence[] labels = new CharSequence[delays.length];
+                labels[0] = getString("RepeatDisabled", R.string.RepeatDisabled);
+                for (int i = 1; i < delays.length; i++) {
+                    labels[i] = delays[i] < 60 ? LocaleController.formatPluralString("Minutes", delays[i])
+                            : LocaleController.formatPluralString("Hours", delays[i] / 60);
+                }
+                app.exteraless.appearance.GlassMenuHelper.showChoices(this, view, labels, selected, which -> {
+                    if (which == selected) return;
+                    preferences.edit().putInt("repeat_messages", delays[which]).apply();
                     updateRepeatNotifications = true;
                     adapter.notifyItemChanged(position);
-                });
-                builder.setNegativeButton(getString("Cancel", R.string.Cancel), null);
-                showDialog(builder.create());
+                }, false);
             }
             if (view instanceof TextCheckCell) {
                 ((TextCheckCell) view).setChecked(!enabled);

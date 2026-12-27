@@ -19,14 +19,17 @@ import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.LaunchActivity;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -72,10 +75,12 @@ public final class GitHubUpdater {
                     r.apkUrl = o.optString("apkUrl");
                     r.apkName = o.optString("apkName");
                     r.apkSize = o.optLong("apkSize");
+                    r.apkDigest = o.optString("apkDigest");
                     r.published = o.optLong("published");
                     r.prerelease = o.optBoolean("prerelease", betaParts(r.tag, r.name, r.apkName) != null);
                     // уже установленное, устаревшее или не подходящее под выбранный канал не показываем
-                    if (!Boolean.FALSE.equals(compareReleasesLocal(r)) && matchesCurrentChannel(r)) {
+                    if (ReleaseApks.rank(r.apkName, Build.SUPPORTED_ABIS) != Integer.MAX_VALUE
+                            && !Boolean.FALSE.equals(compareReleasesLocal(r)) && matchesCurrentChannel(r)) {
                         pending = r;
                     } else {
                         prefs().edit().remove("pending_release").apply();
@@ -162,6 +167,7 @@ public final class GitHubUpdater {
                 o.put("apkUrl", r.apkUrl);
                 o.put("apkName", r.apkName);
                 o.put("apkSize", r.apkSize);
+                o.put("apkDigest", r.apkDigest);
                 o.put("published", r.published);
                 o.put("prerelease", r.prerelease);
                 prefs().edit().putString("pending_release", o.toString()).apply();
@@ -278,6 +284,7 @@ public final class GitHubUpdater {
         public String apkUrl;
         public String apkName;
         public long apkSize;
+        private String apkDigest;
         public long published;
         public boolean prerelease;
 
@@ -432,7 +439,7 @@ public final class GitHubUpdater {
             if (item == null || item.optBoolean("draft") || item.optBoolean("prerelease") && !prerelease) {
                 continue;
             }
-            JSONObject asset = pickAsset(item.optJSONArray("assets"));
+            JSONObject asset = ReleaseApks.select(item.optJSONArray("assets"), Build.SUPPORTED_ABIS);
             if (asset == null) {
                 continue;
             }
@@ -443,6 +450,7 @@ public final class GitHubUpdater {
             release.apkUrl = asset.optString("browser_download_url");
             release.apkName = asset.optString("name");
             release.apkSize = asset.optLong("size");
+            release.apkDigest = asset.isNull("digest") ? "" : asset.optString("digest");
             release.published = parseDate(item.optString("published_at"));
             release.prerelease = item.optBoolean("prerelease");
             if (!prerelease && betaParts(release.tag, release.name, release.apkName) != null) continue;
@@ -468,32 +476,6 @@ public final class GitHubUpdater {
             return leftVersion != null ? 1 : -1;
         }
         return Long.compare(left.published, right.published);
-    }
-
-    private static JSONObject pickAsset(JSONArray assets) {
-        if (assets == null) {
-            return null;
-        }
-        JSONObject universal = null;
-        JSONObject any = null;
-        String abi = Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "";
-        for (int i = 0; i < assets.length(); i++) {
-            JSONObject asset = assets.optJSONObject(i);
-            String name = asset == null ? "" : asset.optString("name").toLowerCase(Locale.ROOT);
-            if (!name.endsWith(".apk")) {
-                continue;
-            }
-            if (!abi.isEmpty() && name.contains(abi.toLowerCase(Locale.ROOT))) {
-                return asset;
-            }
-            if (name.contains("universal") && universal == null) {
-                universal = asset;
-            }
-            if (any == null && !name.contains("armeabi") && !name.contains("x86")) {
-                any = asset;
-            }
-        }
-        return universal != null ? universal : any;
     }
 
     private static int[] version(String... sources) {
@@ -559,11 +541,9 @@ public final class GitHubUpdater {
             return;
         }
         String size = release.apkSize > 0 ? AndroidUtilities.formatFileSize(release.apkSize) : "";
-        int[] remote = version(release.tag, release.name, release.apkName);
         StringBuilder subtitle = new StringBuilder(TextUtils.isEmpty(release.name) ? release.tag : release.name);
-        if (remote != null) {
-            subtitle.append(" · ").append(remote[0]).append('.').append(remote[1]).append('.').append(remote[2]);
-        }
+        String abi = ReleaseApks.label(release.apkName);
+        if (!abi.isEmpty()) subtitle.append(" · ").append(abi);
         if (!size.isEmpty()) {
             subtitle.append(" · ").append(size);
         }
@@ -652,15 +632,18 @@ public final class GitHubUpdater {
                 if (!response.isSuccessful() || body == null) {
                     throw new IllegalStateException("HTTP " + response.code());
                 }
-                long total = body.contentLength() > 0 ? body.contentLength() : release.apkSize;
+                long total = release.apkSize > 0 ? release.apkSize : body.contentLength();
+                MessageDigest digest = TextUtils.isEmpty(release.apkDigest) ? null : MessageDigest.getInstance("SHA-256");
                 try (InputStream input = body.byteStream(); OutputStream output = new FileOutputStream(target)) {
                     byte[] buffer = new byte[64 * 1024];
                     long done = 0;
                     int lastPercent = -1;
                     int read;
                     while ((read = input.read(buffer)) > 0) {
-                        output.write(buffer, 0, read);
                         done += read;
+                        if (total > 0 && done > total) throw new IOException("Oversized release APK");
+                        if (digest != null) digest.update(buffer, 0, read);
+                        output.write(buffer, 0, read);
                         if (total > 0) {
                             int percent = (int) (done * 100 / total);
                             if (percent != lastPercent) {
@@ -675,8 +658,12 @@ public final class GitHubUpdater {
                             }
                         }
                     }
+                    if (done == 0 || total > 0 && done != total) throw new IOException("Incomplete release APK");
+                    if (digest != null && !release.apkDigest.equalsIgnoreCase("sha256:" + Utilities.bytesToHex(digest.digest()))) {
+                        throw new IOException("Release APK digest mismatch");
+                    }
                 }
-                ok = true;
+                ok = !call.isCanceled();
             } catch (Exception e) {
                 if (!call.isCanceled()) {
                     FileLog.e("GitHubUpdater: download failed", e);

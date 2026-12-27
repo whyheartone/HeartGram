@@ -512,7 +512,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                     }
                 }
             } else if (position == wsRow) {
-                app.heartgram.wsproxy.WsProxyManager.show(this, () -> listAdapter.notifyItemChanged(wsRow));
+                app.heartgram.wsproxy.WsProxyManager.show(this, view, () -> listAdapter.notifyItemChanged(wsRow));
             } else if (position == rotationRow) {
                 SharedConfig.proxyRotationEnabled = !SharedConfig.proxyRotationEnabled;
                 TextCheckCell textCheckCell = (TextCheckCell) view;

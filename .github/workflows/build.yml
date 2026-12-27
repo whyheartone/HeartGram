@@ -13,7 +13,9 @@ on:
   workflow_dispatch:
     inputs:
       native_target:
-        description: 'ABI: armeabi-v7a, arm64-v8a, x86_64 или universal'
+        description: 'Архитектура APK'
+        type: choice
+        options: [arm64-v8a, armeabi-v7a, x86_64, x86, universal]
         required: false
         default: 'arm64-v8a'
       package:
@@ -103,7 +105,7 @@ jobs:
     # на каждый пуш APK не собираем (это самая долгая часть): ручной запуск или [apk] в сообщении коммита
     if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[apk]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     env:
       NATIVE_TARGET: ${{ github.event.inputs.native_target || 'arm64-v8a' }}
       HG_LIST_URL: ${{ secrets.HG_LIST_URL }}
@@ -199,6 +201,7 @@ jobs:
           echo "GRADLE_EXTRA=-PAPP_PACKAGE=${TEST_PACKAGE}" >> "$GITHUB_ENV"
       - name: Assemble debug APK
         env:
+          TEST_PACKAGE: ${{ github.event.inputs.package }}
           COMMIT_ID: ${{ github.sha }}
         run: |
           BUILD_TIMESTAMP=$(date +%s)
@@ -210,14 +213,18 @@ jobs:
           fi
           # shellcheck disable=SC2086
           ./gradlew --stacktrace ${GRADLE_EXTRA:-} "${glow_args[@]}" "-PheartgramAdblockDir=$RUNNER_TEMP/hg-adblock" TMessagesProj:assembleDebug
-          APK_DIR=$(dirname "$(find TMessagesProj/build/outputs/apk -name '*.apk' | head -1)")
-          for lib in "$RUNNER_TEMP"/hg-adblock/*/libhg_adblock.so; do
-            unzip -Z1 "$APK_DIR"/*.apk | grep -Fx "lib/${lib#*hg-adblock/}"
-          done
-          echo "APK_DIR=$APK_DIR" >> "$GITHUB_ENV"
+          apks=(TMessagesProj/build/outputs/apk/debug/*.apk)
+          python3 .github/scripts/verify_apk.py "$NATIVE_TARGET" "${apks[@]}"
+          variant="$NATIVE_TARGET"
+          if [[ -n "${TEST_PACKAGE:-}" ]]; then variant+="-test"; fi
+          version=$(grep '^APP_VERSION_NAME=' gradle.properties | cut -d= -f2)
+          file="HeartGram-v${version}-${GITHUB_SHA:0:7}-${variant}-beta.apk"
+          cp "${apks[0]}" "$file"
+          echo "APK_FILE=$file" >> "$GITHUB_ENV"
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
-          name: HeartGram-${{ env.NATIVE_TARGET }}${{ github.event.inputs.package != '' && '-test' || '' }}-beta
-          path: ${{ env.APK_DIR }}/*.apk
+          path: ${{ env.APK_FILE }}
+          archive: false
+          if-no-files-found: error
           retention-days: 14

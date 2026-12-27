@@ -1614,23 +1614,17 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 if (getParentActivity() == null) {
                     return;
                 }
-                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-                builder.setTitle(getString("SortBy", R.string.SortBy));
-                builder.setItems(new CharSequence[]{
+                SharedPreferences sortPrefs = MessagesController.getGlobalMainSettings();
+                int selected = sortPrefs.getInt("sortContactsBy", 0);
+                app.exteraless.appearance.GlassMenuHelper.showChoices(this, view, new CharSequence[]{
                         getString("Default", R.string.Default),
                         getString("SortFirstName", R.string.SortFirstName),
                         getString("SortLastName", R.string.SortLastName)
-                }, (dialog, which) -> {
-                    SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-                    SharedPreferences.Editor editor = preferences.edit();
-                    editor.putInt("sortContactsBy", which);
-                    editor.commit();
-                    if (listAdapter != null) {
-                        listAdapter.notifyItemChanged(position);
-                    }
-                });
-                builder.setNegativeButton(getString("Cancel", R.string.Cancel), null);
-                showDialog(builder.create());
+                }, selected, which -> {
+                    if (which == selected) return;
+                    sortPrefs.edit().putInt("sortContactsBy", which).apply();
+                    if (listAdapter != null) listAdapter.notifyItemChanged(position);
+                }, false);
             } else if (position == nightThemeRow) {
                 if (LocaleController.isRTL && x <= dp(76) || !LocaleController.isRTL && x >= view.getMeasuredWidth() - dp(76)) {
                     NotificationsCheckCell checkCell = (NotificationsCheckCell) view;

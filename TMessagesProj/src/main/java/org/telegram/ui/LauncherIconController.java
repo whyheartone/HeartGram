@@ -3,11 +3,22 @@ package org.telegram.ui;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.os.Build;
+
+import androidx.annotation.RequiresApi;
 
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.FileLog;
 import org.telegram.messenger.R;
 
+import java.util.ArrayList;
+
 public class LauncherIconController {
+    // Older builds let users select these aliases. They still exist for installed shortcuts.
+    private static final String[] RETIRED = {
+            "BlueprintIcon", "RedIcon", "NyaIcon", "AyuIcon", "QuackIcon", "GoIcon", "HandIcon", "PlusIcon"
+    };
+
     public static void tryFixLauncherIconIfNeeded() {
         for (LauncherIcon icon : LauncherIcon.values()) {
             if (isEnabled(icon)) {
@@ -20,21 +31,82 @@ public class LauncherIconController {
 
     public static boolean isEnabled(LauncherIcon icon) {
         Context ctx = ApplicationLoader.applicationContext;
-        int i = ctx.getPackageManager().getComponentEnabledSetting(icon.getComponentName(ctx));
-        // Пока пользователь ничего не выбирал, включённой считается наша иконка:
-        // именно она стоит у <application> в манифесте, и переключатель должен
-        // показывать выбранным то, что человек видит на рабочем столе.
-        return i == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                || i == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && icon == LauncherIcon.EXTERALESS;
+        ComponentName entry = icon.getComponentName(ctx);
+        return isActive(ctx.getPackageManager().getComponentEnabledSetting(entry), entry, ctx);
+    }
+
+    private static boolean isActive(int state, ComponentName entry, Context ctx) {
+        return state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                || state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                && entry.equals(LauncherIcon.EXTERALESS.getComponentName(ctx));
     }
 
     public static void setIcon(LauncherIcon icon) {
+        trySetIcon(icon);
+    }
+
+    /** Keep at least one valid launcher entry while switching. Leave unused aliases in their manifest state. */
+    public static synchronized boolean trySetIcon(LauncherIcon icon) {
+        if (icon == null) return false;
         Context ctx = ApplicationLoader.applicationContext;
         PackageManager pm = ctx.getPackageManager();
-        for (LauncherIcon i : LauncherIcon.values()) {
-            pm.setComponentEnabledSetting(i.getComponentName(ctx), i == icon ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED :
-                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+        try {
+            ArrayList<ComponentName> previous = new ArrayList<>();
+            for (LauncherIcon entry : LauncherIcon.values()) {
+                if (entry != icon && isEnabled(entry)) previous.add(entry.getComponentName(ctx));
+            }
+            for (String key : RETIRED) {
+                ComponentName entry = new ComponentName(ctx.getPackageName(), "org.telegram.messenger." + key);
+                if (pm.getComponentEnabledSetting(entry) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+                    previous.add(entry);
+                }
+            }
+            ComponentName target = icon.getComponentName(ctx);
+            int state = pm.getComponentEnabledSetting(target);
+            boolean enable = !isActive(state, target, ctx);
+            if (!enable && previous.isEmpty()) return true;
+            if (Build.VERSION.SDK_INT >= 33) {
+                try {
+                    switchTogether(pm, target, enable, previous);
+                    return true;
+                } catch (UnsupportedOperationException unsupported) {
+                    // Some vendor package managers only expose the older operation.
+                }
+            }
+            if (enable) {
+                pm.setComponentEnabledSetting(target, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+            }
+            for (ComponentName entry : previous) {
+                try {
+                    pm.setComponentEnabledSetting(entry, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+                } catch (RuntimeException error) {
+                    // A vendor service can throw after committing a write. Never undo the only launcher.
+                    if (enable && isActive(pm.getComponentEnabledSetting(entry), entry, ctx)) {
+                        pm.setComponentEnabledSetting(target, state, PackageManager.DONT_KILL_APP);
+                    }
+                    throw error;
+                }
+            }
+            return true;
+        } catch (RuntimeException error) {
+            FileLog.e(error);
+            return false;
         }
+    }
+
+    @RequiresApi(33)
+    private static void switchTogether(PackageManager pm, ComponentName target, boolean enable,
+                                       ArrayList<ComponentName> previous) {
+        ArrayList<PackageManager.ComponentEnabledSetting> changes = new ArrayList<>();
+        if (enable) {
+            changes.add(new PackageManager.ComponentEnabledSetting(target,
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP));
+        }
+        for (ComponentName entry : previous) {
+            changes.add(new PackageManager.ComponentEnabledSetting(entry,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP));
+        }
+        pm.setComponentEnabledSettings(changes);
     }
 
     public enum LauncherIcon {
@@ -44,6 +116,12 @@ public class LauncherIconController {
                 R.drawable.app_icon_empty_foreground, R.string.AppIconMono),
         NOTHING("NothingIcon", R.drawable.nothing_icon_background,
                 R.drawable.app_icon_empty_foreground, R.string.AppIconNothing),
+        HG_RUBY("HgRubyIcon", R.drawable.hg_icon_ruby_bg,
+                R.drawable.hg_icon_ruby_fg, R.string.HGIconRuby),
+        HG_LETTER("HgLetterIcon", R.drawable.hg_icon_letter_bg,
+                R.drawable.hg_icon_letter_fg, R.string.HGIconLetter),
+        HG_ORBIT("HgOrbitIcon", R.drawable.hg_icon_orbit_bg,
+                R.drawable.hg_icon_orbit_fg, R.string.HGIconOrbit),
         HG_MIDNIGHT("HgMidnightIcon", R.drawable.hg_icon_midnight_bg,
                 R.drawable.hg_icon_midnight_fg, R.string.HGIconMidnight),
         HG_SNOW("HgSnowIcon", R.drawable.hg_icon_snow_bg,

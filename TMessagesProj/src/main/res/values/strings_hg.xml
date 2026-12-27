@@ -13,6 +13,10 @@
     <string name="HGPluginVerifiedSource">Verified source</string>
     <string name="HGPluginVerifiedSourceInfo">The file came from a source in the HeartGram trusted list. Permissions are still worth reviewing.</string>
     <string name="HGBadgeEdit">Edit badge</string>
+    <string name="HGIconRuby">Ruby</string>
+    <string name="HGIconLetter">Letter</string>
+    <string name="HGIconOrbit">Orbit</string>
+    <string name="HGIconApplyError">Could not change the app icon</string>
     <string name="HGIconMidnight">Neon</string>
     <string name="HGIconSnow">Snow</string>
     <string name="HGIconLavender">Lilac</string>
