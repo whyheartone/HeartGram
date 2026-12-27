@@ -9,11 +9,15 @@ public final class SettingsTextRhythm {
     private final TextView label;
     private final int before, after;
 
+    static boolean hasExcessFontPadding(Paint.FontMetricsInt fm) {
+        return fm.bottom - fm.top > 1.5f * (fm.descent - fm.ascent);
+    }
+
     public SettingsTextRhythm(TextView label) {
         this.label = label;
         Paint.FontMetricsInt fm = label.getPaint().getFontMetricsInt();
         // Keep ordinary and fallback families on Android's padded layout, as in beta20.8.
-        if (fm.bottom - fm.top <= 1.5f * (fm.descent - fm.ascent)) {
+        if (!hasExcessFontPadding(fm)) {
             label.setIncludeFontPadding(true);
             before = after = 0;
         } else {

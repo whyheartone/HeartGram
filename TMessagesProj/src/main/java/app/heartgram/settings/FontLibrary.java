@@ -111,6 +111,18 @@ public final class FontLibrary {
         if (face(400, false) != null) styleSheetChild(root);
     }
 
+    private static boolean isActiveFace(Typeface typeface) {
+        Typeface family = active;
+        if (family == null || typeface == null) return false;
+        if (Build.VERSION.SDK_INT >= 29) {
+            return typeface.equals(Typeface.create(family, typeface.getWeight(), typeface.isItalic()));
+        }
+        // Avoid loading sibling font files just to identify a plugin's own icon font.
+        synchronized (FontLibrary.class) {
+            return legacyFaces.containsValue(typeface);
+        }
+    }
+
     private static void styleSheetChild(android.view.View view) {
         if (view instanceof android.widget.TextView label) {
             if (label instanceof android.widget.EditText
@@ -118,14 +130,32 @@ public final class FontLibrary {
             Typeface old = label.getTypeface();
             int style = old == null ? Typeface.NORMAL : old.getStyle();
             boolean medium = old != null && old.equals(Typeface.create("sans-serif-medium", style));
-            if (old != null && !medium && !old.equals(Typeface.defaultFromStyle(style))
-                    && !old.equals(Typeface.create(Typeface.SANS_SERIF, style))) return;
-            Typeface replacement = face((style & Typeface.BOLD) != 0 ? 700 : medium ? 500 : 400,
-                    (style & Typeface.ITALIC) != 0);
-            if (replacement == null || replacement.equals(old)) return;
-            label.setTypeface(replacement);
-            if (label.getMaxLines() == 1 && (label.getGravity() & android.view.Gravity.VERTICAL_GRAVITY_MASK)
-                    == android.view.Gravity.CENTER_VERTICAL) {
+            boolean platform = old == null || medium || old.equals(Typeface.defaultFromStyle(style))
+                    || old.equals(Typeface.create(Typeface.SANS_SERIF, style));
+            boolean changed = false;
+            if (platform) {
+                Typeface replacement = face((style & Typeface.BOLD) != 0 ? 700 : medium ? 500 : 400,
+                        (style & Typeface.ITALIC) != 0);
+                if (replacement == null) return;
+                changed = !replacement.equals(old);
+                if (changed) label.setTypeface(replacement);
+            }
+            // Stacked plugin labels normally use WRAP_CONTENT and leave maxLines
+            // unset. A tall font bounding box otherwise adds padding to EACH row,
+            // including headings already set to AndroidUtilities.bold().
+            boolean centered = (label.getGravity() & android.view.Gravity.VERTICAL_GRAVITY_MASK)
+                    == android.view.Gravity.CENTER_VERTICAL;
+            android.view.ViewGroup.LayoutParams lp = label.getLayoutParams();
+            if (lp != null && lp.height == android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                    && label.getIncludeFontPadding()
+                    && SettingsTextRhythm.hasExcessFontPadding(label.getPaint().getFontMetricsInt())
+                    && (platform || isActiveFace(old))) {
+                label.setIncludeFontPadding(false);
+                if (label.isClickable() && centered) {
+                    label.setMinimumHeight(Math.max(label.getMinimumHeight(), AndroidUtilities.dp(48)));
+                }
+            }
+            if (changed && label.getMaxLines() == 1 && centered) {
                 label.setIncludeFontPadding(false);
                 android.graphics.Paint.FontMetricsInt fm = label.getPaint().getFontMetricsInt();
                 label.setMinimumHeight(Math.max(label.getMinimumHeight(), fm.descent - fm.ascent
