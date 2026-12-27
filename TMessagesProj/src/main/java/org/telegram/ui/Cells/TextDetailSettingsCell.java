@@ -76,6 +76,9 @@ public class TextDetailSettingsCell extends FrameLayout {
     /** Only the mod settings adapter opts into the beta20.8 row rhythm. */
     public void useSettingsTextRhythm() {
         if (titleRhythm != null) return;
+        LayoutParams iconParams = (LayoutParams) imageView.getLayoutParams();
+        iconParams.gravity = (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL;
+        iconParams.topMargin = 0;
         titleRhythm = new app.heartgram.settings.SettingsTextRhythm(textView);
         valueRhythm = new app.heartgram.settings.SettingsTextRhythm(valueTextView);
     }

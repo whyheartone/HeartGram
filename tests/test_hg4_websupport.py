@@ -29,6 +29,43 @@ def run_java(tmp, sources, stubs, main, class_name, args=()):
     subprocess.run([runtime, "-cp", tmp, class_name, *args], check=True, timeout=10)
 
 
+def test_network_filter_scope(tmp_path):
+    run_java(tmp_path, [WEB/"interop/NativeAdBlock.java", *sorted((WEB/"data").glob("*.java"))], {
+        "android.text.TextUtils": """public class TextUtils {
+            public static boolean isEmpty(CharSequence c){return c==null||c.length()==0;}
+        }""",
+        "org.telegram.messenger.FileLog": "public class FileLog {public static void e(Throwable t){}}",
+    }, """
+        import com.exteragram.messenger.adblock.interop.NativeAdBlock;
+        class FilterScope {
+            static long engine = NativeAdBlock.createEngine(NativeAdBlock.createFilterSet(new String[]{
+                "||cdn.example/assets/*-ads.js$script",
+                "@@||cdn.example/assets/allowed*$script",
+                "||img.cdn.example/assets/allowed-ads.js$script,important",
+                "||ads.test^$third-party,domain=site.example",
+                "/tracker/*/collect*pixel",
+                "||news.example/ads/$script"
+            }));
+            static void expect(String path, String type, boolean expected) {
+                var result = NativeAdBlock.shouldBlock(engine, "https://"+path, "https://site.example/", type);
+                if(result.isMatched()!=expected) throw new AssertionError(path);
+            }
+            public static void main(String[] args) {
+                expect("cdn.example/assets/releases.js","script",false);
+                expect("cdn.example/assets/repo-ads.js","script",true);
+                expect("cdn.example/assets/repo-ads.js","image",false);
+                expect("cdn.example/assets/allowed-ads.js","script",false);
+                expect("img.cdn.example/assets/allowed-ads.js","script",true);
+                expect("cdn.example/?next=/assets/foo-ads.js","script",false);
+                expect("notcdn.example/assets/foo-ads.js","script",false);
+                expect("news.example/path/ads/ok.js","script",false);
+                expect("sub.ads.test/file","image",true);
+                expect("example.org/tracker/a/collect?pixel","image",true);
+                expect("example.org/tracker/a/pixel","image",false);
+            }
+        }""", "FilterScope")
+
+
 def test_webview_intercept_and_cosmetics(tmp_path):
     native = "com.exteragram.messenger.adblock.interop.NativeAdBlock"
     stubs = {
@@ -158,6 +195,18 @@ def test_webview_intercept_and_cosmetics(tmp_path):
                 check(ad.interceptRequest(req("https://api.example/data",false,"GET",Map.of("accept","application/json")))==null,"third-party API");
                 check(ad.interceptRequest(req("https://id.example/login",false,"GET",Map.of("sec-fetch-dest","iframe")))==null,"embedded login");
                 check(ad.getBlockedCount()==5, "blocked count matches actual decisions");
+                var github = new WebAdBlocker(web);
+                int before = NativeAdBlock.hits;
+                github.onPageStarted("https://github.com/user/repo");
+                var bundle = req("https://github.githubassets.com/assets/releases.js",false,"GET",Map.of());
+                check(github.interceptRequest(bundle)==null && NativeAdBlock.hits==before,"GitHub bundle");
+                check(github.interceptRequest(req("https://api.github.com/repos/u/r/languages",false,"GET",Map.of()))==null
+                    && NativeAdBlock.hits==before,"repository languages");
+                check(github.interceptRequest(script)!=null,"third-party ads still filtered");
+                check(github.interceptRequest(req("https://github.githubassets.com.test/a.js",false,"GET",Map.of()))!=null,
+                    "unrelated CDN");
+                github.onPageStarted("https://notgithub.com/");
+                check(github.interceptRequest(bundle)!=null,"unrelated page");
                 AdBlockManager.active=false;
                 check(ad.interceptRequest(script)==null,"disabled");
                 AdBlockManager.active=true;

@@ -4058,14 +4058,25 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         AndroidUtilities.cancelRunOnUIThread(debugBlackScreenRunnable);
         AndroidUtilities.runOnUIThread(debugBlackScreenRunnable, 500);
     }
+
+    // Suppress both buttons before hardware display lists for the sliding pages are recorded.
+    private final android.view.ViewTreeObserver.OnPreDrawListener sharedBackPreDraw = () -> {
+        if (this.sharedBackSource != null || isTransitionAnimationInProgress() || isSwipeInProgress()) {
+            prepareSharedBackHeaders();
+        }
+        return true;
+    };
+
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        getViewTreeObserver().addOnPreDrawListener(sharedBackPreDraw);
         attached = true;
     }
 
     @Override
     protected void onDetachedFromWindow() {
+        getViewTreeObserver().removeOnPreDrawListener(sharedBackPreDraw);
         setSharedBackHeaders(null, null);
         super.onDetachedFromWindow();
         attached = false;
@@ -4354,6 +4365,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             if (sharedBackTarget != null) sharedBackTarget.setBackInTransitionOverlay(false);
             sharedBackSource = source;
             sharedBackTarget = target;
+            invalidate();
         }
         if (source != null) source.setBackInTransitionOverlay(true);
         if (target != null) target.setBackInTransitionOverlay(true);
@@ -4392,7 +4404,6 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     @Override
     public void draw(@NonNull Canvas canvas) {
-        prepareSharedBackHeaders();
         super.draw(canvas);
 
         if (sharedBackSource != null && sharedBackSource.getParent() instanceof View root) {

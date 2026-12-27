@@ -45,9 +45,9 @@ public class NativeAdBlock {
 
     private static final class Rule {
         final String raw;
-        final boolean exception;
-        final boolean domainAnchor;
+        final int order;
         final String pattern;
+        final String[] wildcards;
         final boolean important;
         final int thirdParty; // 0 = any, 1 = third-party only, -1 = first-party only
         final Set<String> includeDomains;
@@ -55,13 +55,13 @@ public class NativeAdBlock {
         final Set<String> resourceTypes;
         final String redirect;
 
-        Rule(String raw, boolean exception, boolean domainAnchor, String pattern,
+        Rule(String raw, int order, String pattern,
              boolean important, int thirdParty, Set<String> includeDomains,
              Set<String> excludeDomains, Set<String> resourceTypes, String redirect) {
             this.raw = raw;
-            this.exception = exception;
-            this.domainAnchor = domainAnchor;
+            this.order = order;
             this.pattern = pattern;
+            this.wildcards = pattern.indexOf('*') < 0 ? null : pattern.split("\\*+");
             this.important = important;
             this.thirdParty = thirdParty;
             this.includeDomains = includeDomains;
@@ -71,11 +71,17 @@ public class NativeAdBlock {
         }
     }
 
+    private static final class Rules {
+        final Map<String, List<Rule>> byHost = new HashMap<>();
+        final List<Rule> generic = new ArrayList<>();
+        int count;
+    }
+
     private static final class FilterSet {
         final Set<String> blockHosts = new HashSet<>();
         final Set<String> allowHosts = new HashSet<>();
-        final List<Rule> blockRules = new ArrayList<>();
-        final List<Rule> allowRules = new ArrayList<>();
+        final Rules blockRules = new Rules();
+        final Rules allowRules = new Rules();
         final List<String> genericHideSelectors = new ArrayList<>();
         final Set<String> genericHideClasses = new HashSet<>();
         final Set<String> genericHideIds = new HashSet<>();
@@ -291,45 +297,61 @@ public class NativeAdBlock {
             return new BlockResult(false, false, null, null, "@@||" + urlHost + "^", null);
         }
 
-        // Check block hosts first (unless overridden below by important=false allow rule)
+        // An important scoped rule can take priority over a plain host match.
         boolean hostBlocked = !"main_frame".equals(type) && !TextUtils.isEmpty(urlHost) && matchesHostSet(engine.filters.blockHosts, urlHost);
-        Rule matchedBlock = null;
-        if (hostBlocked) {
+        Rule matchedBlock = findMatchingRule(engine.filters.blockRules, lowerUrl, urlHost, srcHost, isThirdParty, type);
+        if (!hostBlocked && matchedBlock == null) {
+            return new BlockResult(false, false, null, null, null, null);
+        }
+        if (matchedBlock == null || !matchedBlock.important) {
             Rule allow = findMatchingRule(engine.filters.allowRules, lowerUrl, urlHost, srcHost, isThirdParty, type);
             if (allow != null) {
                 return new BlockResult(false, false, null, null, allow.raw, null);
-            }
-            return new BlockResult(true, false, null, null, null, "||" + urlHost + "^");
-        }
-
-        for (Rule r : engine.filters.blockRules) {
-            if (matchesRule(r, lowerUrl, urlHost, srcHost, isThirdParty, type)) {
-                matchedBlock = r;
-                break;
             }
         }
         if (matchedBlock == null) {
-            return new BlockResult(false, false, null, null, null, null);
-        }
-        if (!matchedBlock.important) {
-            Rule allow = findMatchingRule(engine.filters.allowRules, lowerUrl, urlHost, srcHost, isThirdParty, type);
-            if (allow != null) {
-                return new BlockResult(false, false, null, null, allow.raw, null);
-            }
+            return new BlockResult(true, false, null, null, null, "||" + urlHost + "^");
         }
         return new BlockResult(true, matchedBlock.important, matchedBlock.redirect, null, null, matchedBlock.raw);
     }
 
-    private static Rule findMatchingRule(List<Rule> rules, String lowerUrl, String urlHost, String srcHost, boolean isThirdParty, String type) {
-        for (Rule r : rules) {
-            if (matchesRule(r, lowerUrl, urlHost, srcHost, isThirdParty, type)) {
-                return r;
+    private static Rule findMatchingRule(Rules rules, String url, String host, String source, boolean thirdParty, String type) {
+        // Only visit buckets for this host and its parents. Preserve subscription order
+        // across buckets, with important filters taking priority over ordinary matches.
+        int path = url.indexOf('/', url.indexOf("://") + 3);
+        int query = url.indexOf('?');
+        if (query >= 0 && query < path) path = -1;
+        if (path < 0) path = url.length();
+        Rule best = null;
+        while (!host.isEmpty()) {
+            List<Rule> candidates = rules.byHost.get(host);
+            if (candidates != null) {
+                best = matchBucket(candidates, best, url, path, source, thirdParty, type);
             }
+            int dot = host.indexOf('.');
+            if (dot < 0) break;
+            host = host.substring(dot + 1);
         }
-        return null;
+        return matchBucket(rules.generic, best, url, -1, source, thirdParty, type);
     }
 
-    private static boolean matchesRule(Rule r, String lowerUrl, String urlHost, String srcHost, boolean isThirdParty, String type) {
+    private static Rule matchBucket(List<Rule> candidates, Rule best, String url, int path, String source,
+                                    boolean thirdParty, String type) {
+        for (int i = 0; i < candidates.size(); i++) {
+            Rule rule = candidates.get(i);
+            if (best != null) {
+                if (best.important && !rule.important) continue;
+                if (rule.important == best.important && rule.order >= best.order) continue;
+            }
+            if (matchesRule(rule, url, path, source, thirdParty, type)) {
+                best = rule;
+                if (best.important) break;
+            }
+        }
+        return best;
+    }
+
+    private static boolean matchesRule(Rule r, String lowerUrl, int path, String srcHost, boolean isThirdParty, String type) {
         if (r.thirdParty == 1 && !isThirdParty) {
             return false;
         }
@@ -347,22 +369,17 @@ public class NativeAdBlock {
                 return false;
             }
         }
-        if (r.domainAnchor) {
-            if (TextUtils.isEmpty(urlHost)) {
-                return false;
-            }
-            // Compare the host part in place. Most rules miss; do not allocate a
-            // host, a path and a dotted suffix for each unrelated domain.
-            int slash = r.pattern.indexOf('/');
-            int length = slash < 0 ? r.pattern.length() : slash;
-            int offset = urlHost.length() - length;
-            if (offset < 0 || (offset > 0 && urlHost.charAt(offset - 1) != '.')
-                    || !urlHost.regionMatches(offset, r.pattern, 0, length)) {
-                return false;
-            }
-            return slash < 0 || lowerUrl.contains(r.pattern.substring(slash));
+        if (r.pattern.isEmpty()) return true; // host and options were already checked
+        if (r.wildcards == null) {
+            return path < 0 ? lowerUrl.contains(r.pattern) : lowerUrl.startsWith(r.pattern, path);
         }
-        return lowerUrl.contains(r.pattern);
+        int cursor = Math.max(0, path);
+        for (String part : r.wildcards) {
+            int found = lowerUrl.indexOf(part, cursor);
+            if (found < 0 || (cursor == path && found != path)) return false;
+            cursor = found + part.length();
+        }
+        return true;
     }
 
     private static void parseLine(FilterSet set, String rawLine) {
@@ -516,6 +533,7 @@ public class NativeAdBlock {
         while (work.endsWith("^") || work.endsWith("*")) {
             work = work.substring(0, work.length() - 1);
         }
+        if (domainAnchor && work.startsWith("*")) return;
         while (work.startsWith("*")) {
             work = work.substring(1);
         }
@@ -534,21 +552,18 @@ public class NativeAdBlock {
         }
 
         String pattern = work.replace("^", "/");
-        if (pattern.contains("*")) {
-            int idx = pattern.indexOf('*');
-            pattern = pattern.substring(0, idx);
-            if (pattern.length() < (domainAnchor ? 4 : 6)) {
-                return;
-            }
+        Rules rules = exception ? set.allowRules : set.blockRules;
+        List<Rule> bucket = rules.generic;
+        if (domainAnchor) {
+            int slash = pattern.indexOf('/');
+            String host = slash < 0 ? pattern : pattern.substring(0, slash);
+            // Unsupported host globs must not silently turn into a broader blocking rule.
+            if (host.isEmpty() || host.indexOf('*') >= 0) return;
+            bucket = rules.byHost.computeIfAbsent(host, ignored -> new ArrayList<>());
+            pattern = slash < 0 ? "" : pattern.substring(slash);
         }
-
-        Rule rule = new Rule(rawLine, exception, domainAnchor, pattern, important, thirdParty,
-                includeDomains, excludeDomains, types, redirect);
-        if (exception) {
-            set.allowRules.add(rule);
-        } else {
-            set.blockRules.add(rule);
-        }
+        bucket.add(new Rule(rawLine, rules.count++, pattern, important, thirdParty,
+                includeDomains, excludeDomains, types, redirect));
     }
 
     private static String mapOptionType(String opt) {

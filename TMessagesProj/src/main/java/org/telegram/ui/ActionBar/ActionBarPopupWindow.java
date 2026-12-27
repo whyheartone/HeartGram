@@ -683,27 +683,34 @@ public class ActionBarPopupWindow extends PopupWindow {
             // Grow from the upper corner. The reaction strip and swipe pages have their own timelines.
             boolean foreground = swipeBackLayout != null && swipeBackLayout.transitionProgress != 0f;
             if (foreground) ms = MENU_ENTER_MS;
-            float plateMs = ms - rowDelay(waveOffset, waveCount);
-            groupX = waveProgress(plateMs, waveOffset == 0 ? 205f : 150f);
-            groupY = waveProgress(plateMs, waveOffset == 0 ? 290f : ROW_WAVE_MS);
-            groupPlateAlpha = ramp(ms, 0f, 85f);
-            groupInkAlpha = ramp(ms, 20f, 115f);
+            groupX = messageWidthAt(ms);
+            groupY = messageHeightAt(ms);
+            if (waveOffset > 0) {
+                // In the preview the footer is a sibling of the scrollable list.
+                setTranslationY(getTop() * (groupY - 1f));
+            }
+            groupPlateAlpha = ramp(ms, 20f, 85f);
+            groupInkAlpha = ramp(ms, 28f, 110f);
             int count = messageRows.size();
             for (int i = 0; i < count; i++) {
                 View row = messageRows.get(i);
                 float elapsed = ms - rowDelay(waveOffset + i, waveCount);
-                float t = waveProgress(elapsed, ROW_WAVE_MS);
-                row.setAlpha(t * (row.isEnabled() ? 1f : .5f));
-                row.setTranslationY((t - 1f) * dp(12));
                 if (row instanceof tw.nekomimi.nekogram.ui.components.GroupedIconsView.ActionBarRow bar) {
+                    // Its plate travels with the list. Only the individual actions trail the rows.
+                    row.setAlpha(1f);
+                    row.setTranslationY(0f);
                     int icons = bar.getChildCount();
                     for (int j = 0; j < icons; j++) {
                         View icon = bar.getChildAt(j);
-                        float delay = 65f * j / Math.max(1, icons - 1);
-                        float progress = waveProgress(elapsed - delay, ROW_WAVE_MS - 65f);
+                        float delay = 45f * j / Math.max(1, icons - 1);
+                        float progress = ramp(elapsed - delay, 30f, ROW_WAVE_MS - 45f);
                         icon.setTranslationY((progress - 1f) * dp(8));
                         icon.setAlpha(progress);
                     }
+                } else {
+                    float t = ramp(elapsed, 28f, ROW_WAVE_MS);
+                    row.setAlpha(t * (row.isEnabled() ? 1f : .5f));
+                    row.setTranslationY((t - 1f) * dp(8));
                 }
             }
             linearLayout.invalidate();
@@ -714,6 +721,27 @@ public class ActionBarPopupWindow extends PopupWindow {
         // gesture and inverse-map its coordinates; never dispatch to still-hidden rows.
         private android.graphics.Matrix groupTouchMap;
         private boolean groupTouchActive, groupTouchBlocked;
+
+        private boolean hiddenAt(View view, float x, float y) {
+            if (view.getAlpha() >= .15f || view.getVisibility() != VISIBLE) return false;
+            Rect bounds = AndroidUtilities.rectTmp2;
+            view.getDrawingRect(bounds);
+            offsetDescendantRectToMyCoords(view, bounds);
+            return bounds.contains((int) x, (int) y);
+        }
+
+        private boolean hiddenActionAt(float x, float y) {
+            for (View row : messageRows) {
+                if (row.getParent() != linearLayout) continue;
+                if (hiddenAt(row, x, y)) return true;
+                if (row instanceof tw.nekomimi.nekogram.ui.components.GroupedIconsView.ActionBarRow bar) {
+                    for (int i = 0; i < bar.getChildCount(); i++) {
+                        if (hiddenAt(bar.getChildAt(i), x, y)) return true;
+                    }
+                }
+            }
+            return false;
+        }
 
         @Override
         public boolean dispatchTouchEvent(MotionEvent event) {
@@ -730,12 +758,14 @@ public class ActionBarPopupWindow extends PopupWindow {
                     final float anchor = rtl ? left + p : left + w - p;
                     final float edge = anchor + (rtl ? 1f : -1f) * Math.max(0, w - 2 * p) * groupX;
                     final float y = event.getY(), x = event.getX();
-                    final float sc = Math.max(.3f, groupX);
-                    groupTouchBlocked = groupInkAlpha <= 0f || x < Math.min(anchor, edge) || x > Math.max(anchor, edge)
+                    groupTouchBlocked = groupX <= 0f || groupY <= 0f || groupInkAlpha <= 0f || x < Math.min(anchor, edge) || x > Math.max(anchor, edge)
                             || y < p || y > p + Math.max(0, getVisibleHeight() - 2 * p) * groupY;
                     if (!groupTouchBlocked) {
+                        groupTouchBlocked = hiddenActionAt(anchor + (x - anchor) / groupX, p + (y - p) / groupY);
+                    }
+                    if (!groupTouchBlocked) {
                         if (groupTouchMap == null) groupTouchMap = new android.graphics.Matrix();
-                        groupTouchMap.setScale(1f / sc, 1f / sc, anchor, p);
+                        groupTouchMap.setScale(1f / groupX, 1f / groupY, anchor, p);
                         groupTouchActive = true;
                         messageGroupEnter.pause();
                     }
@@ -766,7 +796,7 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         public void startMessageGroupMotion() {
             stopMessageGroupEnter();
-            int duration = Math.max(290, ROW_WAVE_MS + Math.round(rowDelay(Math.max(0, waveCount - 1), waveCount)));
+            int duration = Math.max(PLATE_ENTER_MS, ROW_WAVE_MS + Math.round(rowDelay(Math.max(0, waveCount - 1), waveCount)));
             messageGroupEnter = ValueAnimator.ofFloat(0f, (float) duration);
             messageGroupEnter.setDuration(duration);
             messageGroupEnter.setInterpolator(new android.view.animation.LinearInterpolator());
@@ -833,24 +863,23 @@ public class ActionBarPopupWindow extends PopupWindow {
                     && sectionBreak.getHeight() > 0;
             if (messageGroupMotion && (swipeBackLayout == null || swipeBackLayout.transitionProgress == 0f)) {
                 if (groupX <= 0f || groupY <= 0f) return;
-                if (split || (groupX == 1f && groupY == 1f)) {
+                if (groupX == 1f && groupY == 1f) {
                     drawPopupContents(canvas, split, 1f);
-                } else {
-                    // Clip the whole list once so MD3 backgrounds travel with their labels.
-                    int save = canvas.save();
-                    int inset = dp(8);
-                    int width = (int) (getMeasuredWidth() * backScaleX);
-                    int left = getSwipeBackScaledLeft(width);
-                    boolean rtl = org.telegram.messenger.LocaleController.isRTL;
-                    float anchor = rtl ? left + inset : left + width - inset;
-                    float edge = anchor + (rtl ? 1 : -1) * (width - 2 * inset) * groupX;
-                    canvas.clipRect(Math.min(anchor, edge) - inset, 0, Math.max(anchor, edge) + inset,
-                            2 * inset + (getVisibleHeight() - 2 * inset) * groupY);
-                    float scale = Math.max(.3f, groupX);
-                    canvas.scale(scale, scale, anchor, inset);
-                    drawPopupContents(canvas, false, 1f);
-                    canvas.restoreToCount(save);
+                    return;
                 }
+                // Transform the final geometry once. Both rounded plates and the gap
+                // between them follow the same leading edge, including on early dismiss.
+                int save = canvas.save();
+                int inset = dp(8);
+                int width = (int) (getMeasuredWidth() * backScaleX);
+                int left = getSwipeBackScaledLeft(width);
+                float anchor = org.telegram.messenger.LocaleController.isRTL ? left + inset : left + width - inset;
+                canvas.scale(groupX, groupY, anchor, inset);
+                if (groupPlateAlpha < 1f) {
+                    canvas.saveLayerAlpha(0, 0, getMeasuredWidth(), getMeasuredHeight(), Math.round(255f * groupPlateAlpha));
+                }
+                drawPopupContents(canvas, split, 1f);
+                canvas.restoreToCount(save);
                 return;
             }
             if (split && reactionsEnterProgress != 1f) {
@@ -872,18 +901,6 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         private void drawPopupContents(Canvas canvas, boolean split, float reactionsEnterProgress) {
-            final boolean reveal = split && messageGroupMotion
-                    && (groupX != 1f || groupY != 1f || groupPlateAlpha != 1f || groupInkAlpha != 1f);
-            final int inset = dp(8);
-            final int width = (int) (getMeasuredWidth() * backScaleX);
-            final int groupLeft = getSwipeBackScaledLeft(width);
-            final int groupRight = groupLeft + width;
-            final boolean fromLeft = org.telegram.messenger.LocaleController.isRTL;
-            final float innerW = Math.max(0, width - 2 * inset);
-            final float innerH = Math.max(0, getVisibleHeight() - 2 * inset);
-            final int growingWidth = reveal ? Math.round(innerW * groupX) + 2 * inset : width;
-            final int revealBottom = reveal ? Math.round(innerH * groupY) + 2 * inset : Integer.MAX_VALUE;
-            if (reveal && (innerW * groupX < 2f || innerH * groupY < 2f)) return;
             if (backgroundDrawable != null) {
                 int gapStartY = split ? sectionBreak.getTop() : this.gapStartY;
                 int start = gapStartY - (scrollView == null ? 0 : scrollView.getScrollY());
@@ -912,7 +929,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                         canvas.save();
                         canvas.clipRect(0, bgPaddings.top, getMeasuredWidth(), getMeasuredHeight());
                     }
-                    backgroundDrawable.setAlpha(Math.round((applyAlpha ? backAlpha : 255) * (reveal ? groupPlateAlpha : 1f)));
+                    backgroundDrawable.setAlpha(applyAlpha ? backAlpha : 255);
                     if (shownFromBottom && !split) {
                         final int height = getMeasuredHeight();
                         int scaledWidth = (int) (getMeasuredWidth() * backScaleX);
@@ -920,7 +937,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                         AndroidUtilities.rectTmp2.set(left, (int) (height * (1.0f - backScaleY)), left + scaledWidth, height);
                     } else {
                         if (start > -dp(16)) {
-                            int h = reveal ? revealBottom : getVisibleHeight();
+                            int h = getVisibleHeight();
                             if (a == 0) {
                                 int scaledWidth = (int) (getMeasuredWidth() * backScaleX);
                                 int left = getSwipeBackScaledLeft(scaledWidth);
@@ -941,10 +958,6 @@ public class ActionBarPopupWindow extends PopupWindow {
                             int left = getSwipeBackScaledLeft(scaledWidth);
                             AndroidUtilities.rectTmp2.set(left, (gapStartY < 0 ? 0 : -dp(16)), left + scaledWidth, (int) (getMeasuredHeight() * backScaleY) - subtractBackgroundHeight);
                         }
-                    }
-                    if (reveal) {
-                        if (fromLeft) AndroidUtilities.rectTmp2.right = AndroidUtilities.rectTmp2.left + growingWidth;
-                        else AndroidUtilities.rectTmp2.left = AndroidUtilities.rectTmp2.right - growingWidth;
                     }
                     if (reactionsEnterProgress != 1f) {
                         if (rect == null) {
@@ -1003,17 +1016,10 @@ public class ActionBarPopupWindow extends PopupWindow {
                 canvas.scale(scale, scale, AndroidUtilities.rectTmp2.right, AndroidUtilities.rectTmp2.top);
                 super.dispatchDraw(canvas);
                 canvas.restore();
-            } else if (reveal) {
-                int save = canvas.save();
-                int startX = fromLeft ? groupLeft : groupRight - growingWidth;
-                canvas.clipRect(startX + inset, inset, startX + growingWidth - inset, revealBottom - inset);
-                if (groupInkAlpha < 1f) {
-                    canvas.saveLayerAlpha(startX, 0, startX + growingWidth, revealBottom, Math.round(255f * groupInkAlpha));
-                }
-                float contentScale = Math.max(.3f, groupX);
-                canvas.scale(contentScale, contentScale, fromLeft ? groupLeft + inset : groupRight - inset, inset);
+            } else if (messageGroupMotion && groupInkAlpha < 1f) {
+                canvas.saveLayerAlpha(0, 0, getMeasuredWidth(), getMeasuredHeight(), Math.round(255f * groupInkAlpha));
                 super.dispatchDraw(canvas);
-                canvas.restoreToCount(save);
+                canvas.restore();
             } else {
                 super.dispatchDraw(canvas);
             }
@@ -1399,9 +1405,18 @@ public class ActionBarPopupWindow extends PopupWindow {
     private static final int ROW_ENTER_MS = 180;
     private static final int ROW_STEP_MS = 14;
     private static final int MAX_STEPS = 6;
-    private static final int ROW_WAVE_MS = 210;
-    private static final int WAVE_SPAN_MS = 180;
-    private static final int MENU_ENTER_MS = ROW_WAVE_MS + WAVE_SPAN_MS;
+    private static final int ROW_WAVE_MS = 180;
+    private static final int WAVE_SPAN_MS = 145;
+    private static final int PLATE_ENTER_MS = 308;
+    private static final int MENU_ENTER_MS = Math.max(PLATE_ENTER_MS, ROW_WAVE_MS + WAVE_SPAN_MS);
+
+    private static float messageWidthAt(float ms) {
+        return waveProgress(ms - 24f, 205f);
+    }
+
+    private static float messageHeightAt(float ms) {
+        return waveProgress(ms - 28f, PLATE_ENTER_MS - 28f);
+    }
 
     private static float rowDelay(int index, int count) {
         return index * Math.min(38f, WAVE_SPAN_MS / (float) Math.max(1, count - 1));

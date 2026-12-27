@@ -99,10 +99,15 @@ public class WebAdBlocker {
             return null; // No trustworthy document context yet.
         }
         try {
-            var requestType = AdBlockClient.getRequestType(request);
-            // Never replace a site's own bundles, authentication or API responses with empty bodies.
+            // Check document dependencies before parsing headers or entering the engine.
             String host = request.getUrl().getHost();
-            if (host == null || host.equalsIgnoreCase(android.net.Uri.parse(sourceUrl).getHost())) return null;
+            String sourceHost = android.net.Uri.parse(sourceUrl).getHost();
+            if (host == null || host.equalsIgnoreCase(sourceHost)) return null;
+            if (isGitHubPage(sourceHost) && (isGitHubPage(host)
+                    || "github.githubassets.com".equalsIgnoreCase(host)
+                    || "release-assets.githubusercontent.com".equalsIgnoreCase(host)
+                    || "objects.githubusercontent.com".equalsIgnoreCase(host))) return null;
+            var requestType = AdBlockClient.getRequestType(request);
             boolean adHost = AdBlockClient.isStarterAdHost(host);
             var blockResult = AdBlock.getBlockResult(url, sourceUrl, requestType == null ? "other" : requestType);
             if (blockResult == null || !blockResult.isMatched()
@@ -118,6 +123,11 @@ public class WebAdBlocker {
             // Let WebView perform its original request when optional filtering fails.
             return null;
         }
+    }
+
+    private static boolean isGitHubPage(String host) {
+        return "github.com".equalsIgnoreCase(host) || "www.github.com".equalsIgnoreCase(host)
+                || "api.github.com".equalsIgnoreCase(host);
     }
 
     private static boolean isWebUrl(String url) {
@@ -142,7 +152,7 @@ public class WebAdBlocker {
     }
 
     public void injectCosmetics(String url) {
-        if (!isWebUrl(url) || !AdBlockManager.isActive()) return;
+        if (!isWebUrl(url) || !AdBlockManager.isActive() || isGitHubPage(android.net.Uri.parse(url).getHost())) return;
         final long generation = navigation.get();
         if (generation == cosmeticNavigation && Objects.equals(url, cosmeticUrl)) return;
         cosmeticNavigation = generation;

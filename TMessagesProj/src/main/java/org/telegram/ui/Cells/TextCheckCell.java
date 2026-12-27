@@ -494,9 +494,8 @@ public class TextCheckCell extends FrameLayout {
         } else {
             textView.setAlpha(value ? 1.0f : 0.5f);
             (checkBox != null ? checkBox : checkBoxSquare).setAlpha(value ? 1.0f : 0.5f);
-            if (valueTextView.getVisibility() == VISIBLE) {
-                valueTextView.setAlpha(value ? 1.0f : 0.5f);
-            }
+            // The next bind can expose a currently hidden subtitle.
+            valueTextView.setAlpha(value ? 1.0f : 0.5f);
         }
     }
 

@@ -59,6 +59,7 @@ public class GiftMarketMorphMenu extends FrameLayout {
     private float progress;
     private android.animation.ValueAnimator animator;
     private boolean closing;
+    private final android.graphics.Rect choiceBackdropBounds = new android.graphics.Rect();
     private Object node; // android.graphics.RenderNode (API 31+)
     private Drawable anchorBg;
     private Runnable onClosed;
@@ -598,16 +599,38 @@ public class GiftMarketMorphMenu extends FrameLayout {
         // record the backdrop with a margin around the menu: the blur samples real content beyond the edge instead of
         // clamping the border pixels (that clamp read as a hard straight line across the gift)
         final int m = dp(24);
+        // The settings list is stationary under this modal. Record it once, in window
+        // coordinates, so a growing clip cannot re-enter RecyclerView.draw every frame.
+        float x = cur.left, y = cur.top;
+        if (choiceRows != null) {
+            int left = (int) Math.floor(Math.min(from.left, to.left));
+            int top = (int) Math.floor(Math.min(from.top, to.top));
+            int right = (int) Math.ceil(Math.max(from.right, to.right));
+            int bottom = (int) Math.ceil(Math.max(from.bottom, to.bottom));
+            if (n.hasDisplayList() && choiceBackdropBounds.left == left && choiceBackdropBounds.top == top
+                    && choiceBackdropBounds.right == right && choiceBackdropBounds.bottom == bottom) {
+                canvas.save();
+                canvas.translate(left - m, top - m);
+                canvas.drawRenderNode(n);
+                canvas.restore();
+                return;
+            }
+            choiceBackdropBounds.set(left, top, right, bottom);
+            x = left;
+            y = top;
+            w = right - left;
+            h = bottom - top;
+        }
         n.setPosition(0, 0, w + 2 * m, h + 2 * m);
         final android.graphics.RecordingCanvas rc = n.beginRecording(w + 2 * m, h + 2 * m);
         try {
-            rc.translate(m - cur.left, m - cur.top);
+            rc.translate(m - x, m - y);
             backdrop.draw(rc);
         } finally {
             n.endRecording();
         }
         canvas.save();
-        canvas.translate(cur.left - m, cur.top - m);
+        canvas.translate(x - m, y - m);
         canvas.drawRenderNode(n);
         canvas.restore();
     }

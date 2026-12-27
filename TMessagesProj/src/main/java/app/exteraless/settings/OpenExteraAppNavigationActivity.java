@@ -436,8 +436,9 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
             for (int i = 0; i < DrawerIconSet.COUNT; i++) {
                 final int choice = i;
                 options.addChecked(i == selected, DrawerIconSet.menuIcon(i), getString(DrawerIconSet.label(i)), () -> {
+                    if (choice == DrawerIconSet.current()) return;
                     AppearanceConfig.drawerIconSet.setConfigInt(choice);
-                    update();
+                    refreshDrawerIcons(choice);
                 });
             }
             options.show();
@@ -576,6 +577,29 @@ public class OpenExteraAppNavigationActivity extends BaseFragment implements org
     }
 
     // ---- мелочи ----
+
+    private void refreshDrawerIcons(int choice) {
+        // Keep the popup anchor, preview and reorder sections attached during dismissal.
+        if (listView != null && listView.adapter != null) {
+            for (int i = 0; i < listView.adapter.getItemCount(); i++) {
+                UItem item = listView.adapter.getItem(i);
+                if (item == null) continue;
+                if (item.id == ID_DRAWER_ICONS) {
+                    item.textValue = getString(DrawerIconSet.label(choice));
+                } else {
+                    if (item.id <= 0 || MainMenuItem.getById(item.id) == null) continue;
+                    MainMenuHelper.MenuItemInfo info = MainMenuHelper.describeItem(item.id);
+                    if (info == null) continue;
+                    int icon = DrawerIconSet.icon(item.id, info.iconRes());
+                    if (icon == item.iconResId) continue;
+                    item.iconResId = icon;
+                }
+                listView.adapter.notifyItemChanged(i, Boolean.TRUE);
+            }
+        }
+        updateResetButtonVisibility(true);
+        getNotificationCenter().postNotificationName(NotificationCenter.mainUserInfoChanged);
+    }
 
     private void update() {
         if (listView != null && listView.adapter != null) {

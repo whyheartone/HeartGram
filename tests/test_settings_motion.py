@@ -26,6 +26,14 @@ def test_message_wave(tmp_path):
         }
         assert rowDelay(1, 4) > 30;
         assert waveProgress(40, 205) < .6f;
+        // Opening frames of the reference recording at 30 fps. The footer follows
+        // the lower edge from the first frame, before the actions become legible.
+        assert messageWidthAt(0) == 0 && messageHeightAt(0) == 0;
+        assert messageWidthAt(66) > .45 && messageWidthAt(66) < .60;
+        assert messageHeightAt(66) > .30 && messageHeightAt(66) < .40;
+        assert messageWidthAt(133) > .85 && messageHeightAt(133) > .70;
+        assert messageHeightAt(200) > .90 && messageHeightAt(200) < 1;
+        assert messageWidthAt(PLATE_ENTER_MS) == 1 && messageHeightAt(PLATE_ENTER_MS) == 1;
     }
 }
 """)
