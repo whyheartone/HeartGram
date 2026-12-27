@@ -187,6 +187,10 @@ def test_release_targets_match():
     assert list(verify["TARGETS"]) == files
     assert "verify_release.py" in release and '--target "$RELEASE_SHA"' in release
     assert "skip-decompress: true" in release
+    draft = release[release.index('if [[ -n "$DRAFT_ID"'):release.index('title="HeartGram $TAG"')]
+    assert ".draft and .tag_name == $tag and .target_commitish == $sha" in draft
+    assert ".object.sha == $sha" in draft and ".assets | length == 0" in draft
+    assert 'gh release upload "$TAG"' in draft and "--clobber" not in draft and "exit 0" in draft
     assert "github.event.inputs.build_only == 'false'" in release
     regular = (ROOT / ".github/workflows/build.yml").read_text("utf-8")
     assert 'NATIVE_TARGET: "arm64-v8a"' in regular and "native_target:" not in regular

@@ -26,6 +26,11 @@ on:
         type: string
         required: false
         default: ''
+      draft_id:
+        description: 'ID своего пустого черновика для повторной загрузки ранее собранных APK без публикации'
+        type: string
+        required: false
+        default: ''
   push:
     tags:
       - 'v*'
@@ -253,7 +258,23 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NOTES_INPUT: ${{ inputs.notes }}
           PRERELEASE: ${{ inputs.prerelease }}
+          DRAFT_ID: ${{ inputs.draft_id }}
         run: |
+          set -euo pipefail
+          if [[ -n "$DRAFT_ID" ]]; then
+            # A repository owner may have to create the tag/draft for an older commit.
+            # Only populate that specific empty draft. Leave publishing to the owner.
+            [[ -n "$SOURCE_RUN" && "$DRAFT_ID" =~ ^[0-9]+$ ]]
+            gh api "repos/$GH_REPO/git/ref/tags/$TAG" |
+              jq -e --arg sha "$RELEASE_SHA" '.object.type == "commit" and .object.sha == $sha'
+            gh api "repos/$GH_REPO/releases/$DRAFT_ID" |
+              jq -e --arg tag "$TAG" --arg sha "$RELEASE_SHA" --argjson pre "$PRERELEASE" '
+                .draft and .tag_name == $tag and .target_commitish == $sha
+                and .prerelease == $pre and (.assets | length == 0)'
+            gh release upload "$TAG" apks/*.apk
+            echo "Verified APKs added to draft $DRAFT_ID. Review before publishing." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           title="HeartGram $TAG"
           flags=(--latest)
           if [[ "$PRERELEASE" == true ]]; then
