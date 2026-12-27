@@ -107,6 +107,7 @@ import org.telegram.ui.Cells.ThemesHorizontalListCell;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.BulletinFactory;
 import app.heartgram.settings.ChatAppearance;
+import app.heartgram.settings.ChatColorOptions;
 import app.heartgram.settings.MessageBackgroundActivity;
 import app.heartgram.settings.MessagePalette;
 import org.telegram.ui.Components.ColorPicker;
@@ -240,19 +241,31 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
     private void showMonetPicker() {
         if (getParentActivity() == null || monetSeedRow < 0) return;
-        ColorPicker picker = new ColorPicker(getParentActivity(), false, (color, num, applyNow) -> {}) {
-            @Override
-            protected void onMeasure(int width, int height) {
-                super.onMeasure(width, MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(300), MeasureSpec.EXACTLY));
-            }
-        };
+        LinearLayout colors = new LinearLayout(getParentActivity());
+        colors.setOrientation(LinearLayout.VERTICAL);
+        colors.setFocusableInTouchMode(true);
+        ChatColorOptions[] choices = new ChatColorOptions[1];
+        ColorPicker picker = new ColorPicker(getParentActivity(), false, (color, num, applyNow) -> {
+            if (num == 0 && choices[0] != null) choices[0].setSelectedColor(color | 0xff000000);
+        });
         int seed = MonetHelper.customSeed();
         picker.setColor(seed == 0 ? MonetHelper.getColor("a1_500") : seed, 0);
         picker.setType(-1, true, 1, 1, false, 0, false);
+        colors.addView(picker, LayoutHelper.MATCH_PARENT, dp(298));
+        choices[0] = new ChatColorOptions(getParentActivity(), getResourceProvider(), rgb -> {
+            picker.hideKeyboard();
+            picker.setColor(rgb, 0);
+        });
+        choices[0].setSelectedColor(picker.getColor());
+        colors.addView(choices[0], LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT);
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
         builder.setTitle(monetColorsTitle());
-        builder.setView(picker);
-        builder.setPositiveButton(getString(R.string.Done), (d, w) -> setMonetSeed(picker.getColor() | 0xff000000));
+        builder.setView(colors);
+        builder.setPositiveButton(getString(R.string.Done), (d, w) -> {
+            int color = picker.getColor() | 0xff000000;
+            ChatColorOptions.remember(color);
+            setMonetSeed(color);
+        });
         builder.setNeutralButton(monetDefaultLabel(), (d, w) -> setMonetSeed(0));
         builder.setNegativeButton(getString(R.string.Cancel), null);
         showDialog(builder.create());

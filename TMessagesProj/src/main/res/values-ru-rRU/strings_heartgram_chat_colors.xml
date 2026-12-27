@@ -12,12 +12,12 @@
     <string name="HGBubbleTheme">Цвет темы</string>
     <string name="HGBubbleColor">Цвет фона</string>
     <string name="HGBubbleOpacity">Непрозрачность</string>
-    <string name="HGBubbleDim">Затемнение</string>
+    <string name="HGBubbleDim">Яркость</string>
     <string name="HGWallpaperDim">Затемнение обоев</string>
     <string name="HGWallpaperTint">Оттенок темы</string>
     <string name="HGWallpaperBlur">Размыть фоновое фото</string>
     <string name="HGWallpaperHint">Затемнение и оттенок видны только на этом устройстве. Размытие применяется к общему фоновому фото.</string>
-    <string name="HGBubbleHint">Меняется только фон. Если цвет близок к цвету текста, фон автоматически корректируется.</string>
+    <string name="HGBubbleHint">Непрозрачность меняет только фон сообщения. В режиме «Авто» цвет текста подбирается под заливку. Для прозрачных сообщений можно выбрать светлый или тёмный текст под обои.</string>
     <string name="HGScreenSampleIn">Как тебе цвет?</string>
     <string name="HGScreenSampleOut">Мне нравится!</string>
     <string name="HGBubbleCompare">Удерживайте для сравнения</string>
@@ -27,4 +27,13 @@
     <string name="HGBubbleSave">Сохранить изменения?</string>
     <string name="HGBubbleDiscard">Не сохранять</string>
     <string name="HGBubbleCompact">В примере показан обычный чат. В компактном режиме сохраняется его собственный фон.</string>
+    <string name="HGColorRecent">Недавние</string>
+    <string name="HGColorPresets">Готовые цвета</string>
+    <string name="HGColorWallpaper">Из обоев чата</string>
+    <string name="HGColorCustom">Свой цвет</string>
+    <string name="HGColorText">Цвет текста</string>
+    <string name="HGColorAuto">Авто</string>
+    <string name="HGColorLight">Светлый</string>
+    <string name="HGColorDark">Тёмный</string>
+    <string name="HGColorPicker">Выбор цвета</string>
 </resources>

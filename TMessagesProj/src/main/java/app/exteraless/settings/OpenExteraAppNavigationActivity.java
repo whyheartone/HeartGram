@@ -55,6 +55,11 @@ import xyz.nextalone.nagram.NaConfig;
  */
 public class OpenExteraAppNavigationActivity extends BaseFragment implements org.telegram.ui.ActionBar.ActionBarLayout.SharedGlassBackTransition {
     @Override
+    public boolean isSupportEdgeToEdge() {
+        return true;
+    }
+
+    @Override
     protected boolean useSimpleActionBar() {
         return true;
     }

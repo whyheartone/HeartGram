@@ -12,12 +12,12 @@
     <string name="HGBubbleTheme">Theme color</string>
     <string name="HGBubbleColor">Background color</string>
     <string name="HGBubbleOpacity">Opacity</string>
-    <string name="HGBubbleDim">Darkening</string>
+    <string name="HGBubbleDim">Brightness</string>
     <string name="HGWallpaperDim">Wallpaper dimming</string>
     <string name="HGWallpaperTint">Theme tint</string>
     <string name="HGWallpaperBlur">Blur wallpaper photo</string>
     <string name="HGWallpaperHint">Dimming and tint are local to this device. Blur applies to the default wallpaper photo only.</string>
-    <string name="HGBubbleHint">Only the background changes. Similar text and background colors are adjusted for contrast.</string>
+    <string name="HGBubbleHint">Opacity changes only the bubble. Auto picks readable text for the fill color. For transparent bubbles choose light or dark text to suit your wallpaper.</string>
     <string name="HGScreenSampleIn">How does this look?</string>
     <string name="HGScreenSampleOut">Looks good!</string>
     <string name="HGBubbleCompare">Hold to compare</string>
@@ -27,4 +27,13 @@
     <string name="HGBubbleSave">Save changes?</string>
     <string name="HGBubbleDiscard">Discard</string>
     <string name="HGBubbleCompact">This preview shows standard chats. Compact chats keep their own background.</string>
+    <string name="HGColorRecent">Recent</string>
+    <string name="HGColorPresets">Presets</string>
+    <string name="HGColorWallpaper">From chat wallpaper</string>
+    <string name="HGColorCustom">Custom color</string>
+    <string name="HGColorText">Text color</string>
+    <string name="HGColorAuto">Auto</string>
+    <string name="HGColorLight">Light</string>
+    <string name="HGColorDark">Dark</string>
+    <string name="HGColorPicker">Color picker</string>
 </resources>

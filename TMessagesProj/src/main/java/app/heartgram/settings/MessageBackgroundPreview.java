@@ -17,23 +17,24 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.MessageDrawable;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.ThemePreviewMessagesCell;
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 
-/** Local samples use the same path, opacity and theme gradients as chat backgrounds. */
+/** Render real chat cells against a private palette. The conversation behind this editor keeps its own paints. */
 final class MessageBackgroundPreview extends FrameLayout {
     private final MessagePalette original;
     private MessagePalette draft;
     private final Theme.ResourcesProvider resources;
     private final ImageView wallpaper;
     private final View overlay;
-    private final Sample first, second;
+    private final PreviewTheme theme;
+    private final ThemePreviewMessagesCell messages;
     private final TextView label;
     private final WallpaperPhoto photo = new WallpaperPhoto();
     private Drawable source;
@@ -51,15 +52,24 @@ final class MessageBackgroundPreview extends FrameLayout {
         wallpaper.setScaleType(ImageView.ScaleType.CENTER_CROP);
         addView(wallpaper, createFrame(MATCH_PARENT, MATCH_PARENT));
         addView(overlay = new View(context), createFrame(MATCH_PARENT, MATCH_PARENT));
-        addView(first = new Sample(context, false), createFrame(WRAP_CONTENT, 44,
-                Gravity.LEFT | Gravity.TOP, 6, 8, 24, 0));
-        addView(second = new Sample(context, true), createFrame(WRAP_CONTENT, 44,
-                Gravity.RIGHT | Gravity.TOP, 24, 54, 6, 0));
-        label = text(12, 0xffffffff);
+        theme = new PreviewTheme();
+        theme.setPalette(original);
+        messages = new ThemePreviewMessagesCell(context, null, theme,
+                getString(R.string.HGScreenSampleIn), getString(R.string.HGScreenSampleOut)) {
+            @Override protected void onDraw(Canvas canvas) {
+                // Wallpaper and its local effects are already drawn below this transparent stack.
+            }
+        };
+        messages.setPadding(0, 0, 0, 0);
+        messages.setPivotX(0);
+        messages.setPivotY(0);
+        messages.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        addView(messages, createFrame(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP | Gravity.LEFT));
+        label = text(11, 0xffffffff);
         label.setGravity(Gravity.CENTER);
-        label.setBackground(Theme.createRoundRectDrawable(dp(13), 0x88000000));
-        label.setPadding(dp(12), 0, dp(12), 0);
-        addView(label, createFrame(WRAP_CONTENT, 26, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM, 8, 0, 8, 8));
+        label.setBackground(Theme.createRoundRectDrawable(dp(12), 0x88000000));
+        label.setPadding(dp(10), 0, dp(10), 0);
+        addView(label, createFrame(WRAP_CONTENT, 23, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM, 8, 0, 8, 5));
         show(original);
     }
 
@@ -76,8 +86,8 @@ final class MessageBackgroundPreview extends FrameLayout {
         String caption = getString(comparing ? R.string.HGBubbleOriginal : R.string.HGBubbleCompare);
         if (!TextUtils.equals(label.getText(), caption)) label.setText(caption);
         overlay.setBackgroundColor(palette.overlay(color(Theme.key_windowBackgroundWhiteBlueText4)));
-        first.setPalette(palette);
-        second.setPalette(palette);
+        theme.setPalette(palette);
+        messages.invalidate();
         invalidate();
     }
 
@@ -157,36 +167,92 @@ final class MessageBackgroundPreview extends FrameLayout {
         return v;
     }
 
-    private final class Sample extends LinearLayout {
-        final MessageDrawable bubble;
-
-        Sample(Context context, boolean out) {
-            super(context);
-            setOrientation(HORIZONTAL);
-            setGravity(Gravity.CENTER_VERTICAL);
-            setWillNotDraw(false);
-            setPadding(dp(out ? 13 : 17), 0, dp(out ? 17 : 13), 0);
-            bubble = new MessageDrawable(MessageDrawable.TYPE_TEXT, out, false, resources);
-            TextView message = text(16, color(out ? Theme.key_chat_messageTextOut : Theme.key_chat_messageTextIn));
-            message.setText(getString(out ? R.string.HGScreenSampleOut : R.string.HGScreenSampleIn));
-            addView(message, new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, 1));
-            TextView time = text(12, color(out ? Theme.key_chat_outTimeText : Theme.key_chat_inTimeText));
-            time.setText(out ? "18:36" : "18:35");
-            time.setPadding(dp(8), dp(6), 0, 0);
-            addView(time);
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        // The parent pins this strip to an exact height. Don't let FrameLayout first remeasure
+        // both real chat cells at an unrelated width and invalidate their text layout.
+        int width = MeasureSpec.getSize(widthSpec), heightLimit = MeasureSpec.getSize(heightSpec);
+        setMeasuredDimension(width, heightLimit);
+        wallpaper.measure(widthSpec, heightSpec);
+        overlay.measure(widthSpec, heightSpec);
+        measureChildWithMargins(label, widthSpec, 0, heightSpec, 0);
+        int remaining = heightLimit - label.getMeasuredHeight() - dp(12);
+        if (width <= 0 || remaining <= 0) return;
+        // Leave the actual message font settings untouched. Measure once more at a wider
+        // logical width if a narrow screen or large type wraps a timestamp onto its own line.
+        int logicalWidth = Math.round(width / .94f);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            messages.measure(MeasureSpec.makeMeasureSpec(logicalWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            int height = Math.max(1, messages.getMeasuredHeight());
+            float scale = Math.min((float) width / logicalWidth, (float) remaining / height);
+            if (attempt == 0 && scale < .93f) {
+                logicalWidth = Math.round(width / Math.max(.69f, scale));
+                continue;
+            }
+            messages.setScaleX(scale);
+            messages.setScaleY(scale);
+            break;
         }
+    }
+
+    @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        wallpaper.layout(0, 0, getWidth(), getHeight());
+        overlay.layout(0, 0, getWidth(), getHeight());
+        int labelLeft = (getWidth() - label.getMeasuredWidth()) / 2;
+        int labelBottom = getHeight() - ((LayoutParams) label.getLayoutParams()).bottomMargin;
+        label.layout(labelLeft, labelBottom - label.getMeasuredHeight(),
+                labelLeft + label.getMeasuredWidth(), labelBottom);
+        int w = messages.getMeasuredWidth(), h = messages.getMeasuredHeight();
+        int x = Math.round((getWidth() - w * messages.getScaleX()) / 2f);
+        int y = Math.max(0, Math.round((label.getTop() - h * messages.getScaleY()) / 2f));
+        messages.layout(x, y, x + w, y + h);
+    }
+
+    @Override public boolean onInterceptTouchEvent(MotionEvent event) {
+        return true;
+    }
+
+    private final class PreviewTheme implements BubbleColors.Source {
+        private final BubbleColors colors = new BubbleColors(this);
+        private final MessageDrawable[] backgrounds = new MessageDrawable[8];
+        private MessagePalette palette;
+
+        @Override public BubbleColors bubbleColors() { return colors; }
+        @Override public int getColor(int key) { return color(key); }
+        @Override public int getCurrentColor(int key) {
+            return resources == null ? Theme.getCurrentColor(key) : resources.getCurrentColor(key);
+        }
+        @Override public boolean isCompactMode() { return false; }
+        @Override public boolean isMonet() { return Theme.isCurrentThemeMonet(resources); }
 
         void setPalette(MessagePalette palette) {
-            bubble.setEditorPreview(palette);
-            invalidate();
+            this.palette = palette;
+            colors.preview(palette);
+            for (MessageDrawable drawable : backgrounds) {
+                if (drawable != null) drawable.setEditorPreview(palette);
+            }
         }
 
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            bubble.setBounds(0, 0, getWidth(), getHeight());
-            bubble.setTop(getTop(), MessageBackgroundPreview.this.getWidth(), MessageBackgroundPreview.this.getHeight(),
-                    0, 0, 0, false, false);
-            bubble.draw(canvas);
+        @Override public Drawable getDrawable(String key) {
+            int index = switch (key) {
+                case Theme.key_drawable_msgIn -> 0;
+                case Theme.key_drawable_msgInSelected -> 1;
+                case Theme.key_drawable_msgInMedia -> 2;
+                case Theme.key_drawable_msgInMediaSelected -> 3;
+                case Theme.key_drawable_msgOut -> 4;
+                case Theme.key_drawable_msgOutSelected -> 5;
+                case Theme.key_drawable_msgOutMedia -> 6;
+                case Theme.key_drawable_msgOutMediaSelected -> 7;
+                default -> -1;
+            };
+            if (index < 0) return resources == null ? null : resources.getDrawable(key);
+            if (backgrounds[index] == null) {
+                int type = (index & 2) == 0 ? MessageDrawable.TYPE_TEXT : MessageDrawable.TYPE_MEDIA;
+                MessageDrawable drawable = new MessageDrawable(type, (index & 4) != 0, (index & 1) != 0, this);
+                drawable.setEditorPreview(palette);
+                backgrounds[index] = drawable;
+            }
+            return backgrounds[index];
         }
     }
 }

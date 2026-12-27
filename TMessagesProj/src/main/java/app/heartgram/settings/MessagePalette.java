@@ -3,7 +3,7 @@ package app.heartgram.settings;
 /** Local paint values, independent of the installed theme and the server's chat theme. */
 public record MessagePalette(boolean enabled, boolean otherThemes, Bubble incoming, Bubble outgoing,
                              int wallpaperDim, int wallpaperTint, boolean wallpaperBlur) {
-    public static final Bubble DEFAULT_BUBBLE = new Bubble(0, 85, 25);
+    public static final Bubble DEFAULT_BUBBLE = new Bubble(0, 85, 0);
     public static final MessagePalette DEFAULT = new MessagePalette(
             false, false, DEFAULT_BUBBLE, DEFAULT_BUBBLE, 0, 0, false);
 
@@ -16,36 +16,62 @@ public record MessagePalette(boolean enabled, boolean otherThemes, Bubble incomi
         return enabled && (otherThemes || monet) ? (out ? outgoing : incoming) : null;
     }
 
-    public record Bubble(int color, int opacity, int dim) {
+    public static final int TEXT_AUTO = 0, TEXT_THEME = 1, TEXT_LIGHT = 2, TEXT_DARK = 3;
+
+    // Positive dim values are the original desktop setting. Negative values brighten towards white.
+    public record Bubble(int color, int opacity, int dim, int text) {
+        public Bubble(int color, int opacity, int dim) {
+            this(color, opacity, dim, TEXT_AUTO);
+        }
+
         public Bubble {
-            // Zero means "use the theme". A selected color is always opaque RGB.
             if (color != 0) color |= 0xff000000;
             opacity = clamp(opacity, 20, 100);
-            dim = clamp(dim, 0, 100);
+            dim = clamp(dim, -100, 100);
+            if (text < TEXT_AUTO || text > TEXT_DARK) text = TEXT_AUTO;
         }
 
         public int alpha(int original) {
             return (original * opacity + 50) / 100;
         }
 
-        public int fill(int base, int foreground, boolean selected) {
-            if (color == 0 && dim == 0) return base;
+        public Bubble withColor(int rgb) { return new Bubble(rgb, opacity, dim, text); }
+        public Bubble withOpacity(int value) { return new Bubble(color, value, dim, text); }
+        public Bubble withBrightness(int value) { return new Bubble(color, opacity, -value, text); }
+        public Bubble withText(int mode) { return new Bubble(color, opacity, dim, mode); }
+
+        /** Never move the user's chosen RGB to compensate for the current text color. */
+        public int fill(int base, boolean selected) {
             int rgb = color == 0 ? base : color;
-            int bg = mix(rgb, 0, dim, 100);
-            if (selected && color != 0) bg = mix(bg, foreground, 14, 100);
-            double text = luminance(foreground) + 0.05;
-            boolean light = text > 0.225;
-            if (!readable(bg, text, light)) {
-                int end = light ? 0 : 0xffffff;
-                int low = 0, high = 255;
-                while (low < high) {
-                    int mid = (low + high) >>> 1;
-                    if (readable(mix(bg, end, mid, 255), text, light)) high = mid;
-                    else low = mid + 1;
-                }
-                bg = mix(bg, end, low, 255);
-            }
+            if (dim == 0 && (!selected || color == 0)) return rgb;
+            int bg = mix(rgb, dim < 0 ? 0xffffff : 0, Math.abs(dim), 100);
+            if (selected && color != 0) bg = mix(bg, luminance(bg) > 0.179 ? 0 : 0xffffff, 12, 100);
             return (rgb & 0xff000000) | bg;
+        }
+
+        public boolean usesThemeText() {
+            return text == TEXT_THEME || (text == TEXT_AUTO && color == 0 && dim == 0);
+        }
+
+        /** Opacity affects only the bubble. Even at 20%, text, links and timestamps keep their ink. */
+        public int foreground(int base, int original, boolean secondary, boolean link) {
+            if (usesThemeText()) return original;
+            int bg = fill(base, false);
+            double fill = luminance(bg) + .05;
+            boolean light = text == TEXT_LIGHT || (text == TEXT_AUTO && fill < .22913);
+            if (text == TEXT_AUTO && readable(original, fill, light)) return original;
+            int ink = light ? 0xffffffff : 0xff121418;
+            if (link) {
+                int accent = light ? 0xffa7d9ff : 0xff004a94;
+                if (text != TEXT_AUTO || readable(accent, fill, light)) return accent;
+            } else if (secondary) {
+                int muted = 0xff000000 | mix(ink, bg, 24, 100);
+                if (text != TEXT_AUTO || readable(muted, fill, light)) return muted;
+            }
+            if (text == TEXT_AUTO && !readable(ink, fill, light)) {
+                return light ? 0xffffffff : 0xff000000;
+            }
+            return ink;
         }
     }
 
@@ -69,8 +95,8 @@ public record MessagePalette(boolean enabled, boolean otherThemes, Bubble incomi
         return result;
     }
 
-    private static boolean readable(int bg, double text, boolean light) {
-        double fill = luminance(bg) + 0.05;
+    private static boolean readable(int color, double fill, boolean light) {
+        double text = luminance(color) + 0.05;
         return light ? text >= 4.5 * fill : fill >= 4.5 * text;
     }
 
@@ -90,23 +116,21 @@ public record MessagePalette(boolean enabled, boolean otherThemes, Bubble incomi
     /** Per-drawable memoization. Theme transitions can change individual gradient stops. */
     public static final class FillCache {
         private Bubble style;
-        private int foreground;
         private boolean selected;
         private int valid;
         private final int[] inputs = new int[4];
         private final int[] outputs = new int[4];
 
-        public int resolve(Bubble bubble, int index, int color, int text, boolean highlight) {
-            if (style != bubble || foreground != text || selected != highlight) {
+        public int resolve(Bubble bubble, int index, int color, boolean highlight) {
+            if (style != bubble || selected != highlight) {
                 style = bubble;
-                foreground = text;
                 selected = highlight;
                 valid = 0;
             }
             int flag = 1 << index;
             if ((valid & flag) == 0 || inputs[index] != color) {
                 inputs[index] = color;
-                outputs[index] = bubble.fill(color, text, highlight);
+                outputs[index] = bubble.fill(color, highlight);
                 valid |= flag;
             }
             return outputs[index];

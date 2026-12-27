@@ -57,7 +57,7 @@ public final class ChatAppearance {
     private static Bubble read(SharedPreferences p, String prefix) {
         Bubble base = MessagePalette.DEFAULT_BUBBLE;
         return new Bubble(p.getInt(prefix + "color", 0), p.getInt(prefix + "opacity", base.opacity()),
-                p.getInt(prefix + "dim", base.dim()));
+                p.getInt(prefix + "dim", base.dim()), p.getInt(prefix + "text", base.text()));
     }
 
     public static synchronized void save(MessagePalette value) {
@@ -73,6 +73,6 @@ public final class ChatAppearance {
 
     private static void write(SharedPreferences.Editor editor, String prefix, Bubble value) {
         editor.putInt(prefix + "color", value.color()).putInt(prefix + "opacity", value.opacity())
-                .putInt(prefix + "dim", value.dim());
+                .putInt(prefix + "dim", value.dim()).putInt(prefix + "text", value.text());
     }
 }

@@ -31,6 +31,8 @@ import static org.telegram.messenger.MessageObject.replaceWithLink;
 
 import app.heartgram.Haptics;
 
+import app.heartgram.settings.BubbleColors;
+
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
@@ -25478,12 +25480,16 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public int getThemedColor(int key) {
-        return Theme.getColor(key, resourcesProvider);
+        int color = Theme.getColor(key, resourcesProvider);
+        return resourcesProvider instanceof BubbleColors.Source source
+                ? source.bubbleColors().color(key, color) : color;
     }
 
     Drawable getThemedDrawable(String key) {
         Drawable drawable = resourcesProvider != null ? resourcesProvider.getDrawable(key) : null;
-        return drawable != null ? drawable : Theme.getThemeDrawable(key);
+        if (drawable == null) drawable = Theme.getThemeDrawable(key);
+        return resourcesProvider instanceof BubbleColors.Source source
+                ? source.bubbleColors().check(key, drawable) : drawable;
     }
 
     public Paint getThemedPaint(String paintKey) {

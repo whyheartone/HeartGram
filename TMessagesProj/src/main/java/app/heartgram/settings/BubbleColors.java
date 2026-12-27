@@ -1,0 +1,121 @@
+package app.heartgram.settings;
+
+import static org.telegram.ui.ActionBar.Theme.*;
+
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
+import android.graphics.drawable.Drawable;
+
+import org.telegram.ui.ActionBar.Theme;
+
+import app.heartgram.settings.MessagePalette.Bubble;
+
+/** Adjust only the contents of a chat bubble. No mutation of the global theme or shared checkmarks. */
+public final class BubbleColors {
+    public interface Source extends Theme.ResourcesProvider {
+        BubbleColors bubbleColors();
+    }
+
+    private static final int BODY = 1, DETAIL = 2, LINK = 3;
+    private static final byte[] roles = new byte[Theme.colorsCount];
+
+    static {
+        role(BODY, key_chat_messageTextIn, key_chat_messageTextOut);
+        role(BODY, key_chat_inReplyMessageText, key_chat_outReplyMessageText);
+        role(BODY, key_chat_inFileNameText, key_chat_outFileNameText);
+        role(BODY, key_chat_inAudioTitleText, key_chat_outAudioTitleText);
+        role(BODY, key_chat_inContactNameText, key_chat_outContactNameText);
+        role(LINK, key_chat_messageLinkIn, key_chat_messageLinkOut);
+        role(LINK, key_chat_inReplyNameText, key_chat_outReplyNameText);
+        role(LINK, key_chat_inForwardedNameText, key_chat_outForwardedNameText);
+        role(LINK, key_chat_inViaBotNameText, key_chat_outViaBotNameText);
+        role(LINK, key_chat_inSiteNameText, key_chat_outSiteNameText);
+        role(DETAIL, key_chat_inTimeText, key_chat_outTimeText);
+        role(DETAIL, key_chat_inTimeSelectedText, key_chat_outTimeSelectedText);
+        role(DETAIL, key_chat_inReplyMediaMessageText, key_chat_outReplyMediaMessageText);
+        role(DETAIL, key_chat_inReplyMediaMessageSelectedText, key_chat_outReplyMediaMessageSelectedText);
+        role(DETAIL, key_chat_inAudioPerformerText, key_chat_outAudioPerformerText);
+        role(DETAIL, key_chat_inAudioPerformerSelectedText, key_chat_outAudioPerformerSelectedText);
+        role(DETAIL, key_chat_inAudioDurationText, key_chat_outAudioDurationText);
+        role(DETAIL, key_chat_inAudioDurationSelectedText, key_chat_outAudioDurationSelectedText);
+        role(DETAIL, key_chat_inFileInfoText, key_chat_outFileInfoText);
+        role(DETAIL, key_chat_inFileInfoSelectedText, key_chat_outFileInfoSelectedText);
+        role(DETAIL, key_chat_inContactPhoneText, key_chat_outContactPhoneText);
+        role(DETAIL, key_chat_inContactPhoneSelectedText, key_chat_outContactPhoneSelectedText);
+        roles[key_chat_outSentCheck] = roles[key_chat_outSentCheckSelected] =
+                roles[key_chat_outSentCheckRead] = roles[key_chat_outSentCheckReadSelected] = -DETAIL;
+    }
+
+    private static void role(int type, int incoming, int outgoing) {
+        roles[incoming] = (byte) type;
+        roles[outgoing] = (byte) -type;
+    }
+
+    private final Theme.ResourcesProvider provider;
+    private MessagePalette draft;
+
+    public BubbleColors(Theme.ResourcesProvider provider) {
+        this.provider = provider;
+    }
+
+    void preview(MessagePalette value) {
+        draft = value;
+    }
+
+    private Bubble style(boolean out) {
+        MessagePalette value = draft != null ? draft : ChatAppearance.get();
+        if (!value.enabled() || provider.isCompactMode()) return null;
+        return value.bubble(out, provider.isMonet());
+    }
+
+    public int color(int key, int original) {
+        if (key < 0 || key >= roles.length || roles[key] == 0) return original;
+        boolean out = roles[key] < 0;
+        Bubble bubble = style(out);
+        if (bubble == null || bubble.usesThemeText()) return original;
+        int role = Math.abs(roles[key]);
+        int base = bubble.color() != 0 ? bubble.color() : provider.getColor(out ? key_chat_outBubble : key_chat_inBubble);
+        return bubble.foreground(base, original, role == DETAIL, role == LINK);
+    }
+
+    private static final class Check {
+        Drawable original, tinted;
+        int color;
+    }
+    private final Check[] checks = new Check[6];
+
+    public Drawable check(String key, Drawable original) {
+        if (original == null) return null;
+        int index = switch (key) {
+            case key_drawable_msgOutCheck -> 0;
+            case key_drawable_msgOutCheckSelected -> 1;
+            case key_drawable_msgOutCheckRead -> 2;
+            case key_drawable_msgOutCheckReadSelected -> 3;
+            case key_drawable_msgOutHalfCheck -> 4;
+            case key_drawable_msgOutHalfCheckSelected -> 5;
+            default -> -1;
+        };
+        if (index < 0) return original;
+        Bubble bubble = style(true);
+        if (bubble == null || bubble.usesThemeText()) return original;
+        int colorKey = index == 0 ? key_chat_outSentCheck : index == 1 ? key_chat_outSentCheckSelected
+                : index % 2 == 0 ? key_chat_outSentCheckRead : key_chat_outSentCheckReadSelected;
+        int before = provider.getColor(colorKey);
+        int color = color(colorKey, before);
+        if (color == before) return original;
+        Check check = checks[index];
+        if (check == null) checks[index] = check = new Check();
+        if (check.original != original) {
+            Drawable.ConstantState state = original.getConstantState();
+            if (state == null) return original;
+            check.original = original;
+            check.tinted = state.newDrawable().mutate();
+            check.color = 0;
+        }
+        if (check.color != color) {
+            check.tinted.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+            check.color = color;
+        }
+        return check.tinted;
+    }
+}

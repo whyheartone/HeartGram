@@ -213,6 +213,9 @@ public class ColorPicker extends FrameLayout implements Theme.Colorable {
         colorEditText = new EditTextBoldCursor[2];
 
         setWillNotDraw(false);
+        // Keep the focus on the picker itself until a tap on the editable value.
+        setFocusableInTouchMode(true);
+        setDescendantFocusability(FOCUS_BEFORE_DESCENDANTS);
 
         circleDrawable = context.getResources().getDrawable(R.drawable.knob_shadow).mutate();
 
@@ -230,21 +233,29 @@ public class ColorPicker extends FrameLayout implements Theme.Colorable {
             private Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
             @Override
+            protected void onLayout(boolean changed, int l, int t, int r, int b) {
+                super.onLayout(changed, l, t, r, b);
+                positionHex();
+            }
+
+            @Override
             protected void onDraw(Canvas canvas) {
                 paint.setColor(getThemedColor(Theme.key_dialogBackgroundGray));
-                int left = colorEditText[0].getLeft() - AndroidUtilities.dp(13);
-                int width = (int) (AndroidUtilities.dp(91) + (clearButton.getVisibility() == VISIBLE ? AndroidUtilities.dp(25) * clearButton.getAlpha() : 0));
-                rect.set(left, AndroidUtilities.dp(5), left + width, AndroidUtilities.dp(5 + 32));
+                float width = AndroidUtilities.dp(91) + (clearButton.getVisibility() == VISIBLE ? AndroidUtilities.dp(25) * clearButton.getAlpha() : 0);
+                float mid = getHeight() * .5f;
+                rect.set(0, mid - AndroidUtilities.dp(16), width, mid + AndroidUtilities.dp(16));
                 canvas.drawRoundRect(rect, AndroidUtilities.dp(16), AndroidUtilities.dp(16), paint);
             }
         };
         linearLayout.setOrientation(LinearLayout.HORIZONTAL);
-        addView(linearLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 54, Gravity.LEFT | Gravity.TOP, 27, -6, 17, 0));
+        linearLayout.setLayoutDirection(LAYOUT_DIRECTION_LTR);
+        linearLayout.setBaselineAligned(false);
+        addView(linearLayout, LayoutHelper.createFrame(116, 44, Gravity.LEFT | Gravity.TOP, 14, 0, 0, 0));
         linearLayout.setWillNotDraw(false);
 
         radioContainer = new FrameLayout(context);
         radioContainer.setClipChildren(false);
-        addView(radioContainer, LayoutHelper.createFrame(174, 30, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 72, 1, 0, 0));
+        addView(radioContainer, LayoutHelper.createFrame(174, 30, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 72, 7, 0, 0));
 
         for (int a = 0; a < 4; a++) {
             radioButton[a] = new RadioButton(context);
@@ -276,20 +287,17 @@ public class ColorPicker extends FrameLayout implements Theme.Colorable {
                             return false;
                         }
                         if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                            if (colorEditText[num + 1].isFocused()) {
-                                AndroidUtilities.showKeyboard(colorEditText[num + 1]);
-                            } else {
-                                colorEditText[num + 1].requestFocus();
-                            }
+                            colorEditText[num + 1].requestFocus();
+                            AndroidUtilities.showKeyboard(colorEditText[num + 1]);
                         }
-                        return false;
+                        return true;
                     }
                 };
                 colorEditText[a].setBackgroundDrawable(null);
                 colorEditText[a].setText("#");
-                colorEditText[a].setEnabled(false);
+                colorEditText[a].setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
                 colorEditText[a].setFocusable(false);
-                colorEditText[a].setPadding(0, AndroidUtilities.dp(5), 0, AndroidUtilities.dp(16));
+                colorEditText[a].setPadding(0, 0, 0, 0);
                 linearLayout.addView(colorEditText[a], LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, 0, 0, 0, 0));
             } else {
                 colorEditText[a] = new EditTextBoldCursor(context) {
@@ -298,10 +306,8 @@ public class ColorPicker extends FrameLayout implements Theme.Colorable {
                         if (getAlpha() != 1.0f) {
                             return false;
                         }
-                        if (!isFocused()) {
-                            requestFocus();
-                            return false;
-                        } else {
+                        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                            if (!isFocused()) requestFocus();
                             AndroidUtilities.showKeyboard(this);
                         }
                         return super.onTouchEvent(event);
@@ -321,10 +327,14 @@ public class ColorPicker extends FrameLayout implements Theme.Colorable {
                     }
                 };
                 colorEditText[a].setBackgroundDrawable(null);
-                colorEditText[a].setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
+                colorEditText[a].setFilters(new InputFilter[]{(src, start, end, dest, dstart, dend) -> {
+                    // Strip a pasted # before enforcing six characters, otherwise the final digit is lost.
+                    if (end > start && src.charAt(start) == '#') return src.subSequence(start + 1, end);
+                    return null;
+                }, new InputFilter.LengthFilter(6)});
                 colorEditText[a].setHint("8BC6ED");
-                colorEditText[a].setPadding(0, AndroidUtilities.dp(5), 0, AndroidUtilities.dp(16));
-                linearLayout.addView(colorEditText[a], LayoutHelper.createLinear(71, LayoutHelper.MATCH_PARENT, 0, 0, 0, 0));
+                colorEditText[a].setPadding(0, 0, 0, 0);
+                linearLayout.addView(colorEditText[a], LayoutHelper.createLinear(82, LayoutHelper.MATCH_PARENT, 0, 0, 0, 0));
                 colorEditText[a].addTextChangedListener(new TextWatcher() {
                     @Override
                     public void beforeTextChanged(CharSequence charSequence, int i, int i2, int i3) {
@@ -338,6 +348,7 @@ public class ColorPicker extends FrameLayout implements Theme.Colorable {
 
                     @Override
                     public void afterTextChanged(Editable editable) {
+                        positionHex();
                         if (ignoreTextChange) {
                             return;
                         }
@@ -369,7 +380,7 @@ public class ColorPicker extends FrameLayout implements Theme.Colorable {
                 });
                 colorEditText[a].setOnEditorActionListener((textView, i, keyEvent) -> {
                     if (i == EditorInfo.IME_ACTION_DONE) {
-                        AndroidUtilities.hideKeyboard(textView);
+                        hideKeyboard();
                         return true;
                     }
                     return false;
@@ -381,17 +392,15 @@ public class ColorPicker extends FrameLayout implements Theme.Colorable {
             colorEditText[a].setCursorColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText)); // re-applied in updateColors()
             colorEditText[a].setCursorSize(AndroidUtilities.dp(18));
             colorEditText[a].setCursorWidth(1.5f);
+            colorEditText[a].setIncludeFontPadding(false);
+            colorEditText[a].setTextDirection(TEXT_DIRECTION_LTR);
             colorEditText[a].setSingleLine(true);
             colorEditText[a].setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
             colorEditText[a].setHeaderHintColor(getThemedColor(Theme.key_windowBackgroundWhiteBlueHeader)); // re-applied in updateColors()
-            colorEditText[a].setTransformHintToHeader(true);
-            colorEditText[a].setInputType(EditorInfo.TYPE_TEXT_VARIATION_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            colorEditText[a].setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            colorEditText[a].setTypeface(AndroidUtilities.regular());
             colorEditText[a].setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-            if (a == 1) {
-                colorEditText[a].requestFocus();
-            } else if (a == 2 || a == 3) {
-                colorEditText[a].setVisibility(GONE);
-            }
+            if (a == 0) colorEditText[a].setFocusable(false);
         }
 
         addButton = new ImageView(getContext());
@@ -480,7 +489,7 @@ public class ColorPicker extends FrameLayout implements Theme.Colorable {
             colorsAnimator.start();
         });
         addButton.setContentDescription(LocaleController.getString(R.string.Add));
-        addView(addButton, LayoutHelper.createFrame(30, 30, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 36, 1, 0, 0));
+        addView(addButton, LayoutHelper.createFrame(30, 30, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 36, 7, 0, 0));
 
         clearButton = new ImageView(getContext()) {
             @Override
@@ -568,7 +577,7 @@ public class ColorPicker extends FrameLayout implements Theme.Colorable {
             colorsAnimator.start();
         });
         clearButton.setContentDescription(LocaleController.getString(R.string.ClearButton));
-        addView(clearButton, LayoutHelper.createFrame(30, 30, Gravity.TOP | Gravity.LEFT, 97, 1, 0, 0));
+        addView(clearButton, LayoutHelper.createFrame(30, 30, Gravity.TOP | Gravity.LEFT, 97, 7, 0, 0));
 
         resetButton = new TextView(context);
         resetButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
@@ -576,7 +585,7 @@ public class ColorPicker extends FrameLayout implements Theme.Colorable {
         resetButton.setGravity(Gravity.CENTER);
         resetButton.setPadding(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(4), 0);
         ThemeBind.textColor(resetButton, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
-        addView(resetButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 36, Gravity.TOP | Gravity.RIGHT, 0, 3, 14, 0));
+        addView(resetButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 36, Gravity.TOP | Gravity.RIGHT, 0, 4, 14, 0));
         resetButton.setOnClickListener(v -> {
             /*if (resetButton.getAlpha() != 1.0f) { TODO
                 return;
@@ -606,10 +615,21 @@ public class ColorPicker extends FrameLayout implements Theme.Colorable {
             menuItem.setAdditionalYOffset(AndroidUtilities.dp(72));
             menuItem.setTranslationX(AndroidUtilities.dp(6));
             ThemeBind.selectorBackground(menuItem, Theme.createSelectorDrawable(getThemedColor(Theme.key_dialogButtonSelector), 1), null, ThemeBind.of(Theme.key_dialogButtonSelector), resourcesProvider);
-            addView(menuItem, LayoutHelper.createFrame(30, 30, Gravity.TOP | Gravity.RIGHT, 0, 2, 10, 0));
+            addView(menuItem, LayoutHelper.createFrame(30, 30, Gravity.TOP | Gravity.RIGHT, 0, 7, 10, 0));
             menuItem.setOnClickListener(v -> menuItem.toggleSubMenu());
         }
         updateColorsPosition(null, 0, false, getMeasuredWidth());
+    }
+
+    private void positionHex() {
+        // Treat the prefix and the digits as one LTR unit. Translating the two controls avoids
+        // asking the whole editor to lay out again on every movement of the wheel.
+        EditTextBoldCursor hex = colorEditText[1];
+        CharSequence value = hex.length() == 0 ? hex.getHint() : hex.getText();
+        float digits = hex.getPaint().measureText(value, 0, value.length());
+        float x = Math.max(0, (AndroidUtilities.dp(91) - colorEditText[0].getMeasuredWidth() - digits) / 2f);
+        colorEditText[0].setTranslationX(x);
+        hex.setTranslationX(x);
     }
 
     private int getThemedColor(int key) {
@@ -628,11 +648,14 @@ public class ColorPicker extends FrameLayout implements Theme.Colorable {
         int visibleX = count * AndroidUtilities.dp(30) + (count - 1) * AndroidUtilities.dp(13);
         int left = radioContainer.getLeft() + visibleX;
         int w = width - AndroidUtilities.dp(currentResetType == 1 ? 50 : 0);
-        float tr;
-        if (left > w) {
-            tr = left - w;
+        float tr = Math.max(0, left - w);
+        if (maxColorsCount == 1 && currentResetType == -1) {
+            // With a single color the HEX chip and its swatch form one centered control.
+            int start = Math.max(0, (width - AndroidUtilities.dp(133)) / 2);
+            linearLayout.setTranslationX(start - linearLayout.getLeft());
+            tr = radioContainer.getLeft() - start - AndroidUtilities.dp(103);
         } else {
-            tr = 0;
+            linearLayout.setTranslationX(0);
         }
         if (animators != null) {
             animators.add(ObjectAnimator.ofFloat(radioContainer, View.TRANSLATION_X, -tr));
@@ -690,6 +713,7 @@ public class ColorPicker extends FrameLayout implements Theme.Colorable {
 
     public void hideKeyboard() {
         AndroidUtilities.hideKeyboard(colorEditText[1]);
+        if (colorEditText[1].isFocused()) requestFocus();
     }
 
     private int getIndex(int num) {
@@ -781,7 +805,7 @@ public class ColorPicker extends FrameLayout implements Theme.Colorable {
 
     @Override
     protected void onSizeChanged(int width, int height, int oldw, int oldh) {
-        if (colorWheelWidth != width) {
+        if (width > 0 && colorWheelWidth != width) {
             colorWheelWidth = width;
             colorWheelBitmap = createColorWheelBitmap(colorWheelWidth, AndroidUtilities.dp(180));
             colorGradient = null;
@@ -860,6 +884,7 @@ public class ColorPicker extends FrameLayout implements Theme.Colorable {
                     invalidate();
                 }
                 return true;
+            case MotionEvent.ACTION_CANCEL:
             case MotionEvent.ACTION_UP:
                 colorPressed = false;
                 circlePressed = false;

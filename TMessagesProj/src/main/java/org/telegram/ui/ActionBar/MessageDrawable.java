@@ -61,8 +61,7 @@ public class MessageDrawable extends Drawable {
 
     private int fill(MessagePalette.Bubble style, int index, int color) {
         if (fillCache == null) fillCache = new MessagePalette.FillCache();
-        int text = getColor(isOut ? Theme.key_chat_messageTextOut : Theme.key_chat_messageTextIn);
-        return fillCache.resolve(style, index, color, text, isSelected);
+        return fillCache.resolve(style, index, color, isSelected);
     }
 
     private Shader gradientShader;

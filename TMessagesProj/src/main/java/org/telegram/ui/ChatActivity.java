@@ -30,6 +30,7 @@ import app.exteraless.chats.ChatsConfig;
 import app.exteraless.components.ActionRow;
 import app.exteraless.components.MessageDetailsPopupWrapper;
 import app.exteraless.appearance.GlassMenuHelper;
+import app.heartgram.settings.BubbleColors;
 import app.heartgram.settings.MessageMenuStyle;
 
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
@@ -49193,7 +49194,13 @@ public class ChatActivity extends BaseFragment implements
 
     public Runnable onThemeChange;
 
-    public class ThemeDelegate implements Theme.ResourcesProvider, ChatActionCell.ThemeDelegate, MessagePreviewView.ResourcesDelegate {
+    public class ThemeDelegate implements BubbleColors.Source, ChatActionCell.ThemeDelegate, MessagePreviewView.ResourcesDelegate {
+        private final BubbleColors localBubbles = new BubbleColors(this);
+
+        @Override public BubbleColors bubbleColors() {
+            return localBubbles;
+        }
+
 
         private final HashMap<String, Drawable> currentDrawables = new HashMap<>();
         private final HashMap<String, Paint> currentPaints = new HashMap<>();

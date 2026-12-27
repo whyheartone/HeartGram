@@ -6,7 +6,9 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -32,6 +34,8 @@ import java.util.ArrayList;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
+import app.exteraless.appearance.GlassMenuHelper;
+import app.heartgram.Haptics;
 import app.heartgram.settings.MessagePalette.Bubble;
 
 /** Local draft only. Neither dragging a slider nor comparing the samples changes an open chat. */
@@ -44,7 +48,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     private boolean enabled = original.enabled(), allThemes = original.otherThemes();
     private int dim = original.wallpaperDim(), tint = original.wallpaperTint();
     private boolean blur = original.wallpaperBlur();
-    private int tab;
+    private int tab, lastColorDirection;
 
     private SectionsScrollView scroll;
     private LinearLayout body;
@@ -65,9 +69,17 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     }
 
     @Override protected boolean useSimpleActionBar() { return true; }
+    @Override public boolean isSupportEdgeToEdge() { return true; }
     @Override protected SectionsScrollView getScrollViewForSimpleGlass() { return scroll; }
 
+    @Override protected void onViewCreated(View view) {
+        super.onViewCreated(view);
+        // Shared glass normally draws the list under the toolbar. Here the preview is pinned.
+        scroll.setClipToPadding(true);
+    }
+
     @Override public View createView(Context context) {
+        setHasOwnBackground(true);
         simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
         simpleActionBar.setTitle(getString(R.string.HGMessageBackgrounds));
         simpleActionBar.createMenu().addItem(1, R.drawable.ic_ab_done).setContentDescription(getString(R.string.Done));
@@ -79,7 +91,15 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         });
 
         body = column(context);
-        scroll = new SectionsScrollView(context, body, getResourceProvider());
+        scroll = new SectionsScrollView(context, body, getResourceProvider()) {
+            @Override public void capture(Canvas canvas, RectF position) {
+                if (position.bottom <= getPaddingTop()) return;
+                int save = canvas.save();
+                canvas.clipRect(0, getPaddingTop(), getWidth(), getHeight());
+                super.capture(canvas, position);
+                canvas.restoreToCount(save);
+            }
+        };
         body.setPadding(dp(12), dp(6), dp(12), dp(20));
         scroll.setDrawBackground(false);
         scroll.setVerticalScrollBarEnabled(false);
@@ -87,10 +107,12 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         scroll.addView(body);
 
         LinearLayout panel = column(context);
+        panel.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
         panel.setPadding(dp(12), dp(4), dp(12), dp(6));
         preview = new MessageBackgroundPreview(context, getResourceProvider(), original);
-        panel.addView(preview, MATCH_PARENT, dp(144));
+        panel.addView(preview, MATCH_PARENT, dp(120));
         LinearLayout strip = new LinearLayout(context);
+        strip.setBaselineAligned(false);
         strip.setPadding(dp(3), dp(3), dp(3), dp(3));
         strip.setBackground(Theme.createRoundRectDrawable(dp(22), getThemedColor(Theme.key_windowBackgroundWhite)));
         LinearLayout.LayoutParams stripParams = new LinearLayout.LayoutParams(MATCH_PARENT, dp(46));
@@ -104,10 +126,11 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
             label.setEllipsize(TextUtils.TruncateAt.END);
             label.setOnClickListener(v -> {
                 if (tab == index) return;
+                Haptics.tap(v, Haptics.Action.TAB);
                 tab = index;
                 rebuild();
             });
-            strip.addView(label, new LinearLayout.LayoutParams(0, MATCH_PARENT, i == WALLPAPER ? 0.74f : 1f));
+            strip.addView(label, new LinearLayout.LayoutParams(0, MATCH_PARENT, i == WALLPAPER ? 0.82f : 1f));
         }
 
         // Let simple glass own the safe insets. Moving the viewport preserves the ScrollView's
@@ -115,12 +138,21 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         FrameLayout viewport = new FrameLayout(context);
         viewport.addView(scroll, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
         FrameLayout root = new FrameLayout(context) {
+            private final Rect visibleControls = new Rect();
+            @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+                super.onLayout(changed, l, t, r, b);
+                // Also clip stretching overscroll, which can run outside the ScrollView's own canvas.
+                int top = Math.max(0, scroll.getTop() + scroll.getPaddingTop());
+                visibleControls.set(0, top, viewport.getWidth(), Math.max(top, viewport.getHeight()));
+                viewport.setClipBounds(visibleControls);
+            }
+
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int w = MeasureSpec.getSize(widthSpec), h = MeasureSpec.getSize(heightSpec);
                 int top = scroll.getPaddingTop() + ((LayoutParams) scroll.getLayoutParams()).topMargin;
                 boolean side = w >= dp(560) && w > h && h >= top + dp(218);
                 int panelWidth = side ? Math.max(dp(262), w * 43 / 100) : w;
-                boolean compact = !side && h - top < dp(392);
+                boolean compact = !side && h - top < dp(360);
                 preview.setVisibility(compact ? GONE : VISIBLE);
                 LayoutParams header = (LayoutParams) panel.getLayoutParams();
                 header.topMargin = top;
@@ -142,7 +174,15 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
 
     private void save() {
         MessagePalette value = draft();
-        if (!value.equals(original)) ChatAppearance.save(value);
+        if (!value.equals(original)) {
+            ChatAppearance.save(value);
+            int in = bubbles[0].color() == original.incoming().color() ? 0 : bubbles[0].color();
+            int out = bubbles[1].color() == original.outgoing().color() ? 0 : bubbles[1].color();
+            if (in != 0 || out != 0) {
+                if (lastColorDirection == 1) ChatColorOptions.remember(out, in);
+                else ChatColorOptions.remember(in, out);
+            }
+        }
         finishFragment();
     }
 
@@ -207,6 +247,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
 
     private void change(int direction, Bubble value) {
         if (value.equals(bubbles[direction])) return;
+        if (value.color() != bubbles[direction].color()) lastColorDirection = direction;
         bubbles[direction] = value;
         enableBubbles();
         refresh();
@@ -225,43 +266,99 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
 
         Bubble initial = bubbles[direction];
         LinearLayout sliders = card();
-        slider(sliders, R.string.HGBubbleOpacity, initial.opacity(), 20, 100, value -> {
-            Bubble old = bubbles[direction];
-            change(direction, new Bubble(old.color(), value, old.dim()));
-        });
-        slider(sliders, R.string.HGBubbleDim, initial.dim(), 0, 100, value -> {
-            Bubble old = bubbles[direction];
-            change(direction, new Bubble(old.color(), old.opacity(), value));
-        });
+        slider(sliders, R.string.HGBubbleOpacity, initial.opacity(), 20, 100,
+                value -> change(direction, bubbles[direction].withOpacity(value)));
+        slider(sliders, R.string.HGBubbleDim, -initial.dim(), -100, 100,
+                value -> change(direction, bubbles[direction].withBrightness(value)));
+
+        String[] inks = {getString(R.string.HGColorAuto), getString(R.string.HGBubbleTheme),
+                getString(R.string.HGColorLight), getString(R.string.HGColorDark)};
+        TextView ink = valueRow(sliders, R.string.HGColorText);
+        ink.setText(inks[initial.text()]);
+        View foreground = (View) ink.getParent();
+        foreground.setOnClickListener(v -> GlassMenuHelper.showChoices(this, v, getBaseSimpleGlass().menuFactory,
+                inks, bubbles[direction].text(), index -> {
+                    ink.setText(inks[index]);
+                    change(direction, bubbles[direction].withText(index));
+                }));
 
         LinearLayout colors = card();
         int themeColor = getThemedColor(direction == 1 ? Theme.key_chat_outBubble : Theme.key_chat_inBubble);
-        LinearLayout title = row(colors);
-        title.addView(text(R.string.HGBubbleColor, 16, Theme.key_windowBackgroundWhiteBlackText),
-                new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
-        TextView useTheme = text(R.string.HGBubbleTheme, 15, Theme.key_windowBackgroundWhiteBlueText4);
-        useTheme.setGravity(Gravity.CENTER);
-        useTheme.setMinHeight(dp(46));
-        title.addView(useTheme);
-        ColorPicker picker = new ColorPicker(body.getContext(), false, (color, index, applyNow) -> {
-            if (index != 0) return;
-            Bubble old = bubbles[direction];
-            change(direction, new Bubble(color | 0xff000000, old.opacity(), old.dim()));
+        TextView useTheme = valueRow(colors, R.string.HGBubbleColor);
+        useTheme.setText(getString(R.string.HGBubbleTheme));
+        TextView hex = text(R.string.HGColorCustom, 15, Theme.key_windowBackgroundWhiteBlueText4);
+        hex.setText(ChatColorOptions.hex(initial.color() == 0 ? themeColor : initial.color()));
+        hex.setTextDirection(View.TEXT_DIRECTION_LTR);
+
+        ColorPicker[] custom = new ColorPicker[1];
+        ChatColorOptions swatches = new ChatColorOptions(body.getContext(), getResourceProvider(), color -> {
+            hex.setText(ChatColorOptions.hex(color));
+            if (custom[0] != null) {
+                custom[0].hideKeyboard();
+                custom[0].setColor(color, 0);
+            }
+            change(direction, bubbles[direction].withColor(color));
         });
-        picker.setColor(initial.color() == 0 ? themeColor : initial.color(), 0);
-        picker.setType(-1, true, 1, 1, false, 0, false);
-        colors.addView(picker, MATCH_PARENT, dp(298));
-        dragControls.add(picker);
-        useTheme.setOnClickListener(v -> {
-            Bubble old = bubbles[direction];
-            picker.setColor(themeColor, 0);
-            change(direction, new Bubble(0, old.opacity(), old.dim()));
+        swatches.setSelectedColor(initial.color());
+        colors.addView(swatches, MATCH_PARENT, WRAP_CONTENT);
+        ((View) useTheme.getParent()).setOnClickListener(v -> {
+            Haptics.tap(v, Haptics.Action.PICKER);
+            if (custom[0] != null) {
+                custom[0].hideKeyboard();
+                custom[0].setColor(themeColor, 0);
+            }
+            hex.setText(ChatColorOptions.hex(themeColor));
+            swatches.setSelectedColor(0);
+            change(direction, bubbles[direction].withColor(0));
+        });
+        LinearLayout button = row(colors);
+        button.setMinimumHeight(dp(48));
+        button.addView(text(R.string.HGColorCustom, 16, Theme.key_windowBackgroundWhiteBlackText),
+                new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
+        button.addView(hex);
+        button.setOnClickListener(v -> {
+            Haptics.tap(v, Haptics.Action.PICKER);
+            if (custom[0] == null) {
+                custom[0] = new ColorPicker(body.getContext(), false, (color, index, applyNow) -> {
+                    if (index != 0) return;
+                    int rgb = color | 0xff000000;
+                    hex.setText(ChatColorOptions.hex(rgb));
+                    swatches.setSelectedColor(rgb);
+                    change(direction, bubbles[direction].withColor(rgb));
+                });
+                int rgb = bubbles[direction].color();
+                custom[0].setColor(rgb == 0 ? themeColor : rgb, 0);
+                custom[0].setType(-1, true, 1, 1, false, 0, false);
+                colors.addView(custom[0], MATCH_PARENT, dp(298));
+                dragControls.add(custom[0]);
+            } else if (custom[0].getVisibility() == View.VISIBLE) {
+                custom[0].hideKeyboard();
+                custom[0].setVisibility(View.GONE);
+                return;
+            } else {
+                custom[0].setVisibility(View.VISIBLE);
+            }
+            colors.post(() -> {
+                if (colors.getParent() == body) scroll.smoothScrollTo(0, colors.getTop() + button.getTop());
+            });
         });
         hint(R.string.HGBubbleHint);
         reset(R.string.HGBubbleReset, () -> {
             enabled = allThemes = false;
             bubbles[0] = bubbles[1] = MessagePalette.DEFAULT_BUBBLE;
         });
+    }
+
+    private TextView valueRow(LinearLayout parent, int label) {
+        LinearLayout row = row(parent);
+        row.setMinimumHeight(dp(48));
+        row.addView(text(label, 16, Theme.key_windowBackgroundWhiteBlackText),
+                new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
+        TextView value = text(label, 15, Theme.key_windowBackgroundWhiteBlueText4);
+        value.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        value.setPaddingRelative(dp(8), 0, 0, 0);
+        row.addView(value);
+        return value;
     }
 
     private void buildWallpaper() {
@@ -286,6 +383,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         cell.setTextAndCheck(getString(label), value, divider);
         cell.setOnClickListener(v -> {
             cell.setChecked(!cell.isChecked());
+            Haptics.toggle(cell, cell.isChecked());
             change.accept(cell.isChecked());
             refresh();
         });
@@ -299,7 +397,8 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         title.addView(text(label, 16, Theme.key_windowBackgroundWhiteBlackText),
                 new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
         TextView amount = text(label, 15, Theme.key_windowBackgroundWhiteBlueText4);
-        amount.setText(current + "%");
+        amount.setTextDirection(View.TEXT_DIRECTION_LTR);
+        amount.setText((min < 0 && current > 0 ? "+" : "") + current + "%");
         amount.setPadding(dp(10), 0, 0, 0);
         title.addView(amount);
 
@@ -317,7 +416,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
                 if (stop) slider.setProgress((float) (value - min) / (max - min));
                 if (last == value) return;
                 last = value;
-                amount.setText(value + "%");
+                amount.setText((min < 0 && value > 0 ? "+" : "") + value + "%");
                 change.accept(value);
                 if (tab == WALLPAPER) refresh();
             }
@@ -372,6 +471,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
 
     private static LinearLayout row(LinearLayout parent) {
         LinearLayout row = new LinearLayout(parent.getContext());
+        row.setBaselineAligned(false);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(16), 0, dp(16), 0);
         parent.addView(row, MATCH_PARENT, WRAP_CONTENT);

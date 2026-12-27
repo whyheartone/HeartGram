@@ -27,7 +27,7 @@ def test_tools_match_portable_schema_and_search():
                 "haptic_group_navigation", "haptic_group_chat", "haptic_group_media", "haptic_group_player", "haptic_group_controls"}
     assert keys | switches == set(re.findall(r'"(\w+)"', schema.split('BOOLEANS = Set.of(')[1]))
     for direction in ("in", "out"):
-        for suffix, bounds in {"opacity": (20, 100), "dim": (0, 100), "color": (-16777216, 0)}.items():
+        for suffix, bounds in {"opacity": (20, 100), "dim": (-100, 100), "text": (0, 3), "color": (-16777216, 0)}.items():
             assert f'integer("bubble_{direction}_{suffix}", {bounds[0]}, {bounds[1]})' in PREFS.read_text()
     assert 'integer("wallpaper_dim", 0, 100)' in PREFS.read_text()
     assert 'integer("wallpaper_tint", 0, 40)' in PREFS.read_text()

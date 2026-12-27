@@ -27,39 +27,54 @@ def test_theme_defaults_direction_opacity_contrast_and_overlay(tmp_path):
             public static void main(String[] args) {
                 var defaults = MessagePalette.DEFAULT;
                 check(defaults.bubble(true, true) == null && defaults.bubble(false, false) == null);
-                check(defaults.incoming().equals(new Bubble(0, 85, 25)) && defaults.overlay(-1) == 0);
+                check(defaults.incoming().equals(new Bubble(0, 85, 0)) && defaults.overlay(-1) == 0);
                 Bubble in = new Bubble(0, 65, 0), out = new Bubble(0x102030, 120, -5);
                 var monet = new MessagePalette(true, false, in, out, -20, 70, true);
                 check(monet.wallpaperDim() == 0 && monet.wallpaperTint() == 40);
                 check(monet.bubble(false, false) == null && monet.bubble(true, true) == out);
                 check(monet.bubble(false, true) == in);
-                check(in.fill(0x99445566, 0xff012345, false) == 0x99445566);
-                check(out.color() == 0xff102030 && out.opacity() == 100 && out.dim() == 0);
+                check(in.fill(0x99445566, false) == 0x99445566);
+                check(out.color() == 0xff102030 && out.opacity() == 100 && out.dim() == -5);
                 check(new Bubble(0, 0, 150).equals(new Bubble(0, 20, 100)));
                 check(new MessagePalette(true, true, in, out, 0, 0, false).bubble(false, false) == in);
-                check(new Bubble(0, 85, 25).fill(0xff204060, -1, false) == 0xff183048);
+                check(new Bubble(0, 85, 25).fill(0xff204060, false) == 0xff183048);
                 check(in.alpha(0) == 0 && in.alpha(255) == 166 && in.alpha(128) == 83);
                 check(wallpaper(100, 40).overlay(0xffcc0033) == 0xff000000);
                 check(wallpaper(0, 40).overlay(0xffcc0033) == 0x66cc0033);
                 check(wallpaper(50, 0).overlay(-1) == 0x80000000);
                 check(wallpaper(50, 40).overlay(0xff7000e0) == 0xb3200040);
+                var white = in.withColor(0xffffffff);
+                check(white.fill(0, false) == 0xffffffff && white.withOpacity(20).fill(0, false) == 0xffffffff);
+                check(white.foreground(0, -1, false, false) != -1);
+                check(white.withText(MessagePalette.TEXT_THEME).foreground(0, -1, false, false) == -1);
+                check(white.withText(MessagePalette.TEXT_LIGHT).foreground(0, 0xff123456, false, false) == -1);
+                check(white.withText(MessagePalette.TEXT_DARK).foreground(0, -1, false, false) == 0xff121418);
+                check(white.withBrightness(150).dim() == -100 && white.withBrightness(-150).dim() == 100);
+                check(white.withBrightness(-100).fill(0, false) == 0xff000000);
+                check(out.withBrightness(100).fill(0, false) == 0xffffffff);
+                check(out.withText(-5).text() == MessagePalette.TEXT_AUTO);
+                check(out.withText(3).withOpacity(45).withBrightness(50).withColor(0x887766)
+                        .equals(new Bubble(0xff887766,45,-50,MessagePalette.TEXT_DARK)));
                 var cache = new MessagePalette.FillCache();
                 var random = new java.util.Random(417);
                 for (int i = 0; i < 2048; ++i) {
                     int fg = random.nextInt() | 0xff000000;
                     int bg = random.nextInt() | 0xff000000;
-                    var bubble = i % 2 == 0 ? new Bubble(0, 100, 20) : new Bubble(bg, 60, i % 100);
+                    var bubble = i % 2 == 0 ? new Bubble(0, 100, 20) : new Bubble(bg, 60, i % 201 - 100);
                     for (int j = 0; j < 4; ++j) {
                         int color = random.nextInt() | 0xff000000;
-                        int resolved = cache.resolve(bubble, j, color, fg, i % 3 == 0);
+                        int resolved = cache.resolve(bubble, j, color, i % 3 == 0);
                         check((resolved >>> 24) == 255);
-                        check(resolved == bubble.fill(color, fg, i % 3 == 0));
-                        check(resolved == cache.resolve(bubble, j, color, fg, i % 3 == 0));
-                        double a = luma(resolved), b = luma(fg);
+                        check(resolved == bubble.fill(color, i % 3 == 0));
+                        check(resolved == cache.resolve(bubble, j, color, i % 3 == 0));
+                        int ink = bubble.foreground(color, fg, j == 1, j == 2);
+                        check(bubble.withOpacity(20).foreground(color, fg, j == 1, j == 2) == ink);
+                        check(bubble.withOpacity(100).foreground(color, fg, j == 1, j == 2) == ink);
+                        double a = luma(bubble.fill(color, false)), b = luma(ink);
                         check(Math.max(a, b) / Math.min(a, b) >= 4.5 - 1e-10);
                     }
                 }
-                check(cache.resolve(out, 1, 0xff000000, -1, true) != cache.resolve(out, 1, 0xff000000, -1, false));
+                check(cache.resolve(out, 1, 0xff000000, true) != cache.resolve(out, 1, 0xff000000, false));
             }
         }
     """, "app.heartgram.settings.PaletteCheck")
@@ -126,8 +141,8 @@ def test_save_and_backup_restore_refresh_the_cached_palette(tmp_path):
             public static void main(String[] args) {
                 if (ChatAppearance.get() != MessagePalette.DEFAULT) throw new AssertionError();
                 ApplicationLoader.applicationContext = new Object();
-                var value = new MessagePalette(true,true,new Bubble(-1,40,65),
-                        new Bubble(0xffe05566,75,15),20,25,true);
+                var value = new MessagePalette(true,true,new Bubble(-1,40,65).withBrightness(45).withText(2),
+                        new Bubble(0xffe05566,75,15,3),20,25,true);
                 ChatAppearance.save(value);
                 if (!ChatAppearance.get().equals(value)) throw new AssertionError();
                 var cached = ChatAppearance.get();
@@ -137,7 +152,7 @@ def test_save_and_backup_restore_refresh_the_cached_palette(tmp_path):
                 AndroidUtilities.flush();
                 if (NotificationCenter.events != 1) throw new AssertionError();
                 var restored = ChatAppearance.get();
-                if (restored.incoming().opacity() != 80 || restored.wallpaperTint() != 35 ||
+                if (!restored.incoming().equals(value.incoming().withOpacity(80)) || restored.wallpaperTint() != 35 ||
                         !restored.outgoing().equals(value.outgoing())) throw new AssertionError();
                 ChatAppearance.save(MessagePalette.DEFAULT);
                 AndroidUtilities.flush();
@@ -146,3 +161,44 @@ def test_save_and_backup_restore_refresh_the_cached_palette(tmp_path):
             }
         }
     """, "app.heartgram.settings.PrefsCheck")
+
+
+def test_history_is_local_bounded_and_keeps_real_wallpaper_colors(tmp_path):
+    options = (SETTINGS / "ChatColorOptions.java").read_text(encoding="utf-8")
+    assert '"recent_chat_colors"' not in (SETTINGS / "PortablePreferences.java").read_text(encoding="utf-8")
+
+    def part(start, end):
+        a = options.index(start)
+        return options[a:options.index(end, a)]
+
+    run_java(tmp_path, [], {}, """
+        import java.util.Arrays;
+
+        class Recents {
+            static class ColorUtils {
+                static int blendARGB(int from, int to, float t) {
+                    int color = 0xff000000;
+                    for (int i = 0; i <= 16; i += 8)
+                        color |= (int)((from >>> i & 255)*(1-t)+(to >>> i & 255)*t) << i;
+                    return color;
+                }
+            }
+        """ + part("private static final int COLUMNS", "private static final int[] PRESETS")
+          + part("static int[] history(", "/** Called only")
+          + part("private static int add(", "private void setWallpaperColors(") + """
+            public static void main(String[] args) {
+                int[] actual = history("FFFFFF,BA55AA,123456,BADHEX,234567", 0xff123456, 0, 0xff101010);
+                int[] expected = {0xff123456,0xff101010,0xffffffff,0xffba55aa,0xff234567};
+                if (!Arrays.equals(actual,expected)) throw new AssertionError(Arrays.toString(actual));
+                if (history(null).length != 0 || history("zzzzzz,abcdef0,").length != 0) throw new AssertionError();
+                for(int seed=0; seed<256; seed++) {
+                    int rgb = 0xff000000 | seed * 0x10101;
+                    int[] shades = tones(new int[]{rgb,0,rgb,0},-1);
+                    if (shades[0] != rgb || Arrays.stream(shades).distinct().count()!=5)
+                        throw new AssertionError("flat wallpaper "+seed);
+                }
+                int[] stops={0xff442233,0xffbbbbbb,0xff223344,0xffaabbcc};
+                if (!Arrays.equals(stops, Arrays.copyOf(tones(stops,0),4))) throw new AssertionError();
+            }
+        }
+    """, "app.heartgram.settings.Recents")

@@ -4408,11 +4408,14 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     public void draw(@NonNull Canvas canvas) {
         super.draw(canvas);
 
-        if (sharedBackSource != null && sharedBackSource.getParent() instanceof View root) {
+        // The foreground header owns the visible button even while the pages move. In particular,
+        // never borrow a list's old blur for a pinned editor and replace it when the slide ends.
+        SimpleActionBar sharedBack = returningToPreviousScreen() ? sharedBackSource : sharedBackTarget;
+        if (sharedBack != null && sharedBack.getParent() instanceof View root) {
             int save = canvas.save();
-            canvas.translate(getPaddingLeft() + root.getLeft() + sharedBackSource.getLeft(),
-                    getPaddingTop() + root.getTop() + sharedBackSource.getTop());
-            sharedBackSource.drawTransitionBack(canvas);
+            canvas.translate(getPaddingLeft() + root.getLeft() + sharedBack.getLeft(),
+                    getPaddingTop() + root.getTop() + sharedBack.getTop());
+            sharedBack.drawTransitionBack(canvas);
             canvas.restoreToCount(save);
         }
         if (isActionBarInCrossfade()) {

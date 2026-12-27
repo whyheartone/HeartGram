@@ -42,6 +42,11 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 
 public final class FontsActivity extends BaseFragment implements org.telegram.ui.ActionBar.ActionBarLayout.SharedGlassBackTransition {
     @Override
+    public boolean isSupportEdgeToEdge() {
+        return true;
+    }
+
+    @Override
     protected boolean useSimpleActionBar() {
         return true;
     }
