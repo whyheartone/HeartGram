@@ -424,6 +424,7 @@ public class NotificationCenter {
     public static final int playerColorsChanged = totalEvents++;
     public static final int exportStateChanged = totalEvents++;
     public static final int playerArtworkReady = totalEvents++;
+    public static final int chatAppearanceChanged = totalEvents++;
 
     private final SparseArray<ArrayList<NotificationCenterDelegate>> observers = new SparseArray<>();
     private final SparseArray<ArrayList<NotificationCenterDelegate>> removeAfterBroadcast = new SparseArray<>();

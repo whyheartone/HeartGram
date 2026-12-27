@@ -650,6 +650,7 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         private ArrayList<View> messageRows;
         private int waveOffset, waveCount;
+        private boolean groupEntranceSettled;
 
         public void prepareMessageGroupMotion() {
             prepareMessageGroupMotion(0, 0);
@@ -658,6 +659,7 @@ public class ActionBarPopupWindow extends PopupWindow {
         // The settings preview lays out its footer separately to keep the list scrollable.
         public void prepareMessageGroupMotion(int precedingRows, int followingRows) {
             messageGroupMotion = true;
+            groupEntranceSettled = false;
             messageRows = new ArrayList<>();
             for (int i = 0; i < linearLayout.getChildCount(); i++) {
                 View row = linearLayout.getChildAt(i);
@@ -680,9 +682,11 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         private void advanceGroupEntrance(float ms) {
-            // Grow from the upper corner. The reaction strip and swipe pages have their own timelines.
-            boolean foreground = swipeBackLayout != null && swipeBackLayout.transitionProgress != 0f;
-            if (foreground) ms = MENU_ENTER_MS;
+            if (groupEntranceSettled) return;
+            // A swipe page takes over the transform. Returning or cancelling the swipe
+            // before the original animator ends must not replay the unfinished entrance.
+            if (swipeBackLayout != null && swipeBackLayout.transitionProgress != 0f) ms = MENU_ENTER_MS;
+            groupEntranceSettled = ms >= MENU_ENTER_MS;
             // The popup has an 8dp inset. Keep the rebound inside it even on tall menus.
             groupX = fitRebound(messageWidthAt(ms), getMeasuredWidth(), dp(6));
             groupY = fitRebound(messageHeightAt(ms), getVisibleHeight(), dp(6));

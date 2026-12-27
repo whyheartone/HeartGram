@@ -40,6 +40,8 @@ public class MessageDrawable extends Drawable {
     private MessagePalette editorPreview;
     private MotionBackgroundDrawable[] editorMotion;
     private MessagePalette.FillCache fillCache;
+    private PorterDuffColorFilter selectionTint;
+    private int selectionColor;
 
     public MessageDrawable asChatBackground() {
         chatBackground = true;
@@ -718,15 +720,31 @@ public class MessageDrawable extends Drawable {
             generatePath(path, bounds, padding, rad, smallRad, nearRad, top, drawFullBottom, drawFullTop, paintToUse != null);
         }
 
-        int originalAlpha = p.getAlpha();
-        if (style != null) p.setAlpha(style.alpha(originalAlpha));
-        canvas.drawPath(path, p);
-        if (style != null) p.setAlpha(originalAlpha);
-        if (gradientShader != null && isSelected && paintToUse == null) {
-            int color = getColor(Theme.key_chat_outBubbleGradientSelectedOverlay);
-            int opacity = style == null ? alpha : style.alpha(alpha);
-            selectedPaint.setColor(ColorUtils.setAlphaComponent(color, (int) (Color.alpha(color) * opacity / 255f)));
-            canvas.drawPath(path, selectedPaint);
+        boolean selectedGradient = gradientShader != null && isSelected && paintToUse == null;
+        if (style != null) {
+            // Tint the fill first. A second translucent draw over the wallpaper
+            // would add coverage and defeat the user's opacity during selection.
+            int previousAlpha = p.getAlpha();
+            ColorFilter previousFilter = p.getColorFilter();
+            if (selectedGradient) {
+                int tint = getColor(Theme.key_chat_outBubbleGradientSelectedOverlay);
+                if (selectionTint == null || selectionColor != tint) {
+                    selectionColor = tint;
+                    selectionTint = new PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_ATOP);
+                }
+                p.setColorFilter(selectionTint);
+            }
+            p.setAlpha(style.alpha(previousAlpha));
+            canvas.drawPath(path, p);
+            p.setAlpha(previousAlpha);
+            if (selectedGradient) p.setColorFilter(previousFilter);
+        } else {
+            canvas.drawPath(path, p);
+            if (selectedGradient) {
+                int color = getColor(Theme.key_chat_outBubbleGradientSelectedOverlay);
+                selectedPaint.setColor(ColorUtils.setAlphaComponent(color, (int) (Color.alpha(color) * alpha / 255f)));
+                canvas.drawPath(path, selectedPaint);
+            }
         }
     }
 

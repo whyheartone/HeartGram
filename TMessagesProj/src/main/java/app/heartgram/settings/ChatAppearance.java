@@ -2,7 +2,9 @@ package app.heartgram.settings;
 
 import android.content.SharedPreferences;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.NotificationCenter;
 
 import app.heartgram.HeartGramPrefs;
 import app.heartgram.settings.MessagePalette.Bubble;
@@ -13,10 +15,22 @@ public final class ChatAppearance {
 
     private static volatile MessagePalette current;
     private static SharedPreferences observed;
+    private static boolean refreshPending;
+    private static final Runnable REFRESH = () -> {
+        synchronized (ChatAppearance.class) {
+            refreshPending = false;
+        }
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.chatAppearanceChanged);
+    };
     private static final SharedPreferences.OnSharedPreferenceChangeListener LISTENER = (prefs, key) -> {
         if (key == null || key.startsWith("bubble_") || key.startsWith("wallpaper_")) {
             synchronized (ChatAppearance.class) {
                 current = null;
+                // An editor commit or a backup restore sends one callback per changed key.
+                if (!refreshPending) {
+                    refreshPending = true;
+                    AndroidUtilities.runOnUIThread(REFRESH);
+                }
             }
         }
     };

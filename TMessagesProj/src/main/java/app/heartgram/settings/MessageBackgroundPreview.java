@@ -73,7 +73,8 @@ final class MessageBackgroundPreview extends FrameLayout {
     }
 
     private void show(MessagePalette palette) {
-        label.setText(getString(comparing ? R.string.HGBubbleOriginal : R.string.HGBubbleCompare));
+        String caption = getString(comparing ? R.string.HGBubbleOriginal : R.string.HGBubbleCompare);
+        if (!TextUtils.equals(label.getText(), caption)) label.setText(caption);
         overlay.setBackgroundColor(palette.overlay(color(Theme.key_windowBackgroundWhiteBlueText4)));
         first.setPalette(palette);
         second.setPalette(palette);
@@ -151,7 +152,7 @@ final class MessageBackgroundPreview extends FrameLayout {
         v.setTypeface(AndroidUtilities.regular());
         v.setIncludeFontPadding(false);
         v.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
-        v.setSingleLine(true);
+        v.setMaxLines(1);
         v.setEllipsize(TextUtils.TruncateAt.END);
         return v;
     }

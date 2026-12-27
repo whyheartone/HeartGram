@@ -67,6 +67,22 @@ def test_theme_defaults_direction_opacity_contrast_and_overlay(tmp_path):
 
 def test_save_and_backup_restore_refresh_the_cached_palette(tmp_path):
     run_java(tmp_path, [SETTINGS / "MessagePalette.java", SETTINGS / "ChatAppearance.java"], {
+        "org.telegram.messenger.AndroidUtilities": """public class AndroidUtilities {
+            public static Runnable pending;
+            public static void runOnUIThread(Runnable r){
+                if (pending != null) throw new AssertionError("unnecessary redraw");
+                pending = r;
+            }
+            public static void flush(){Runnable r = pending; pending = null; r.run();}
+        }""",
+        "org.telegram.messenger.NotificationCenter": """public class NotificationCenter {
+            public static int chatAppearanceChanged = 9, events;
+            public static NotificationCenter getGlobalInstance(){return new NotificationCenter();}
+            public void postNotificationName(int id){
+                if(id != chatAppearanceChanged) throw new AssertionError();
+                events++;
+            }
+        }""",
         "org.telegram.messenger.ApplicationLoader": """public class ApplicationLoader {
             public static Object applicationContext;
         }""",
@@ -100,6 +116,8 @@ def test_save_and_backup_restore_refresh_the_cached_palette(tmp_path):
                 }
             }""",
     }, """
+        import org.telegram.messenger.AndroidUtilities;
+        import org.telegram.messenger.NotificationCenter;
         import org.telegram.messenger.ApplicationLoader;
         import app.heartgram.HeartGramPrefs;
         import app.heartgram.settings.MessagePalette.Bubble;
@@ -114,12 +132,16 @@ def test_save_and_backup_restore_refresh_the_cached_palette(tmp_path):
                 if (!ChatAppearance.get().equals(value)) throw new AssertionError();
                 var cached = ChatAppearance.get();
                 HeartGramPrefs.prefs().edit().putBoolean("drawer_wallpaper", true).apply();
-                if (ChatAppearance.get() != cached) throw new AssertionError();
+                if (ChatAppearance.get() != cached || AndroidUtilities.pending != null) throw new AssertionError();
                 HeartGramPrefs.prefs().edit().putInt("bubble_in_opacity", 80).putInt("wallpaper_tint", 35).apply();
+                AndroidUtilities.flush();
+                if (NotificationCenter.events != 1) throw new AssertionError();
                 var restored = ChatAppearance.get();
                 if (restored.incoming().opacity() != 80 || restored.wallpaperTint() != 35 ||
                         !restored.outgoing().equals(value.outgoing())) throw new AssertionError();
                 ChatAppearance.save(MessagePalette.DEFAULT);
+                AndroidUtilities.flush();
+                if (NotificationCenter.events != 2) throw new AssertionError();
                 if (!ChatAppearance.get().equals(MessagePalette.DEFAULT)) throw new AssertionError();
             }
         }

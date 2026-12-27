@@ -3486,6 +3486,7 @@ public class ChatActivity extends BaseFragment implements
             .add(AyuConstants.DELETED_MEDIA_LOADED_NOTIFICATION)
             .addGlobal(NotificationCenter.emojiLoaded)
             .addGlobal(NotificationCenter.invalidateMotionBackground)
+            .addGlobal(NotificationCenter.chatAppearanceChanged)
             .addGlobal(NotificationCenter.didSetNewWallpapper)
             .addGlobal(NotificationCenter.didApplyNewTheme)
             .addGlobal(NotificationCenter.goingToPreviewTheme);
@@ -25369,7 +25370,10 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void didReceivedNotification2(int id, int account, final Object... args) {
-        if (id == NotificationCenter.invalidateMotionBackground) {
+        if (id == NotificationCenter.invalidateMotionBackground || id == NotificationCenter.chatAppearanceChanged) {
+            if (id == NotificationCenter.chatAppearanceChanged && contentView != null) {
+                contentView.invalidateBackground();
+            }
             if (chatListView != null) {
                 chatListView.invalidateViews();
             }

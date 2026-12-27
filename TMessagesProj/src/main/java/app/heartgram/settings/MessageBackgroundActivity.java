@@ -100,7 +100,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
             final int index = i;
             TextView label = tabs[i] = text(LABELS[i], 14, Theme.key_windowBackgroundWhiteBlackText);
             label.setGravity(Gravity.CENTER);
-            label.setSingleLine(true);
+            label.setMaxLines(1);
             label.setEllipsize(TextUtils.TruncateAt.END);
             label.setOnClickListener(v -> {
                 if (tab == index) return;

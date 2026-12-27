@@ -58,6 +58,64 @@ def test_message_wave(tmp_path):
 """)
 
 
+def test_swipe_page_does_not_restart_the_entrance(tmp_path):
+    source = (JAVA / "org/telegram/ui/ActionBar/ActionBarPopupWindow.java").read_text()
+    timing = source[source.index("    private static final int ROW_WAVE_MS"):source.index("    private static void revealRow")]
+    motion = source[source.index("        private ArrayList<View> messageRows"):source.index("        // A canvas transform alone")]
+    motion = motion.replace("tw.nekomimi.nekogram.ui.components.GroupedIconsView.ActionBarRow", "Bar")
+    run_fixture(tmp_path, """
+import java.util.ArrayList;
+class Fixture {
+    static final int VISIBLE = 0;
+    static class View {
+        float alpha, dy, transitionProgress;
+        ArrayList<View> children = new ArrayList<>();
+        int getChildCount() {return children.size();}
+        View getChildAt(int i) {return children.get(i);}
+        void setTranslationY(float y) {dy = y;}
+        void setAlpha(float a) {alpha = a;}
+        int getVisibility() {return VISIBLE;}
+        boolean isEnabled() {return true;}
+        void invalidate() {}
+    }
+    static class GapView extends View {}
+    static class Bar extends View {}
+    boolean messageGroupMotion;
+    float groupX, groupY, groupPlateAlpha, groupInkAlpha;
+    View linearLayout = new View(), sectionBreak = new View(), swipeBackLayout = new View();
+    int getMeasuredWidth() {return 248;}
+    int getVisibleHeight() {return 480;}
+    int dp(int value) {return value;}
+    int getTop() {return 0;}
+    void setTranslationY(float y) {}
+    void invalidate() {}
+""" + timing + motion + """
+    public static void main(String[] args) {
+        Fixture p = new Fixture();
+        for (int i = 0; i < 6; i++) p.linearLayout.children.add(new View());
+        p.linearLayout.children.add(p.sectionBreak);
+        Bar icons = new Bar();
+        for (int i = 0; i < 4; i++) icons.children.add(new View());
+        p.linearLayout.children.add(icons);
+        View last = icons.getChildAt(3);
+        for (int hz : new int[]{60, 90, 120, 144}) {
+            p.prepareMessageGroupMotion();
+            assert p.waveCount == 7 && p.groupY == 0 && last.alpha == 0;
+            p.advanceGroupEntrance(132);
+            assert p.groupY > 0 && p.groupY < 1;
+            p.swipeBackLayout.transitionProgress = .12f;
+            p.advanceGroupEntrance(148);
+            p.swipeBackLayout.transitionProgress = 0;
+            for (float ms = 148 + 1000f/hz; ms < MENU_ENTER_MS; ms += 1000f/hz) {
+                p.advanceGroupEntrance(ms);
+                assert p.groupX == 1 && p.groupY == 1 && last.alpha == 1 && last.dy == 0;
+            }
+        }
+    }
+}
+""")
+
+
 def test_interrupt_and_reopen_settings_group(tmp_path):
     source = (JAVA / "tw/nekomimi/nekogram/settings/BaseNekoSettingsActivity.java").read_text()
     update = source.split("    protected final void updateGroupRows", 1)[1].split("\n    }", 1)[0]
