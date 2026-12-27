@@ -1,3 +1,9 @@
+# SDK packages importing submodules use the same runtime and caches as the facade.
+import sys as _sys
+from elyx_runtime import assets, localization, settings
+for _module in (assets, localization, settings):
+    _sys.modules[__name__ + "." + _module.__name__.rsplit(".", 1)[-1]] = _module
+
 from elyx_runtime.assets import (
     Asset,
     AssetNotFoundException,

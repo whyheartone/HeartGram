@@ -10007,6 +10007,10 @@ public class MessagesController extends BaseController implements NotificationCe
         if (BuildVars.LOGS_ENABLED && loaderLogger == null && mode == 0) {
             loaderLogger = new Timer("MessageLoaderLogger dialogId=" + dialogId + " index=" + loadIndex + " count=" + count);
         }
+        if (getUserConfig().isBotAccount() && mode == ChatActivity.MODE_DEFAULT) {
+            getMessagesStorage().getMessages(dialogId, mergeDialogId, loadInfo, count, max_id, offset_date, minDate, classGuid, load_type, mode, threadMessageId, loadIndex, processMessages, isTopic, loaderLogger);
+            return;
+        }
         if ((threadMessageId == 0 || isTopic || mode == ChatActivity.MODE_SUGGESTIONS || mode == ChatActivity.MODE_SAVED || mode == ChatActivity.MODE_QUICK_REPLIES || mode == ChatActivity.MODE_WELCOME_MESSAGES) && mode != ChatActivity.MODE_PINNED && (fromCache || DialogObject.isEncryptedDialog(dialogId))) {
             getMessagesStorage().getMessages(dialogId, mergeDialogId, loadInfo, count, max_id, offset_date, minDate, classGuid, load_type, mode, threadMessageId, loadIndex, processMessages, isTopic, loaderLogger);
         } else {
@@ -10482,7 +10486,8 @@ public class MessagesController extends BaseController implements NotificationCe
         } else {
             reload = resCount == 0 && (!isInitialLoading || (SystemClock.elapsedRealtime() - lastServerQueryTime.get(dialogId, 0L)) > 60 * 1000 || (isCache && isTopic));
         }
-        if (!DialogObject.isEncryptedDialog(dialogId) && isCache && reload) {
+        final boolean botHistory = mode == ChatActivity.MODE_DEFAULT && getUserConfig().isBotAccount();
+        if (!botHistory && !DialogObject.isEncryptedDialog(dialogId) && isCache && reload) {
             // Starting a guid-bound request is not a cache confirmation: it may fail or be cancelled.
             if (mode == ChatActivity.MODE_QUICK_REPLIES) {
                 lastQuickReplyServerQueryTime.put(threadMessageId, SystemClock.elapsedRealtime());
@@ -10719,13 +10724,13 @@ public class MessagesController extends BaseController implements NotificationCe
                 getMediaDataController().loadReplyMessagesForMessages(objects, dialogId, mode, threadMessageId, () -> {
                     Timer.done(t5);
                     if (!needProcess) {
-                        getNotificationCenter().postNotificationName(NotificationCenter.messagesDidLoadWithoutProcess, classGuid, resCount, isCache, isEnd, last_message_id);
+                        getNotificationCenter().postNotificationName(NotificationCenter.messagesDidLoadWithoutProcess, classGuid, resCount, isCache, isEnd || (botHistory && resCount < count), last_message_id);
                     } else {
-                        getNotificationCenter().postNotificationName(NotificationCenter.messagesDidLoad, dialogId, count, objects, isCache, finalFirst_unread_final, last_message_id, unread_count, last_date, load_type, isEnd, classGuid, loadIndex, max_id, mentionsCount, mode);
+                        getNotificationCenter().postNotificationName(NotificationCenter.messagesDidLoad, dialogId, count, objects, isCache, finalFirst_unread_final, last_message_id, unread_count, last_date, load_type, isEnd || (botHistory && resCount < count), classGuid, loadIndex, max_id, mentionsCount, mode);
                     }
                 }, classGuid, loaderLogger);
             } else {
-                getNotificationCenter().postNotificationName(NotificationCenter.messagesDidLoad, dialogId, count, objects, isCache, first_unread_final, last_message_id, unread_count, last_date, load_type, isEnd, classGuid, loadIndex, max_id, mentionsCount, mode);
+                getNotificationCenter().postNotificationName(NotificationCenter.messagesDidLoad, dialogId, count, objects, isCache, first_unread_final, last_message_id, unread_count, last_date, load_type, isEnd || (botHistory && resCount < count), classGuid, loadIndex, max_id, mentionsCount, mode);
             }
 
             if (!messagesToReload.isEmpty()) {
@@ -10976,6 +10981,16 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void loadDialogs(final int folderId, int offset, int count, boolean fromCache, Runnable onEmptyCallback) {
+        // Telegram exposes messages.getDialogs to user accounts only.
+        if (!fromCache && getUserConfig().isBotAccount()) {
+            if (folderId == 0) dialogsLoadedTillDate = Integer.MIN_VALUE;
+            loadingDialogs.put(folderId, false);
+            dialogsEndReached.put(folderId, true);
+            serverDialogsEndReached.put(folderId, true);
+            if (onEmptyCallback != null) onEmptyCallback.run();
+            getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
+            return;
+        }
         if (loadingDialogs.get(folderId) || resetingDialogs) {
             return;
         }
@@ -11356,6 +11371,13 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private void resetDialogs(boolean query, int seq, int newPts, int date, int qts) {
+        if (getUserConfig().isBotAccount()) {
+            // Do not wipe locally collected bot dialogs in a user-only reset.
+            resetingDialogs = false;
+            getMessagesStorage().saveDiffParams(seq, newPts, date, qts);
+            loadDialogs(0, 0, 100, true);
+            return;
+        }
         if (query) {
             if (resetingDialogs) {
                 return;
@@ -11606,6 +11628,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private void migrateDialogs(int offset, int offsetDate, long offsetUser, long offsetChat, long offsetChannel, long accessPeer) {
+        if (getUserConfig().isBotAccount()) return;
         if (migratingDialogs || offset == -1) {
             return;
         }

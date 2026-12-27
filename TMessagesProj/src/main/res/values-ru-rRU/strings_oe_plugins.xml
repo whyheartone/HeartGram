@@ -134,6 +134,7 @@
     <string name="PluginDeniedNotice">%1$s попытался сделать то, чего ему нельзя: %2$s</string>
     <string name="PluginDeniedOpen">Разрешения</string>
     <string name="PluginsInstallScanned">Мы разобрали код плагина и нашли, что он может использовать. Отметьте, что ему разрешено, — остальное останется закрытым.</string>
+    <string name="HGPluginScanCombined">%1$s · Плагин может читать сообщения и выходить в интернет. Проверьте, зачем ему оба разрешения.</string>
     <string name="HGPluginScanTitle">Проверка безопасности</string>
     <string name="HGPluginScanUnavailable">Не удалось проверить плагин.</string>
     <string name="HGPluginScanUnavailableDetails">Анализатор не вернул результат. Просмотрите разрешения перед установкой.</string>
@@ -142,9 +143,9 @@
     <string name="HGPluginScanFindings">Найдено категорий доступа — %1$d, из них чувствительных — %2$d</string>
     <string name="HGPluginScanNoFindings">При проверке не найдено категорий доступа.</string>
     <string name="PluginsInstallNothingFound">Ничего сверх своих меню и настроек в исходнике не нашлось.</string>
-    <string name="PluginsObfuscated">Код обфусцирован</string>
+    <string name="PluginsObfuscated">Код проверен частично</string>
     <string name="PluginsInstallObfuscatedChoice">Код прочитать не удалось, поэтому перечислены все разрешения. Отметьте только то, что плагину точно нужно.</string>
-    <string name="PluginsObfuscatedInfo">Имена и строки намеренно сделаны нечитаемыми, поэтому разбор выше ничего не доказывает: плагин может делать не то, чем выглядит. Ставьте, только если доверяете автору.</string>
+    <string name="PluginsObfuscatedInfo">Часть кода скомпилирована, скрыта или не читается. Список разрешений может быть неполным. Устанавливайте плагин, только если доверяете автору.</string>
     <string name="PluginsObfuscatedEvidence">Признаки: %1$s</string>
     <string name="PluginsInstallDenied">Плагин остановился на первом запуске: ему нужно «%1$s», а этого у него нет. Отметьте это разрешение на экране плагина и перезагрузите его.</string>
     <string name="PluginsInstallDeniedGeneric">Плагин остановился на первом запуске: он попытался сделать то, чего ему нельзя. Разрешения — на экране плагина.</string>
@@ -193,8 +194,8 @@
     <string name="PluginsUnconsentedMore">%1$s и ещё %2$d</string>
     <string name="PluginsUnconsentedAction">Настроить</string>
     <string name="PluginsDexTitle">Встроенный Java-код (DEX)</string>
-    <string name="PluginsDexLoaded">%1$s. Плагин загружает и запускает его; что он вызывает, учтено в разрешениях ниже с пометкой «DEX».</string>
-    <string name="PluginsDexUnused">%1$s, но плагин его нигде не загружает — этот код не выполняется.</string>
+    <string name="PluginsDexLoaded">%1$s. В коде найден загрузчик DEX. Обнаруженные обращения отмечены ниже пометкой DEX.</string>
+    <string name="PluginsDexUnused">%1$s. В доступных исходниках нет явного загрузчика. Выполнение этого кода всё равно возможно.</string>
     <string name="PluginsDexClasses">Классы: %1$s</string>
     <string name="PluginOverlayTitle">Поверх других приложений</string>
     <string name="PluginOverlayText">%1$s хочет показать окно поверх других приложений. Разрешите это в настройках системы и попробуйте снова.</string>

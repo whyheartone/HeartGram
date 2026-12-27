@@ -44,6 +44,7 @@ public class WebAdBlocker {
     private final String bridgeName;
     private final AtomicInteger blockedCount = new AtomicInteger();
     private volatile String pageUrl;
+    private volatile String pausedHost;
     private volatile String previousPageUrl;
     private volatile int previousBlockedCount;
     private volatile boolean navigationPending;
@@ -71,6 +72,23 @@ public class WebAdBlocker {
         var blocked = pageBlocked;
         pageBlocked = false;
         return blocked;
+    }
+
+    /** Local to this tab. The domain is never persisted in preferences or history. */
+    public String currentHost() {
+        String url = pageUrl;
+        return isWebUrl(url) ? android.net.Uri.parse(url).getHost() : null;
+    }
+
+    public boolean pausedFor(String host) {
+        return host != null && host.equalsIgnoreCase(pausedHost);
+    }
+
+    public void toggleSite(String host) {
+        if (host == null || !host.equalsIgnoreCase(currentHost())) return;
+        pausedHost = pausedFor(host) ? null : host;
+        navigation.incrementAndGet();
+        reload();
     }
 
     public void reload() {
@@ -102,18 +120,18 @@ public class WebAdBlocker {
             // Check document dependencies before parsing headers or entering the engine.
             String host = request.getUrl().getHost();
             String sourceHost = android.net.Uri.parse(sourceUrl).getHost();
-            if (host == null || host.equalsIgnoreCase(sourceHost)) return null;
+            if (host == null || sourceHost == null || pausedFor(sourceHost) || host.equalsIgnoreCase(sourceHost)) return null;
             if (isGitHubPage(sourceHost) && (isGitHubPage(host)
                     || "github.githubassets.com".equalsIgnoreCase(host)
                     || "release-assets.githubusercontent.com".equalsIgnoreCase(host)
                     || "objects.githubusercontent.com".equalsIgnoreCase(host))) return null;
             var requestType = AdBlockClient.getRequestType(request);
             boolean adHost = AdBlockClient.isStarterAdHost(host);
-            var blockResult = AdBlock.getBlockResult(url, sourceUrl, requestType == null ? "other" : requestType);
+            var blockResult = AdBlock.getBlockResult(url, sourceUrl, requestType == null ? "other" : requestType, request.getMethod());
             if (blockResult == null || !blockResult.isMatched()
                     || (!adHost && !blockResult.isImportant() && (requestType == null
                         || "xhr".equals(requestType) || "stylesheet".equals(requestType)
-                        || "font".equals(requestType) || "sub_frame".equals(requestType)))) {
+                        || "font".equals(requestType) || ("sub_frame".equals(requestType) && !AdBlock.usesBrave())))) {
                 return null;
             }
             var response = AdBlockClient.createBlockedResponse(requestType, blockResult);
@@ -152,7 +170,9 @@ public class WebAdBlocker {
     }
 
     public void injectCosmetics(String url) {
-        if (!isWebUrl(url) || !AdBlockManager.isActive() || isGitHubPage(android.net.Uri.parse(url).getHost())) return;
+        if (!isWebUrl(url) || !AdBlockManager.isActive()) return;
+        String host = android.net.Uri.parse(url).getHost();
+        if (host == null || pausedFor(host) || isGitHubPage(host)) return;
         final long generation = navigation.get();
         if (generation == cosmeticNavigation && Objects.equals(url, cosmeticUrl)) return;
         cosmeticNavigation = generation;

@@ -393,6 +393,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     public class ViewPage extends FrameLayout {
         // A scroll back to the first chat must end there. Pull again to reveal the header.
         private boolean returningToTop;
+        private boolean movingTowardsTop;
         private boolean wasManualScroll;
         public int pageAdditionalOffset;
         public DialogsRecyclerView listView;
@@ -4452,6 +4453,29 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
                 boolean lastDragging;
 
+                // Only a gesture that began below the first row enters here. Do not apply
+                // the stories pull resistance (or estimate preceding heights) to that gesture.
+                private int scrollBackToFirst(int dy, RecyclerView.Recycler recycler, RecyclerView.State state) {
+                    int target = viewPage.listView.getPaddingTop() - getMaxScrollYOffset();
+                    int position = firstPosition();
+                    View first = findViewByPosition(position);
+                    if (first != null) {
+                        int gap = target - getDecoratedTop(first);
+                        return gap <= 0 ? 0 : super.scrollVerticallyBy(Math.max(dy, -gap), recycler, state);
+                    }
+                    // A fling can attach the top row mid-step. Use its measured edge after
+                    // fill, including tile gutters, tags and different forum row heights.
+                    int consumed = super.scrollVerticallyBy(dy, recycler, state);
+                    first = findViewByPosition(position);
+                    if (first != null && consumed < 0) {
+                        int overrun = getDecoratedTop(first) - target;
+                        if (overrun > 0) {
+                            consumed += super.scrollVerticallyBy(Math.min(overrun, -consumed), recycler, state);
+                        }
+                    }
+                    return consumed;
+                }
+
                 ValueAnimator storiesOverscrollAnimator;
                 @Override
                 public void onScrollStateChanged(int state) {
@@ -4483,6 +4507,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         return 0;
                     }
                     boolean isDragging = viewPage.listView.getScrollState() == RecyclerView.SCROLL_STATE_DRAGGING;
+                    if (viewPage.returningToTop && dy != 0 && !viewPage.scroller.isRunning()) {
+                        viewPage.movingTowardsTop = dy < 0;
+                    }
                     if (isDragging != lastDragging) {
                         lastDragging = isDragging;
                         if (!isDragging) {
@@ -4511,13 +4538,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     }
                     boolean hasHiddenArchive = !fixScrollYAfterArchiveOpened && viewPage.dialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect && folderId == 0 && communityId == 0 && getMessagesController().hasHiddenArchive() && viewPage.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN;
                     if (dy < 0 && viewPage.returningToTop && !viewPage.scroller.isRunning()
-                            && !rightSlidingDialogContainer.hasFragment() && !fixScrollYAfterArchiveOpened) {
-                        View first = findViewByPosition(hasHiddenArchive ? 1 : 0);
-                        if (first != null) {
-                            int remaining = realTopPadding - getMaxScrollYOffset() - getDecoratedTop(first);
-                            if (remaining <= 0) return 0;
-                            dy = measuredDy = Math.max(dy, -remaining);
-                        }
+                            && !rightSlidingDialogContainer.hasFragment() && !fixScrollYAfterArchiveOpened
+                            && !(actionBar != null && actionBar.isActionModeShowed())
+                            && viewPage.archivePullViewState != ARCHIVE_ITEM_STATE_SHOWED) {
+                        return scrollBackToFirst(dy, recycler, state);
                     }
                     if ((hasHiddenArchive || (hasStories && !rightSlidingDialogContainer.hasFragment())) && dy < 0) {
                         viewPage.listView.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
@@ -4803,6 +4827,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         int firstChat = viewPage.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive()
                                 && viewPage.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN ? 1 : 0;
                         View first = viewPage.layoutManager.findViewByPosition(firstChat);
+                        viewPage.movingTowardsTop = false;
                         viewPage.returningToTop = first == null || viewPage.layoutManager.getDecoratedTop(first) < recyclerView.getPaddingTop() - getMaxScrollYOffset() - dp(1);
                         viewPage.wasManualScroll = true;
                         scrollingManually = true;
@@ -6079,20 +6104,36 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }, 200);
     }
 
+    private boolean finishReturnToTop(ViewPage page) {
+        if (!page.movingTowardsTop || page.listView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE
+                || page.listView.fastScrollAnimationRunning || page.layoutManager.hasPendingScrollPosition()
+                || fixScrollYAfterArchiveOpened || page.archivePullViewState == ARCHIVE_ITEM_STATE_SHOWED
+                || (actionBar != null && actionBar.isActionModeShowed())) return false;
+        int position = page.dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive()
+                && page.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN ? 1 : 0;
+        View first = page.layoutManager.findViewByPosition(position);
+        if (first == null) return false;
+        // The header offset is clamped while even a small part of the row is clipped.
+        // Settle only a short final gap, never a partial scroll away from the top.
+        int gap = page.listView.getPaddingTop() - getMaxScrollYOffset() - page.layoutManager.getDecoratedTop(first);
+        if (gap <= 0 || gap > Math.min(dp(24), first.getMeasuredHeight() / 3)) return false;
+        page.scroller.smoothScrollBy(-gap, 150, CubicBezierInterpolator.EASE_OUT);
+        return true;
+    }
+
     private boolean checkAutoscrollToStories(ViewPage viewPage) {
         if (!viewPage.wasManualScroll || viewPage.scroller.isRunning() || viewPage != viewPages[0] || startedTracking || tabsAnimationInProgress
                 || (filterTabsView != null && filterTabsView.isAnimatingIndicator())) {
             return false;
         }
         if (!rightSlidingDialogContainer.hasFragment()) {
+            if (viewPage.returningToTop && viewPage.archivePullViewState != ARCHIVE_ITEM_STATE_SHOWED) {
+                return finishReturnToTop(viewPage);
+            }
             int scrollY = (int) -scrollYOffset;
             int actionBarHeight = getMaxScrollYOffset();
             int actionBarHeightNoSearch = getMaxScrollYOffsetWithoutSearch();
             if (actionBarHeight <= 0 || scrollY < 0 || scrollY > actionBarHeight) return false;
-            if (viewPage.returningToTop && scrollY < actionBarHeight && viewPage.listView.canScrollVertically(1)) {
-                viewPage.scroller.smoothScrollBy(actionBarHeight - scrollY);
-                return true;
-            }
             if (scrollY != 0 && scrollY != actionBarHeight && scrollY != actionBarHeightNoSearch) {
                 if (!viewPage.listView.canScrollVertically(-1)) {
                     return false;

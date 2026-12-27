@@ -14,12 +14,10 @@
 
 package com.exteragram.messenger.adblock.interop;
 
-import com.exteragram.messenger.adblock.backend.ScriptletsManager;
 import com.exteragram.messenger.adblock.backend.SubscriptionsManager;
 import com.exteragram.messenger.adblock.data.BlockResult;
 import com.exteragram.messenger.adblock.data.UrlCosmeticResources;
 
-import java.util.Collection;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 public class AdBlock {
@@ -33,35 +31,29 @@ public class AdBlock {
     };
 
     public static boolean isReady() {
-        return enginePtr != 0;
+        return BraveEngine.isReady() || enginePtr != 0;
     }
 
-    public static void build() {
-        var subscriptionFiles = SubscriptionsManager.getInstance().getSubscriptionFilePaths();
-        var filterSetPtr = NativeAdBlock.createFilterSet(subscriptionFiles.isEmpty() ? STARTER_FILTERS : new String[0]);
-        for (var filePath : subscriptionFiles) {
-            NativeAdBlock.addFilters(filterSetPtr, filePath);
+    public static synchronized void build() {
+        var files = SubscriptionsManager.getInstance().getSubscriptionFilePaths();
+        if (BraveEngine.install(files, STARTER_FILTERS)) {
+            if (enginePtr != 0) swap(0);
+            return;
         }
-
-        var engine = NativeAdBlock.createEngine(filterSetPtr);
-        useResources(engine, ScriptletsManager.getInstance().iterScriptlets());
-        swap(engine);
+        var filterSet = NativeAdBlock.createFilterSet(STARTER_FILTERS);
+        for (String file : files) {
+            NativeAdBlock.addFilters(filterSet, file);
+        }
+        swap(NativeAdBlock.createEngine(filterSet));
     }
 
-    public static void destroy() {
+    public static synchronized void destroy() {
+        BraveEngine.clear();
         swap(0);
     }
 
-    public static void applyResources() {
-        var scriptlets = ScriptletsManager.getInstance().iterScriptlets();
-        lock.writeLock().lock();
-        try {
-            if (enginePtr != 0) {
-                useResources(enginePtr, scriptlets);
-            }
-        } finally {
-            lock.writeLock().unlock();
-        }
+    public static boolean usesBrave() {
+        return BraveEngine.isReady();
     }
 
     private static void swap(long engine) {
@@ -78,28 +70,11 @@ public class AdBlock {
         }
     }
 
-    private static void useResources(long engine, Collection<ScriptletsManager.Scriptlet> scriptlets) {
-        var count = scriptlets.size();
-        var names = new String[count];
-        var aliases = new String[count][];
-        var extensions = new String[count];
-        var contents = new String[count];
-
-        int i = 0;
-        for (var scriptlet : scriptlets) {
-            names[i] = scriptlet.filename;
-            aliases[i] = scriptlet.aliases != null ? scriptlet.aliases.toArray(new String[0]) : new String[0];
-            extensions[i] = ScriptletsManager.getExtension(scriptlet.filename);
-            contents[i] = scriptlet.content;
-            i++;
+    public static BlockResult getBlockResult(String url, String sourceUrl, String resourceType, String method) {
+        if (BraveEngine.isReady()) {
+            return BraveEngine.check(url, sourceUrl, resourceType, method);
         }
-
-        NativeAdBlock.useResources(engine, names, aliases, extensions, contents);
-    }
-
-    public static BlockResult getBlockResult(String url, String sourceUrl, String resourceType) {
-        // Engine update/resource installation can take time. WebView's loader
-        // must never park behind a writer. Timed zero respects queued writers.
+        // Never stall WebView behind the fallback engine's writer.
         try {
             if (!lock.readLock().tryLock(0, java.util.concurrent.TimeUnit.NANOSECONDS)) return null;
         } catch (InterruptedException interrupted) {
@@ -114,6 +89,7 @@ public class AdBlock {
     }
 
     public static UrlCosmeticResources getCosmeticResources(String url) {
+        if (BraveEngine.isReady()) return BraveEngine.cosmetics(url);
         lock.writeLock().lock();
         try {
             return enginePtr != 0 ? NativeAdBlock.getCosmeticResources(enginePtr, url) : null;

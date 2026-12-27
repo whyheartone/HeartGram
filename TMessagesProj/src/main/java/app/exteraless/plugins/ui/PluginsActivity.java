@@ -479,8 +479,10 @@ public class PluginsActivity extends BaseFragment implements org.telegram.ui.Act
             Plugin updated = controller.getPlugin(plugin.id);
             boolean enabled = updated != null && updated.enabled;
             updateRows();
-            if (enabled && updated.loadError != null && getParentActivity() != null) {
+            if (enabled && (updated.loadError != null || updated.status.warning(updated) != null) && getParentActivity() != null) {
                 showPluginInfo(updated);
+            } else if (failedId != null && getParentActivity() != null) {
+                BulletinFactory.of(this).createErrorBulletin(getString(R.string.HGPluginNotRunning)).show();
             }
         });
     }
@@ -554,8 +556,11 @@ public class PluginsActivity extends BaseFragment implements org.telegram.ui.Act
             message.append('\n').append(getString(R.string.PluginsInfoRequirements))
                     .append(": ").append(TextUtils.join(", ", plugin.requirements));
         }
+        String warning = plugin.status.warning(plugin);
         if (plugin.loadError != null) {
             message.append('\n').append(plugin.loadError);
+        } else if (warning != null) {
+            message.append("\n\n").append(warning);
         }
         AlertDialog.Builder builder = new AlertDialog.Builder(activity)
                 .setTitle(plugin.getDisplayName())
@@ -563,6 +568,10 @@ public class PluginsActivity extends BaseFragment implements org.telegram.ui.Act
                 .setPositiveButton(getString(R.string.OK), null);
         // Разбираться с падением будет автор плагина в другом чате — отдаём
         // ему traceback целиком, а на экране оставляем короткую строку.
+        if (warning != null) {
+            builder.setNegativeButton(getString(R.string.PluginPermissions),
+                    (d, which) -> presentFragment(new PluginPermissionsActivity(plugin.id)));
+        }
         final String report = plugin.loadDebug != null ? plugin.loadDebug : plugin.loadError;
         if (report != null && !report.isEmpty()) {
             builder.setNeutralButton(getString(R.string.PluginsInstallCopyReport),

@@ -359,6 +359,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     private boolean checkPermissions = true;
     private boolean checkShowPermissions = true;
     private boolean newAccount;
+    private app.heartgram.accounts.BotTokenLogin botLogin;
     private boolean syncContacts = false;
     private boolean testBackend = false;
 
@@ -550,6 +551,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
     @Override
     public void onFragmentDestroy() {
+        if (botLogin != null) {
+            botLogin.cancel();
+            botLogin = null;
+        }
         super.onFragmentDestroy();
         for (int a = 0; a < views.length; a++) {
             if (views[a] != null) {
@@ -1749,7 +1754,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         ConnectionsManager.getInstance(currentAccount).setUserId(res.user.id);
         UserConfig.getInstance(currentAccount).clearConfig();
         MessagesController.getInstance(currentAccount).cleanup();
-        UserConfig.getInstance(currentAccount).syncContacts = syncContacts;
+        UserConfig.getInstance(currentAccount).syncContacts = !res.user.bot && syncContacts;
         // Preserve the fresh-slot defaults before the user becomes active:
         // the controller otherwise treats a missing preset as a legacy upgrade.
         final DownloadController downloads = DownloadController.getInstance(currentAccount);
@@ -1760,6 +1765,14 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         users.add(res.user);
         MessagesStorage.getInstance(currentAccount).putUsersAndChats(users, null, true, true);
         MessagesController.getInstance(currentAccount).putUser(res.user, false);
+        if (res.user.bot) {
+            // A bot session receives new updates. It has no user contact book,
+            // SIM binding, login tokens or cloud dialog history to import.
+            MessagesController.getInstance(currentAccount).putDialogsEndReachedAfterRegistration();
+            ConnectionsManager.getInstance(currentAccount).updateDcSettings();
+            needFinishActivity(false, false, 0);
+            return;
+        }
         ContactsController.getInstance(currentAccount).checkAppAccount();
         downloads.checkAutodownloadSettings();
         downloads.loadAutoDownloadConfig(true);
@@ -2615,6 +2628,33 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 }
             }
 
+            if (newAccount && activityMode == MODE_LOGIN && !testBackend) {
+                TextView botButton = new TextView(context);
+                botButton.setText(getString(R.string.HGBotLogin));
+                botButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+                botButton.setTypeface(AndroidUtilities.bold());
+                botButton.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText));
+                botButton.setMinimumHeight(AndroidUtilities.dp(48));
+                botButton.setGravity(Gravity.CENTER);
+                botButton.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 7));
+                botButton.setOnClickListener(v -> {
+                    if (botLogin != null || nextPressed || isRequestingFirebaseSms || fpnvDestroyed
+                            || currentViewNum != VIEW_PHONE_INPUT || !newAccount || testBackend
+                            || !(getParentActivity() instanceof LaunchActivity)) return;
+                    AndroidUtilities.hideKeyboard(phoneField);
+                    botLogin = new app.heartgram.accounts.BotTokenLogin(LoginActivity.this, auth -> {
+                        if (!fpnvDestroyed && newAccount && !LoginActivity.this.isFinishing()
+                                && !UserConfig.getInstance(currentAccount).isClientActivated()) {
+                            onAuthSuccess(auth);
+                        }
+                    });
+                    if (!botLogin.show(LoginActivity.this, () -> botLogin = null)) botLogin = null;
+                });
+                addView(botButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT,
+                        LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 28, 0, 28, 0));
+                bottomMargin = Math.max(0, bottomMargin - 48);
+            }
+
             if (bottomMargin > 0 && !AndroidUtilities.isSmallScreen()) {
                 Space bottomSpacer = new Space(context);
                 bottomSpacer.setMinimumHeight(AndroidUtilities.dp(bottomMargin));
@@ -2988,7 +3028,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
         @Override
         public void onNextPressed(String code) {
-            if (getParentActivity() == null || nextPressed || isRequestingFirebaseSms) {
+            if (getParentActivity() == null || nextPressed || isRequestingFirebaseSms || botLogin != null) {
                 return;
             }
 
@@ -3655,7 +3695,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
         private boolean canStartAutoLogin() {
             final Activity activity = getParentActivity();
-            return !fpnvDestroyed && !nextPressed && currentViewNum == VIEW_PHONE_INPUT && activity != null && !activity.isFinishing();
+            return !fpnvDestroyed && !nextPressed && botLogin == null && currentViewNum == VIEW_PHONE_INPUT && activity != null && !activity.isFinishing();
         }
 
         private void requestLoginViaFirebasePhoneNumberVerification() {

@@ -31,6 +31,17 @@ from .utils import lazy_wrap
 _NORMALIZE_PATTERN = re.compile(r"[^0-9A-Za-z]")
 
 
+def load_data_file(path, plzip=None):
+    """Use the same literal-only metadata parser for local data and ZIP members."""
+    from .metadata import parse_mapping_file
+    if plzip is not None:
+        entry = plzip.getinfo(path) if isinstance(path, str) else path
+        with plzip.open(entry) as stream:
+            return parse_mapping_file(entry.filename, stream.read(2 * 1024 * 1024 + 1), what="asset")
+    with open(path, "rb") as stream:
+        return parse_mapping_file(str(path), stream.read(2 * 1024 * 1024 + 1), what="asset")
+
+
 class AssetNotFoundException(AttributeError):
     """The requested asset file does not exist.
 

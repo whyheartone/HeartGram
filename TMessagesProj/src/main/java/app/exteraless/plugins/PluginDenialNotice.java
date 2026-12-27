@@ -71,6 +71,7 @@ public final class PluginDenialNotice {
         if (PluginPermissions.UI.equals(permission)) {
             return;
         }
+        PluginStatus.denied(pluginId, permission);
         final String mark = pluginId + "|" + permission;
         if (!SHOWN.add(mark)) {
             return;

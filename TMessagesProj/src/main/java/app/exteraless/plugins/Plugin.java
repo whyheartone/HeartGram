@@ -63,7 +63,8 @@ public class Plugin extends com.exteragram.messenger.plugins.Plugin {
     /** Включён ли пользователем (персистентно). */
     public boolean enabled = true;
     /** Загружен ли сейчас в Python-рантайм. */
-    public transient boolean loaded;
+    public transient volatile boolean loaded;
+    public final transient PluginStatus status = new PluginStatus();
     /** Есть ли у плагина create_settings (показывать ли экран настроек). */
     public transient boolean hasSettings;
     /** Текст последней ошибки загрузки/валидации; null если всё хорошо. */

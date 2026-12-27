@@ -134,6 +134,15 @@ def safe_call(fn, *args, **kwargs):
         import traceback
         log("callback failed:\n" + traceback.format_exc())
         _note_overlay_denied(fn, e)
+        try:
+            loader = _internal("plugin_loader")
+            owner = loader.owner_of_function(fn) or loader.current_plugin_id()
+            if owner is None and isinstance(fn, _internal("lifecycle").ManagedCallback) and fn.scope:
+                owner = fn.scope.plugin_id
+            if owner:
+                _bridge().notePluginFailure(owner, False)
+        except Exception:
+            pass
         return None
 
 
@@ -197,7 +206,8 @@ def run_on_ui_thread(func, delay=0):
     services = _services()
     if services is None:
         raise ImportError("app.exteraless.plugins.PluginServices is unavailable")
-    services.runOnUiThread(lambda: safe_call(func), int(delay or 0))
+    task = _internal("lifecycle")._scheduled(func)
+    services.runOnUiThread(lambda: safe_call(task), int(delay or 0))
 
 
 def OnClickListener(fn):

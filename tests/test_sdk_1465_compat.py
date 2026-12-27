@@ -101,6 +101,58 @@ def test_base_plugin_1465_additions():
         plugin.hook_call_site(None, None, lambda chain: None)
 
 
+def test_hook_filter_phase_and_legacy_list_arguments():
+    import base_plugin as bp
+    class Example(bp.MethodHook):
+        @bp.hook_filters(["first", "second"])
+        def after_hooked_method(self, param):
+            pass
+    assert bp._handler_declared_filters(Example(before_filters=["before"])) == {
+        "before": ["before"], "after": ["first", "second"]}
+
+
+def test_single_hook_filter_descriptors():
+    import base_plugin as bp
+    import json
+    cond = bp.HookFilter.ArgumentIsNull(1)
+    class Example(bp.MethodHook):
+        @bp.hook_filters(after=cond)
+        def after_hooked_method(self, param):
+            pass
+    handler = Example(before_filters=cond)
+    assert bp._handler_declared_filters(handler) == {"before": [cond], "after": [cond]}
+    raw = bp.BasePlugin()._exteraless_build_filters_json(handler, cond, None, cond)
+    assert json.loads(raw) == {"before": [cond.to_dict()] * 2, "after": [cond.to_dict()] * 2}
+
+
+def test_stopping_plugin_detaches_queued_callbacks():
+    from extera_utils.lifecycle import PluginScope, bind_task
+    log = []
+    scope = PluginScope("example")
+    task = bind_task(log.append, scope=scope)
+    task.set_cancel(lambda: log.append("cancelled"))
+    once = bind_task(log.append, once=True, scope=scope)
+    once("once")
+    once("ignored")
+    task("active")
+    scope.close()
+    scope.close()
+    task("stale")
+    bind_task(log.append, scope=scope)("late")
+    assert log == ["once", "active", "cancelled"]
+
+
+def test_public_elyx_submodule_imports_and_offsets():
+    from elyxcore.utils import LazyDict
+    from elyxcore.localization import Strings
+    from elyxcore.assets import load_data_file
+    from markdown_utils import to_utf16_len, count_chars_until
+    assert to_utf16_len("💗a") == 3
+    assert count_chars_until("1 23:", ":", 2) == 2
+    assert Strings.pluralization_string(23, ["пост", "поста", "постов"]) == "23 поста"
+    assert callable(load_data_file) and LazyDict(a=1).a == 1
+
+
 def test_client_markdown_settings_and_hook_utils():
     cu = importlib.import_module("client_utils")
     assert cu.account_scope is cu.hook_scope

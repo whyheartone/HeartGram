@@ -198,6 +198,14 @@ class Strings:
             forms = [forms, forms, forms]
         if not isinstance(forms, (list, tuple)) or not forms:
             forms = [key, key, key]
+        return self.pluralization_string(count, forms)
+
+    get_current_language = staticmethod(get_current_locale)
+
+    @staticmethod
+    def pluralization_string(number: int, words) -> str:
+        count = number
+        forms = words or [""]
         n = abs(int(count))
         if n % 10 == 1 and n % 100 != 11:
             form = 0

@@ -139,6 +139,7 @@
     <string name="PluginDeniedNotice">%1$s tried to do something it is not allowed to: %2$s</string>
     <string name="PluginDeniedOpen">Permissions</string>
     <string name="PluginsInstallScanned">We analysed the plugin\'s code and found what it may use. Tick what it is allowed to do — the rest stays blocked.</string>
+    <string name="HGPluginScanCombined">%1$s · Can read messages and access the internet. Check why both are needed.</string>
     <string name="HGPluginScanTitle">Security check</string>
     <string name="HGPluginScanUnavailable">Couldn’t scan the plugin.</string>
     <string name="HGPluginScanUnavailableDetails">The scanner returned no result. Review the permissions before installing.</string>
@@ -147,9 +148,9 @@
     <string name="HGPluginScanFindings">Access categories found · %1$d total, %2$d sensitive</string>
     <string name="HGPluginScanNoFindings">The scan found no access categories.</string>
     <string name="PluginsInstallNothingFound">Nothing beyond its own menus and settings was found in the source.</string>
-    <string name="PluginsObfuscated">The code is obfuscated</string>
+    <string name="PluginsObfuscated">Partial code analysis</string>
     <string name="PluginsInstallObfuscatedChoice">The code could not be read, so every permission is listed. Tick only what you are sure this plugin needs.</string>
-    <string name="PluginsObfuscatedInfo">Names and strings were deliberately made unreadable, so the analysis above proves nothing: the plugin can do things it does not appear to. Install it only if you trust the author.</string>
+    <string name="PluginsObfuscatedInfo">Some code is compiled, hidden or could not be read. The permissions shown may be incomplete. Install only if you trust the author.</string>
     <string name="PluginsObfuscatedEvidence">Signs: %1$s</string>
     <string name="PluginsInstallDenied">The plugin stopped on its first run: it needs \"%1$s\" and does not have it. Tick that permission on the plugin\'s screen and reload it.</string>
     <string name="PluginsInstallDeniedGeneric">The plugin stopped on its first run: it tried to do something it is not allowed to. Its permissions are on the plugin\'s screen.</string>
@@ -198,8 +199,8 @@ Source:
     <string name="PluginsUnconsentedMore">%1$s and %2$d more</string>
     <string name="PluginsUnconsentedAction">Review</string>
     <string name="PluginsDexTitle">Embedded Java code (DEX)</string>
-    <string name="PluginsDexLoaded">%1$s. The plugin loads and runs it; what it calls is counted in the permissions below and marked “DEX”.</string>
-    <string name="PluginsDexUnused">%1$s, but nothing in the plugin loads it — this code never runs.</string>
+    <string name="PluginsDexLoaded">%1$s. Found a DEX loader. Detected references are marked DEX below.</string>
+    <string name="PluginsDexUnused">%1$s. No direct loader was found in the readable source. This code could still run.</string>
     <string name="PluginsDexClasses">Classes: %1$s</string>
     <string name="PluginOverlayTitle">Display over other apps</string>
     <string name="PluginOverlayText">%1$s wants to show a window over other apps. Allow it in system settings and try again.</string>

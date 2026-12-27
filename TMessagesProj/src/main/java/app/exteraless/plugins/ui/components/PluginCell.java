@@ -102,6 +102,7 @@ public class PluginCell extends FrameLayout implements NotificationCenter.Notifi
         final String subtitle;
         final String description;
         final String loadError;
+        final String warning;
         final String icon;
         final boolean enabled;
         final boolean hasSettings;
@@ -117,9 +118,10 @@ public class PluginCell extends FrameLayout implements NotificationCenter.Notifi
             subtitle = plugin.getSubtitle();
             description = plugin.description;
             loadError = plugin.loadError;
+            warning = plugin.status.warning(plugin);
             icon = plugin.icon;
-            enabled = plugin.enabled && plugin.loadError == null;
-            hasSettings = plugin.hasSettings;
+            enabled = plugin.enabled;
+            hasSettings = plugin.loaded && plugin.hasSettings;
             this.pinned = pinned;
             this.compact = compact;
         }
@@ -130,6 +132,7 @@ public class PluginCell extends FrameLayout implements NotificationCenter.Notifi
                     && TextUtils.equals(subtitle, other.subtitle)
                     && TextUtils.equals(description, other.description)
                     && TextUtils.equals(loadError, other.loadError)
+                    && TextUtils.equals(warning, other.warning)
                     && TextUtils.equals(icon, other.icon)
                     && enabled == other.enabled
                     && hasSettings == other.hasSettings
@@ -457,6 +460,12 @@ public class PluginCell extends FrameLayout implements NotificationCenter.Notifi
             descriptionView.setTextColor(Theme.getColor(Theme.key_text_RedRegular));
             descriptionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             descriptionView.setTypeface(AndroidUtilities.getTypeface("fonts/rmono.ttf"));
+            descriptionView.setVisibility(VISIBLE);
+        } else if (model.warning != null) {
+            descriptionView.setText(model.warning);
+            descriptionView.setTextColor(Theme.getColor(Theme.key_text_RedRegular));
+            descriptionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            descriptionView.setTypeface(AndroidUtilities.regular());
             descriptionView.setVisibility(VISIBLE);
         } else if (!TextUtils.isEmpty(model.description)) {
             descriptionView.setText(formattedDescription(model.description));

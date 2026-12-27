@@ -9,6 +9,8 @@ public final class ClassAliases {
     private static final String[] ROOTS = {ROOT, MEDIA_ROOT};
 
     private static final String[][] EXACT = {
+            {"com.exteragram.messenger.icons.IconPackType", "app.exteraless.icons.BaseIconPacks"},
+            {"com.exteragram.messenger.icons.BaseIconSet", "app.exteraless.icons.BaseIconPacks"},
             {"com.exteragram.messenger.utils.chats.ChatUtils", "com.exteragram.messenger.utils.chats.ChatUtils"},
             {"com.exteragram.messenger.utils.ChatUtils", "com.exteragram.messenger.utils.chats.ChatUtils"},
             {"com.exteragram.messenger.utils.text.LocaleUtils", "com.exteragram.messenger.utils.text.LocaleUtils"},

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="HGPluginNotRunning">Включён, но не запущен. Проверьте движок и зависимости плагина.</string>
+    <string name="HGPluginAccessIssue">Нет доступа к функции «%1$s». Проверьте разрешения и при необходимости перезапустите плагин.</string>
+    <string name="HGPluginHookEngine">Движок хуков недоступен. Проверьте его в настройках движка плагинов.</string>
+    <string name="HGPluginHookIssue">Один из хуков не подключился. Для части функций может потребоваться другая версия плагина.</string>
+    <string name="HGPluginCallbackIssue">Ошибка в обработчике плагина. Подробности в журнале плагинов.</string>
+</resources>

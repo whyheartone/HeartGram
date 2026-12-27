@@ -35,6 +35,38 @@ def test_unreadable_file_is_not_a_completed_empty_scan(scanner, tmp_path):
     assert "error" in result
 
 
+def test_archive_checks_compiled_members_and_handles_renamed_plugin(scanner, tmp_path):
+    path = tmp_path / "download.plugin"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("a/main.py", "import requests\n")
+        archive.writestr("a/java/code.DEX", scanner._decode_dex_block(scanner._DEX_BLOCK.search(_STUB_DEX).group(1)))
+        archive.writestr("a/media/photo.png", b"picture")
+        archive.writestr("a/lib/sample.so", b"binary")
+    report = scanner.scan(str(path))
+    assert "size:920" in report["dex"]
+    assert "loaded:no" in report["dex"]
+    assert "network" in report and "native" in report
+    assert "native library" in report["obfuscation"]
+
+
+def test_limits_are_reported_and_do_not_hide_other_findings(scanner, tmp_path, monkeypatch):
+    path = tmp_path / "download.plugin"
+    monkeypatch.setattr(scanner, "_MAX_DEX_BYTES", 128)
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("a/main.py", "from client_utils import send_request as call\n")
+        archive.writestr("a/java/code.dex", b"x" * 129)
+    report = scanner.scan(str(path))
+    assert "archive analysis limit" in report["obfuscation"]
+    assert "network" in report and "messages.read" in report
+    assert scanner._decode_dex_block(scanner._DEX_BLOCK.search(_STUB_DEX).group(1)) is None
+
+
+def test_literal_imports_and_partial_python(scanner, tmp_path):
+    found = _scan(scanner, tmp_path, "\ufeffname = import_module('httpx')\n")
+    assert "network" in found and "obfuscation" not in found
+    assert "obfuscation" in _scan(scanner, tmp_path, "def broken(\n")
+
+
 def test_archive_without_source_reports_limited_analysis(scanner, tmp_path):
     path = tmp_path / "assets_only.elyx"
     with zipfile.ZipFile(path, "w") as archive:

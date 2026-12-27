@@ -40,7 +40,9 @@ public final class PluginServices {
         if (!PluginPermissions.check(pluginId, PluginPermissions.HOOKS, "hookMethod")) {
             return null;
         }
-        return XposedHooks.hookMethod(pluginId, member, handler, priority, filtersJson);
+        String result = XposedHooks.hookMethod(pluginId, member, handler, priority, filtersJson);
+        if (result == null || EMPTY_JSON_ARRAY.equals(result)) PluginStatus.hookFailed(pluginId);
+        return result;
     }
 
     /** Хук на все перегрузки метода. @return JSON-массив unhook id. */
@@ -49,7 +51,9 @@ public final class PluginServices {
         if (!PluginPermissions.check(pluginId, PluginPermissions.HOOKS, "hookAllMethods")) {
             return EMPTY_JSON_ARRAY;
         }
-        return XposedHooks.hookAllMethods(pluginId, clazz, methodName, handler, priority, filtersJson);
+        String result = XposedHooks.hookAllMethods(pluginId, clazz, methodName, handler, priority, filtersJson);
+        if (result == null || EMPTY_JSON_ARRAY.equals(result)) PluginStatus.hookFailed(pluginId);
+        return result;
     }
 
     /** Хук на все конструкторы класса. @return JSON-массив unhook id. */
@@ -58,7 +62,9 @@ public final class PluginServices {
         if (!PluginPermissions.check(pluginId, PluginPermissions.HOOKS, "hookAllConstructors")) {
             return EMPTY_JSON_ARRAY;
         }
-        return XposedHooks.hookAllConstructors(pluginId, clazz, handler, priority, filtersJson);
+        String result = XposedHooks.hookAllConstructors(pluginId, clazz, handler, priority, filtersJson);
+        if (result == null || EMPTY_JSON_ARRAY.equals(result)) PluginStatus.hookFailed(pluginId);
+        return result;
     }
 
     public static void unhook(String unhookId) {

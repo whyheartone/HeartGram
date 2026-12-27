@@ -86,6 +86,14 @@ public class AdBlockMenuItem extends ActionBarMenuSubItem {
         options.add(item);
         item.alignSwitch();
         item.fitWidth();
+        String host = adBlocker.currentHost();
+        if (ExteraConfig.getEnableAdBlock() && !TextUtils.isEmpty(host)) {
+            boolean paused = adBlocker.pausedFor(host);
+            options.add(R.drawable.msg_policy, paused
+                    ? app.heartgram.HeartGramLabels.tr("Включить на этом сайте", "Resume on this site")
+                    : app.heartgram.HeartGramLabels.tr("Приостановить на этом сайте", "Pause on this site"),
+                    () -> adBlocker.toggleSite(host));
+        }
         options.addGap();
     }
 

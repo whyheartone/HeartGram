@@ -29,6 +29,8 @@ def _under_root(name):
 
 
 _EXACT = {
+    "com.exteragram.messenger.icons.IconPackType": "app.exteraless.icons.BaseIconPacks",
+    "com.exteragram.messenger.icons.BaseIconSet": "app.exteraless.icons.BaseIconPacks",
     "com.exteragram.messenger.utils.chats.ChatUtils":
         "com.exteragram.messenger.utils.chats.ChatUtils",
     "com.exteragram.messenger.utils.ChatUtils":

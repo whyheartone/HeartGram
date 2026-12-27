@@ -597,6 +597,7 @@ public class PluginsWatchdog {
      * повторными смертями процесса ({@link #recoverAfterCrash()}).
      */
     public void handlePluginError(String pluginId, Throwable t) {
+        PluginStatus.callbackFailed(pluginId);
         FileLog.e("PluginsWatchdog: plugin " + pluginId + " threw", t);
         notePluginExit(pluginId);
     }

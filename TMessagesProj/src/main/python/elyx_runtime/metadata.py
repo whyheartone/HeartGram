@@ -22,6 +22,7 @@ Field rules of the .elyx metadata block:
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 import zipfile
@@ -55,26 +56,36 @@ def _normalize_keys(raw: Dict[str, Any]) -> Dict[str, Any]:
     return normalized
 
 
-def _exec_python_mapping(name: str, source: str) -> Dict[str, Any]:
-    """Execute a .py metadata/locale file and collect simple public values."""
-    namespace: Dict[str, Any] = {"__name__": "__elyx_data__", "__file__": name}
-    try:
-        exec(compile(source, name, "exec"), namespace)
-    except Exception as e:
-        raise MetainfoError(f"cannot execute Python file {name}: {type(e).__name__}: {e}")
-    collected: Dict[str, Any] = {}
-    for key, value in namespace.items():
-        if key.startswith("_") or callable(value):
-            continue
-        if isinstance(value, (str, int, float, bool, list, tuple, dict)) or value is None:
-            collected[key] = value
-    return collected
+def _read_python_mapping(name: str, source: str) -> Dict[str, Any]:
+    """Metadata is displayed before consent. Only literal values are data."""
+    result = {}
+    for node in ast.parse(source, filename=name).body:
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
+            continue  # module docstring
+        if isinstance(node, ast.Assign):
+            targets = node.targets
+        elif isinstance(node, ast.AnnAssign):
+            targets = [node.target]
+        else:
+            raise MetainfoError(f"{name}:{node.lineno}: expected literal assignments")
+        try:
+            value = ast.literal_eval(node.value)
+        except (TypeError, ValueError, SyntaxError) as error:
+            raise MetainfoError(f"{name}:{node.lineno}: expected a literal value") from error
+        for target in targets:
+            if not isinstance(target, ast.Name):
+                raise MetainfoError(f"{name}:{node.lineno}: expected a field name")
+            if not target.id.startswith("_") or target.id.startswith("__") and target.id.endswith("__"):
+                result[target.id] = value
+    return result
 
 
 def parse_mapping_file(name: str, data: bytes, *, what: str = "metainfo") -> Dict[str, Any]:
     """Parse a YAML/JSON/Python file into a plain mapping."""
     try:
-        text = data.decode("utf-8")
+        if len(data) > 2 * 1024 * 1024:
+            raise MetainfoError(f"{what} file is too large")
+        text = data.decode("utf-8-sig")
     except UnicodeDecodeError as e:
         raise MetainfoError(f"{what} file {name} is not valid UTF-8: {e}")
     lowered = name.lower()
@@ -82,7 +93,7 @@ def parse_mapping_file(name: str, data: bytes, *, what: str = "metainfo") -> Dic
         if lowered.endswith(".json"):
             parsed = json.loads(text)
         elif lowered.endswith(".py"):
-            parsed = _exec_python_mapping(name, text)
+            parsed = _read_python_mapping(name, text)
         else:
             parsed = yaml.safe_load(text)
     except MetainfoError:

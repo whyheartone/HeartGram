@@ -193,7 +193,7 @@
     <string name="PluginsUnverifiedConfirmMessage">This plugin has not been verified or could not be completely analyzed. Install anyway?</string>
     <string name="PluginsUnverifiedInstallAnyway">Install Anyway</string>
     <string name="PluginAnalyzerComponent">Plugin Analyzer</string>
-    <string name="PluginAnalyzerVersionInfo">Bundled %1$s · Updated rules loaded</string>
+    <string name="PluginAnalyzerVersionInfo">Version %1$s checks Python, archives and DEX references locally without starting the plugin. Compiled or hidden code may limit the check. Review permissions before installing. The analyzer updates with HeartGram.</string>
     <string name="PluginAnalyzerUpdate">Update Analyzer</string>
     <string name="PluginAnalyzerUpdating">Checking analyzer updates…</string>
     <string name="PluginAnalyzerUpdated">Plugin analyzer updated.</string>

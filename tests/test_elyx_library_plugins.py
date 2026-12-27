@@ -75,6 +75,25 @@ def _write_archive(path, files):
             archive.writestr(name, text)
 
 
+def test_plugin_extension_dispatches_archive_without_executing_metadata(elyx, tmp_path):
+    from elyx_runtime.metadata import parse_mapping_file, MetainfoError
+    from extera_utils import metadata_parser
+    src = Path(metadata_parser.__file__).with_name("plugin_loader.py")
+    node = next(n for n in ast.parse(src.read_text("utf-8")).body
+                if isinstance(n, ast.FunctionDef) and n.name == "_is_archive_plugin")
+    scope = {}
+    exec(compile(ast.Module(body=[node], type_ignores=[]), str(src), "exec"), scope)
+    path = tmp_path / "archive.plugin"
+    path.write_text("__id__ = 'plain'", encoding="utf-8")
+    assert not scope["_is_archive_plugin"](path)
+    _write_archive(path, LIBRARY_FILES)
+    assert scope["_is_archive_plugin"](path)
+    assert elyx.read_metadata(str(path))["id"] == LIBRARY_ID
+    assert parse_mapping_file("meta.py", b'__id__ = "sample"\nname: str = "Name"')["name"] == "Name"
+    with pytest.raises(MetainfoError, match="literal"):
+        parse_mapping_file("meta.py", b'name = str(1)')
+
+
 def test_library_frames_are_skipped_by_stack_based_plugin_ids(directory_links, elyx, tmp_path):
     plugins_dir = tmp_path / "plugins"
     plugins_dir.mkdir()

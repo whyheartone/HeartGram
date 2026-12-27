@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="HGBotLogin">Sign in as a bot</string>
+    <string name="HGBotTokenHint">Bot token from @BotFather</string>
+    <string name="HGBotConnect">Sign in</string>
+    <string name="HGBotLoginInfo">Use only a bot you control. Telegram supplies new updates, without past chats or history. Contact sync is off. HeartGram keeps the session and discards the token. Disable untrusted plugins with access to app code first.</string>
+    <string name="HGBotTokenInvalid">Check the bot ID and the secret after the colon.</string>
+    <string name="HGBotAlreadyActive">This account is already connected.</string>
+    <string name="HGBotLoginFailed">Unable to sign in. Check the token and try again later.</string>
+    <string name="HGBotTimeout">Telegram did not respond. Check your connection.</string>
+</resources>

@@ -75,6 +75,20 @@ def loader(sdk, monkeypatch):
     return module
 
 
+def test_plugin_same_size_update_and_rollback_bypass_stale_bytecode(loader, tmp_path):
+    import os
+    import py_compile
+    path = tmp_path / 'fixture.py'
+    path.write_bytes(b'VALUE = 1')
+    timestamp = path.stat().st_mtime_ns
+    py_compile.compile(str(path), doraise=True)
+    for n in (2, 1, 3):
+        path.write_bytes(f'VALUE = {n}'.encode())
+        os.utime(path, ns=(timestamp, timestamp))
+        code = loader._PluginSourceLoader('fixture', str(path)).get_code('fixture')
+        assert code.co_consts[0] == n
+
+
 @pytest.mark.parametrize('entry', ['directory', 'settings'])
 def test_java_bridge_import_does_not_reenter_plugin_directory(sdk, loader, monkeypatch,
                                                             tmp_path, entry):

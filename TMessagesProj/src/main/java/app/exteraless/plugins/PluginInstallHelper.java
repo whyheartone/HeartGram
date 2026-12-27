@@ -12,14 +12,11 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.UserConfig;
-import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.AlertDialog;
 
 import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,6 +24,9 @@ import java.util.Locale;
 
 import app.exteraless.plugins.ui.PluginInstallBottomSheet;
 import app.exteraless.plugins.ui.PluginPermissionsActivity;
+import app.exteraless.plugins.ui.components.PluginAiReview;
+import app.exteraless.plugins.ui.components.PluginFileViewer;
+import com.exteragram.messenger.plugins.ui.components.InstallPluginBottomSheet.PluginInstallParams;
 import java.util.Map;
 
 /**
@@ -97,8 +97,6 @@ public final class PluginInstallHelper {
      *
      * @return true, если сообщение содержит плагин и показан диалог установки.
      */
-    /** Источник последнего открытого файла проверен; сбрасывается при показе листа установки. */
-    private static volatile boolean sourceTrusted;
     private static final String WRITTEN_DIALOGS_KEY = "plugins_written_dialogs";
     private static final java.util.Set<String> writtenDialogs = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
@@ -191,10 +189,9 @@ public final class PluginInstallHelper {
             });
             return true;
         }
-        // кто прислал файл: от этого зависит предупреждение «неизвестный источник» в листе установки
-        sourceTrusted = app.heartgram.badges.HeartGramBadges.isTrustedMessage(message);
-        AndroidUtilities.runOnUIThread(() -> PluginsController.getInstance()
-                .showInstallDialog(null, file.getAbsolutePath(), false));
+        final boolean trusted = app.heartgram.badges.HeartGramBadges.isTrustedMessage(message);
+        AndroidUtilities.runOnUIThread(() -> confirmFile(activity,
+                () -> new java.io.FileInputStream(file), name, trusted));
         return true;
     }
 
@@ -211,86 +208,27 @@ public final class PluginInstallHelper {
         if (ext == null) {
             return false;
         }
-        File cached = copyToCache(activity, uri, ext);
-        if (cached == null) {
-            AndroidUtilities.runOnUIThread(() -> showError(activity,
-                    LocaleController.getString(R.string.PluginsInstallReadError)));
-            return true;
-        }
-        AndroidUtilities.runOnUIThread(() -> PluginsController.getInstance()
-                .showInstallDialog(null, cached.getAbsolutePath(), false));
+        AndroidUtilities.runOnUIThread(() -> confirmFile(activity, () -> {
+            if ("file".equals(uri.getScheme()) && uri.getPath() != null) {
+                return new java.io.FileInputStream(uri.getPath());
+            }
+            return activity.getContentResolver().openInputStream(uri);
+        }, ext, false));
         return true;
     }
 
-    private static File copyToCache(Activity activity, Uri uri, String ext) {
-        File target = new File(activity.getCacheDir(), "plugin_incoming" + ext);
-        // file:// ContentResolver не открывает — интент из файлового менеджера
-        // приходил именно так и упирался в «не удалось прочитать файл».
-        // Такой путь читаем напрямую, если он доступен процессу.
-        if ("file".equals(uri.getScheme()) && uri.getPath() != null) {
-            File direct = new File(uri.getPath());
-            if (direct.canRead()) {
-                try (InputStream in = new java.io.FileInputStream(direct);
-                     FileOutputStream out = new FileOutputStream(target)) {
-                    byte[] buffer = new byte[8192];
-                    int read;
-                    while ((read = in.read(buffer)) > 0) {
-                        out.write(buffer, 0, read);
-                    }
-                    return target;
-                } catch (Throwable t) {
-                    FileLog.e("PluginInstallHelper: cannot read " + direct, t);
-                    return null;
-                }
-            }
-        }
-        try (InputStream in = activity.getContentResolver().openInputStream(uri);
-             FileOutputStream out = new FileOutputStream(target)) {
-            if (in == null) {
-                return null;
-            }
-            byte[] buffer = new byte[8192];
-            int read;
-            while ((read = in.read(buffer)) > 0) {
-                out.write(buffer, 0, read);
-            }
-            return target;
-        } catch (Throwable t) {
-            FileLog.e("PluginInstallHelper: cannot read " + uri, t);
-            return null;
-        }
-    }
-
-    /**
-     * Спросить подтверждение, показав то, что удалось прочитать из метаданных
-     * (имя, версия, автор) и что плагин просит уметь. Метаданные читаются
-     * AST-разбором, без выполнения кода плагина, — до подтверждения ничего
-     * чужого не запускается.
-     *
-     * Нажатие «Установить» и есть согласие на перечисленное: оно пишется
-     * в prefs (PluginPermissions.setGranted) прежде установки. Отказ —
-     * установки нет, ничего не записывается.
-     */
-    /**
-     * Показать согласие и установить. Публичный, потому что через него обязаны
-     * идти ВСЕ пути установки: тап по файлу в чате, внешний интент и выбор
-     * файла на экране плагинов. Установка мимо этого метода означала бы выдачу
-     * разрешений без ведома пользователя.
-     */
     public static void confirmAndInstall(Activity activity, File file) {
-        confirmAndInstall(activity, new com.exteragram.messenger.plugins.ui.components
-                .InstallPluginBottomSheet.PluginInstallParams(file.getAbsolutePath(), false));
+        if (file != null) confirmFile(activity, () -> new java.io.FileInputStream(file), file.getName(), false);
     }
 
-    public static void confirmAndInstall(Activity activity,
-                                         com.exteragram.messenger.plugins.ui.components
-                                                 .InstallPluginBottomSheet.PluginInstallParams params) {
-        final File file = params.toFile();
-        if (file == null) {
-            return;
-        }
-        params.setTrusted(sourceTrusted);
-        sourceTrusted = false;
+    public static void confirmAndInstall(Activity activity, PluginInstallParams params) {
+        // Only a message verified in handleMessageTap can confer sender trust.
+        if (params != null) confirmAndInstall(activity, params.toFile());
+    }
+
+    private static void confirmFile(Activity activity, PluginInstallSnapshot.Opener source,
+                                    String name, boolean trusted) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         PluginsController controller = PluginsController.getInstance();
         if (!controller.isEngineEnabled()) {
             // Не отказываем молча: движок выключен по умолчанию, и пользователю
@@ -301,21 +239,39 @@ public final class PluginInstallHelper {
                     .setPositiveButton(LocaleController.getString(R.string.PluginsEngineEnableAndInstall),
                             (dialog, which) -> {
                                 controller.setEngineEnabled(true);
-                                confirmAndInstall(activity, params);
+                                confirmFile(activity, source, name, trusted);
                             })
                     .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                     .show();
             return;
         }
-        controller.readMetadataAsync(file, plugin -> {
-            // Разбор исходника — на фоновом потоке: это чтение файла и AST.
-            final PluginCapabilityScan.ScanResult scan = PluginCapabilityScan.scanResult(file);
+        controller.prepareInstall(source, name, (snapshot, plugin) -> {
+            if (snapshot == null || plugin == null || plugin.loadError != null) {
+                if (snapshot != null) snapshot.close();
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    showError(activity, plugin == null ? LocaleController.getString(R.string.PluginsInstallReadError)
+                            : humanError(plugin.loadError, plugin.id), plugin == null ? null : plugin.loadDebug);
+                });
+                return;
+            }
+            final PluginCapabilityScan.ScanResult scan = PluginCapabilityScan.scanResult(snapshot.file);
             final Map<String, List<String>> offered = offeredPermissions(plugin, scan.capabilities());
+            final boolean viewSource = PluginFileViewer.canOpen(snapshot.file);
+            final boolean review = viewSource || PluginAiReview.canReview(snapshot.file);
             AndroidUtilities.runOnUIThread(() -> {
-                if (activity.isFinishing()) {
+                if (activity.isFinishing() || activity.isDestroyed()) {
+                    snapshot.close();
                     return;
                 }
-                showConsentSheet(activity, file, params, plugin, offered, scan);
+                PluginInstallParams params = new PluginInstallParams(snapshot.file.getAbsolutePath(), trusted);
+                PluginInstallBottomSheet sheet = new PluginInstallBottomSheet(activity, snapshot.file,
+                        params, plugin, offered, scan, viewSource, review, (granted, enable) ->
+                        install(activity, new Consent(snapshot, plugin, granted, scan), enable));
+                sheet.setOnDismissListener(dialog -> {
+                    if (!sheet.isInstalling()) snapshot.close();
+                });
+                sheet.show();
             });
         });
     }
@@ -378,23 +334,13 @@ public final class PluginInstallHelper {
      * ничего не отметили — уровень «Изоляция», отметили что-то — «Ограниченный»,
      * отметили переписывание кода — «Доверенный».
      */
-    private static void showConsentSheet(Activity activity, File file,
-                                         com.exteragram.messenger.plugins.ui.components
-                                                 .InstallPluginBottomSheet.PluginInstallParams params,
-                                         Plugin plugin,
-                                         Map<String, List<String>> offered,
-                                         PluginCapabilityScan.ScanResult scan) {
-        new PluginInstallBottomSheet(activity, file, params, plugin, offered, scan,
-                (granted, enableAfterInstall) -> {
-                    grantOnConsent(plugin, granted);
-                    if (plugin != null && plugin.id != null) {
-                        // Разбор нужен и потом — на экране разрешений, где
-                        // спрашивают «почему приложение решило, что плагину
-                        // нужна сеть». Перечитывать файл ради этого нельзя.
-                        PluginCapabilityScan.store(plugin.id, scan.capabilities());
-                    }
-                    install(activity, file, plugin != null ? plugin.id : null, enableAfterInstall);
-                }).show();
+    record Consent(PluginInstallSnapshot snapshot, Plugin plugin, List<String> granted,
+                   PluginCapabilityScan.ScanResult scan) {
+        void apply() {
+            grantOnConsent(plugin, granted);
+            if (scan.completed()) PluginCapabilityScan.store(plugin.id, scan.capabilities());
+            else PluginCapabilityScan.clear(plugin.id);
+        }
     }
 
     /**
@@ -427,51 +373,29 @@ public final class PluginInstallHelper {
      *                           плагин без включения молчит, и без неё после
      *                           установки надо идти его искать и включать.
      */
-    private static void install(Activity activity, File file, String consentedId,
-                                boolean enableAfterInstall) {
+    private static void install(Activity activity, Consent consent, boolean enableAfterInstall) {
+        final String consentedId = consent.plugin().id;
         AlertDialog progress = new AlertDialog(activity, AlertDialog.ALERT_TYPE_SPINNER);
         progress.setMessage(LocaleController.getString(R.string.PluginsInstalling));
         progress.setCanCancel(false);
         progress.show();
         final boolean update = consentedId != null
                 && PluginsController.getInstance().getPlugin(consentedId) != null;
-        PluginsController.getInstance().installPlugin(file, enableAfterInstall, (ok, error, plugin) ->
-                AndroidUtilities.runOnUIThread(() -> {
+        PluginsController.getInstance().installPlugin(consent.snapshot().file, enableAfterInstall, false,
+                consent, (ok, error, plugin) -> {
+                    consent.snapshot().close();
                     try {
                         progress.dismiss();
                     } catch (Throwable ignored) {
                     }
-                    if (activity.isFinishing()) {
-                        return;
-                    }
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
                     if (!ok) {
-                        Plugin registered = plugin;
-                        if (registered == null && consentedId != null) {
-                            registered = PluginsController.getInstance().getPlugin(consentedId);
-                        }
-                        if (enableAfterInstall && isPermissionDenial(error)
-                                && registered != null && registered.id != null) {
-                            PluginsController.getInstance().setPluginEnabled(registered.id, true);
-                            showError(activity, humanError(error, consentedId),
-                                    plugin == null ? null : plugin.loadDebug);
-                            return;
-                        }
-                        // Установка сорвалась — согласие, записанное авансом, ни к чему
-                        // не относится. Стираем, но только если плагина и правда нет:
-                        // при перезаписи существующего файл мог уже подмениться.
-                        if (consentedId != null
-                                && PluginsController.getInstance().getPlugin(consentedId) == null) {
-                            PluginPermissions.clear(consentedId);
-                        }
                         showError(activity, humanError(error, consentedId),
                                 plugin == null ? null : plugin.loadDebug);
                         return;
                     }
-                    if (enableAfterInstall && plugin != null && plugin.id != null) {
-                        PluginsController.getInstance().setPluginEnabled(plugin.id, true);
-                    }
                     showInstalled(plugin, update);
-                }));
+                });
     }
 
     /**

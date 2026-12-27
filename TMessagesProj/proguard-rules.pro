@@ -28,6 +28,9 @@
 -keepclasseswithmembers,includedescriptorclasses class org.telegram.messenger.* {
     native <methods>;
 }
+-keepclasseswithmembers class com.exteragram.messenger.adblock.interop.BraveEngine {
+    private static native <methods>;
+}
 # JNI name for optional debug glow. Allow removal when its call is compiled out.
 -keepclasseswithmembers,allowshrinking class app.heartgram.animations.GlowNative {
     private static native boolean tryBlur(int[], int[], int, int, int);
@@ -254,6 +257,7 @@
 # Всё ниже достижимо только из Python через рефлексию Chaquopy, для статического
 # анализатора это мёртвый код. minifyEnabled в релизе вырезал бы его целиком.
 -keep class app.exteraless.plugins.** { *; }
+-keep class app.exteraless.icons.BaseIconPacks { public static int getIcon(int); }
 -keep class app.exteraless.settings.utils.** { *; }
 -keep class app.exteraless.utils.text.** { *; }
 -keep class app.exteraless.pillstack.** { *; }

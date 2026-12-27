@@ -111,6 +111,10 @@ jobs:
           else
             echo "::warning::RELEASE_KEYSTORE не задан: APK подпишется случайным отладочным ключом, обновление поверх прошлой версии не поставится"
           fi
+      - name: Build and test Rust browser filters
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          bash Tools/heartgram-adblock/build-android.sh "$NATIVE_TARGET" "$RUNNER_TEMP/hg-adblock"
       - name: Release build
         env:
           COMMIT_ID: ${{ github.sha }}
@@ -119,11 +123,14 @@ jobs:
           BUILD_TIMESTAMP=$(date +%s)
           export BUILD_TIMESTAMP
           # shellcheck disable=SC2086
-          ./gradlew --stacktrace ${GRADLE_EXTRA:-} TMessagesProj:assembleRelease
+          ./gradlew --stacktrace ${GRADLE_EXTRA:-} "-PheartgramAdblockDir=$RUNNER_TEMP/hg-adblock" TMessagesProj:assembleRelease
       - name: Name the APK by ABI
         run: |
           mkdir -p out
           SRC=$(find TMessagesProj/build/outputs/apk/release -name '*.apk' | head -1)
+          for lib in "$RUNNER_TEMP"/hg-adblock/*/libhg_adblock.so; do
+            unzip -Z1 "$SRC" | grep -Fx "lib/${lib#*hg-adblock/}"
+          done
           cp "$SRC" "out/HeartGram.apk"
           ls -la out
       - name: Upload APK

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="HGPluginNotRunning">Enabled but not running. Check the plugin engine and required dependencies.</string>
+    <string name="HGPluginAccessIssue">Access denied — %1$s. Review permissions and restart the plugin if needed.</string>
+    <string name="HGPluginHookEngine">The hook engine is unavailable. Check it in the plugin engine settings.</string>
+    <string name="HGPluginHookIssue">A method hook failed to attach. Some features may require another plugin version.</string>
+    <string name="HGPluginCallbackIssue">A plugin handler failed. Check the plugin log for details.</string>
+</resources>

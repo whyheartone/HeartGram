@@ -206,6 +206,7 @@ def run_on_queue(fn, queue: str = PLUGINS_QUEUE, delay: int = 0, delay_ms: int =
     java_runtime_mark = _module.java_runtime_mark
     plugin_frame_owner = _module.plugin_frame_owner
     owner = plugin_frame_owner()
+    fn = _internal("lifecycle")._scheduled(fn)
 
     def _run():
         with java_runtime_mark(owner):
@@ -307,6 +308,8 @@ def send_request(request, fn, account=None) -> int:
     resolved = _resolve_account(account, "send_request")
     if _is_request_delegate(fn):
         return int(get_connections_manager(resolved).sendRequest(request, fn))
+    if fn is not None:
+        fn = _internal("lifecycle")._scheduled(fn)
     services = _plugin_services()
     if services is not None:
         def _run(response, error):

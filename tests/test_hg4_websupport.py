@@ -146,7 +146,7 @@ def test_webview_intercept_and_cosmetics(tmp_path):
                 public static String[] getHiddenSelectors(long p,String[] a,String[] b,String[] c){return null;}
             }""",
     }
-    run_java(tmp_path, [WEB/"WebAdBlocker.java", WEB/"AdBlockClient.java", WEB/"interop/AdBlock.java",
+    run_java(tmp_path, [WEB/"WebAdBlocker.java", WEB/"AdBlockClient.java", WEB/"interop/AdBlock.java", WEB/"interop/BraveEngine.java",
                         *sorted((WEB/"data").glob("*.java"))], stubs, """
         import android.net.Uri;
         import android.webkit.*;
@@ -196,6 +196,17 @@ def test_webview_intercept_and_cosmetics(tmp_path):
                 check(ad.interceptRequest(req("https://id.example/login",false,"GET",Map.of("sec-fetch-dest","iframe")))==null,"embedded login");
                 check(ad.getBlockedCount()==5, "blocked count matches actual decisions");
                 var github = new WebAdBlocker(web);
+                int[] reloads={0};
+                WebAdBlocker paused=new WebAdBlocker(new WebView(){
+                    public void reload(){ reloads[0]++; }
+                });
+                paused.onPageStarted(home);
+                paused.toggleSite("different.example");
+                paused.toggleSite("legit.example");
+                check(paused.interceptRequest(script)==null && reloads[0]==1, "paused for exact site");
+                check(!ad.pausedFor("legit.example"), "other tab still active");
+                paused.toggleSite("legit.example");
+                check(!paused.pausedFor("legit.example") && reloads[0]==2, "resume");
                 int before = NativeAdBlock.hits;
                 github.onPageStarted("https://github.com/user/repo");
                 var bundle = req("https://github.githubassets.com/assets/releases.js",false,"GET",Map.of());
@@ -406,6 +417,8 @@ def support_palettes(tmp_path_factory):
             public ViewTreeObserver getViewTreeObserver(){return tree;}
             public boolean getGlobalVisibleRect(android.graphics.Rect r){return isShown();}
             public void getLocationInWindow(int[] xy){xy[1]=winy;}
+            public int vsync=16;
+            public void postOnAnimation(Runnable r){pending=r;delay=vsync;}
             public boolean postDelayed(Runnable r,long d){pending=r;delay=d;return true;}
             public boolean removeCallbacks(Runnable r){if(pending==r)pending=null;return true;}
             public void runDelayed(){Runnable r=pending;pending=null;r.run();}
@@ -444,9 +457,13 @@ def support_palettes(tmp_path_factory):
             }
         }""",
         gl+"Icon3D": "public class Icon3D { public static final int TYPE_SUPPORT_HEART=6; }",
+        "android.view.animation.AnimationUtils": """public class AnimationUtils {
+            public static long currentAnimationTimeMillis(){return android.os.SystemClock.now;}
+        }""",
         gl+"GLIconRenderer": """public class GLIconRenderer {
             public static final int DIALOG_STYLE=1;
             public float angleX,angleY;
+            public void setSupportPose(float x,float y){angleX=x;angleY=y;}
             public int colorsSet,light,shade;
             public void setSupportMaterial(int a,int b){light=a; shade=b; colorsSet++;}
         }""",
@@ -560,23 +577,26 @@ def support_palettes(tmp_path_factory):
                 yes(mesh.pending!=null && mesh.delay==2000);
                 int initialFrames=mesh.frames;
                 SystemClock.now+=mesh.delay; mesh.runDelayed();
-                yes(mesh.frames==initialFrames && mesh.delay==33);
+                yes(mesh.frames==initialFrames && mesh.delay==mesh.vsync);
                 float travelled=0;
                 long roundStart=SystemClock.now;
                 float fastest=0, latest=0;
                 int steps=0;
-                while(mesh.delay<=33 && steps++<270){
+                while(mesh.delay==mesh.vsync && steps++<510){
                     float before=mesh.mRenderer.angleX;
                     SystemClock.now+=mesh.delay; mesh.runDelayed();
                     latest=(mesh.mRenderer.angleX-before+360f)%360f;
-                    yes(latest>=0 && latest<6f);
+                    yes(latest>=0 && latest<3f);
                     fastest=Math.max(latest,fastest);
                     travelled+=latest;
                 }
-                yes(Math.abs(travelled-360)<.02 && fastest>2f && latest<.1f);
+                yes(Math.abs(travelled-360)<.02 && fastest>1f && latest<.1f);
                 yes(mesh.pending!=null && mesh.delay==2000 && SystemClock.now-roundStart==8000);
                 SystemClock.now+=mesh.delay; mesh.runDelayed();
                 SystemClock.now+=mesh.delay; mesh.runDelayed();
+                for(int frame=0; frame<10 && mesh.mRenderer.angleX==0; frame++){
+                    SystemClock.now+=mesh.delay; mesh.runDelayed();
+                }
                 float frozen=mesh.mRenderer.angleX;
                 yes(frozen>0 && frozen<3); // the second turn started too
                 mesh.tree.scroll.onScrollChanged();
@@ -614,8 +634,8 @@ def support_palettes(tmp_path_factory):
                 stars.draw(blueStars);
                 yes(blueStars.stars==roseStars.stars && blueStars.starColor!=roseStars.starColor);
                 touch(mesh,MotionEvent.ACTION_UP,55,102,1);
-                yes(!heart.disallowed && mesh.delay==33);
-                while(mesh.delay<=33){SystemClock.now+=mesh.delay;mesh.runDelayed();}
+                yes(!heart.disallowed && mesh.delay==mesh.vsync);
+                while(mesh.delay==mesh.vsync){SystemClock.now+=mesh.delay;mesh.runDelayed();}
                 yes(mesh.mRenderer.angleY==0 && mesh.mRenderer.angleX==0 && mesh.delay==2000);
                 // The independent particles have a hard end; no repeated UI work.
                 SystemClock.now+=1000;
@@ -629,7 +649,7 @@ def support_palettes(tmp_path_factory):
                 yes(mesh.mRenderer.angleY==62);
                 touch(mesh,MotionEvent.ACTION_CANCEL,55,-80,1);
                 yes(!heart.disallowed && stars.pending==null);
-                while(mesh.delay<=33){SystemClock.now+=mesh.delay;mesh.runDelayed();}
+                while(mesh.delay==mesh.vsync){SystemClock.now+=mesh.delay;mesh.runDelayed();}
                 yes(mesh.mRenderer.angleY==0);
 
                 touch(mesh,MotionEvent.ACTION_DOWN,52,54,1);
@@ -637,11 +657,11 @@ def support_palettes(tmp_path_factory):
                 float grabbed=mesh.mRenderer.angleX;
                 yes(grabbed<-24 && grabbed>-26 && mesh.mRenderer.angleY<0);
                 touch(mesh,MotionEvent.ACTION_POINTER_DOWN,97,60,2);
-                yes(!heart.disallowed && mesh.delay==33);
+                yes(!heart.disallowed && mesh.delay==mesh.vsync);
                 touch(mesh,MotionEvent.ACTION_MOVE,100,60,1);
                 yes(mesh.mRenderer.angleX==grabbed);
                 touch(mesh,MotionEvent.ACTION_UP,100,60,1);
-                while(mesh.delay<=33){SystemClock.now+=mesh.delay;mesh.runDelayed();}
+                while(mesh.delay==mesh.vsync){SystemClock.now+=mesh.delay;mesh.runDelayed();}
                 yes(mesh.mRenderer.angleX==0 && mesh.mRenderer.angleY==0);
 
                 touch(mesh,MotionEvent.ACTION_DOWN,52,54,1);
@@ -651,16 +671,16 @@ def support_palettes(tmp_path_factory):
                 // Horizontal travel still follows the finger through the renderer's negative yaw.
                 yes(Math.abs(released+61f*80f/110f)<.01 && Math.sin(Math.toRadians(-released))>0);
                 touch(mesh,MotionEvent.ACTION_UP,121,54,1);
-                yes(mesh.mRenderer.angleX==released && !heart.disallowed && mesh.delay==33);
+                yes(mesh.mRenderer.angleX==released && !heart.disallowed && mesh.delay==mesh.vsync);
                 SystemClock.now+=mesh.delay; mesh.runDelayed();
                 yes(mesh.mRenderer.angleX>released && mesh.mRenderer.angleX<0);
                 boolean overshot=false;
-                long springStart=SystemClock.now-33;
-                while(mesh.delay<=33 && SystemClock.now-springStart<600){
+                long springStart=SystemClock.now-mesh.vsync;
+                while(mesh.delay==mesh.vsync && SystemClock.now-springStart<600){
                     SystemClock.now+=mesh.delay; mesh.runDelayed();
                     overshot|=mesh.mRenderer.angleX>0;
                 }
-                yes(overshot && SystemClock.now-springStart==600);
+                yes(overshot && SystemClock.now-springStart>=600 && SystemClock.now-springStart<600+mesh.vsync);
                 yes(mesh.mRenderer.angleX==0 && mesh.mRenderer.angleY==0 && mesh.delay==2000);
 
                 touch(mesh,MotionEvent.ACTION_DOWN,67,55,1);
@@ -677,18 +697,19 @@ def support_palettes(tmp_path_factory):
                 touch(mesh,MotionEvent.ACTION_DOWN,55,55,1);
                 touch(mesh,MotionEvent.ACTION_UP,55,55,1);
                 // At a displaced pose a tap springs straight back.
-                while(mesh.delay<=33){SystemClock.now+=mesh.delay;mesh.runDelayed();}
+                while(mesh.delay==mesh.vsync){SystemClock.now+=mesh.delay;mesh.runDelayed();}
                 yes(mesh.mRenderer.angleX==0);
 
+                mesh.vsync=8; // high-refresh panel
                 touch(mesh,MotionEvent.ACTION_DOWN,77,29,1);
                 touch(mesh,MotionEvent.ACTION_UP,77,29,1);
-                yes(mesh.mRenderer.angleX==0 && mesh.pending!=null && mesh.delay==33);
+                yes(mesh.mRenderer.angleX==0 && mesh.pending!=null && mesh.delay==mesh.vsync);
                 long tapStart=SystemClock.now;
                 SystemClock.now+=mesh.delay; mesh.runDelayed();
                 yes(mesh.mRenderer.angleX<0 && mesh.mRenderer.angleY>0);
                 int count=0;
-                while(mesh.delay<=33 && count++<40){SystemClock.now+=mesh.delay;mesh.runDelayed();}
-                yes(SystemClock.now-tapStart==820 && mesh.delay==2000);
+                while(mesh.delay==mesh.vsync && count++<110){SystemClock.now+=mesh.delay;mesh.runDelayed();}
+                yes(SystemClock.now-tapStart>=820 && SystemClock.now-tapStart<820+2*mesh.vsync && mesh.delay==2000);
                 yes(mesh.mRenderer.angleX==0 && mesh.mRenderer.angleY==0);
 
                 // An in-flight render cannot skip a whole turn if the UI thread stalls.
@@ -776,7 +797,11 @@ def test_support_shader_draws_real_mesh_on_host_gles(support_palettes):
     import zlib
     from ctypes.util import find_library
 
+    angle = os.environ.get("HG_ANGLE_DIR") if os.name == "nt" else None
+
     def library(name):
+        if angle:
+            return c.WinDLL(str(Path(angle).resolve() / ("lib" + name + ".dll")))
         path = find_library(name)
         if path is None:
             pytest.skip(f"{name} is unavailable")
@@ -792,7 +817,10 @@ def test_support_shader_draws_real_mesh_on_host_gles(support_palettes):
     ptr, integer, uint, floating = c.c_void_p, c.c_int, c.c_uint, c.c_float
     intptr = c.POINTER(integer)
     try:
-        display = bind(egl, "eglGetPlatformDisplay", ptr, uint, ptr, ptr)(0x31DD, None, None)
+        if angle:
+            display = bind(egl, "eglGetDisplay", ptr, ptr)(None)
+        else:
+            display = bind(egl, "eglGetPlatformDisplay", ptr, uint, ptr, ptr)(0x31DD, None, None)
     except AttributeError:
         pytest.skip("No EGL surfaceless platform API")
     init = bind(egl, "eglInitialize", uint, ptr, intptr, intptr)
@@ -966,6 +994,7 @@ def test_support_shader_draws_real_mesh_on_host_gles(support_palettes):
         angles = (0, 25, -25)
         original = upload(assets/"models/heart.binobj", False)
         legacy = {yaw: render(original, yaw, support_palettes["dark-red"]) for yaw in angles}
+        bind(gl, "glEnable", None, uint)(0x0B44)  # GL_CULL_FACE on the closed support mesh
         replacement = upload(assets/"models/support_heart.binobj", True)
         for yaw, before in legacy.items():
             assert jumps(before) > .10  # Quantitatively reproduce the visible fan.
@@ -1006,6 +1035,7 @@ def test_support_gpu_waits_without_swapping_and_coalesces_wakes(tmp_path):
     source = file.read_text()
     start = source.index("        private boolean frameRequested = true;")
     end = source.index("        RenderThread(SurfaceTexture surface)", start)
+    assert source.index("if (support) continue;") < source.index("Thread.sleep(100);")
     assert "if (support && !awaitSupportFrame()) return;" in source
     assert "if (!firstFrame && support && !awaitSupportFrame()) return;" in source
     assert "if (type == Icon3D.TYPE_SUPPORT_HEART) return super.onTouchEvent(event);" in source

@@ -50,6 +50,7 @@ public class SubscriptionsManager {
     private static final String KEY_REDIRECT = "redirect_";
     private static final String KEY_LEGACY_CONTENT = "content_";
     private static final int MAX_REDIRECTS = 3;
+    private static final int MAX_LIST_BYTES = 8 * 1024 * 1024;
     private static final Pattern redirectPattern = Pattern.compile("!\\s*Redirect:\\s*(\\S+)");
     private static SubscriptionsManager instance;
     private final DispatchQueue queue;
@@ -59,11 +60,13 @@ public class SubscriptionsManager {
 
     public SubscriptionsManager() {
         this.queue = new DispatchQueue("SubscriptionsManager");
-        this.client = ExteraHttpClient.INSTANCE.getClient();
+        this.client = ExteraHttpClient.INSTANCE.getClient().newBuilder()
+                .followRedirects(false).followSslRedirects(false)
+                .callTimeout(35, TimeUnit.SECONDS).build();
         this.prefs = PreferencesUtils.getPreferences(PREFS_NAME);
     }
 
-    public static SubscriptionsManager getInstance() {
+    public static synchronized SubscriptionsManager getInstance() {
         if (instance == null) {
             instance = new SubscriptionsManager();
         }
@@ -191,7 +194,7 @@ public class SubscriptionsManager {
         var subscriptions = getSubscriptions();
         for (var metadata : subscriptions) {
             var file = getFileForUrl(metadata.url);
-            if (file.exists()) {
+            if (file.isFile() && file.length() > 0 && file.length() <= MAX_LIST_BYTES) {
                 paths.add(file.getAbsolutePath());
             }
         }
@@ -201,16 +204,29 @@ public class SubscriptionsManager {
     private boolean fetchSubscription(String url, int redirects) {
         try {
             var request = new Request.Builder().url(url).header("User-Agent", USER_AGENT).build();
+            if (!request.url().isHttps()) return false;
             try (var response = client.newCall(request).execute()) {
                 if (!response.isSuccessful()) {
                     return false;
                 }
 
-                var content = response.body().string();
+                // Also cap transparently decompressed and chunked responses. Keep the
+                // previous list if a captive portal or a CDN error page answered.
+                var body = response.body();
+                if (body == null || body.contentLength() > MAX_LIST_BYTES
+                        || body.source().request(MAX_LIST_BYTES + 1L)) return false;
+                var content = body.string();
+                int start = 0;
+                while (start < content.length() && Character.isWhitespace(content.charAt(start))) start++;
+                if (start == content.length() || content.charAt(start) == '<' || content.indexOf('\0') >= 0) return false;
 
                 var redirectUrl = extractRedirect(content);
                 if (redirectUrl != null) {
-                    if (redirects >= MAX_REDIRECTS || !fetchSubscription(redirectUrl, redirects + 1)) {
+                    var target = request.url().resolve(redirectUrl);
+                    if (redirects >= MAX_REDIRECTS || target == null || !target.isHttps()
+                            || !target.host().equals(request.url().host()) || target.port() != request.url().port()
+                            || !target.username().isEmpty() || !target.password().isEmpty()
+                            || !fetchSubscription(target.toString(), redirects + 1)) {
                         return false;
                     }
                     unsubscribe(url);
@@ -222,7 +238,7 @@ public class SubscriptionsManager {
 
                 var metadata = parseMetadata(url, content);
 
-                if (!writeFilterFile(getFileForUrl(url), content)) {
+                if (metadata.rulesCount == 0 || !writeFilterFile(getFileForUrl(url), content)) {
                     return false;
                 }
 
@@ -266,11 +282,14 @@ public class SubscriptionsManager {
 
     private int countRules(String content) {
         var count = 0;
-        var lines = content.split("\n");
-        for (var line : lines) {
-            line = line.trim();
-            if (!line.isEmpty() && !line.startsWith("!")) {
-                count++;
+        boolean first = true;
+        for (int i = 0; i < content.length(); i++) {
+            char c = content.charAt(i);
+            if (c == '\n') {
+                first = true;
+            } else if (first && c > ' ') {
+                first = false;
+                if (c != '!' && c != '[') count++;
             }
         }
         return count;

@@ -26,6 +26,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
+import android.view.animation.AnimationUtils;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import androidx.core.graphics.ColorUtils;
@@ -180,7 +181,6 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         // small tilt on tap, 600ms spring back, and an eased full turn after a 2s rest.
         private static final long IDLE_DELAY_MS = 2000;
         private static final long SCROLL_QUIET_MS = 380;
-        private static final long FRAME_MS = 33;
         private static final long TAP_MS = 220;
         private static final long RETURN_MS = 600;
         private static final long TURN_MS = 8000;
@@ -239,7 +239,6 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         // ThemeBind walks both the wrapper and this child. The wrapper owns the colors and
         // resolves the same palette for the mesh and Canvas fallback.
         @Override public void updateColors() {}
-        @Override protected int getMaxFrameRate() { return 60; }
         @Override protected int getMaxRenderSize() { return 224; }
         @Override protected int getMsaaSamples() { return 0; }
 
@@ -364,6 +363,14 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
             if (idleAllowed()) idlePending = postDelayed(idle, delay);
         }
 
+        // Animation callbacks use the display clock. Only the long rest between turns
+        // uses a timer, so a hidden or stationary heart generates no repeating wakeups.
+        private void scheduleFrame() {
+            if (idlePending || !idleAllowed()) return;
+            idlePending = true;
+            postOnAnimation(idle);
+        }
+
         private void cancelIdle() {
             if (!idlePending) return;
             idlePending = false;
@@ -373,7 +380,7 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         private void advanceRotation() {
             idlePending = false;
             if (!idleAllowed()) return;
-            long now = SystemClock.uptimeMillis();
+            long now = AnimationUtils.currentAnimationTimeMillis();
             if (phase == Phase.REST && hostQuietAt > now) {
                 scheduleIdle(hostQuietAt - now + IDLE_DELAY_MS);
                 return;
@@ -393,8 +400,14 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
                     case RETURN -> spring.getInterpolation(t);
                     default -> CubicBezierInterpolator.DEFAULT.getInterpolation(t);
                 };
-                applyPose(fromYaw + (toYaw - fromYaw) * eased, fromPitch + (toPitch - fromPitch) * eased);
-                scheduleIdle(Math.min(FRAME_MS, duration - elapsed));
+                float nextYaw = fromYaw + (toYaw - fromYaw) * eased;
+                float nextPitch = fromPitch + (toPitch - fromPitch) * eased;
+                // Avoid a GL submission for subpixel changes in the long tails of the idle ease.
+                if (phase != Phase.TURN || Math.abs(nextYaw % 360f - yaw) >= .08f
+                        || Math.abs(nextPitch - pitch) >= .08f) {
+                    applyPose(nextYaw, nextPitch);
+                }
+                scheduleFrame();
             } else {
                 applyPose(toYaw, toPitch);
                 if (phase == Phase.NUDGE) {
@@ -415,8 +428,8 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
             toPitch = targetPitch;
             duration = millis;
             elapsed = 0;
-            lastFrameAt = SystemClock.uptimeMillis();
-            scheduleIdle(FRAME_MS);
+            lastFrameAt = AnimationUtils.currentAnimationTimeMillis();
+            scheduleFrame();
         }
 
         private float frontYaw() {
@@ -520,7 +533,9 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
                 // A tap on an edge pulls that edge toward the user, not a full forced flip.
                 float dx = clamp(1f - 2f * startX / Math.max(1, getWidth()), -1f, 1f);
                 float dy = clamp(1f - 2f * startY / Math.max(1, getHeight()), -1f, 1f);
-                animate(Phase.NUDGE, front + dx * 50f, dy * 42f, TAP_MS);
+                // Give a centred tap a small tilt, even when both offsets are zero.
+                float center = Math.max(0f, 1f - 5f * (dx * dx + dy * dy));
+                animate(Phase.NUDGE, front + dx * 50f, dy * 42f + center * 11f, TAP_MS);
             }
             return true;
         }
@@ -537,8 +552,9 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         private void applyPose(float newYaw, float newPitch) {
             newYaw %= 360f;
             if (yaw == newYaw && pitch == newPitch) return;
-            yaw = mRenderer.angleX = newYaw;
-            pitch = mRenderer.angleY = newPitch;
+            yaw = newYaw;
+            pitch = newPitch;
+            mRenderer.setSupportPose(yaw, pitch);
             requestSupportFrame();
         }
     }
@@ -572,7 +588,6 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
     /** A short, Canvas-only accent; no allocations or GL wakeups between bursts. */
     private static final class HeartStars extends View {
         private static final long BURST_MS = 970;
-        private static final long FRAME_MS = 33;
         private static final int COUNT = 6;
         private static final float[] DX = {-.24f, .22f, -.34f, .32f, -.12f, .14f};
         private static final float[] DY = {-.30f, -.34f, -.17f, -.19f, -.38f, -.35f};
@@ -622,7 +637,7 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
                 return;
             }
             invalidate();
-            postDelayed(tick, Math.min(FRAME_MS, remaining));
+            postOnAnimation(tick);
         }
 
         @Override

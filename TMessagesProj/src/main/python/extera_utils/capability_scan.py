@@ -153,37 +153,49 @@ _DEX_CLASS_LIMIT = 6
 def _uleb128(data: bytes, offset: int):
     result = 0
     shift = 0
-    while True:
+    while shift < 35:
         byte = data[offset]
         offset += 1
         result |= (byte & 0x7F) << shift
         if byte < 0x80:
             return result, offset
         shift += 7
+    raise ValueError("invalid DEX string length")
 
 
 def _dex_strings(data: bytes) -> List[str]:
     count, table = struct.unpack_from("<II", data, 0x38)
+    if count > 131072 or table + 4 * count > len(data):
+        raise ValueError("invalid DEX string table")
+    budget = _MAX_DEX_BYTES
     strings = []
     for index in range(count):
         offset, = struct.unpack_from("<I", data, table + index * 4)
         _, start = _uleb128(data, offset)
-        end = data.index(b"\0", start)
-        strings.append(data[start:end].decode("utf-8", errors="replace"))
+        end = data.index(b"\0", start, start + budget + 1)
+        budget -= end - start
+        # Class and method names only. Do not retain arbitrary embedded strings.
+        strings.append(data[start:min(end, start + 512)].decode("utf-8", errors="replace"))
     return strings
 
 
 def _dex_symbols(data: bytes):
     strings = _dex_strings(data)
     type_count, type_table = struct.unpack_from("<II", data, 0x40)
+    if type_count > 65536 or type_table + 4 * type_count > len(data):
+        raise ValueError("invalid DEX type table")
     types = [strings[struct.unpack_from("<I", data, type_table + i * 4)[0]]
              for i in range(type_count)]
     method_count, method_table = struct.unpack_from("<II", data, 0x58)
+    if method_count > 65536 or method_table + 8 * method_count > len(data):
+        raise ValueError("invalid DEX method table")
     methods = []
     for i in range(method_count):
         class_index, _, name_index = struct.unpack_from("<HHI", data, method_table + i * 8)
         methods.append((types[class_index], strings[name_index]))
     class_count, class_table = struct.unpack_from("<II", data, 0x60)
+    if class_count > 65536 or class_table + 32 * class_count > len(data):
+        raise ValueError("invalid DEX class table")
     defined = {types[struct.unpack_from("<I", data, class_table + i * 32)[0]]
                for i in range(class_count)}
     return defined, types, methods
@@ -199,7 +211,11 @@ def _decode_dex_block(body: str):
     text = "".join(line.strip().lstrip("#").strip() for line in body.splitlines())
     raw = base64.b64decode(text)
     try:
-        raw = zlib.decompress(raw)
+        inflater = zlib.decompressobj()
+        decoded = inflater.decompress(raw, _MAX_DEX_BYTES + 1)
+        if not inflater.eof:
+            return None
+        raw = decoded
     except zlib.error:
         pass
     if not raw.startswith(b"dex\n") or len(raw) > _MAX_DEX_BYTES:
@@ -219,7 +235,10 @@ def _decode_dex_literal(body: str):
         try:
             if not zlib.decompressobj().decompress(raw, 4).startswith(b"dex\n"):
                 return None
-            raw = zlib.decompressobj().decompress(raw, _MAX_DEX_BYTES + 1)
+            inflater = zlib.decompressobj()
+            raw = inflater.decompress(raw, _MAX_DEX_BYTES + 1)
+            if not inflater.eof:
+                return None
         except zlib.error:
             return None
     if len(raw) > _MAX_DEX_BYTES:
@@ -230,16 +249,26 @@ def _decode_dex_literal(body: str):
 def _scan_embedded_dex(source: str) -> Dict[str, List[str]]:
     payloads = []
     spans = []
+    remaining = _MAX_DEX_BYTES
     for block in _DEX_BLOCK.finditer(source):
-        try:
-            payloads.append(_decode_dex_block(block.group(1)))
-        except Exception:
+        if len(payloads) >= 16 or remaining <= 0:
             payloads.append(None)
+            break
+        try:
+            raw = _decode_dex_block(block.group(1))
+        except Exception:
+            raw = None
+        remaining -= len(raw or b"")
+        payloads.append(raw if remaining >= 0 else None)
         spans.append(block.span())
     for literal in _DEX_LITERAL.finditer(source):
+        if len(payloads) >= 16 or remaining <= 0:
+            payloads.append(None)
+            break
         raw = _decode_dex_literal(literal.group(2))
         if raw is not None:
-            payloads.append(raw)
+            remaining -= len(raw)
+            payloads.append(raw if remaining >= 0 else None)
             spans.append(literal.span(2))
     if not payloads:
         return {}
@@ -252,6 +281,10 @@ def _scan_embedded_dex(source: str) -> Dict[str, List[str]]:
     parts.append(source[cursor:])
     outside = "".join(parts)
     loaded = any(loader in outside for loader in _DEX_LOADERS)
+    return _scan_dex_payloads(payloads, loaded)
+
+
+def _scan_dex_payloads(payloads, loaded: bool) -> Dict[str, List[str]]:
     summary: List[str] = []
     found: Dict[str, List[str]] = {}
     total = 0
@@ -266,11 +299,14 @@ def _scan_embedded_dex(source: str) -> Dict[str, List[str]]:
         except Exception:
             _note_opaque(found, "unreadable DEX block")
             continue
-        defined_all.extend(sorted(_dotted(name) for name in defined))
+        defined_all.extend(sorted(_dotted(name)[:160] for name in defined))
         if not loaded:
             continue
         external = [_dotted(name) for name in types if name not in defined]
         calls = [f"{_dotted(owner)}.{name}" for owner, name in methods if owner not in defined]
+        if sum(map(len, external)) + sum(map(len, calls)) > _MAX_DEX_BYTES:
+            _note_opaque(found, "DEX symbol budget exceeded")
+            continue
         text = "\n".join(external + calls)
         for marker, permission, evidence in _MARKERS:
             label = f"DEX: {evidence}"
@@ -387,7 +423,9 @@ _MAX_SOURCE_BYTES = 4 * 1024 * 1024
 
 _MAX_ARCHIVE_BYTES = 16 * 1024 * 1024
 
-_SOURCE_MEMBER_SUFFIXES = (".py", ".pyc")
+_SOURCE_MEMBER_SUFFIXES = (".py", ".pyc", ".plugin")
+_BINARY_MEMBER_SUFFIXES = (".dex", ".so", ".jar", ".apk", ".class", ".pyd")
+_MAX_CODE_MEMBERS = 256
 
 
 def _merge(target: Dict[str, List[str]], addition: Dict[str, List[str]]) -> None:
@@ -436,32 +474,66 @@ def _is_bytecode(name: str, raw: bytes) -> bool:
 def _scan_archive(path: str) -> Dict[str, List[str]]:
     found: Dict[str, List[str]] = {}
     budget = _MAX_ARCHIVE_BYTES
+    dex_files = []
+    dex_budget = _MAX_DEX_BYTES
+    loader_seen = False
     with zipfile.ZipFile(path) as archive:
         members = [info for info in archive.infolist()
                    if not info.is_dir()
-                   and info.filename.endswith(_SOURCE_MEMBER_SUFFIXES)]
-        if not members:
+                   and info.filename.lower().endswith(_SOURCE_MEMBER_SUFFIXES + _BINARY_MEMBER_SUFFIXES)]
+        if not any(info.filename.lower().endswith(_SOURCE_MEMBER_SUFFIXES) for info in members):
             _note_opaque(found, "no readable plugin source in archive")
         for index, info in enumerate(members):
-            if budget <= 0:
+            if budget <= 0 or index >= _MAX_CODE_MEMBERS:
                 _note_opaque(found, f"unscanned files ({len(members) - index})")
                 break
-            limit = min(_MAX_SOURCE_BYTES, budget)
+            name = info.filename.lower()
+            if name.endswith((".so", ".pyd")):
+                _merge(found, {PERM_NATIVE: ["native library in archive"]})
+                _note_opaque(found, "native library")
+                continue
+            if name.endswith((".jar", ".apk", ".class")):
+                _note_opaque(found, "nested compiled code")
+                continue
+            is_dex = name.endswith(".dex")
+            limit = min(dex_budget if is_dex else _MAX_SOURCE_BYTES, budget)
+            if info.file_size > limit or (is_dex and len(dex_files) >= 16):
+                _note_opaque(found, "archive analysis limit")
+                continue
             try:
                 with archive.open(info) as handle:
                     raw = handle.read(limit + 1)
             except Exception:
-                _note_opaque(found, f"unreadable source ({info.filename})")
+                _note_opaque(found, "unreadable archive member")
                 continue
-            truncated = len(raw) > limit
-            raw = raw[:limit]
             budget -= len(raw)
-            if _is_bytecode(info.filename, raw):
-                _note_opaque(found, f"compiled bytecode ({info.filename})")
+            if len(raw) > limit:
+                _note_opaque(found, "archive analysis limit")
                 continue
-            if truncated:
-                _note_opaque(found, f"truncated source ({info.filename})")
-            _merge(found, _scan_source(raw.decode("utf-8", errors="replace")))
+            if is_dex:
+                dex_budget -= len(raw)
+                dex_files.append(raw if raw.startswith(b"dex\n") else None)
+                continue
+            if _is_bytecode(name, raw):
+                _note_opaque(found, "compiled bytecode")
+                continue
+            source = raw.decode("utf-8-sig", errors="replace")
+            loader_seen |= any(loader in source for loader in _DEX_LOADERS)
+            _merge(found, _scan_source(source))
+    if dex_files:
+        # Even if the loader is hidden in bytecode, report references. Whether
+        # this code will actually execute cannot be determined by a static scan.
+        dex = _scan_dex_payloads(dex_files, True)
+        if not loader_seen and KEY_DEX in dex:
+            dex[KEY_DEX] = ["loaded:no" if item == "loaded:yes" else item for item in dex[KEY_DEX]]
+        if KEY_DEX in found and KEY_DEX in dex:
+            summaries = found.pop(KEY_DEX) + dex[KEY_DEX]
+            sizes = sum(int(s[5:]) for s in summaries if s.startswith("size:"))
+            classes = list(dict.fromkeys(s for s in summaries if s.startswith("class:")))
+            more = sum(int(s[5:]) for s in summaries if s.startswith("more:")) + max(0, len(classes) - _DEX_CLASS_LIMIT)
+            dex[KEY_DEX] = [f"size:{sizes}", "loaded:yes" if "loaded:yes" in summaries else "loaded:no",
+                            *classes[:_DEX_CLASS_LIMIT], f"more:{more}"]
+        _merge(found, dex)
     return {perm: names for perm, names in found.items() if names}
 
 
@@ -477,7 +549,7 @@ def scan(path: str) -> Dict[str, List[str]]:
     if _is_bytecode(path, raw):
         return {KEY_OBFUSCATION: ["compiled bytecode"]}
 
-    found = _scan_source(raw.decode("utf-8", errors="replace"))
+    found = _scan_source(raw.decode("utf-8-sig", errors="replace"))
     if truncated:
         _note_opaque(found, "truncated source")
     return found
@@ -539,6 +611,7 @@ def _scan_imports(source: str) -> Dict[str, List[str]]:
     try:
         tree = ast.parse(source)
     except Exception:
+        _note_opaque(result, "incomplete Python syntax")
         # Битый Python разберём регулярным выражением: диалог установки всё
         # равно должен что-то показать.
         for module, names in re.findall(
@@ -552,11 +625,23 @@ def _scan_imports(source: str) -> Dict[str, List[str]]:
         return result
 
     for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant):
+            value = node.args[0].value
+            if isinstance(value, str) and len(value) < 256:
+                func = getattr(node.func, "id", None) or getattr(node.func, "attr", None)
+                if func in ("__import__", "import_module"):
+                    _note_module(result, value)
+                elif func in ("jclass", "find_class", "forName"):
+                    _note_name(result, value.rpartition(".")[2])
         if isinstance(node, ast.ImportFrom):
             if node.module:
                 _note_module(result, node.module)
             for alias in node.names:
                 _note_name(result, alias.name)
+                if node.module == "client_utils":
+                    for marker, permission, evidence in _MARKERS:
+                        if marker == alias.name + "(":
+                            _merge(result, {permission: [evidence]})
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 _note_module(result, alias.name)

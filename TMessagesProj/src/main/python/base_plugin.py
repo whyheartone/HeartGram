@@ -178,6 +178,14 @@ class MenuItemData:
 
 # Xposed-style method hooking
 
+def _filter_list(value):
+    if value is None:
+        return []
+    if isinstance(value, (HookFilter, dict, str)):
+        return [value]
+    return list(value)
+
+
 class BaseHook:
     """Base class for Xposed-style hook handlers.
 
@@ -190,6 +198,8 @@ class BaseHook:
 
     def __init__(self, xposed_hook=None, before=None, after=None,
                  before_filters=None, after_filters=None):
+        self.before_filters = _filter_list(before_filters)
+        self.after_filters = _filter_list(after_filters)
         if before is not None:
             self.before_hooked_method = before
         if after is not None:
@@ -579,14 +589,15 @@ HookFilter.RESULT_IS_FALSE = HookFilter.result_is_false()
 def hook_filters(*filters, before=None, after=None):
     """Decorator attaching HookFilter descriptors to a hook handler method.
 
-    Positional filters (and the ``before=[...]`` list) apply before the hooked
-    method runs; ``after=[...]`` filters gate the after-callback. When the
-    plugin hooks the method, these are merged into the filters JSON.
+    Positional filters apply to the decorated method's phase. Explicit
+    before and after filters are merged into the corresponding phase.
     """
+    positional = filters[0] if len(filters) == 1 and isinstance(filters[0], (list, tuple)) else filters
     def decorator(fn):
         fn.__hook_filters__ = {
-            "before": [*(before or ()), *filters],
-            "after": list(after or ()),
+            "positional": list(positional),
+            "before": _filter_list(before),
+            "after": _filter_list(after),
         }
         return fn
     return decorator
@@ -594,12 +605,17 @@ def hook_filters(*filters, before=None, after=None):
 
 def _handler_declared_filters(handler) -> Dict[str, list]:
     """Collect @hook_filters metadata from a handler's hook methods."""
-    declared = {"before": [], "after": []}
+    declared = {"before": _filter_list(getattr(handler, "before_filters", None)),
+                "after": _filter_list(getattr(handler, "after_filters", None))}
     for attr, bucket in (("before_hooked_method", "before"),
                          ("replace_hooked_method", "before"),
                          ("after_hooked_method", "after")):
         spec = getattr(getattr(handler, attr, None), "__hook_filters__", None)
         if spec:
+            if isinstance(spec, (tuple, list)):
+                declared[bucket].extend(spec)
+                continue
+            declared[bucket].extend(spec.get("positional") or ())
             declared["before"].extend(spec.get("before") or ())
             declared["after"].extend(spec.get("after") or ())
     return declared
@@ -1024,8 +1040,8 @@ class BasePlugin:
 
     def _exteraless_build_filters_json(self, handler_obj, filters, before_filters, after_filters) -> str:
         declared = _handler_declared_filters(handler_obj)
-        before = [*declared["before"], *(filters or ()), *(before_filters or ())]
-        after = [*declared["after"], *(after_filters or ())]
+        before = [*declared["before"], *_filter_list(filters), *_filter_list(before_filters)]
+        after = [*declared["after"], *_filter_list(after_filters)]
         return _serialize_hook_filters(before, after)
 
     def _exteraless_track_unhook_ids(self, ids) -> None:
@@ -1047,6 +1063,7 @@ class BasePlugin:
                                                    int(priority), filters_json)
             ids = [str(x) for x in (json.loads(raw) if raw else [])]
         except Exception as e:
+            self._note_hook_failure()
             self.log(f"hook_all_{kind}({method_name or clazz!r}) failed: {e}")
             return UnhookIdList((), self)
         self._exteraless_track_unhook_ids(ids)
@@ -1088,6 +1105,7 @@ class BasePlugin:
             matches = [m for m in _as_class(clazz).getDeclaredMethods()
                        if str(m.getName()) == name]
             if not matches:
+                self._note_hook_failure()
                 self.log(f"hook_method: no declared method {name!r} on {clazz}")
                 return None
             if len(matches) > 1:
@@ -1108,6 +1126,7 @@ class BasePlugin:
             unhook_id = PluginServices.hookMethod(self._exteraless_plugin_id, member, handler_obj,
                                                   int(priority), filters_json)
         except Exception as e:
+            self._note_hook_failure()
             self.log(f"hook_method({member!r}) failed: {e}")
             return None
         if unhook_id is None:
@@ -1156,7 +1175,15 @@ class BasePlugin:
             except ValueError:
                 pass
 
+    def _note_hook_failure(self):
+        try:
+            if PythonBridge is not None and self._exteraless_plugin_id:
+                PythonBridge.notePluginFailure(self._exteraless_plugin_id, True)
+        except Exception:
+            pass
+
     def _exteraless_unsupported_partial(self, name: str):
+        self._note_hook_failure()
         raise NotImplementedError(
             f"BasePlugin.{name}() requires native DEX bytecode rewriting (not supported in HeartGram)"
         )

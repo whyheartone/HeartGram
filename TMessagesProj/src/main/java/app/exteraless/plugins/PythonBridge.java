@@ -99,6 +99,12 @@ public final class PythonBridge {
         return PluginPermissions.check(pluginId, permission, what);
     }
 
+    public static void notePluginFailure(String pluginId, boolean hook) {
+        if (pluginId == null || PluginSinkGate.refuseForeign(pluginId, "notePluginFailure")) return;
+        if (hook) PluginStatus.hookFailed(pluginId);
+        else PluginStatus.callbackFailed(pluginId);
+    }
+
     public static void noteOverlayDenied(String pluginId) {
         PluginDenialNotice.noteOverlay(pluginId);
     }

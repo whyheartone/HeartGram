@@ -390,6 +390,7 @@ public class ContactsController extends BaseController {
     }
 
     public void checkAppAccount() {
+        if (getUserConfig().isBotAccount()) return;
         systemAccount = null;
         Utilities.globalQueue.postRunnable(() -> {
             AccountManager am = AccountManager.get(ApplicationLoader.applicationContext);
@@ -476,6 +477,7 @@ public class ContactsController extends BaseController {
     }
 
     public void checkContacts() {
+        if (getUserConfig().isBotAccount()) return;
         Utilities.globalQueue.postRunnable(() -> {
             if (checkContactsInternal()) {
                 if (BuildVars.LOGS_ENABLED) {
@@ -609,6 +611,7 @@ public class ContactsController extends BaseController {
     }
 
     public void readContacts() {
+        if (getUserConfig().isBotAccount()) return;
         synchronized (loadContactsSync) {
             if (loadingContacts) {
                 return;
@@ -1518,6 +1521,13 @@ public class ContactsController extends BaseController {
     }
 
     public void loadContacts(boolean fromCache, final long hash) {
+        if (getUserConfig().isBotAccount()) {
+            synchronized (loadContactsSync) {
+                loadingContacts = false;
+                contactsLoaded = true;
+            }
+            return;
+        }
         synchronized (loadContactsSync) {
             loadingContacts = true;
         }

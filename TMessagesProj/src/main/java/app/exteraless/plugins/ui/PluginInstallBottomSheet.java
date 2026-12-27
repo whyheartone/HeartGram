@@ -68,6 +68,7 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
 
     private final List<PluginPermissionCell> cells = new ArrayList<>();
     private boolean enableAfterInstall = true;
+    private boolean installing;
     private final Delegate delegate;
     private final Plugin plugin;
     private final PlayerColors colors;
@@ -78,7 +79,8 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
                                     com.exteragram.messenger.plugins.ui.components.InstallPluginBottomSheet.PluginInstallParams params,
                                     Plugin plugin,
                                     Map<String, List<String>> offered,
-                                    PluginCapabilityScan.ScanResult scan, Delegate delegate) {
+                                    PluginCapabilityScan.ScanResult scan, boolean viewSource,
+                                    boolean reviewAvailable, Delegate delegate) {
         super(activity, false);
         this.params = params;
         this.delegate = delegate;
@@ -147,7 +149,7 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
 
         LinearLayout chips = new LinearLayout(context);
         chips.setOrientation(LinearLayout.HORIZONTAL);
-        if (PluginFileViewer.canOpen(file)) {
+        if (viewSource) {
             TextView source = createChip(context, R.drawable.baseline_code_24, getString(R.string.PluginsViewSource));
             source.setOnClickListener(v -> {
                 BaseFragment fragment = LaunchActivity.getLastFragment();
@@ -157,7 +159,7 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
             });
             chips.addView(source, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 36, 0, 0, 8, 0));
         }
-        if (PluginAiReview.canReview(file)) {
+        if (reviewAvailable) {
             TextView review = createChip(context, R.drawable.input_ai_star, getString(R.string.PluginsAiReview));
             review.setOnClickListener(v -> {
                 if (!AiController.canUseAI() && !PluginAiReview.isCached(file)) {
@@ -311,12 +313,16 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
         performInstall();
     }
 
+    public boolean isInstalling() {
+        return installing;
+    }
+
     @Override
     protected void performInstall() {
+        if (installing || delegate == null || !isShowing()) return;
+        installing = true;
+        delegate.onInstall(checkedPermissions(), enableAfterInstall);
         dismiss();
-        if (delegate != null) {
-            delegate.onInstall(checkedPermissions(), enableAfterInstall);
-        }
     }
 
     @Override
@@ -351,6 +357,10 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
             summary = LocaleController.formatString(R.string.HGPluginScanFindings, detected.size(), sensitive);
         } else {
             summary = getString(R.string.HGPluginScanNoFindings);
+        }
+
+        if (detected.contains(PluginPermissions.MESSAGES_READ) && detected.contains(PluginPermissions.NETWORK)) {
+            summary = LocaleController.formatString(R.string.HGPluginScanCombined, summary);
         }
 
         LinearLayout card = createCard(context);

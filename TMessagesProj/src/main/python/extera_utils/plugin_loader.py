@@ -49,10 +49,22 @@ from .metadata_parser import read_metadata  # noqa: F401
 from .metadata_parser import read_metadata_json as _read_metadata_json_py
 
 
+def _is_archive_plugin(path: str) -> bool:
+    # Telegram downloads can carry an Elyx archive under a .plugin name.
+    # Only route to the existing validated ZIP reader, never auto-extract here.
+    if str(path).lower().endswith((".elyx", ".eaf", ".elyx.zip", ".eaf.zip")):
+        return True
+    try:
+        with open(path, "rb") as stream:
+            return stream.read(4) == b"PK\x03\x04"
+    except OSError:
+        return False
+
+
 def read_metadata_json(path: str) -> str:
     """Java-facing metadata entry point. Routes structured Elyx archives
     (.elyx/.eaf) to elyx_runtime, plain .py/.plugin to the AST parser."""
-    if str(path).endswith((".elyx", ".eaf")):
+    if _is_archive_plugin(path):
         try:
             import elyx_runtime
             return elyx_runtime.read_metadata_json(path)
@@ -93,6 +105,27 @@ class PluginRecord:
 
 
 plugins: Dict[str, PluginRecord] = {}
+_callback_scopes = {}
+
+
+def _callback_scope(fn=None):
+    if not _callback_scopes:
+        return None
+    owner = current_plugin_id() or owner_of_function(fn) or plugin_frame_owner()
+    return _callback_scopes.get(owner)
+
+
+def _start_callbacks(plugin_id):
+    from .lifecycle import PluginScope
+    _stop_callbacks(plugin_id)
+    _callback_scopes[plugin_id] = PluginScope(plugin_id)
+
+
+def _stop_callbacks(plugin_id):
+    scope = _callback_scopes.pop(plugin_id, None)
+    if scope is not None:
+        with plugin_context(plugin_id):
+            scope.close()
 
 _HookDispatchResult = namedtuple("_HookDispatchResult", ("strategy", "value"))
 _VALID_STRATEGIES = frozenset({
@@ -2714,6 +2747,13 @@ def _attach_moved_tl_classes(path: str) -> None:
             _TL_MISSING.add(name)
 
 
+class _PluginSourceLoader(importlib.machinery.SourceFileLoader):
+    def get_code(self, fullname):
+        # A same-size update (or rollback) within one second can hit stale
+        # timestamp-based bytecode. Always compile the approved entry file.
+        return self.source_to_code(self.get_data(self.path), self.path)
+
+
 def _import_module(path: str, plugin_id: str):
     _ensure_plugins_dir_on_path()
     _attach_moved_tl_classes(path)
@@ -2728,7 +2768,7 @@ def _import_module(path: str, plugin_id: str):
     # is not a registered source suffix, so it returns None and the import dies
     # with "cannot create a module spec". The file is plain Python source
     # whatever it is called, so name the loader instead of guessing.
-    loader = importlib.machinery.SourceFileLoader(module_name, path)
+    loader = _PluginSourceLoader(module_name, path)
     spec = importlib.util.spec_from_file_location(module_name, path, loader=loader)
     if spec is None or spec.loader is None:
         raise ImportError(f"cannot create a module spec for {path!r}")
@@ -2864,7 +2904,7 @@ def load_plugin(path: str, plugin_id: str) -> str:
     clock = _PhaseClock()
     _install_sandbox()  # идемпотентно; на случай, если импорт модуля не прошёл
     clock.lap("sandbox")
-    if str(path).endswith((".elyx", ".eaf")):
+    if _is_archive_plugin(path):
         return clock.attach(_load_elyx_plugin(path, plugin_id, clock))
 
     try:
@@ -2884,11 +2924,13 @@ def load_plugin(path: str, plugin_id: str) -> str:
 
         _preload_neighbour_plugins(path, plugin_id)
         clock.lap("neighbours")
+        _start_callbacks(plugin_id)
         module, module_name = _import_module(path, plugin_id)
         clock.lap("import")
         plugin_class = _find_plugin_class(module, path, plugin_id)
-        instance = plugin_class()
-        instance._exteraless_attach(plugin_id)
+        with plugin_context(plugin_id):
+            instance = plugin_class()
+            instance._exteraless_attach(plugin_id)
         for key in ("name", "description", "author", "version", "icon",
                     "app_version", "sdk_version", "requirements"):
             try:
@@ -2913,6 +2955,7 @@ def load_plugin(path: str, plugin_id: str) -> str:
                                         "handles": _handled_hooks(plugin_class)},
                                        ensure_ascii=False))
     except Exception as e:
+        _stop_callbacks(plugin_id)
         return clock.attach(_error_json(e))
 
 
@@ -2934,6 +2977,7 @@ def _load_elyx_plugin(path: str, plugin_id: str, clock=None) -> str:
             _unload_record(plugin_id, quiet=True)
         _ensure_plugins_dir_on_path()
         record = PluginRecord(module=None, instance=None, path=path)
+        _start_callbacks(plugin_id)
         record.__dict__["_elyx"] = True
         record.__dict__["_clock"] = clock
         before = set(sys.modules)
@@ -2961,6 +3005,7 @@ def _load_elyx_plugin(path: str, plugin_id: str, clock=None) -> str:
                            "handles": _handled_hooks(type(record.instance))},
                           ensure_ascii=False)
     except Exception as e:
+        _stop_callbacks(plugin_id)
         return _error_json(e)
 
 
@@ -2982,6 +3027,7 @@ def _mark_disabled(instance) -> None:
 
 def _unload_record(plugin_id: str, quiet: bool, clock=None):
     record = plugins.pop(plugin_id, None)
+    _stop_callbacks(plugin_id)
     if record is None:
         return
     instance = record.instance
@@ -3759,20 +3805,8 @@ def get_custom_setting_view(plugin_id: str, view_id: str, context=None):
 def scan_capabilities_json(path: str) -> str:
     """Что плагин может делать — по исходнику, без запуска (для диалога установки)."""
     try:
-        external_dir = os.path.join(
-            os.path.dirname(os.path.dirname(_SRC_DIR)),
-            "plugins_analyzer",
-        )
-        # Check external updated capability_scan.py override if present next to app files
-        if client_utils and hasattr(client_utils, "ApplicationLoader") and client_utils.ApplicationLoader.applicationContext is not None:
-            app_files = str(client_utils.ApplicationLoader.applicationContext.getFilesDir().getAbsolutePath())
-            ext_file = os.path.join(app_files, "plugins_analyzer", "capability_scan.py")
-            if os.path.isfile(ext_file):
-                spec = importlib.util.spec_from_file_location("_external_capability_scan", ext_file)
-                if spec and spec.loader:
-                    mod = importlib.util.module_from_spec(spec)
-                    spec.loader.exec_module(mod)
-                    return mod.scan_json(path)
+        # Only the scanner bundled in the signed APK is executable. Ignore legacy
+        # plugins_analyzer overrides, including files left by previous versions.
         from . import capability_scan
         return capability_scan.scan_json(path)
     except Exception as e:

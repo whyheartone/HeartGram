@@ -21,8 +21,6 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.LaunchActivity;
 
 import java.io.File;
-import java.io.FileOutputStream;
-import java.io.FileInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -581,6 +579,10 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                 metadataJsonCache.put(cacheKey, json);
             }
         }
+        return parsePluginMetadata(f, json);
+    }
+
+    private Plugin parsePluginMetadata(File f, String json) {
         if (json == null) {
             Plugin p = new Plugin();
             p.id = f.getName();
@@ -902,6 +904,7 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
             return false;
         }
         if (isSafeMode()) return false;
+        p.status.clear();
         String result = PythonPluginsEngine.getInstance().loadPlugin(p);
         try {
             JSONObject root = new JSONObject(result);
@@ -926,11 +929,13 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                 notifyPluginSettings(p.id, p.hasSettings);
                 return true;
             }
+            unregisterPluginHooks(p.id);
             p.loaded = false;
             p.loadError = root.optString("error", "load failed");
             p.loadDebug = root.optString("debug", null);
             return false;
         } catch (Exception e) {
+            unregisterPluginHooks(p.id);
             p.loaded = false;
             p.loadError = "load failed";
             return false;
@@ -976,7 +981,7 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
         preferences.edit().putBoolean(PluginsConstants.KEY_PLUGIN_ENABLED_PREFIX + id, enabled).apply();
         p.enabled = enabled;
         if (!PythonPluginsEngine.getInstance().isStarted()) {
-            return true;
+            return !enabled;
         }
         if (enabled && !p.loaded && !isSafeMode()) {
             return loadPluginInternal(p);
@@ -992,6 +997,17 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
     }
 
     public void setPluginEnabled(String id, boolean enabled, Utilities.Callback<String> callback) {
+        if (enabled && isEngineEnabled() && !isSafeMode() && !PythonPluginsEngine.getInstance().isStarted()) {
+            PythonPluginsEngine.getInstance().ensureStarted(org.telegram.messenger.ApplicationLoader.applicationContext,
+                    ready -> {
+                        if (ready && isEngineEnabled() && !isSafeMode()) {
+                            setPluginEnabled(id, true, callback);
+                        } else if (callback != null) {
+                            AndroidUtilities.runOnUIThread(() -> callback.run(id));
+                        }
+                    });
+            return;
+        }
         final PluginToggleTrace trace = PluginToggleTrace.start(id, enabled);
         final Plugin requested = id == null ? null : getPlugin(id);
         PythonPluginsEngine.getInstance().runOnEngine(() -> {
@@ -1160,6 +1176,27 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
         });
     }
 
+    interface InstallPreview {
+        void ready(PluginInstallSnapshot snapshot, Plugin plugin);
+    }
+
+    void prepareInstall(PluginInstallSnapshot.Opener source, String name, InstallPreview preview) {
+        fileExecutor.execute(() -> {
+            PluginInstallSnapshot snapshot = null;
+            Plugin plugin = null;
+            try {
+                if (awaitEngineStarted()) {
+                    snapshot = PluginInstallSnapshot.capture(source, name, appContext.getCacheDir());
+                    String json = PythonPluginsEngine.getInstance().readMetadataJson(snapshot.file.getAbsolutePath());
+                    plugin = parsePluginMetadata(snapshot.file, json);
+                }
+            } catch (Exception e) {
+                FileLog.e("PluginsController: could not read plugin", e);
+            }
+            preview.ready(snapshot, plugin);
+        });
+    }
+
     /**
      * Установить плагин из .py/.plugin-файла. Асинхронно, колбэк на UI-потоке.
      * Валидация метаданных — до копирования; при совпадении id — перезапись.
@@ -1173,6 +1210,11 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
     }
 
     public void installPlugin(File source, boolean enable, boolean keepEnabledState, InstallCallback callback) {
+        installPlugin(source, enable, keepEnabledState, null, callback);
+    }
+
+    void installPlugin(File source, boolean enable, boolean keepEnabledState,
+                       PluginInstallHelper.Consent consent, InstallCallback callback) {
         final String installer = PluginSinkGate.callingPlugin();
         final boolean installerTrusted = installer != null
                 && PluginPermissions.has(installer, PluginPermissions.HOOKS);
@@ -1182,84 +1224,101 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                 deliver(callback, false, "Python engine failed to start", null);
                 return;
             }
-            String json = engine.readMetadataJson(source.getAbsolutePath());
-            if (json == null) {
-                deliver(callback, false, "failed to read metadata", null);
-                return;
-            }
             try {
-                JSONObject root = new JSONObject(json);
-                if (!root.optBoolean("ok")) {
-                    deliver(callback, false, root.optString("error", "invalid plugin"), null);
+                String json = engine.readMetadataJson(source.getAbsolutePath());
+                Plugin candidate = parsePluginMetadata(source, json);
+                if (candidate.loadError != null) {
+                    deliver(callback, false, candidate.loadError, candidate);
                     return;
                 }
-                String id = root.getJSONObject("meta").optString("id");
-                if (!PLUGIN_ID.matcher(id).matches()) {
+                String id = candidate.id;
+                if (!PLUGIN_ID.matcher(id).matches() || (consent != null && !id.equals(consent.plugin().id))) {
                     deliver(callback, false, "invalid plugin id", null);
                     return;
                 }
-                // Сохраняем исходное расширение: .elyx/.eaf — ZIP-архивы, их нельзя
-                // переименовывать в .py.
-                String srcName = source.getName().toLowerCase();
+                String name = source.getName().toLowerCase(java.util.Locale.ROOT);
                 String ext = PluginsConstants.PLUGIN_EXT_PY;
-                if (srcName.endsWith(PluginsConstants.PLUGIN_EXT_ELYX)) {
-                    ext = PluginsConstants.PLUGIN_EXT_ELYX;
-                } else if (srcName.endsWith(PluginsConstants.PLUGIN_EXT_EAF)) {
+                if (name.endsWith(PluginsConstants.PLUGIN_EXT_EAF)) {
                     ext = PluginsConstants.PLUGIN_EXT_EAF;
+                } else if (name.endsWith(PluginsConstants.PLUGIN_EXT_ELYX) || PluginInstallSnapshot.isArchive(source)) {
+                    ext = PluginsConstants.PLUGIN_EXT_ELYX;
                 }
                 File dest = new File(getPluginsDir(), id + ext);
-                copyFile(source, dest);
-
                 Plugin existing = getPlugin(id);
-                if (installer != null && !installerTrusted && !installer.equals(id)) {
-                    PluginPermissions.clear(id);
-                    PluginTrustLevel.clear(id);
-                }
-                final boolean enabled = keepEnabledState && existing != null ? existing.enabled : enable;
-                if (existing != null && existing.loaded) {
-                    unregisterPluginHooks(id);
-                    engine.unload(existing);
-                }
-                for (String otherExt : PLUGIN_FILE_EXTS) {
-                    File stale = new File(getPluginsDir(), id + otherExt);
-                    if (!otherExt.equals(ext) && stale.isFile() && !stale.delete()) {
-                        FileLog.w("PluginsController: failed to remove " + stale.getName());
+                boolean enabled = keepEnabledState && existing != null ? existing.enabled : enable;
+                String oldPath = knownPaths.get(id);
+                File old = oldPath != null ? new File(oldPath) : null;
+                boolean restore = existing != null && old != null && old.isFile() && isCanonicalFile(old, id);
+                try (PluginInstallSnapshot previous = restore
+                        ? PluginInstallSnapshot.capture(old, appContext.getCacheDir()) : null) {
+                    boolean running = existing != null && existing.loaded;
+                    List<String> grants = restore ? PluginPermissions.getStored(id) : null;
+                    int level = restore ? PluginTrustLevel.getLevel(id) : PluginTrustLevel.ISOLATED;
+                    Map<String, List<String>> scan = restore ? PluginCapabilityScan.load(id) : null;
+
+                    PluginInstallSnapshot.publish(source, dest, consent == null ? null : consent.snapshot());
+                    if (running) {
+                        unregisterPluginHooks(id);
+                        engine.unload(existing);
                     }
+                    candidate.path = dest.getAbsolutePath();
+                    // A crash in on_plugin_load must not schedule another automatic launch.
+                    registerInstall(candidate, false);
+                    if (consent != null) {
+                        consent.apply();
+                    } else {
+                        PluginCapabilityScan.clear(id);
+                        if (installer != null && !installerTrusted && !installer.equals(id)) {
+                            PluginPermissions.clear(id);
+                            PluginTrustLevel.clear(id);
+                        }
+                    }
+                    if (!PluginPermissions.hasRecord(id)) markUnconsented(id);
+                    candidate.enabled = enabled;
+                    if (enabled && !isSafeMode()) loadPluginInternal(candidate);
+                    if (candidate.loadError != null) {
+                        candidate.enabled = false;
+                        if (previous != null) {
+                            PluginInstallSnapshot.publish(previous.file, old, previous);
+                            if (!dest.equals(old) && !dest.delete()) FileLog.w("Failed to remove failed plugin update");
+                            if (grants == null) PluginPermissions.clear(id);
+                            else PluginPermissions.setGranted(id, grants);
+                            PluginTrustLevel.setLevel(id, level);
+                            if (scan.isEmpty()) PluginCapabilityScan.clear(id);
+                            else PluginCapabilityScan.store(id, scan);
+                            existing.path = oldPath;
+                            registerInstall(existing, existing.enabled);
+                            if (running && existing.enabled && !isSafeMode()) loadPluginInternal(existing);
+                        }
+                        deliver(callback, false, candidate.loadError, candidate);
+                        return;
+                    }
+                    preferences.edit().putBoolean(PluginsConstants.KEY_PLUGIN_ENABLED_PREFIX + id, enabled).apply();
+                    for (String otherExt : PLUGIN_FILE_EXTS) {
+                        File stale = new File(getPluginsDir(), id + otherExt);
+                        if (!otherExt.equals(ext) && stale.isFile() && !stale.delete()) {
+                            FileLog.w("PluginsController: failed to remove " + stale.getName());
+                        }
+                    }
+                    deliver(callback, true, null, candidate);
                 }
-                Plugin p = readPluginMetadata(dest);
-                if (p == null) {
-                    deliver(callback, false, "metadata parse error", null);
-                    return;
-                }
-                p.enabled = enabled;
-                preferences.edit().putBoolean(PluginsConstants.KEY_PLUGIN_ENABLED_PREFIX + id, enabled).apply();
-                // Согласие пользователя записывает диалог установки (PluginPermissions.setGranted).
-                // Если он этого не сделал (установка другим плагином, dev-сервер), плагин
-                // не получает ничего, а пользователю показывается, что он появился.
-                if (!PluginPermissions.hasRecord(id)) {
-                    markUnconsented(id);
-                }
-                synchronized (this) {
-                    knownPaths.put(id, dest.getAbsolutePath());
-                    plugins.put(id, p);
-                }
-                if (enabled && !isSafeMode()) {
-                    loadPluginInternal(p);
-                }
-                if (p.loadError != null) {
-                    // Иначе упавший плагин остаётся в списке установленных: запись о нём
-                    // появляется до загрузки, а загрузка только проставляет loadError.
-                    final String error = p.loadError;
-                    uninstallPlugin(id);
-                    deliver(callback, false, error, null);
-                    return;
-                }
-                deliver(callback, true, null, p);
             } catch (Exception e) {
                 FileLog.e("PluginsController: install failed", e);
                 deliver(callback, false, e.getMessage(), null);
             }
         });
+    }
+
+    private void registerInstall(Plugin plugin, boolean enabled) {
+        String path = plugin.path;
+        metadataJsonCache.keySet().removeIf(k -> k.startsWith(path + "|"));
+        SharedPreferences cached = metadataPrefs();
+        if (cached != null) cached.edit().remove(path).apply();
+        preferences.edit().putBoolean(PluginsConstants.KEY_PLUGIN_ENABLED_PREFIX + plugin.id, enabled).apply();
+        synchronized (this) {
+            knownPaths.put(plugin.id, path);
+            plugins.put(plugin.id, plugin);
+        }
     }
 
     public boolean uninstallPlugin(String id) {
@@ -1270,6 +1329,7 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
         if (p == null) {
             return false;
         }
+        final String installedPath = knownPaths.get(id);
         if (p.loaded) {
             unregisterPluginHooks(id);
             PythonPluginsEngine.getInstance().unload(p);
@@ -1287,7 +1347,6 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
         PluginCapabilityScan.clear(id);
         setPluginPinned(id, false);
         PythonPluginsEngine.getInstance().forgetAudit(id);
-        File f = new File(p.path);
         // SharedPreferences plugin_settings_<id> — отдельный файл, удаляем напрямую.
         File prefsFile = new File(appContext.getFilesDir().getParentFile(),
                 "shared_prefs/" + PluginsConstants.SETTINGS_PREFS_PREFIX + id + ".xml");
@@ -1295,18 +1354,7 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
             prefsFile.delete();
         }
         PythonPluginsEngine.getInstance().invalidateSettingsMirror(id);
-        return f.delete();
-    }
-
-    private static void copyFile(File src, File dst) throws Exception {
-        try (FileInputStream in = new FileInputStream(src);
-             FileOutputStream out = new FileOutputStream(dst)) {
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                out.write(buf, 0, n);
-            }
-        }
+        return installedPath != null && new File(installedPath).delete();
     }
 
     private static void deliver(InstallCallback callback, boolean ok, String error, Plugin plugin) {

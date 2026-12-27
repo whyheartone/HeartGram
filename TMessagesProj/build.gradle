@@ -323,6 +323,16 @@ android {
     }
 
     sourceSets.main.jniLibs.srcDirs = ['./jni/']
+    def adblockDir = project.providers.gradleProperty('heartgramAdblockDir').orNull
+    if (adblockDir != null) {
+        def root = project.file(adblockDir)
+        targetAbis.each { abi ->
+            if (!new File(root, abi + '/libhg_adblock.so').isFile()) {
+                throw new GradleException("Missing browser engine for ${abi}")
+            }
+        }
+        sourceSets.main.jniLibs.srcDir(root)
+    }
     if (enableGlowRust) {
         sourceSets.debug.jniLibs.srcDir(project.file(glowRustDir))
     }

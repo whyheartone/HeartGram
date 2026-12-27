@@ -20,6 +20,7 @@ import java.util.*;
 import java.util.concurrent.*;
 class Race {
     static class Plugin {
+        final List<String> status = new ArrayList<>();
         String id = "Demo", path = "demo.plugin", loadError, loadDebug;
         boolean loaded, hasSettings, handlesAppEvent, handlesPreRequest, handlesPostRequest,
                 handlesUpdate, handlesUpdates, handlesSendMessage;

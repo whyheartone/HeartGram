@@ -139,6 +139,10 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: "build-tools;36.0.0 ndk;27.2.12479018 platforms;android-37.0"
+      - name: Build and test Rust browser filters
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          bash Tools/heartgram-adblock/build-android.sh "$NATIVE_TARGET" "$RUNNER_TEMP/hg-adblock"
       - name: Build optional Rust MediaGlow for ARM64 debug
         if: ${{ github.ref == 'refs/heads/main' && env.NATIVE_TARGET == 'arm64-v8a' }}
         shell: bash
@@ -205,8 +209,11 @@ jobs:
             glow_args+=("-PheartgramGlowRustDir=$HEARTGRAM_GLOW_JNI")
           fi
           # shellcheck disable=SC2086
-          ./gradlew --stacktrace ${GRADLE_EXTRA:-} "${glow_args[@]}" TMessagesProj:assembleDebug
+          ./gradlew --stacktrace ${GRADLE_EXTRA:-} "${glow_args[@]}" "-PheartgramAdblockDir=$RUNNER_TEMP/hg-adblock" TMessagesProj:assembleDebug
           APK_DIR=$(dirname "$(find TMessagesProj/build/outputs/apk -name '*.apk' | head -1)")
+          for lib in "$RUNNER_TEMP"/hg-adblock/*/libhg_adblock.so; do
+            unzip -Z1 "$APK_DIR"/*.apk | grep -Fx "lib/${lib#*hg-adblock/}"
+          done
           echo "APK_DIR=$APK_DIR" >> "$GITHUB_ENV"
       - name: Upload APK
         uses: actions/upload-artifact@v7

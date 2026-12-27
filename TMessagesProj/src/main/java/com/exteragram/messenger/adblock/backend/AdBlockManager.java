@@ -107,11 +107,7 @@ public class AdBlockManager {
         }
         loading = true;
 
-        var scriptlets = ScriptletsManager.getInstance();
-        if (!scriptlets.isDownloaded()) {
-            scriptlets.download(success -> getQueue().postRunnable(AdBlock::applyResources));
-        }
-
+        // Filtering never executes downloaded JavaScript. Only declarative rules are needed.
         var subscriptions = SubscriptionsManager.getInstance();
         build();
         subscriptions.update(FILTERS, () -> getQueue().postRunnable(() -> {

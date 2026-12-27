@@ -62,6 +62,13 @@ public class GLIconRenderer implements GLSurfaceView.Renderer {
     public int customColor2 = 0;
 
     // UI publishes a complete material; GL reads one pair even during a theme animation.
+    // Publish a coherent angle pair to the GL thread without per-frame objects or locks.
+    private volatile long supportPose;
+    public void setSupportPose(float yaw, float pitch) {
+        supportPose = ((long) Float.floatToRawIntBits(yaw) << 32)
+                | (Float.floatToRawIntBits(pitch) & 0xffffffffL);
+    }
+
     private volatile SupportMaterial supportMaterial;
     private record SupportMaterial(int light, int shade) {}
 
@@ -120,7 +127,12 @@ public class GLIconRenderer implements GLSurfaceView.Renderer {
     public void onSurfaceCreated(GL10 glUnused, EGLConfig config) {
         GLES20.glClearColor(0f, 0f, 0f, 0f);
         if (type == Icon3D.TYPE_SUPPORT_HEART) {
+            // The closed heart has consistent outward winding on both sides.
+            GLES20.glEnable(GLES20.GL_CULL_FACE);
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST);
             Matrix.setLookAtM(mViewMatrix, 0, 0, 0, 100, 0f, 0f, 0f, 0f, 1f, 0f);
+        } else {
+            GLES20.glDisable(GLES20.GL_CULL_FACE);
         }
         if (model != null) {
             model.destroy();
@@ -145,33 +157,35 @@ public class GLIconRenderer implements GLSurfaceView.Renderer {
     public void onDrawFrame(GL10 glUnused) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
 
-        GLES20.glEnable(GLES20.GL_DEPTH_TEST);
-        if (type != Icon3D.TYPE_SUPPORT_HEART) {
-            Matrix.setLookAtM(mViewMatrix, 0, 0, type == TYPE_DIAMOND ? 40 : 0, 100, 0f, 0f, 0f, 0f, 1.0f, 0.0f);
-        }
         Matrix.setIdentityM(mRotationMatrix, 0);
-
-        Matrix.translateM(mRotationMatrix, 0, 0, angleX2, 0);
-
-        Matrix.rotateM(mRotationMatrix, 0, -angleY - headerTilt, 1f, 0, 0f);
-        Matrix.rotateM(mRotationMatrix, 0, -angleX - angleX3, 0, 1.0f, 0);
-
         if (type == Icon3D.TYPE_SUPPORT_HEART) {
+            long pose = supportPose;
+            float yaw = Float.intBitsToFloat((int) (pose >>> 32));
+            float pitch = Float.intBitsToFloat((int) pose);
+            if (pitch != 0f) Matrix.rotateM(mRotationMatrix, 0, -pitch, 1f, 0, 0f);
+            Matrix.rotateM(mRotationMatrix, 0, -yaw, 0, 1.0f, 0);
             // Some Android 7 implementations don't promise in-place multiplication.
             Matrix.multiplyMM(supportModelView, 0, mViewMatrix, 0, mRotationMatrix, 0);
             Matrix.multiplyMM(mMVPMatrix, 0, mProjectionMatrix, 0, supportModelView, 0);
         } else {
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+            Matrix.setLookAtM(mViewMatrix, 0, 0, type == TYPE_DIAMOND ? 40 : 0, 100, 0f, 0f, 0f, 0f, 1.0f, 0.0f);
+            Matrix.translateM(mRotationMatrix, 0, 0, angleX2, 0);
+            Matrix.rotateM(mRotationMatrix, 0, -angleY - headerTilt, 1f, 0, 0f);
+            Matrix.rotateM(mRotationMatrix, 0, -angleX - angleX3, 0, 1.0f, 0);
             Matrix.multiplyMM(mMVPMatrix, 0, mViewMatrix, 0, mRotationMatrix, 0);
             Matrix.multiplyMM(mMVPMatrix, 0, mProjectionMatrix, 0, mMVPMatrix, 0);
         }
 
         if (model != null) {
-            model.diamondYaw = (float) Math.toRadians(angleX + angleX3);
-            // The Swift mesh renderer applies the resting pitch itself.
-            model.diamondPitch = (float) Math.toRadians(angleY + headerTilt);
-            model.diamondRoll = (float) Math.toRadians(diamondRoll);
-            model.diamondResolutionScale = diamondResolutionScale;
-            model.diamondAppearance = diamondAppearance;
+            if (type == TYPE_DIAMOND) {
+                model.diamondYaw = (float) Math.toRadians(angleX + angleX3);
+                // The Swift mesh renderer applies the resting pitch itself.
+                model.diamondPitch = (float) Math.toRadians(angleY + headerTilt);
+                model.diamondRoll = (float) Math.toRadians(diamondRoll);
+                model.diamondResolutionScale = diamondResolutionScale;
+                model.diamondAppearance = diamondAppearance;
+            }
             model.night = night;
             final SupportMaterial material = supportMaterial;
             model.gradientColor1 = material == null ? color1 : material.light();

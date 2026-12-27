@@ -402,6 +402,44 @@ public final class GitHubUpdater {
         }
     }
 
+    // Separate from the release downloader. Only read public metadata; GitHub handles sign-in.
+    static final class ActionsLookup implements ActionsArtifact.Reader {
+        private static final int MAX_BYTES = 1024 * 1024;
+        private final OkHttpClient http = client().newBuilder()
+                .followRedirects(false).followSslRedirects(false)
+                .callTimeout(10, TimeUnit.SECONDS).build();
+        private volatile boolean cancelled;
+        private volatile Call pending;
+
+        void cancel() {
+            cancelled = true;
+            Call active = pending;
+            if (active != null) active.cancel();
+        }
+
+        @Override
+        public JSONObject read(String url) throws Exception {
+            Call call = http.newCall(new Request.Builder().url(url)
+                    .header("Accept", "application/vnd.github+json")
+                    .header("User-Agent", "HeartGram").build());
+            pending = call;
+            try {
+                if (cancelled) throw new java.io.InterruptedIOException();
+                try (Response response = call.execute()) {
+                    ResponseBody body = response.body();
+                    if (response.code() == 404) return null;
+                    if (!response.isSuccessful() || body == null || body.contentLength() > MAX_BYTES
+                            || body.source().request(MAX_BYTES + 1L)) {
+                        throw new java.io.IOException("Unexpected Actions response");
+                    }
+                    return new JSONObject(body.string());
+                }
+            } finally {
+                pending = null;
+            }
+        }
+    }
+
     private static JSONObject getJson(String url) throws Exception {
         Request request = new Request.Builder().url(url)
                 .header("Accept", "application/vnd.github+json")

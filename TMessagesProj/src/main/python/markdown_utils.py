@@ -40,7 +40,20 @@ __all__ = [
     "TLEntityType",
     "parse_markdown",
     "parse_html",
+    "to_utf16_len",
+    "count_chars_until",
 ]
+
+
+def to_utf16_len(s: str) -> int:
+    return len(s.encode("utf-16-le", errors="surrogatepass")) // 2
+
+
+def count_chars_until(string: str, stop_chars: str, start_index: int = 0) -> int:
+    for offset, ch in enumerate(string[start_index:]):
+        if ch in stop_chars:
+            return offset
+    return len(string[start_index:])
 
 
 class MarkdownEntity:

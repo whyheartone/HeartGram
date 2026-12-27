@@ -467,6 +467,9 @@ public class GLIconTextureView extends TextureView implements TextureView.Surfac
                         });
                     }
                 }
+                // Support frames are already paced by the UI vsync or an input event.
+                // Sleeping here as well can miss the next swap and adds a frame of drag latency.
+                if (support) continue;
                 try {
                     if (shouldSleep()) {
                         Thread.sleep(100);
