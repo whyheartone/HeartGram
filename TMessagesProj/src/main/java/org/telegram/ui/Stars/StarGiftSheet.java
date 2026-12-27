@@ -2267,6 +2267,15 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
         private View.OnClickListener onShareClick;
         private View.OnClickListener onResellClick;
         private View.OnClickListener onUpdatePriceClick;
+
+        // Plugin previews built before crafting have no listener between menu and transfer.
+        public TopView(Context context, Theme.ResourcesProvider resourcesProvider, Runnable dismiss,
+                       OnClickListener onMenuClick, OnClickListener onTransferClick, OnClickListener onWearClick,
+                       OnClickListener onShareClick, OnClickListener onResellClick, OnClickListener onUpdatePriceClick) {
+            this(context, resourcesProvider, dismiss, onMenuClick, null, onTransferClick, onWearClick,
+                    onShareClick, onResellClick, onUpdatePriceClick);
+        }
+
         public TopView(Context context, Theme.ResourcesProvider resourcesProvider, Runnable dismiss, OnClickListener onMenuClick, OnClickListener onCraftClick, OnClickListener onTransferClick, OnClickListener onWearClick, OnClickListener onShareClick, OnClickListener onResellClick, OnClickListener onUpdatePriceClick) {
             super(context);
             this.resourcesProvider = resourcesProvider;
@@ -2476,7 +2485,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             closeView.setImageResource(R.drawable.msg_close);
             ScaleStateListAnimator.apply(closeView);
             addView(closeView, LayoutHelper.createFrame(28, 28, Gravity.RIGHT | Gravity.TOP, 0, 12, 12, 0));
-            closeView.setOnClickListener(v -> dismiss.run());
+            if (dismiss != null) closeView.setOnClickListener(v -> dismiss.run());
             closeView.setVisibility(View.GONE);
 //            addView(resellPriceView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 24, Gravity.LEFT | Gravity.TOP, 12, 14, 0, 0));
 

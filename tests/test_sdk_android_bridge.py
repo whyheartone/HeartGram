@@ -67,10 +67,16 @@ def test_aliases_and_64_bit_ids(tmp_path):
 
 def test_lottie_legacy_call_shape_uses_a_managed_object(tmp_path):
     code = (JAVA / "org/telegram/ui/Components/RLottieNative.java").read_text(encoding="utf-8")
+    drawable = (JAVA / "org/telegram/ui/Components/RLottieDrawable.java").read_text(encoding="utf-8")
+    legacy = drawable[drawable.index("public RLottieDrawable(File file, int w, int h,"):
+                      drawable.index("private void parseLottieMetadata(")]
+    args = drawable[drawable.index("private static class NativePtrArgs"):
+                    drawable.index("public final void setAllowDrawFramesWhileCacheGenerating")]
     # Keep the entire Java lifetime and validation path, replacing only the JNI boundary.
     java = tmp_path / "RLottieNative.java"
     java.write_text(code[:code.index("private static native long nCreate(")] + """
         public static int deleted, rendered;
+        public static boolean fail;
         private static long nCreate(String src, String json, int[] params, int[] colors,
                  int fitz, String[] names, int[] values) {
             params[0]=42; params[1]=30; return 73L;
@@ -79,15 +85,36 @@ def test_lottie_legacy_call_shape_uses_a_managed_object(tmp_path):
             params[0]=30; params[1]=60; return 74L;
         }
         private static int nGetFrame(long ptr, int frame, Bitmap bitmap, boolean clear) {
-            if(ptr!=73L || !clear) throw new AssertionError();
-            ++rendered; return frame;
+            if((ptr!=73L && ptr!=74L) || !clear) throw new AssertionError();
+            ++rendered; return fail ? -5 : frame;
         }
         private static void nDestroy(long ptr){++deleted;}
     }""", encoding="utf-8")
     run_java(tmp_path, [java], {
         "android.graphics.Bitmap": """public class Bitmap {
-            public boolean isMutable() {return true;}
-            public boolean isRecycled() {return false;}
+            public enum Config { ARGB_8888, ALPHA_8, RGB_565 }
+            public Config config=Config.ARGB_8888;
+            public boolean mutable=true, recycled;
+            public boolean isMutable() {return mutable;}
+            public boolean isRecycled() {return recycled;}
+            public Config getConfig() {return config;}
+            public int getWidth() {return 64;}
+            public int getHeight() {return 64;}
+        }""",
+        "org.telegram.ui.Components.RLottieDrawable": """
+        import android.graphics.Bitmap;
+        import java.io.File;
+        public class RLottieDrawable {
+            public @interface RawRes {}
+            static class BitmapsCache { public static class CacheOptions {} }
+            private NativePtrArgs args=new NativePtrArgs();
+            public boolean isRecycled;
+            private String readRes(int id){return "{}";}
+            public RLottieDrawable(File file, String json, int w, int h, BitmapsCache.CacheOptions options,
+                    boolean limitFps, int[] colors, int fitz, boolean singleChannel) {
+                args.file=file; args.json=json; args.fitzModifier=fitz; args.colorReplacement=colors;
+            }
+            """ + args + legacy + """
         }""",
         "android.os.Trace": """public class Trace {
             public static void beginSection(String name){}
@@ -97,6 +124,7 @@ def test_lottie_legacy_call_shape_uses_a_managed_object(tmp_path):
     }, """
         import android.graphics.Bitmap;
         import org.telegram.ui.Components.RLottieNative;
+        import org.telegram.ui.Components.RLottieDrawable;
 
         class Check {
             public static void main(String[] args) {
@@ -111,6 +139,47 @@ def test_lottie_legacy_call_shape_uses_a_managed_object(tmp_path):
                 RLottieNative.destroy(anim);
                 if(RLottieNative.getFrame(anim,14,bmp,true)!=-1) throw new AssertionError();
                 if(RLottieNative.deleted!=1 || RLottieNative.rendered!=1) throw new AssertionError();
+                var thumb=new RLottieDrawable(new java.io.File("sticker.tgs"),64,64,null,false);
+                if(thumb.getFirstFrame(bmp)!=bmp) throw new AssertionError();
+                bmp.config=Bitmap.Config.ALPHA_8;
+                var raw=new RLottieDrawable(null,"{}",64,64,null,false,null,0);
+                if(raw.getFirstFrame(bmp)!=bmp) throw new AssertionError();
+                RLottieNative.fail=true;
+                if(thumb.getFirstFrame(bmp)!=null) throw new AssertionError();
+                RLottieNative.fail=false;
+                bmp.config=Bitmap.Config.RGB_565;
+                if(thumb.getFirstFrame(bmp)!=null || thumb.getFirstFrame(null)!=null) throw new AssertionError();
+                bmp.config=Bitmap.Config.ARGB_8888;
+                bmp.mutable=false;
+                if(thumb.getFirstFrame(bmp)!=null) throw new AssertionError();
+                bmp.mutable=true; bmp.recycled=true;
+                if(thumb.getFirstFrame(bmp)!=null) throw new AssertionError();
+                bmp.recycled=false; thumb.isRecycled=true;
+                if(thumb.getFirstFrame(bmp)!=null) throw new AssertionError();
+                if(RLottieNative.deleted!=4 || RLottieNative.rendered!=4) throw new AssertionError();
             }
         }
     """, "Check")
+
+
+def test_legacy_gift_preview_preserves_button_order(tmp_path):
+    source = (JAVA / "org/telegram/ui/Stars/StarGiftSheet.java").read_text(encoding="utf-8")
+    start = source.index("public TopView(Context context")
+    constructors = source[start:source.index("super(context);", start)]
+    run_java(tmp_path, [], {}, """
+    class TopView {
+        static class Context {}
+        static class Theme { static class ResourcesProvider {} }
+        interface OnClickListener { void onClick(); }
+        OnClickListener[] actions;
+        """ + constructors + """
+            actions = new OnClickListener[]{onMenuClick, onCraftClick, onTransferClick, onWearClick,
+                                            onShareClick, onResellClick, onUpdatePriceClick};
+        }
+        public static void main(String[] args) {
+            var all = new OnClickListener[7];
+            for(int i=0;i<all.length;i++) if(i!=1) all[i]=new OnClickListener(){ public void onClick(){} };
+            var view=new TopView(null,null,null,all[0],all[2],all[3],all[4],all[5],all[6]);
+            if(!java.util.Arrays.equals(view.actions,all)) throw new AssertionError();
+        }
+    }""", "TopView")

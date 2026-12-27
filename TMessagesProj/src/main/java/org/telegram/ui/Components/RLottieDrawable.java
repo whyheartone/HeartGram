@@ -575,12 +575,38 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
         }
     }
 
+    // Older sticker plugins construct a drawable without a replacement palette.
+    public RLottieDrawable(File file, int w, int h, BitmapsCache.CacheOptions options, boolean limitFps) {
+        this(file, w, h, options, limitFps, null, 0);
+    }
+
     public RLottieDrawable(File file, int w, int h, BitmapsCache.CacheOptions options, boolean limitFps, int[] colorReplacement, int fitzModifier) {
         this(file, null, w, h, options, limitFps, colorReplacement, fitzModifier, false);
     }
 
     public RLottieDrawable(File file, String json, int w, int h, BitmapsCache.CacheOptions options, boolean limitFps, int[] colorReplacement, int fitzModifier) {
         this(file, json, w, h, options, limitFps, colorReplacement, fitzModifier, false);
+    }
+
+    /** Render a plugin thumbnail without seeking or sharing the live animation's decoder. */
+    public Bitmap getFirstFrame(Bitmap target) {
+        NativePtrArgs source = args;
+        if (source == null || isRecycled || target == null || target.isRecycled() || !target.isMutable()) {
+            return null;
+        }
+        Bitmap.Config config = target.getConfig();
+        if (config != Bitmap.Config.ARGB_8888 && config != Bitmap.Config.ALPHA_8) return null;
+        String path = source.file == null ? null : source.file.getAbsolutePath();
+        String json = source.json;
+        if (path == null && json == null && source.resId != 0) json = readRes(source.resId);
+        RLottieNative.FrameSource preview = RLottieNative.create(path, json, target.getWidth(), target.getHeight(),
+                null, false, source.colorReplacement, false, source.fitzModifier);
+        if (preview == null) return null;
+        try {
+            return RLottieNative.getFrame(preview, 0, target, true) == 0 ? target : null;
+        } finally {
+            RLottieNative.destroy(preview);
+        }
     }
 
     private void parseLottieMetadata(File file, String json, int[] metaData) {

@@ -26,6 +26,7 @@ _ROOTS = "|".join(corpus.JAVA_ROOTS)
 _FQCN = re.compile(
     r"^(?:" + _ROOTS + r")(?:\.[A-Za-z_]\w*)*\.[A-Z]\w*(?:\$[A-Za-z_]\w*)*$")
 _QUOTED = re.compile(
+    r"(\.\s*startswith\s*\(\s*)?"
     r"[\"']((?:" + _ROOTS + r")(?:\.[A-Za-z_]\w*)*\.[A-Z]\w*(?:\$[A-Za-z_]\w*)*)[\"']")
 _IMPORT_FROM = re.compile(
     r"^[ \t]*from[ \t]+((?:" + _ROOTS + r")(?:\.[A-Za-z_]\w*)*)[ \t]+import[ \t]+"
@@ -48,14 +49,23 @@ def aliases():
     return module
 
 
-def _add(refs, name, plugin):
-    if _FQCN.match(name):
-        refs.setdefault(name, set()).add(plugin.name)
+def _add(refs, name, plugin, *, prefix=False):
+    if not _FQCN.match(name):
+        return
+    # Telegram uses capitalized package names, e.g. org.telegram.ui.ActionBar.
+    # A prefix check during a superclass walk is not a request to load that class.
+    if prefix and any(os.path.isdir(os.path.join(root, *name.split("."))) for root in SOURCE_ROOTS):
+        return
+    refs.setdefault(name, set()).add(plugin.name)
 
 
 def _from_ast(tree, refs, plugin):
+    prefixes = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom):
+        if (isinstance(node, ast.Call) and node.args and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "startswith"):
+            prefixes.add(node.args[0])
+        elif isinstance(node, ast.ImportFrom):
             if node.level or not node.module:
                 continue
             if node.module.split(".")[0] not in corpus.JAVA_ROOTS:
@@ -67,12 +77,12 @@ def _from_ast(tree, refs, plugin):
             for alias in node.names:
                 _add(refs, alias.name, plugin)
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            _add(refs, node.value, plugin)
+            _add(refs, node.value, plugin, prefix=node in prefixes)
 
 
 def _from_regex(source, refs, plugin):
     for match in _QUOTED.finditer(source):
-        _add(refs, match.group(1), plugin)
+        _add(refs, match.group(2), plugin, prefix=bool(match.group(1)))
     for match in _IMPORT_PLAIN.finditer(source):
         _add(refs, match.group(1), plugin)
     for match in _IMPORT_FROM.finditer(source):
@@ -227,6 +237,22 @@ def _require_r8():
         pytest.skip(
             "release mapping predates the current shrink config, rebuild it; "
             f"missing rule: {missed}")
+
+
+def test_java_package_prefix_is_not_a_class_lookup():
+    def collect(source):
+        plugin = corpus.Plugin("sample.plugin", source)
+        refs = {}
+        _from_ast(plugin.tree, refs, plugin)
+        _from_regex(source, refs, plugin)
+        return set(refs)
+
+    package = "org.telegram.ui.ActionBar"
+    check = f'name.startswith(\n    "{package}")\n'
+    assert collect(check) == set()
+    for name in (package, package + ".BottomSheet", package + ".MissingClass"):
+        # Real lookups must survive even when the name was also a prefix.
+        assert collect(check + f'jclass("{name}")') == {name}
 
 
 def test_no_java_class_removed_by_r8():

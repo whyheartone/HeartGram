@@ -259,6 +259,12 @@
 -keep class app.exteraless.plugins.** { *; }
 -keep class app.exteraless.icons.BaseIconPacks { public static int getIcon(int); }
 -keep class org.telegram.ui.Components.RLottieNative { public *; }
+-keepclassmembers class org.telegram.ui.Components.RLottieDrawable {
+    public android.graphics.Bitmap getFirstFrame(android.graphics.Bitmap);
+}
+-keepclassmembers class org.telegram.ui.Stars.StarGiftSheet$TopView {
+    public void setGift(...);
+}
 -keep class org.telegram.ui.Components.RLottieNative$FrameSource
 -keep class app.exteraless.settings.utils.** { *; }
 -keep class app.exteraless.utils.text.** { *; }
