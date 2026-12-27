@@ -53,6 +53,7 @@ jobs:
         env:
           CHECK_ONLY: ${{ inputs.build_only }}
           BETA: ${{ inputs.beta || github.run_number }}
+          PRERELEASE: ${{ inputs.prerelease }}
         run: |
           echo "timestamp=$(date +%s)" >> "$GITHUB_OUTPUT"
           version=$(grep '^APP_VERSION_NAME=' gradle.properties | cut -d= -f2)
@@ -60,6 +61,10 @@ jobs:
             tag="v${version}-${GITHUB_SHA:0:7}"
           elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
             tag="$GITHUB_REF_NAME"
+          elif [[ "$PRERELEASE" == false ]]; then
+            # Clients through beta20.8 treat "beta" immediately followed by a
+            # number as preview-only, even for an ordinary GitHub release.
+            tag="v${version}-beta.${BETA}"
           else
             tag="v${version}-beta${BETA}"
           fi
@@ -143,7 +148,8 @@ jobs:
             echo "$RELEASE_KEYSTORE" | base64 -d > TMessagesProj/release.keystore
             echo "signing key restored"
           else
-            echo "::warning::RELEASE_KEYSTORE не задан: APK подпишется случайным отладочным ключом, обновление поверх прошлой версии не поставится"
+            echo "::error::Отсутствует ключ подписи релизов. Выпуск остановлен."
+            exit 1
           fi
       - name: Build and test Rust browser filters
         run: |
@@ -188,7 +194,11 @@ jobs:
           merge-multiple: true
           skip-decompress: true
       - name: Check that the variants are interchangeable
+        env:
+          BETA: ${{ inputs.beta || github.run_number }}
+          CHECK_ONLY: ${{ inputs.build_only }}
         run: |
+          set -euo pipefail
           sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           for abi in arm64-v8a armeabi-v7a x86_64 x86 universal; do
             file="apks/HeartGram-${TAG}-${abi}.apk"
@@ -197,6 +207,17 @@ jobs:
           done
           test "$(sort -u signers | wc -l)" -eq 1
           test "$(sort -u packages | wc -l)" -eq 1
+          # A consistent fallback debug key would also pass the equality checks.
+          if [[ "$GITHUB_REPOSITORY" == 'whyheartone/HeartGram' ]]; then
+            grep -Fxq 'Signer #1 certificate SHA-256 digest: 609ca18b155fb21dc656669e606b29524b0ee51086fe84ab4236b866839644c4' signers
+            grep -Fq "package: name='com.heartgram.messenger' " packages
+          fi
+          if [[ "$CHECK_ONLY" != true && "$GITHUB_REF_TYPE" != tag ]]; then
+            base=${TAG#v}
+            grep -Fq "versionName='${base%%-*}-beta${BETA}'" packages
+          fi
+          head -n 1 packages
+          head -n 1 signers
           sha256sum apks/*.apk
       - name: Create release
         if: ${{ github.event_name == 'push' || github.event.inputs.build_only == 'false' }}
@@ -206,7 +227,12 @@ jobs:
           NOTES_INPUT: ${{ inputs.notes }}
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
-          flags=()
-          if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease); fi
-          gh release create "$TAG" apks/*.apk --target "$GITHUB_SHA" --title "HeartGram $TAG" \
-            --notes "${NOTES_INPUT:-HeartGram $TAG}" "${flags[@]}"
+          title="HeartGram $TAG"
+          flags=(--latest)
+          if [[ "$PRERELEASE" == true ]]; then
+            flags=(--prerelease)
+          elif [[ "$GITHUB_REF_TYPE" != tag ]]; then
+            title="HeartGram ${TAG/-beta./ Beta }"
+          fi
+          gh release create "$TAG" apks/*.apk --target "$GITHUB_SHA" --title "$title" \
+            --notes "${NOTES_INPUT:-$title}" "${flags[@]}"

@@ -60,7 +60,8 @@ public final class GitHubUpdater {
     // найденное обновление: показывается кнопкой «Обновить» в списке чатов, пока человек его не поставит
     private static volatile Release pending;
     private static final java.util.List<Runnable> pendingListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
-    private static final Pattern BETA = Pattern.compile("beta(\\d+(?:\\.\\d+)*)", Pattern.CASE_INSENSITIVE);
+    // The label orders builds. Only GitHub's prerelease flag determines the channel.
+    private static final Pattern BETA = Pattern.compile("beta[ .-]?(\\d+(?:\\.\\d+)*)", Pattern.CASE_INSENSITIVE);
 
     public static Release pendingRelease() {
         if (pending == null) {
@@ -104,8 +105,7 @@ public final class GitHubUpdater {
         if (channel == UpdateHelper.UPDATE_OFF) {
             return false;
         }
-        boolean beta = r.prerelease || betaParts(r.tag, r.name, r.apkName) != null;
-        return !beta || channel == UpdateHelper.UPDATE_CHANNEL_BETA;
+        return !r.prerelease || channel == UpdateHelper.UPDATE_CHANNEL_BETA;
     }
 
     public static boolean isBannerHidden() {
@@ -453,7 +453,6 @@ public final class GitHubUpdater {
             release.apkDigest = asset.isNull("digest") ? "" : asset.optString("digest");
             release.published = parseDate(item.optString("published_at"));
             release.prerelease = item.optBoolean("prerelease");
-            if (!prerelease && betaParts(release.tag, release.name, release.apkName) != null) continue;
             if (selected == null || comparePublishedReleases(release, selected) > 0) selected = release;
         }
         return selected;

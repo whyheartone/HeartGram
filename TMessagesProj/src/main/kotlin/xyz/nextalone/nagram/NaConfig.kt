@@ -1266,7 +1266,7 @@ object NaConfig {
         addConfig(
             "AutoUpdateChannel",
             ConfigItem.configTypeInt,
-            2 // 0: off; 1: release; 2: beta (все релизы HeartGram пока pre-release)
+            2 // 0: off, 1: public releases, 2: include prereleases
         )
     val sendLockedCustomEmojiAsSticker =
         addConfig(

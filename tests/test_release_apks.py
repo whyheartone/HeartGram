@@ -28,7 +28,7 @@ def test_apk_choice(tmp_path):
         import java.util.*;
         import org.json.*;
         public class Pick {
-            static String prefix="HeartGram-v13.4.6-beta20.8";
+            static String prefix;
             static void expect(JSONArray a,String want,String... abis){
                 var result=ReleaseApks.select(a,abis);
                 String actual=result==null ? null : result.optString("name");
@@ -36,6 +36,11 @@ def test_apk_choice(tmp_path):
                 if(!Objects.equals(actual,required))throw new AssertionError(Arrays.toString(abis)+" "+actual+" != "+required);
             }
             public static void main(String[] args) {
+                checkAssets("HeartGram-v13.4.6-beta20.8");
+                checkAssets("HeartGram-v13.4.6-beta.21");
+            }
+            static void checkAssets(String name) {
+                prefix=name;
                 JSONArray a=new JSONArray();
                 a.add(null);
                 a.add(new JSONObject(prefix+"-x86_64.apk","uploaded"));
@@ -67,6 +72,62 @@ def test_apk_choice(tmp_path):
                 }
             }
         }""", "app.exteraless.updater.Pick")
+
+
+def test_release_channel_and_version(tmp_path):
+    source = (JAVA / "app/exteraless/updater/GitHubUpdater.java").read_text("utf-8")
+
+    def part(start, end):
+        i = source.index(start)
+        return source[i:source.index(end, i)]
+
+    code = "\n".join([
+        part("private static final Pattern VERSION", ";") + ";",
+        part("private static final Pattern BETA", ";") + ";",
+        part("public static boolean matchesCurrentChannel", "public static boolean isBannerHidden"),
+        part("private static int[] betaParts", "private static volatile OkHttpClient"),
+        part("private static int comparePublishedReleases", "private static Boolean isNewer"),
+    ])
+    main = """
+        import java.util.regex.*;
+        public class Channel {
+            static class Release {String tag, name, apkName; boolean prerelease; long published;}
+            static class BuildConfig {static String BUILD_BETA_LABEL="beta20.8", VERSION_NAME="13.4.6-beta20.8";}
+            static class BuildVars {static String BUILD_VERSION_STRING="13.4.6";}
+            static class UpdateHelper {static final int UPDATE_OFF=0, UPDATE_CHANNEL_BETA=2;}
+            static class NaConfig {
+                static NaConfig INSTANCE = new NaConfig();
+                int channel;
+                NaConfig getAutoUpdateChannel(){return this;}
+                int Int(){return channel;}
+            }
+    """ + code + """
+            public static void main(String[] args) {
+                Release old=new Release();
+                old.tag="v13.4.6-beta20.8";
+                old.prerelease=true;
+                for(String label : new String[]{"beta21", "beta.21", "Beta 21"}) {
+                    Release next=new Release();
+                    next.tag="v13.4.6-"+label;
+                    if(comparePublishedReleases(old,next)>=0 || !Boolean.TRUE.equals(compareReleasesLocal(next)))
+                        throw new AssertionError(label);
+                    for(int i=0; i<=2; i++){
+                        NaConfig.INSTANCE.channel=i;
+                        if(matchesCurrentChannel(next)!=(i!=0) || matchesCurrentChannel(old)!=(i==2))
+                            throw new AssertionError(label+" channel "+i);
+                    }
+                    next.prerelease=true;
+                    NaConfig.INSTANCE.channel=1;
+                    if(matchesCurrentChannel(next))throw new AssertionError("preview leaked");
+                }
+                BuildConfig.BUILD_BETA_LABEL="beta21";
+                old.tag="v13.4.6-beta.21";
+                if(!Boolean.FALSE.equals(compareReleasesLocal(old)))throw new AssertionError("self update");
+                old.tag="v13.4.6-beta21.1";
+                if(!Boolean.TRUE.equals(compareReleasesLocal(old)))throw new AssertionError("patch");
+            }
+        }"""
+    run_java(tmp_path, [], {}, main, "Channel")
 
 
 def test_apk_libraries(tmp_path):
@@ -111,6 +172,8 @@ def test_release_targets_match():
     assert set(re.search(r"for abi in (.*?); do", release)[1].split()) == abis | {"universal"}
     assert "skip-decompress: true" in release
     assert "github.event.inputs.build_only == 'false'" in release
-    for workflow in (release, (ROOT / ".github/workflows/build.yml").read_text("utf-8")):
+    regular = (ROOT / ".github/workflows/build.yml").read_text("utf-8")
+    assert 'NATIVE_TARGET: "arm64-v8a"' in regular and "native_target:" not in regular
+    for workflow in (release, regular):
         assert "archive: false" in workflow
         assert "verify_apk.py" in workflow

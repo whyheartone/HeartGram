@@ -12,7 +12,7 @@ final class ReleaseApks {
             "^HeartGram(?:-v[0-9][a-z0-9._+\\-]*)?-(arm64-v8a|armeabi-v7a|x86_64|x86|universal)\\.apk$",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern LEGACY = Pattern.compile(
-            "^HeartGram(?:-v\\d+\\.\\d+\\.\\d+(?:-(?:beta|hg)\\d+(?:\\.\\d+)*)?)?\\.apk$",
+            "^HeartGram(?:-v\\d+\\.\\d+\\.\\d+(?:-(?:beta\\.?|hg)\\d+(?:\\.\\d+)*)?)?\\.apk$",
             Pattern.CASE_INSENSITIVE);
 
     private ReleaseApks() {}
