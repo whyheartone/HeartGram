@@ -137,8 +137,10 @@ class PlayerTest {
     }
     public static void main(String[] args) {
         Controller c = new Controller();
+        assert app.heartgram.player.MusicSleepTimer.enabled();
+        app.heartgram.HeartGramPrefs.prefs().value = false;
         assert !c.startMusicSleepTimer(1, 5) && AndroidUtilities.pending == null;
-        app.heartgram.HeartGramPrefs.prefs().value = true;
+        app.heartgram.HeartGramPrefs.prefs().value = null; // use the default for playback
         assert !c.startMusicSleepTimer(2, 5) && !c.startMusicSleepTimer(1, 0);
         assert c.startMusicSleepTimer(1, 5);
         assert AndroidUtilities.delay == 300000 && PowerManager.latest.held && PowerManager.latest.timeout == 301000;

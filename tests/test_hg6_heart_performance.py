@@ -18,8 +18,9 @@ def test_support_gpu_budget_and_closed_depth():
     assert len(binary) < 200_000
     view = (SUPPORT/"HeartGramSupportHeartView.java").read_text()
     assert "getMaxRenderSize() { return 224; }" in view
-    assert "getMsaaSamples() { return 2; }" in view
+    assert "getMsaaSamples() { return 0; }" in view
     gl_view = (JAVA/"org/telegram/ui/Components/Premium/GLIcon/GLIconTextureView.java").read_text()
+    assert "EGL10.EGL_SAMPLE_BUFFERS, getMsaaSamples() > 0 ? 1 : 0" in gl_view
     assert "(float) getMaxRenderSize() / Math.max(1, Math.max(width, height))" in gl_view
     assert gl_view.index("if (support && !awaitSupportFrame()) return;") < gl_view.index("            initGL();")
 
