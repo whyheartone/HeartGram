@@ -25,7 +25,6 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.LiteMode;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextDetailSettingsCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
@@ -1163,9 +1162,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                 }
                 case TYPE_CHECK: {
                     TextCheckCell cell = (TextCheckCell) holder.itemView;
-                    ThemeBind.textColor(cell.getValueTextView(), position == folderTitleRow
-                            ? Theme.key_windowBackgroundWhiteBlackText : Theme.key_windowBackgroundWhiteGrayText2,
-                            getResourceProvider());
                     if (HeartGramOption.bind(rowMapReverse.get(position), cell)) break;
                     // Ячейки переиспользуются, поэтому «включённость» надо возвращать явно:
                     // иначе строка, побывавшая заблокированной, останется полупрозрачной.

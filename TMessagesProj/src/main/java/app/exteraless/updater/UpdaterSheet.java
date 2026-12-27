@@ -31,9 +31,6 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
-import org.telegram.messenger.UserConfig;
-import org.telegram.ui.ActionBar.AlertDialog;
-import app.heartgram.badges.HeartGramBadges;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -93,9 +90,6 @@ public class UpdaterSheet extends BottomSheet {
     private boolean downloading;
     private boolean dismissed;
     private GitHubUpdater.Release release;
-    private GitHubUpdater.ActionsLookup actionsLookup;
-    private View actionsLink;
-    private TextView actionsLabel;
 
     public UpdaterSheet(BaseFragment fragment) {
         this(fragment, null);
@@ -291,13 +285,6 @@ public class UpdaterSheet extends BottomSheet {
         content.addView(createLink(context, R.drawable.msg_link, getString(R.string.OEUpdaterAllReleases), () ->
                 Browser.openUrl(getContext(), GitHubUpdater.RELEASES_URL)), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 16, 0, 0));
 
-        if (canUseActions()) {
-            actionsLabel = new TextView(context);
-            actionsLink = createLink(context, R.drawable.msg_download, getString(R.string.HGActionsLatest),
-                    this::checkActions, actionsLabel);
-            content.addView(actionsLink, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 8, 0, 0));
-        }
-
         ScrollView sheetScroll = new ScrollView(context);
         sheetScroll.setVerticalScrollBarEnabled(false);
         sheetScroll.addView(content, new FrameLayout.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
@@ -313,51 +300,6 @@ public class UpdaterSheet extends BottomSheet {
         } else {
             check();
         }
-    }
-
-    private boolean canUseActions() {
-        int account = fragment.getCurrentAccount();
-        if (account != UserConfig.selectedAccount
-                || !java.util.Arrays.asList(android.os.Build.SUPPORTED_64_BIT_ABIS).contains("arm64-v8a")) return false;
-        var user = UserConfig.getInstance(account).getCurrentUser();
-        return user != null && !user.bot && HeartGramBadges.infoFor(user).owner;
-    }
-
-    private void checkActions() {
-        if (dismissed || actionsLookup != null || !canUseActions()) return;
-        actionsLink.setEnabled(false);
-        actionsLabel.setText(getString(R.string.OEUpdaterChecking));
-        GitHubUpdater.ActionsLookup lookup = actionsLookup = new GitHubUpdater.ActionsLookup();
-        new Thread(() -> {
-            ActionsArtifact.Build found;
-            try {
-                found = ActionsArtifact.find(lookup);
-            } catch (Exception unavailable) {
-                found = null;
-            }
-            ActionsArtifact.Build build = found;
-            AndroidUtilities.runOnUIThread(() -> showActions(lookup, build));
-        }, "HeartGram Actions").start();
-    }
-
-    private void showActions(GitHubUpdater.ActionsLookup lookup, ActionsArtifact.Build build) {
-        if (dismissed || actionsLookup != lookup) return;
-        actionsLookup = null;
-        actionsLabel.setText(getString(R.string.HGActionsLatest));
-        actionsLink.setEnabled(true);
-        Activity activity = fragment.getParentActivity();
-        if (activity == null || activity.isFinishing() || activity.isDestroyed() || !canUseActions()) return;
-
-        new AlertDialog.Builder(getContext(), resourcesProvider)
-                .setTitle(build == null ? getString(R.string.HGActionsLatest)
-                        : LocaleController.formatString(R.string.HGActionsBuild, build.number(), build.sha().substring(0, 8)))
-                .setMessage(getString(build == null ? R.string.HGActionsUnavailable : R.string.HGActionsInfo))
-                .setNegativeButton(getString(R.string.Cancel), null)
-                .setPositiveButton(getString(build == null ? R.string.HGActionsManual : R.string.HGActionsDownload), (dialog, which) -> {
-                    if (!dismissed && canUseActions()) {
-                        Browser.openInExternalBrowser(activity, build == null ? ActionsArtifact.WORKFLOW : build.url(), false);
-                    }
-                }).show();
     }
 
     private boolean showSettingLink(android.view.View row, String key) {
@@ -393,10 +335,6 @@ public class UpdaterSheet extends BottomSheet {
     }
 
     private View createLink(Context context, int icon, CharSequence text, Runnable onClick) {
-        return createLink(context, icon, text, onClick, new TextView(context));
-    }
-
-    private View createLink(Context context, int icon, CharSequence text, Runnable onClick, TextView label) {
         LinearLayout link = new LinearLayout(context);
         link.setOrientation(LinearLayout.HORIZONTAL);
         link.setGravity(Gravity.CENTER);
@@ -411,6 +349,7 @@ public class UpdaterSheet extends BottomSheet {
             iconView.setImageDrawable(drawable);
         }
         link.addView(iconView, LayoutHelper.createLinear(20, 20, Gravity.CENTER_VERTICAL, 0, 0, 8, 0));
+        TextView label = new TextView(context);
         label.setIncludeFontPadding(false);
         label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         label.setTypeface(AndroidUtilities.bold());
@@ -681,10 +620,6 @@ public class UpdaterSheet extends BottomSheet {
     @Override
     public void dismiss() {
         dismissed = true;
-        if (actionsLookup != null) {
-            actionsLookup.cancel();
-            actionsLookup = null;
-        }
         if (downloadWatcher != null) {
             GitHubUpdater.removePendingListener(downloadWatcher);
             downloadWatcher = null;

@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="HGActionsLatest">Последняя сборка из Actions</string>
-    <string name="HGActionsBuild">Сборка №%1$d · %2$s</string>
-    <string name="HGActionsInfo">В браузере откроется GitHub для скачивания ZIP с отладочным APK для ARM64. Возможно, потребуется войти в GitHub. Установить APK можно только вручную.</string>
-    <string name="HGActionsUnavailable">Не удалось подтвердить доступную сборку из main. Можно проверить список сборок на GitHub.</string>
-    <string name="HGActionsDownload">Скачать ZIP</string>
-    <string name="HGActionsManual">Открыть Actions</string>
-</resources>

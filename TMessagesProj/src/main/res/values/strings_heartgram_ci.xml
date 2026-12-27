@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="HGActionsLatest">Latest Actions build</string>
-    <string name="HGActionsBuild">Build #%1$d · %2$s</string>
-    <string name="HGActionsInfo">GitHub will open in your browser to download the ZIP with a debug APK for ARM64. You may need to sign in. The APK will not be installed automatically.</string>
-    <string name="HGActionsUnavailable">Could not verify an available build from main. You can check the workflow on GitHub.</string>
-    <string name="HGActionsDownload">Download ZIP</string>
-    <string name="HGActionsManual">Open Actions</string>
-</resources>
