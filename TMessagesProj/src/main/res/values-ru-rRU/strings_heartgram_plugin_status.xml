@@ -5,4 +5,5 @@
     <string name="HGPluginHookEngine">Движок хуков недоступен. Проверьте его в настройках движка плагинов.</string>
     <string name="HGPluginHookIssue">Один из хуков не подключился. Для части функций может потребоваться другая версия плагина.</string>
     <string name="HGPluginCallbackIssue">Ошибка в обработчике плагина. Подробности в журнале плагинов.</string>
+    <string name="HGPluginMenuIssue">Не удалось показать пункт меню плагина. Проверьте формат пункта и условие его отображения.</string>
 </resources>

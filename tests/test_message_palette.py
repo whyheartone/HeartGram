@@ -1,0 +1,126 @@
+"""Host-side contract for the editor and the exact colors used by MessageDrawable."""
+
+from test_hg4_websupport import JAVA, run_java
+
+SETTINGS = JAVA / "app/heartgram/settings"
+
+
+def test_theme_defaults_direction_opacity_contrast_and_overlay(tmp_path):
+    run_java(tmp_path, [SETTINGS / "MessagePalette.java"], {}, """
+        import app.heartgram.settings.MessagePalette.Bubble;
+
+        public class PaletteCheck {
+            static void check(boolean ok) {
+                if (!ok) throw new AssertionError();
+            }
+            static double component(int v) {
+                double x = (v & 255) / 255.0;
+                return x < 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+            }
+            static double luma(int v) {
+                return .05 + .2126 * component(v >> 16) + .7152 * component(v >> 8) + .0722 * component(v);
+            }
+            static MessagePalette wallpaper(int dim, int tint) {
+                return new MessagePalette(false, false, MessagePalette.DEFAULT_BUBBLE,
+                        MessagePalette.DEFAULT_BUBBLE, dim, tint, false);
+            }
+            public static void main(String[] args) {
+                var defaults = MessagePalette.DEFAULT;
+                check(defaults.bubble(true, true) == null && defaults.bubble(false, false) == null);
+                check(defaults.incoming().equals(new Bubble(0, 85, 25)) && defaults.overlay(-1) == 0);
+                Bubble in = new Bubble(0, 65, 0), out = new Bubble(0x102030, 120, -5);
+                var monet = new MessagePalette(true, false, in, out, -20, 70, true);
+                check(monet.wallpaperDim() == 0 && monet.wallpaperTint() == 40);
+                check(monet.bubble(false, false) == null && monet.bubble(true, true) == out);
+                check(monet.bubble(false, true) == in);
+                check(in.fill(0x99445566, 0xff012345, false) == 0x99445566);
+                check(out.color() == 0xff102030 && out.opacity() == 100 && out.dim() == 0);
+                check(new Bubble(0, 0, 150).equals(new Bubble(0, 20, 100)));
+                check(new MessagePalette(true, true, in, out, 0, 0, false).bubble(false, false) == in);
+                check(new Bubble(0, 85, 25).fill(0xff204060, -1, false) == 0xff183048);
+                check(in.alpha(0) == 0 && in.alpha(255) == 166 && in.alpha(128) == 83);
+                check(wallpaper(100, 40).overlay(0xffcc0033) == 0xff000000);
+                check(wallpaper(0, 40).overlay(0xffcc0033) == 0x66cc0033);
+                check(wallpaper(50, 0).overlay(-1) == 0x80000000);
+                check(wallpaper(50, 40).overlay(0xff7000e0) == 0xb3200040);
+                var cache = new MessagePalette.FillCache();
+                var random = new java.util.Random(417);
+                for (int i = 0; i < 2048; ++i) {
+                    int fg = random.nextInt() | 0xff000000;
+                    int bg = random.nextInt() | 0xff000000;
+                    var bubble = i % 2 == 0 ? new Bubble(0, 100, 20) : new Bubble(bg, 60, i % 100);
+                    for (int j = 0; j < 4; ++j) {
+                        int color = random.nextInt() | 0xff000000;
+                        int resolved = cache.resolve(bubble, j, color, fg, i % 3 == 0);
+                        check((resolved >>> 24) == 255);
+                        check(resolved == bubble.fill(color, fg, i % 3 == 0));
+                        check(resolved == cache.resolve(bubble, j, color, fg, i % 3 == 0));
+                        double a = luma(resolved), b = luma(fg);
+                        check(Math.max(a, b) / Math.min(a, b) >= 4.5 - 1e-10);
+                    }
+                }
+                check(cache.resolve(out, 1, 0xff000000, -1, true) != cache.resolve(out, 1, 0xff000000, -1, false));
+            }
+        }
+    """, "app.heartgram.settings.PaletteCheck")
+
+
+def test_save_and_backup_restore_refresh_the_cached_palette(tmp_path):
+    run_java(tmp_path, [SETTINGS / "MessagePalette.java", SETTINGS / "ChatAppearance.java"], {
+        "org.telegram.messenger.ApplicationLoader": """public class ApplicationLoader {
+            public static Object applicationContext;
+        }""",
+        "app.heartgram.HeartGramPrefs": """import android.content.SharedPreferences;
+            public class HeartGramPrefs {
+                static SharedPreferences p = new SharedPreferences();
+                public static SharedPreferences prefs(){return p;}
+            }""",
+        "android.content.SharedPreferences": """import java.util.*;
+            public class SharedPreferences {
+                Map<String,Object> map = new HashMap<>();
+                public interface OnSharedPreferenceChangeListener {
+                    void onChanged(SharedPreferences prefs, String key);
+                }
+                OnSharedPreferenceChangeListener listener;
+                public void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) {
+                    if (listener != null) throw new AssertionError();
+                    listener = l;
+                }
+                public int getInt(String k, int v){return (Integer)map.getOrDefault(k, v);}
+                public boolean getBoolean(String k, boolean v){return (Boolean)map.getOrDefault(k, v);}
+                public Editor edit(){return new Editor();}
+                public class Editor {
+                    Map<String,Object> changes = new HashMap<>();
+                    public Editor putInt(String k,int v){changes.put(k,v);return this;}
+                    public Editor putBoolean(String k,boolean v){changes.put(k,v);return this;}
+                    public void apply(){
+                        map.putAll(changes);
+                        if (listener != null) changes.keySet().forEach(k -> listener.onChanged(SharedPreferences.this,k));
+                    }
+                }
+            }""",
+    }, """
+        import org.telegram.messenger.ApplicationLoader;
+        import app.heartgram.HeartGramPrefs;
+        import app.heartgram.settings.MessagePalette.Bubble;
+
+        public class PrefsCheck {
+            public static void main(String[] args) {
+                if (ChatAppearance.get() != MessagePalette.DEFAULT) throw new AssertionError();
+                ApplicationLoader.applicationContext = new Object();
+                var value = new MessagePalette(true,true,new Bubble(-1,40,65),
+                        new Bubble(0xffe05566,75,15),20,25,true);
+                ChatAppearance.save(value);
+                if (!ChatAppearance.get().equals(value)) throw new AssertionError();
+                var cached = ChatAppearance.get();
+                HeartGramPrefs.prefs().edit().putBoolean("drawer_wallpaper", true).apply();
+                if (ChatAppearance.get() != cached) throw new AssertionError();
+                HeartGramPrefs.prefs().edit().putInt("bubble_in_opacity", 80).putInt("wallpaper_tint", 35).apply();
+                var restored = ChatAppearance.get();
+                if (restored.incoming().opacity() != 80 || restored.wallpaperTint() != 35 ||
+                        !restored.outgoing().equals(value.outgoing())) throw new AssertionError();
+                ChatAppearance.save(MessagePalette.DEFAULT);
+                if (!ChatAppearance.get().equals(MessagePalette.DEFAULT)) throw new AssertionError();
+            }
+        }
+    """, "app.heartgram.settings.PrefsCheck")

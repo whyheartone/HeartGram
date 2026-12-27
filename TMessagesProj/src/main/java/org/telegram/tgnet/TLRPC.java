@@ -19273,6 +19273,13 @@ public class TLRPC {
     public static class TL_inputUser extends InputUser {
         public static final int constructor = 0xf21158c6;
 
+        public TL_inputUser() {}
+
+        public TL_inputUser(long id, long accessHash) {
+            user_id = id;
+            access_hash = accessHash;
+        }
+
         public void readParams(InputSerializedData stream, boolean exception) {
             user_id = stream.readInt64(exception);
             access_hash = stream.readInt64(exception);
@@ -34610,6 +34617,13 @@ public class TLRPC {
 
     public static class TL_inputChannel extends InputChannel {
         public static final int constructor = 0xf35aec28;
+
+        public TL_inputChannel() {}
+
+        public TL_inputChannel(long id, long accessHash) {
+            channel_id = id;
+            access_hash = accessHash;
+        }
 
         public void readParams(InputSerializedData stream, boolean exception) {
             channel_id = stream.readInt64(exception);

@@ -51,9 +51,12 @@ public class AyuMessagesController {
     public static File getViewOnceDirectory() {
         return new File(ApplicationLoader.applicationContext.getFilesDir(), "ayu-view-once");
     }
-    private static AyuMessagesController instance;
-    private EditedMessageDao editedMessageDao;
-    private DeletedMessageDao deletedMessageDao;
+    private static final class Holder {
+        static final AyuMessagesController INSTANCE = new AyuMessagesController();
+    }
+
+    private volatile EditedMessageDao editedMessageDao;
+    private volatile DeletedMessageDao deletedMessageDao;
 
     private AyuMessagesController() {
         initializeAttachmentsFolder();
@@ -110,14 +113,11 @@ public class AyuMessagesController {
     }
 
     public static AyuMessagesController getInstance() {
-        if (instance == null) {
-            instance = new AyuMessagesController();
-        }
-        return instance;
+        return Holder.INSTANCE;
     }
 
     public void onMessageEdited(AyuSavePreferences prefs, TLRPC.Message newMessage) {
-        Utilities.globalQueue.postRunnable(() -> {
+        AyuHistoryIo.post(() -> {
             try {
                 onMessageEditedInner(prefs, newMessage, false);
             } catch (Exception e) {
@@ -127,7 +127,7 @@ public class AyuMessagesController {
     }
 
     public void onMessageEditedForce(AyuSavePreferences prefs) {
-        Utilities.globalQueue.postRunnable(() -> {
+        AyuHistoryIo.post(() -> {
             try {
                 onMessageEditedInner(prefs, prefs.getMessage(), true);
             } catch (Exception e) {
@@ -221,7 +221,7 @@ public class AyuMessagesController {
     public static void downloadIncomingRound(MessageObject message) {
         if (message.isOut() || !message.isRoundVideo() || message.isAyuDeleted() || message.getDocument() == null
                 || !AyuMessageUtils.shouldSaveMedia(message.currentAccount, message.getDialogId())) return;
-        Utilities.globalQueue.postRunnable(() -> {
+        AyuHistoryIo.post(() -> {
             AyuSavePreferences prefs = new AyuSavePreferences(message.messageOwner, message.currentAccount);
             prefs.setDialogId(message.getDialogId());
             if (!AyuSavePreferences.saveDeletedMessageFor(prefs.getAccountId(), prefs.getDialogId(), prefs.getFromUserId())) return;
@@ -240,7 +240,7 @@ public class AyuMessagesController {
     public static void stageDownloadedRound(MessageObject message, File file) {
         if (message.isOut() || !message.isRoundOnce()
                 || !AyuMessageUtils.shouldSaveMedia(message.currentAccount, message.getDialogId())) return;
-        Utilities.globalQueue.postRunnable(() -> {
+        AyuHistoryIo.post(() -> {
             if (!AyuMessageUtils.isViewOnceMedia(message.messageOwner)) return;
             AyuSavePreferences prefs = new AyuSavePreferences(message.messageOwner, message.currentAccount);
             prefs.setDialogId(message.getDialogId());
@@ -287,7 +287,7 @@ public class AyuMessagesController {
         }
         try {
             if (useQueue) {
-                Utilities.globalQueue.postRunnable(() -> onMessageDeletedInner(prefs));
+                AyuHistoryIo.post(() -> onMessageDeletedInner(prefs));
             } else {
                 onMessageDeletedInner(prefs);
             }
@@ -437,16 +437,8 @@ public class AyuMessagesController {
 
         deletedMessageDao.delete(userId, dialogId, messageId);
 
-        if (!TextUtils.isEmpty(msg.message.mediaPath)) {
-            var p = new File(msg.message.mediaPath);
-            try {
-                if (p.exists() && !p.delete()) {
-                    p.deleteOnExit();
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
+        HistoryAttachments.removeUnused(deletedMessageDao, java.util.Collections.singleton(msg.message.mediaPath),
+                attachmentsPath, getViewOnceDirectory());
     }
 
     public void deleteMessages(long userId, long dialogId, List<Integer> messageIds) {
@@ -456,21 +448,10 @@ public class AyuMessagesController {
 
         final List<DeletedMessageFull> saved = getMessagesByIds(userId, dialogId, messageIds);
         deletedMessageDao.deleteMessages(userId, dialogId, messageIds);
-        editedMessageDao.deleteByDialogIdAndMessageIds(dialogId, messageIds);
-
-        for (DeletedMessageFull msg : saved) {
-            if (!TextUtils.isEmpty(msg.message.mediaPath)) {
-                var p = new File(msg.message.mediaPath);
-                if (!getViewOnceDirectory().equals(p.getParentFile())) continue;
-                try {
-                    if (p.exists() && !p.delete()) {
-                        p.deleteOnExit();
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-            }
-        }
+        editedMessageDao.deleteByDialogIdAndMessageIds(userId, dialogId, messageIds);
+        List<String> paths = new ArrayList<>();
+        for (DeletedMessageFull msg : saved) paths.add(msg.message.mediaPath);
+        HistoryAttachments.removeUnused(deletedMessageDao, paths, getViewOnceDirectory());
     }
 
     public void deleteRevision(long fakeId) {
@@ -479,52 +460,52 @@ public class AyuMessagesController {
         if (deleted == 0) {
             return;
         }
-        if (!TextUtils.isEmpty(mediaPath)) {
-            File p = new File(mediaPath);
-            try {
-                if (p.exists() && !p.delete()) {
-                    p.deleteOnExit();
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-            }
-        }
+        HistoryAttachments.removeUnused(deletedMessageDao, java.util.Collections.singleton(mediaPath),
+                attachmentsPath, getViewOnceDirectory());
     }
 
+    /** Legacy plugin API. Resolve the account on the caller's thread, before the queued work. */
     public void deleteCurrent(long dialogId, long mergeDialogId, Runnable callback) {
-        List<DeletedMessageFull> messages = deletedMessageDao.getMessagesByDialog(dialogId);
+        long userId = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
+        deleteCurrent(userId, dialogId, mergeDialogId, success -> {
+            if (success && callback != null) callback.run();
+        });
+    }
 
-        if (mergeDialogId != 0) {
-            List<DeletedMessageFull> mergeMessages = deletedMessageDao.getMessagesByDialog(mergeDialogId);
-            messages.addAll(mergeMessages);
-        }
-
-        // Delete messages and their edit history from database
-        deletedMessageDao.delete(dialogId);
-        editedMessageDao.delete(dialogId);
-
-        if (mergeDialogId != 0) {
-            deletedMessageDao.delete(mergeDialogId);
-            editedMessageDao.delete(mergeDialogId);
-        }
-
-        // Clean up media files
-        for (DeletedMessageFull msg : messages) {
-            if (msg.message.mediaPath != null && !msg.message.mediaPath.isEmpty()) {
-                File mediaFile = new File(msg.message.mediaPath);
-                try {
-                    if (mediaFile.exists() && !mediaFile.delete()) {
-                        mediaFile.deleteOnExit();
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e);
+    public static void deleteCurrent(long userId, long dialogId, long mergeDialogId,
+                                     Utilities.Callback<Boolean> callback) {
+        AyuHistoryIo.post(() -> {
+            boolean cleared = false;
+            try {
+                if (userId != 0 && dialogId != 0) {
+                    var database = AyuData.getDatabase();
+                    DeletedMessageDao deleted = database.deletedMessageDao();
+                    EditedMessageDao edited = database.editedMessageDao();
+                    List<String> paths = new ArrayList<>();
+                    database.runInTransaction(() -> {
+                        clearDialog(deleted, edited, userId, dialogId, paths);
+                        if (mergeDialogId != 0 && mergeDialogId != dialogId) {
+                            clearDialog(deleted, edited, userId, mergeDialogId, paths);
+                        }
+                    });
+                    cleared = true;
+                    HistoryAttachments.removeUnused(deleted, paths, attachmentsPath, getViewOnceDirectory());
                 }
+            } catch (RuntimeException e) {
+                FileLog.e("AyuMessagesController: clear dialog", e);
+            } finally {
+                final boolean success = cleared;
+                if (callback != null) AndroidUtilities.runOnUIThread(() -> callback.run(success));
             }
-        }
+        });
+    }
 
-        if (callback != null) {
-            callback.run();
-        }
+    private static void clearDialog(DeletedMessageDao deleted, EditedMessageDao edited, long userId,
+                                    long dialogId, List<String> paths) {
+        paths.addAll(deleted.mediaPathsForDialog(userId, dialogId));
+        deleted.deleteDialogReactions(userId, dialogId);
+        deleted.deleteDialog(userId, dialogId);
+        edited.deleteDialog(userId, dialogId);
     }
 
     public boolean isAyuDeletedMessageId(long userId, long dialogId, int messageId) {
@@ -551,15 +532,13 @@ public class AyuMessagesController {
     }
 
     public void clean() {
-        AyuData.clean();
-        AyuData.create();
-
-        refreshDaos();
-
+        try {
+            AyuData.clean();
+        } finally {
+            AyuData.create();
+            refreshDaos();
+        }
         cleanAttachmentsFolder();
-
-        // force to recreate a database to avoid crash
-        instance = null;
     }
 
     private void cleanAttachmentsFolder() {

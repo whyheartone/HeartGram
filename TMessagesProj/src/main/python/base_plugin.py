@@ -178,6 +178,13 @@ class MenuItemData:
 
 # Xposed-style method hooking
 
+def _hook_arg(local, sdk, name):
+    """Support exteraGram's keyword spelling and our older positional API."""
+    if local is not None and sdk is not None:
+        raise TypeError("Pass only one value for " + name)
+    return local if local is not None else sdk
+
+
 def _filter_list(value):
     if value is None:
         return []
@@ -314,7 +321,7 @@ class UnhookIdList(list):
     """List of unhook ids with a bulk ``.unhook()``."""
 
     def __init__(self, ids=(), owner=None):
-        super().__init__(ids)
+        super().__init__(UnhookId(str(id_), owner) for id_ in ids)
         self._owner = owner
 
     def unhook(self):
@@ -936,12 +943,14 @@ class BasePlugin:
     # ---- menus ----
 
     def add_menu_item(self, menu_item_data: MenuItemData, text=None, *, on_click=None,
-                      condition=None, priority=0, icon=None, subtext=None, item_id=None) -> Optional[str]:
+                      condition=None, priority=0, icon=None, subtext=None, item_id=None,
+                      on_long_click=None) -> Optional[str]:
         """Register a menu item; returns its item_id."""
         if isinstance(menu_item_data, str) and text is not None:
-            menu_item_data = MenuItemData(menu_item_data, text, on_click, item_id, icon, subtext, condition, priority)
+            menu_item_data = MenuItemData(menu_item_data, text, on_click, item_id, icon, subtext, condition, priority, on_long_click)
         elif isinstance(menu_item_data, MenuItemData) and (text is not None or on_click is not None
-                or condition is not None or priority != 0 or icon is not None or subtext is not None or item_id is not None):
+                or condition is not None or priority != 0 or icon is not None or subtext is not None
+                or item_id is not None or on_long_click is not None):
             raise TypeError("Use either MenuItemData or individual menu fields")
         if not isinstance(menu_item_data, MenuItemData):
             raise TypeError("add_menu_item() expects a MenuItemData instance")
@@ -956,11 +965,11 @@ class BasePlugin:
                 payload[key] = value
         if self._exteraless_bridge_available():
             try:
-                # 3-arg signature: Java stores the PyObject and calls it
-                # directly with a java.util.Map context on menu clicks.
-                item_id = PythonBridge.addMenuItem(self._exteraless_plugin_id,
-                                                   json.dumps(payload, ensure_ascii=False),
-                                                   menu_item_data.on_click)
+                args = (self._exteraless_plugin_id, json.dumps(payload, ensure_ascii=False),
+                        menu_item_data.on_click)
+                if menu_item_data.on_long_click is not None:
+                    args += (menu_item_data.on_long_click,)
+                item_id = PythonBridge.addMenuItem(*args)
             except Exception as e:
                 self.log(f"add_menu_item({menu_item_data.text!r}) failed: {e}")
                 return None
@@ -1057,15 +1066,17 @@ class BasePlugin:
             return UnhookIdList((), self)
         try:
             raw = PluginServices.hookAllMethods(self._exteraless_plugin_id, clazz, method_name,
-                                                handler_obj, int(priority), filters_json) \
+                                                handler_obj, int(50 if priority is None else priority), filters_json) \
                 if kind == "methods" else \
                 PluginServices.hookAllConstructors(self._exteraless_plugin_id, clazz, handler_obj,
-                                                   int(priority), filters_json)
+                                                   int(50 if priority is None else priority), filters_json)
             ids = [str(x) for x in (json.loads(raw) if raw else [])]
         except Exception as e:
             self._note_hook_failure()
             self.log(f"hook_all_{kind}({method_name or clazz!r}) failed: {e}")
             return UnhookIdList((), self)
+        if not ids:
+            self._note_hook_failure()
         self._exteraless_track_unhook_ids(ids)
         return UnhookIdList(ids, self)
 
@@ -1084,8 +1095,9 @@ class BasePlugin:
         except Exception:
             return clazz
 
-    def hook_method(self, method, handler=None, priority: int = 50, filters=None,
-                    before=None, after=None, before_filters=None, after_filters=None):
+    def hook_method(self, method=None, handler=None, priority: int = 50, filters=None,
+                    before=None, after=None, before_filters=None, after_filters=None, *,
+                    method_or_constructor=None, xposed_hook=None):
         """Hook a Java method/constructor; returns an unhook id (or list, or None).
 
         *method* may be a java.lang.reflect.Method/Constructor (e.g. from
@@ -1094,6 +1106,10 @@ class BasePlugin:
         with multiple overloads, all of them are hooked (a list of unhook ids
         is returned then).
         """
+        method = _hook_arg(method, method_or_constructor, "method_or_constructor")
+        if method is None:
+            raise TypeError("hook_method requires a method or constructor")
+        handler = _hook_arg(handler, xposed_hook, "xposed_hook")
         handler_obj = self._exteraless_build_method_handler(handler, before=before, after=after)
         filters_json = self._exteraless_build_filters_json(handler_obj, filters,
                                                 before_filters, after_filters)
@@ -1124,31 +1140,40 @@ class BasePlugin:
             return None
         try:
             unhook_id = PluginServices.hookMethod(self._exteraless_plugin_id, member, handler_obj,
-                                                  int(priority), filters_json)
+                                                  int(50 if priority is None else priority), filters_json)
         except Exception as e:
             self._note_hook_failure()
             self.log(f"hook_method({member!r}) failed: {e}")
             return None
         if unhook_id is None:
+            self._note_hook_failure()
             return None
         unhook_id = str(unhook_id)
         self._exteraless_track_unhook_ids((unhook_id,))
         return UnhookId(unhook_id, self)
 
-    def hook_all_methods(self, clazz, method_name, handler=None, priority: int = 50,
-                         filters=None, before=None, after=None,
-                         before_filters=None, after_filters=None) -> list:
+    def hook_all_methods(self, clazz=None, method_name=None, handler=None, priority: int = 50,
+                         filters=None, before=None, after=None, before_filters=None,
+                         after_filters=None, *, hook_class=None, xposed_hook=None) -> list:
         """Hook every overload of *method_name* on *clazz*; returns unhook ids."""
+        clazz = _hook_arg(clazz, hook_class, "hook_class")
+        if clazz is None or not method_name:
+            raise TypeError("Missing hook target")
+        handler = _hook_arg(handler, xposed_hook, "xposed_hook")
         handler_obj = self._exteraless_build_method_handler(handler, before=before, after=after)
         filters_json = self._exteraless_build_filters_json(handler_obj, filters,
                                                 before_filters, after_filters)
         return self._exteraless_hook_all("methods", self._exteraless_resolve_class(clazz), str(method_name),
                               handler_obj, priority, filters_json)
 
-    def hook_all_constructors(self, clazz, handler=None, priority: int = 50,
-                              filters=None, before=None, after=None,
-                              before_filters=None, after_filters=None) -> list:
+    def hook_all_constructors(self, clazz=None, handler=None, priority: int = 50,
+                              filters=None, before=None, after=None, before_filters=None,
+                              after_filters=None, *, hook_class=None, xposed_hook=None) -> list:
         """Hook every constructor of *clazz*; returns unhook ids."""
+        clazz = _hook_arg(clazz, hook_class, "hook_class")
+        if clazz is None:
+            raise TypeError("Missing hook target")
+        handler = _hook_arg(handler, xposed_hook, "xposed_hook")
         handler_obj = self._exteraless_build_method_handler(handler, before=before, after=after)
         filters_json = self._exteraless_build_filters_json(handler_obj, filters,
                                                 before_filters, after_filters)

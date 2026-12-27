@@ -29,6 +29,22 @@ def _under_root(name):
 
 
 _EXACT = {
+    "com.exteragram.messenger.icons.IconManager":
+        "app.exteraless.icons.BaseIconPacks",
+    "org.telegram.ui.Cells.ChatMessageCell$SharedResources":
+        "org.telegram.messenger.ChatMessageSharedResources",
+    "org.telegram.tgnet.tl.TL_account$TL_account_saveMusic":
+        "org.telegram.tgnet.TLRPC$TL_account_saveMusic",
+    "org.telegram.tgnet.tl.TL_account$saveMusic":
+        "org.telegram.tgnet.TLRPC$TL_account_saveMusic",
+    "org.telegram.tgnet.tl.TL_account$TL_saveMusic":
+        "org.telegram.tgnet.TLRPC$TL_account_saveMusic",
+    "org.telegram.tgnet.tl.TL_fragment$TL_collectible_info":
+        "org.telegram.tgnet.tl.TL_fragment$TL_collectibleInfo",
+    "org.telegram.tgnet.tl.TL_fragment$TL_fragmentCollectibleInfo":
+        "org.telegram.tgnet.tl.TL_fragment$TL_collectibleInfo",
+    "org.telegram.tgnet.tl.TL_fragment$TL_fragment_collectibleInfo":
+        "org.telegram.tgnet.tl.TL_fragment$TL_collectibleInfo",
     "com.exteragram.messenger.icons.IconPackType": "app.exteraless.icons.BaseIconPacks",
     "com.exteragram.messenger.icons.BaseIconSet": "app.exteraless.icons.BaseIconPacks",
     "com.exteragram.messenger.utils.chats.ChatUtils":
@@ -167,6 +183,9 @@ def _resolve_uncached(name):
     exact = _EXACT.get(name)
     if exact is not None:
         return exact
+    tlrpc = "org.telegram.tgnet.TLRPC"
+    if name.startswith(tlrpc + ".TL_") and "." not in name[len(tlrpc) + 1:]:
+        return tlrpc + "$" + name[len(tlrpc) + 1:]
     if not _under_root(name):
         return name
     outer, sep, nested = name.partition("$")

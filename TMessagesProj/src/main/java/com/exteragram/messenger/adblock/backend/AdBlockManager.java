@@ -24,7 +24,7 @@ import com.exteragram.messenger.utils.network.RemoteUtils;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DispatchQueue;
 
-import java.util.ArrayList;
+import java.util.concurrent.TimeUnit;
 
 public class AdBlockManager {
 
@@ -43,9 +43,9 @@ public class AdBlockManager {
 
     private static final long PRELOAD_DELAY = 10_000;
 
-    private static final ArrayList<Runnable> readyCallbacks = new ArrayList<>();
     private static DispatchQueue queue;
-    private static boolean loading;
+    // Accessed only by the serial loader. Never schedule a timer while the browser is idle.
+    private static long nextCheck;
 
     private static synchronized DispatchQueue getQueue() {
         if (queue == null) {
@@ -80,7 +80,7 @@ public class AdBlockManager {
             if (enabled) {
                 load(onReady);
             } else {
-                readyCallbacks.clear();
+                nextCheck = 0;
                 AdBlock.destroy();
             }
         });
@@ -90,47 +90,22 @@ public class AdBlockManager {
         if (!ExteraConfig.getEnableAdBlock()) {
             return;
         }
-        if (AdBlock.isReady()) {
-            if (onReady != null) {
-                AndroidUtilities.runOnUIThread(onReady);
-            }
-            return;
-        }
-        if (!RemoteUtils.getBooleanConfigValue(RemoteUtils.USE_ADBLOCK, false) || !NativeAdBlock.loadLibraries()) {
-            return;
-        }
-        if (onReady != null) {
-            readyCallbacks.add(onReady);
-        }
-        if (loading) {
-            return;
-        }
-        loading = true;
-
-        // Filtering never executes downloaded JavaScript. Only declarative rules are needed.
-        var subscriptions = SubscriptionsManager.getInstance();
-        build();
-        subscriptions.update(FILTERS, () -> getQueue().postRunnable(() -> {
-            if (ExteraConfig.getEnableAdBlock()) AdBlock.build();
-        }));
-    }
-
-    private static void build() {
-        loading = false;
-        if (ExteraConfig.getEnableAdBlock()) {
+        if (!AdBlock.isReady()) {
+            if (!isAvailable() || !NativeAdBlock.loadLibraries()) return;
             AdBlock.build();
         }
-        if (readyCallbacks.isEmpty()) {
-            return;
-        }
-        var callbacks = new ArrayList<>(readyCallbacks);
-        readyCallbacks.clear();
-        if (AdBlock.isReady()) {
+        if (onReady != null && AdBlock.isReady()) {
             AndroidUtilities.runOnUIThread(() -> {
-                for (var callback : callbacks) {
-                    callback.run();
-                }
+                if (isActive()) onReady.run();
             });
         }
+        // A ready engine may only have starter rules after an offline launch.
+        // On future opens check expiration, even without restarting the app.
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now < nextCheck || !ExteraConfig.getEnableAdBlock()) return;
+        nextCheck = now + TimeUnit.MINUTES.toMillis(15);
+        SubscriptionsManager.getInstance().update(FILTERS, () -> getQueue().postRunnable(() -> {
+            if (ExteraConfig.getEnableAdBlock()) AdBlock.build();
+        }));
     }
 }

@@ -131,6 +131,13 @@ public class PluginsMenuWrapper {
                 PluginsController.getInstance()
                         .dispatchMenuClick(record.pluginId, record.itemId, contextData);
             });
+            if (record.onLongClick != null) {
+                item.setOnLongClickListener(v -> {
+                    closeMenu();
+                    return PluginsController.getInstance().dispatchMenuClick(
+                            record.pluginId, record.itemId, contextData, true);
+                });
+            }
             int height = ITEM_HEIGHT;
             if (!TextUtils.isEmpty(record.subtext)) {
                 item.setSubtext(record.subtext);

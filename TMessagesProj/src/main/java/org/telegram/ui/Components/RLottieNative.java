@@ -101,6 +101,45 @@ public final class RLottieNative {
         return new RLottieNative(ptr, meta);
     }
 
+    /**
+     * Older sticker plugins pass the result of create directly to getFrame and destroy.
+     * Keep an opaque object here: no untrusted integer can be interpreted as a native pointer.
+     * tlottie now sizes each frame from the target bitmap, without a separate disk cache.
+     */
+    public static final class FrameSource {
+        private final RLottieNative decoder;
+
+        private FrameSource(RLottieNative decoder) {
+            this.decoder = decoder;
+        }
+    }
+
+    public static FrameSource create(String src, String json, int width, int height,
+                                     int[] meta, boolean cache, int[] colors, boolean limitFps, int fitz) {
+        if (width <= 0 || height <= 0 || (src == null || src.isEmpty()) && (json == null || json.isEmpty())) {
+            return null;
+        }
+        RLottieNative decoder = (src == null || src.isEmpty())
+                ? createFromRawJson(json, meta, colors, null)
+                : createFromFile(src, json, meta, colors, fitz, null);
+        return decoder == null ? null : new FrameSource(decoder);
+    }
+
+    public static int getFrame(FrameSource source, int frame, Bitmap target, boolean clear) {
+        if (source == null || target == null || target.isRecycled() || !target.isMutable()) return -1;
+        synchronized (source) {
+            if (source.decoder.isRecycled() || frame < 0 || frame >= source.decoder.getFrameCount()) return -1;
+            return source.decoder.getFrame(frame, target, clear);
+        }
+    }
+
+    public static void destroy(FrameSource source) {
+        if (source == null) return;
+        synchronized (source) {
+            source.decoder.recycle();
+        }
+    }
+
     public static RLottieNative createFromRawJson(String json) {
         return createFromRawJson(json, null, null, null);
     }

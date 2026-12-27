@@ -85,6 +85,11 @@ public final class PythonBridge {
         return controller().registerMenuItem(pluginId, jsonMenuItem, onClick);
     }
 
+    public static String addMenuItem(String pluginId, String jsonMenuItem, com.chaquo.python.PyObject onClick,
+                                     com.chaquo.python.PyObject onLongClick) {
+        return controller().registerMenuItem(pluginId, jsonMenuItem, onClick, onLongClick);
+    }
+
     public static void removeMenuItem(String pluginId, String itemId) {
         controller().removeMenuItem(pluginId, itemId);
     }

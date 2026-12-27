@@ -13,26 +13,45 @@ def test_message_wave(tmp_path):
                 float delay = rowDelay(i, count);
                 assert delay > previous;
                 assert delay <= WAVE_SPAN_MS + .001f;
-                assert waveProgress(-delay, ROW_WAVE_MS) == 0;
-                assert waveProgress(MENU_ENTER_MS - delay, ROW_WAVE_MS) == 1;
+                assert delay + ROW_WAVE_MS <= MENU_ENTER_MS;
                 float last = 0;
                 for (int ms = 0; ms <= MENU_ENTER_MS; ms++) {
-                    float t = waveProgress(ms - delay, ROW_WAVE_MS);
-                    assert t >= last && t <= 1;
-                    last = t;
+                    float phase = Math.max(0, Math.min(1, (ms - delay - 32) / (ROW_WAVE_MS - 32)));
+                    float alpha = waveProgress(phase);
+                    assert alpha >= last && alpha <= 1;
+                    assert inkOffset(phase) >= -1.001f && inkOffset(phase) < .1f;
+                    last = alpha;
                 }
+                assert last == 1;
                 previous = delay;
             }
         }
-        assert rowDelay(1, 4) > 30;
-        assert waveProgress(40, 205) < .6f;
-        // Opening frames of the reference recording at 30 fps. The footer follows
-        // the lower edge from the first frame, before the actions become legible.
+        assert rowDelay(1, 4) >= 40;
+        assert MENU_ENTER_MS >= 380 && MENU_ENTER_MS <= 440;
+        assert inkOffset(.7f) > 0 && inkOffset(1f) == 0;
+        // The width leads the height, followed by one small rebound. The first
+        // third is gentler than the old cubic profile, especially on tall lists.
         assert messageWidthAt(0) == 0 && messageHeightAt(0) == 0;
-        assert messageWidthAt(66) > .45 && messageWidthAt(66) < .60;
-        assert messageHeightAt(66) > .30 && messageHeightAt(66) < .40;
-        assert messageWidthAt(133) > .85 && messageHeightAt(133) > .70;
-        assert messageHeightAt(200) > .90 && messageHeightAt(200) < 1;
+        assert messageWidthAt(66) > .35f && messageWidthAt(66) < .45f;
+        assert messageHeightAt(66) > .22f && messageHeightAt(66) < .3f;
+        assert messageWidthAt(133) > .80f && messageHeightAt(133) > .65f;
+        assert messageHeightAt(200) > .90f && messageHeightAt(200) < 1;
+        for (boolean horizontal : new boolean[]{true, false}) {
+            float peak = 0, last = 0;
+            boolean returning = false;
+            for (int ms = 0; ms <= MENU_ENTER_MS; ms++) {
+                float value = horizontal ? messageWidthAt(ms) : messageHeightAt(ms);
+                if (value < last) returning = true;
+                if (returning) assert value <= last + .000001f && value >= 1;
+                for (int size : new int[]{140, 400, 900, 2400}) {
+                    float fitted = fitRebound(value, size, 6);
+                    assert fitted >= 0 && (fitted - 1f) * size <= 6.001f;
+                }
+                peak = Math.max(peak, value);
+                last = value;
+            }
+            assert returning && peak > 1.014f && peak < 1.02f;
+        }
         assert messageWidthAt(PLATE_ENTER_MS) == 1 && messageHeightAt(PLATE_ENTER_MS) == 1;
     }
 }

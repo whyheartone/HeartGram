@@ -171,6 +171,13 @@ public final class MainMenuHelper {
                 io.dismiss();
                 plugin.onClick().run();
             });
+            if (plugin.onLongClick() != null && swipeback.getLast() != null) {
+                swipeback.getLast().setOnLongClickListener(v -> {
+                    io.dismiss();
+                    plugin.onLongClick().run();
+                    return true;
+                });
+            }
         }
         io.add(info.iconRes(), info.text(), () -> io.openSwipeback(swipeback));
         final ActionBarMenuSubItem last = io.getLast();
@@ -241,7 +248,8 @@ public final class MainMenuHelper {
         }
         for (MenuItemInfo plugin : app.exteraless.plugins.menus.MenuInjector.mainMenuItems(ctx.currentAccount(), ctx.fragment())) {
             final Runnable openPlugins = info != null ? info.onClick() : null;
-            result.add(new MenuItemInfo(plugin.iconRes() != 0 ? plugin.iconRes() : R.drawable.msg_plugins, plugin.text(), plugin.onClick(), openPlugins));
+            result.add(new MenuItemInfo(plugin.iconRes() != 0 ? plugin.iconRes() : R.drawable.msg_plugins, plugin.text(), plugin.onClick(),
+                    plugin.onLongClick() != null ? plugin.onLongClick() : openPlugins));
         }
         return result;
     }

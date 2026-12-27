@@ -56,8 +56,16 @@ def test_java_prefix_table_matches_python(python_aliases):
 def test_every_alias_target_exists_in_our_tree(python_aliases):
     missing = []
     for target in sorted(set(python_aliases._EXACT.values())):
-        if target == "org.telegram.messenger.R" or corpus.find_java_source(target):
+        outer, _, nested = target.partition("$")
+        source = corpus.find_java_source(outer)
+        if target == "org.telegram.messenger.R":
             continue
+        if source:
+            if not nested:
+                continue
+            with open(source, encoding="utf-8") as handle:
+                if re.search(r"\bclass\s+" + re.escape(nested) + r"\b", handle.read()):
+                    continue
         missing.append(target)
     assert not missing, (
         "алиас ведёт в несуществующий класс: " + ", ".join(missing) +

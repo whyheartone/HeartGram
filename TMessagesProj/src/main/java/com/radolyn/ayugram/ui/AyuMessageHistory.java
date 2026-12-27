@@ -1,5 +1,6 @@
 package com.radolyn.ayugram.ui;
 
+import com.radolyn.ayugram.messages.AyuHistoryIo;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
@@ -44,7 +45,6 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
@@ -493,7 +493,7 @@ public class AyuMessageHistory extends NekoDelegateFragment {
                     }
                 } else if (option == OPTION_DELETE) {
                     EditedMessage edited = filteredMessages.get(pos);
-                    Utilities.globalQueue.postRunnable(() -> AyuMessagesController.getInstance().deleteRevision(edited.fakeId));
+                    AyuHistoryIo.post(() -> AyuMessagesController.getInstance().deleteRevision(edited.fakeId));
                     if (pos >= 0 && pos < filteredMessages.size()) {
                         filteredMessages.remove(pos);
                         messages.remove(edited);

@@ -18,6 +18,7 @@ public final class PortablePreferences {
     // Match exact keys, never prefixes: e.g. a folder-preview toggle is portable,
     // a per-folder record holding a user or filter ID is not.
     private static final Set<String> BOOLEANS = Set.of(
+            "bubble_enabled", "bubble_other_themes", "wallpaper_blur",
             "drawer_wallpaper", "player_sleep_timer_enabled", "voice_timestamp_bookmarks_enabled",
             "hg4_chat_search_smart", "folder_rich_previews", "monet_panels", "monet_bubbles",
             "monet_accents", "monet_expressive", "md3_expressive", "revision_diff", "jump_undo", "inline_highlights", "panel_pinch", "reply_thread_highlight",
@@ -34,6 +35,10 @@ public final class PortablePreferences {
     );
 
     private static final Map<String, Range> INTEGERS = Map.ofEntries(
+            integer("bubble_in_color", -16777216, 0), integer("bubble_out_color", -16777216, 0),
+            integer("bubble_in_opacity", 20, 100), integer("bubble_out_opacity", 20, 100),
+            integer("bubble_in_dim", 0, 100), integer("bubble_out_dim", 0, 100),
+            integer("wallpaper_dim", 0, 100), integer("wallpaper_tint", 0, 40),
             integer("message_menu_style", 0, 3),
             integer("emoji_grid", -1, 1), integer("gif_grid", -1, 1), integer("sticker_grid", -1, 1),
             integer("ws_mode", 0, 2), integer("font_choice", 0, Integer.MAX_VALUE), integer("font_fallback", 0, Integer.MAX_VALUE), integer("font_weight", 100, 900),

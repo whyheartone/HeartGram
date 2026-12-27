@@ -8,6 +8,7 @@
 
 package org.telegram.messenger;
 
+import com.radolyn.ayugram.messages.AyuHistoryIo;
 import org.telegram.messenger.simbinding.SimBindController;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
@@ -7701,7 +7702,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                 });
                 if (!existingMessageIds.isEmpty()) {
-                    Utilities.globalQueue.postRunnable(() -> ayuMessagesController.deleteMessages(userId, dialogId, existingMessageIds));
+                    AyuHistoryIo.post(() -> ayuMessagesController.deleteMessages(userId, dialogId, existingMessageIds));
                     ayuDeletedMessagesCount = existingMessageIds.size();
                 }
             }

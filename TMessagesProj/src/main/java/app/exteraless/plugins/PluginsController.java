@@ -1215,6 +1215,16 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
 
     void installPlugin(File source, boolean enable, boolean keepEnabledState,
                        PluginInstallHelper.Consent consent, InstallCallback callback) {
+        installFile(source, enable, keepEnabledState, consent, null, callback);
+    }
+
+    void restorePlugin(File file, PluginsBackup.Entry entry, InstallCallback callback) {
+        installFile(file, entry.enabled, false, null, entry, callback);
+    }
+
+    private void installFile(File original, boolean enable, boolean keepEnabledState,
+                             PluginInstallHelper.Consent consent, PluginsBackup.Entry backup,
+                             InstallCallback callback) {
         final String installer = PluginSinkGate.callingPlugin();
         final boolean installerTrusted = installer != null
                 && PluginPermissions.has(installer, PluginPermissions.HOOKS);
@@ -1224,7 +1234,10 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                 deliver(callback, false, "Python engine failed to start", null);
                 return;
             }
-            try {
+            try (PluginInstallSnapshot local = consent == null
+                    ? PluginInstallSnapshot.capture(original, appContext.getCacheDir()) : null) {
+                PluginInstallSnapshot reviewed = consent == null ? local : consent.snapshot();
+                File source = reviewed.file;
                 String json = engine.readMetadataJson(source.getAbsolutePath());
                 Plugin candidate = parsePluginMetadata(source, json);
                 if (candidate.loadError != null) {
@@ -1232,7 +1245,9 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                     return;
                 }
                 String id = candidate.id;
-                if (!PLUGIN_ID.matcher(id).matches() || (consent != null && !id.equals(consent.plugin().id))) {
+                if (id == null || !PLUGIN_ID.matcher(id).matches()
+                        || (consent != null && !id.equals(consent.plugin().id))
+                        || (backup != null && !id.equals(backup.id))) {
                     deliver(callback, false, "invalid plugin id", null);
                     return;
                 }
@@ -1256,7 +1271,9 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                     int level = restore ? PluginTrustLevel.getLevel(id) : PluginTrustLevel.ISOLATED;
                     Map<String, List<String>> scan = restore ? PluginCapabilityScan.load(id) : null;
 
-                    PluginInstallSnapshot.publish(source, dest, consent == null ? null : consent.snapshot());
+                    boolean replaceSettings = backup != null && backup.settings != null;
+                    String previousSettings = replaceSettings ? exportPluginSettings(id) : null;
+                    PluginInstallSnapshot.publish(source, dest, reviewed);
                     if (running) {
                         unregisterPluginHooks(id);
                         engine.unload(existing);
@@ -1268,16 +1285,29 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                         consent.apply();
                     } else {
                         PluginCapabilityScan.clear(id);
-                        if (installer != null && !installerTrusted && !installer.equals(id)) {
+                        // A backup is not consent for a different file with the same id.
+                        if ((backup != null && !reviewed.sameContent(previous))
+                                || (installer != null && !installerTrusted && !installer.equals(id))) {
                             PluginPermissions.clear(id);
                             PluginTrustLevel.clear(id);
                         }
                     }
                     if (!PluginPermissions.hasRecord(id)) markUnconsented(id);
+                    if (replaceSettings) replacePluginSettings(id, backup.settings);
                     candidate.enabled = enabled;
-                    if (enabled && !isSafeMode()) loadPluginInternal(candidate);
+                    if (enabled && !isSafeMode()) {
+                        try {
+                            loadPluginInternal(candidate);
+                        } catch (RuntimeException error) {
+                            unregisterPluginHooks(id);
+                            engine.unload(candidate);
+                            FileLog.e("PluginsController: activation failed", error);
+                            candidate.loadError = "load failed";
+                        }
+                    }
                     if (candidate.loadError != null) {
                         candidate.enabled = false;
+                        if (replaceSettings) replacePluginSettings(id, previousSettings);
                         if (previous != null) {
                             PluginInstallSnapshot.publish(previous.file, old, previous);
                             if (!dest.equals(old) && !dest.delete()) FileLog.w("Failed to remove failed plugin update");
@@ -2388,6 +2418,10 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
 
     /** Найти пункт меню и вызвать его Python on_click с Map-контекстом. */
     public void dispatchMenuClick(String pluginId, String itemId, java.util.Map<String, Object> context) {
+        dispatchMenuClick(pluginId, itemId, context, false);
+    }
+
+    public boolean dispatchMenuClick(String pluginId, String itemId, Map<String, Object> context, boolean longPress) {
         MenuItemRecord target = null;
         synchronized (menuItems) {
             for (MenuItemRecord item : menuItems) {
@@ -2397,18 +2431,23 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                 }
             }
         }
-        if (target == null || target.onClick == null || org.telegram.ui.Wallet.WalletPluginFreeze.isFrozen()) {
-            return;
-        }
+        Plugin plugin = getPlugin(pluginId);
+        if (target == null || plugin == null || !plugin.enabled || !plugin.loaded || isSafeMode()
+                || org.telegram.ui.Wallet.WalletPluginFreeze.isFrozen()) return false;
+        var callback = longPress ? target.onLongClick : target.onClick;
+        if (callback == null) return false;
         PluginsWatchdog wd = getWatchdog();
         wd.notePluginEnter(pluginId);
+        String previousRuntime = PluginRuntime.enter(pluginId);
         try {
-            target.onClick.callAttr("__call__", context);
+            callback.callAttr("__call__", context);
         } catch (Throwable t) {
             wd.handlePluginError(pluginId, t);
         } finally {
+            PluginRuntime.exit(previousRuntime);
             wd.notePluginExit(pluginId);
         }
+        return true;
     }
 
     // ---------- меню ----------
@@ -2417,6 +2456,11 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
 
     public String registerMenuItem(String pluginId, String jsonMenuItem,
                                    com.chaquo.python.PyObject onClick) {
+        return registerMenuItem(pluginId, jsonMenuItem, onClick, null);
+    }
+
+    public String registerMenuItem(String pluginId, String jsonMenuItem, com.chaquo.python.PyObject onClick,
+                                   com.chaquo.python.PyObject onLongClick) {
         if (PluginSinkGate.refuseForeign(pluginId, "registerMenuItem")) {
             return null;
         }
@@ -2440,7 +2484,7 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                 }
                 finalItemId = itemId;
                 MenuItemRecord record = new MenuItemRecord(pluginId, itemId, menuType, text, subtext,
-                        icon, condition, priority, onClick);
+                        icon, condition, priority, onClick, onLongClick);
                 menuItems.removeIf(i -> i.pluginId.equals(pluginId) && i.itemId.equals(finalItemId));
                 menuItems.add(record);
                 menuItems.sort(Comparator.comparingInt((MenuItemRecord i) -> i.priority).reversed());
@@ -2448,6 +2492,7 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
             notifyMenuItemsUpdated();
             return finalItemId;
         } catch (Exception e) {
+            PluginStatus.menuFailed(pluginId);
             FileLog.e("PluginsController: bad menu item json", e);
             return null;
         }

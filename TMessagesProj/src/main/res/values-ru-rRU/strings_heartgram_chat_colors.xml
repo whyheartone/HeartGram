@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="HGMessageBackgrounds">Фон сообщений</string>
+    <string name="HGMessageColorsSearch">Прозрачность сообщений</string>
+    <string name="HGChatWallpaperEffects">Эффекты обоев</string>
+    <string name="HGBubbleIncoming">Входящие</string>
+    <string name="HGBubbleOutgoing">Исходящие</string>
+    <string name="HGBubbleWallpaper">Обои</string>
+    <string name="HGBubbleUse">Настроить фон сообщений</string>
+    <string name="HGBubbleAllThemes">Применять и без Monet</string>
+    <string name="HGBubbleMonetOnly">Сейчас фон меняется только в темах Monet. Включите настройку выше, чтобы увидеть изменения здесь.</string>
+    <string name="HGBubbleTheme">Цвет темы</string>
+    <string name="HGBubbleColor">Цвет фона</string>
+    <string name="HGBubbleOpacity">Непрозрачность</string>
+    <string name="HGBubbleDim">Затемнение</string>
+    <string name="HGWallpaperDim">Затемнение обоев</string>
+    <string name="HGWallpaperTint">Оттенок темы</string>
+    <string name="HGWallpaperBlur">Размыть фоновое фото</string>
+    <string name="HGWallpaperHint">Затемнение и оттенок видны только на этом устройстве. Размытие применяется к общему фоновому фото.</string>
+    <string name="HGBubbleHint">Меняется только фон. Если цвет близок к цвету текста, фон автоматически корректируется.</string>
+    <string name="HGScreenSampleIn">Как тебе цвет?</string>
+    <string name="HGScreenSampleOut">Мне нравится!</string>
+    <string name="HGBubbleCompare">Удерживайте для сравнения</string>
+    <string name="HGBubbleOriginal">До изменений</string>
+    <string name="HGBubbleReset">Сбросить фон сообщений</string>
+    <string name="HGWallpaperReset">Сбросить эффекты обоев</string>
+    <string name="HGBubbleSave">Сохранить изменения?</string>
+    <string name="HGBubbleDiscard">Не сохранять</string>
+    <string name="HGBubbleCompact">В примере показан обычный чат. В компактном режиме сохраняется его собственный фон.</string>
+</resources>

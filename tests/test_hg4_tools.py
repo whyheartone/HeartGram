@@ -22,7 +22,16 @@ def test_tools_match_portable_schema_and_search():
     keys = {key for key, _, _ in rows}
     schema = PREFS.read_text().split("// Current and legacy")[0]
     assert len(keys) == len(rows) == 17
-    assert keys | {"storyPrivacyAlways", "message_menu_elevated", "drawer_wallpaper"} == set(re.findall(r'"(\w+)"', schema.split('BOOLEANS = Set.of(')[1]))
+    switches = {"storyPrivacyAlways", "message_menu_elevated", "drawer_wallpaper",
+                "bubble_enabled", "bubble_other_themes", "wallpaper_blur"}
+    assert keys | switches == set(re.findall(r'"(\w+)"', schema.split('BOOLEANS = Set.of(')[1]))
+    for direction in ("in", "out"):
+        for suffix, bounds in {"opacity": (20, 100), "dim": (0, 100), "color": (-16777216, 0)}.items():
+            assert f'integer("bubble_{direction}_{suffix}", {bounds[0]}, {bounds[1]})' in PREFS.read_text()
+    assert 'integer("wallpaper_dim", 0, 100)' in PREFS.read_text()
+    assert 'integer("wallpaper_tint", 0, 40)' in PREFS.read_text()
+    for entry in ("HGMessageBackgrounds", "HGMessageColorsSearch", "HGChatWallpaperEffects"):
+        assert f'getString(R.string.{entry})' in LINKS.read_text()
     for suffix, bounds in {"height": (150, 280), "zoom": (100, 300), "x": (0, 100), "y": (0, 100)}.items():
         assert f'integer("drawer_wallpaper_{suffix}", {bounds[0]}, {bounds[1]})' in PREFS.read_text()
     # The player exposes its timer by default. Monet scopes apply only to Monet themes.

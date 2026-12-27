@@ -13,6 +13,7 @@ import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.LiteModeSettingsActivity;
 import org.telegram.ui.PrivacySettingsActivity;
+import app.heartgram.settings.MessageBackgroundActivity;
 import org.telegram.ui.ThemeActivity;
 
 import java.util.ArrayList;
@@ -610,6 +611,15 @@ public class SettingsHelper {
         items.add(new SettingsSearchResult(29420, ThemeActivity.monetColorsTitle(), e_title,
                     getString(R.string.ChatSettings), R.drawable.msg_theme,
                     () -> callback.presentFragment(ThemeActivity.forMonetColors())));
+        items.add(new SettingsSearchResult(29421, getString(R.string.HGMessageBackgrounds), e_title,
+                getString(R.string.ChatSettings), R.drawable.msg_theme,
+                () -> callback.presentFragment(new MessageBackgroundActivity())));
+        items.add(new SettingsSearchResult(29422, getString(R.string.HGMessageColorsSearch), e_title,
+                getString(R.string.ChatSettings), R.drawable.msg_theme,
+                () -> callback.presentFragment(new MessageBackgroundActivity())));
+        items.add(new SettingsSearchResult(29423, getString(R.string.HGChatWallpaperEffects), e_title,
+                getString(R.string.ChatSettings), R.drawable.msg_background,
+                () -> callback.presentFragment(MessageBackgroundActivity.wallpaper())));
         items.add(new SettingsSearchResult(29000, getString(R.string.OEAppearanceUseSystemEmoji), e_title,
                 getString(R.string.EmojiSets), R.drawable.msg_emoji_smiles, () -> {
                     NekoEmojiSettingsActivity emoji = new NekoEmojiSettingsActivity();

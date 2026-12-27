@@ -683,8 +683,9 @@ public class ActionBarPopupWindow extends PopupWindow {
             // Grow from the upper corner. The reaction strip and swipe pages have their own timelines.
             boolean foreground = swipeBackLayout != null && swipeBackLayout.transitionProgress != 0f;
             if (foreground) ms = MENU_ENTER_MS;
-            groupX = messageWidthAt(ms);
-            groupY = messageHeightAt(ms);
+            // The popup has an 8dp inset. Keep the rebound inside it even on tall menus.
+            groupX = fitRebound(messageWidthAt(ms), getMeasuredWidth(), dp(6));
+            groupY = fitRebound(messageHeightAt(ms), getVisibleHeight(), dp(6));
             if (waveOffset > 0) {
                 // In the preview the footer is a sibling of the scrollable list.
                 setTranslationY(getTop() * (groupY - 1f));
@@ -702,15 +703,15 @@ public class ActionBarPopupWindow extends PopupWindow {
                     int icons = bar.getChildCount();
                     for (int j = 0; j < icons; j++) {
                         View icon = bar.getChildAt(j);
-                        float delay = 45f * j / Math.max(1, icons - 1);
-                        float progress = ramp(elapsed - delay, 30f, ROW_WAVE_MS - 45f);
-                        icon.setTranslationY((progress - 1f) * dp(8));
-                        icon.setAlpha(progress);
+                        float delay = ICON_SPAN_MS * j / Math.max(1, icons - 1);
+                        float phase = unit((elapsed - delay - 32f) / (ROW_WAVE_MS - ICON_SPAN_MS - 32f));
+                        icon.setTranslationY(inkOffset(phase) * dp(9));
+                        icon.setAlpha(waveProgress(phase));
                     }
                 } else {
-                    float t = ramp(elapsed, 28f, ROW_WAVE_MS);
-                    row.setAlpha(t * (row.isEnabled() ? 1f : .5f));
-                    row.setTranslationY((t - 1f) * dp(8));
+                    float phase = unit((elapsed - 32f) / (ROW_WAVE_MS - 32f));
+                    row.setAlpha(waveProgress(phase) * (row.isEnabled() ? 1f : .5f));
+                    row.setTranslationY(inkOffset(phase) * dp(9));
                 }
             }
             linearLayout.invalidate();
@@ -1405,28 +1406,51 @@ public class ActionBarPopupWindow extends PopupWindow {
     private static final int ROW_ENTER_MS = 180;
     private static final int ROW_STEP_MS = 14;
     private static final int MAX_STEPS = 6;
-    private static final int ROW_WAVE_MS = 180;
-    private static final int WAVE_SPAN_MS = 145;
-    private static final int PLATE_ENTER_MS = 308;
+    private static final int ROW_WAVE_MS = 218;
+    private static final int WAVE_SPAN_MS = 184;
+    private static final int ICON_SPAN_MS = 60;
+    private static final int PLATE_ENTER_MS = 416;
     private static final int MENU_ENTER_MS = Math.max(PLATE_ENTER_MS, ROW_WAVE_MS + WAVE_SPAN_MS);
 
     private static float messageWidthAt(float ms) {
-        return waveProgress(ms - 24f, 205f);
+        return plateSpring(ms, 25f, 17f, 13f, 9.3f);
     }
 
     private static float messageHeightAt(float ms) {
-        return waveProgress(ms - 28f, PLATE_ENTER_MS - 28f);
+        return plateSpring(ms, 30f, 13.2f, 10.2f, 6.6f);
+    }
+
+    // Damped oscillator with a nonzero launch velocity. Both plates use the same
+    // animation clock, independent of frame rate. Fade out the residual displacement
+    // over the final quarter so the last frame has exactly zero drift and velocity.
+    private static float plateSpring(float ms, float delay, float decay, float frequency, float velocity) {
+        if (ms <= delay) return 0f;
+        if (ms >= PLATE_ENTER_MS) return 1f;
+        double t = (ms - delay) / 1000.0;
+        double phase = t * frequency;
+        double delta = Math.exp(-decay * t) * (Math.cos(phase)
+                + (decay - velocity) / frequency * Math.sin(phase));
+        float remain = Math.min(1f, 4f * (PLATE_ENTER_MS - ms) / PLATE_ENTER_MS);
+        return (float) (1.0 - delta * waveProgress(remain));
+    }
+
+    private static float fitRebound(float scale, int size, int inset) {
+        if (scale <= 1f || size <= 0) return scale;
+        return 1f + (scale - 1f) * Math.min(1f, inset / (.02f * size));
     }
 
     private static float rowDelay(int index, int count) {
-        return index * Math.min(38f, WAVE_SPAN_MS / (float) Math.max(1, count - 1));
+        return index * Math.min(44f, WAVE_SPAN_MS / (float) Math.max(1, count - 1));
     }
 
-    private static float waveProgress(float ms, float duration) {
-        if (ms <= 0f) return 0f;
-        if (ms >= duration) return 1f;
-        float t = 1f - ms / duration;
-        return 1f - t * t * t;
+    private static float waveProgress(float t) {
+        return t * t * (3f - 2f * t);
+    }
+
+    // Content catches up with the plate and settles without ever bouncing its opacity.
+    private static float inkOffset(float phase) {
+        float t = phase - 1f;
+        return t * t * (2.4f * t + 1.4f);
     }
 
     private static void revealRow(View child, int index, float ms, boolean fromBottom) {

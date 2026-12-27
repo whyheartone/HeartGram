@@ -308,6 +308,13 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                     AndroidUtilities.runOnUIThread(staticChangedListener);
                 }
             }
+            int overlay = wallpaperOverlayColor();
+            if (overlay != 0) {
+                canvas.save();
+                if (bottomClip != 0) canvas.clipRect(0, 0, getWidth(), getHeight() - bottomClip);
+                canvas.drawColor(overlay);
+                canvas.restore();
+            }
             if (themeAnimationValue != 1f) {
                 backgroundView.invalidate();
             }
@@ -698,6 +705,10 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                 backgroundView.invalidate();
             }
         }
+    }
+
+    protected int wallpaperOverlayColor() {
+        return 0;
     }
 
     protected Drawable getNewDrawable() {

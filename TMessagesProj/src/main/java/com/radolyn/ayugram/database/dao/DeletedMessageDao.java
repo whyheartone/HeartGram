@@ -48,9 +48,17 @@ public interface DeletedMessageDao {
     @Query("SELECT * FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId AND groupedId IN (:groupedIds) ORDER BY messageId")
     List<DeletedMessageFull> getMessagesGroupedIn(long userId, long dialogId, List<Long> groupedIds);
 
-    @Transaction
-    @Query("SELECT * FROM deletedmessage WHERE dialogId = :dialogId")
-    List<DeletedMessageFull> getMessagesByDialog(long dialogId);
+    @Query("SELECT mediaPath FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId "
+            + "UNION SELECT hqThumbPath FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId "
+            + "UNION SELECT mediaPath FROM editedmessage WHERE userId = :userId AND dialogId = :dialogId "
+            + "UNION SELECT hqThumbPath FROM editedmessage WHERE userId = :userId AND dialogId = :dialogId")
+    List<String> mediaPathsForDialog(long userId, long dialogId);
+
+    @Query("SELECT mediaPath FROM deletedmessage WHERE mediaPath IN (:paths) "
+            + "UNION SELECT hqThumbPath FROM deletedmessage WHERE hqThumbPath IN (:paths) "
+            + "UNION SELECT mediaPath FROM editedmessage WHERE mediaPath IN (:paths) "
+            + "UNION SELECT hqThumbPath FROM editedmessage WHERE hqThumbPath IN (:paths)")
+    List<String> referencedMediaPaths(List<String> paths);
 
     @Transaction
     @Query("SELECT * FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId ORDER BY messageId DESC LIMIT :limit")
@@ -83,8 +91,12 @@ public interface DeletedMessageDao {
     @Query("DELETE FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId AND messageId = :msgId")
     void delete(long userId, long dialogId, int msgId);
 
-    @Query("DELETE FROM deletedmessage WHERE dialogId = :dialogId")
-    void delete(long dialogId);
+    @Query("DELETE FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId")
+    void deleteDialog(long userId, long dialogId);
+
+    @Query("DELETE FROM deletedmessagereaction WHERE deletedMessageId IN "
+            + "(SELECT fakeId FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId)")
+    void deleteDialogReactions(long userId, long dialogId);
 
     @Query("DELETE FROM deletedmessage WHERE userId = :userId AND dialogId = :dialogId AND messageId IN (:messageIds)")
     void deleteMessages(long userId, long dialogId, List<Integer> messageIds);

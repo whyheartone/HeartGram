@@ -21775,12 +21775,24 @@ public class ChatActivity extends BaseFragment implements
             return super.dispatchKeyEvent(event);
         }
 
+        private final app.heartgram.settings.WallpaperPhoto wallpaperPhoto = new app.heartgram.settings.WallpaperPhoto();
+
+        @Override
+        protected int wallpaperOverlayColor() {
+            if (isCompactMode()) return 0;
+            var palette = app.heartgram.settings.ChatAppearance.get();
+            if (palette.wallpaperDim() == 0 && palette.wallpaperTint() == 0) return 0;
+            return palette.overlay(getThemedColor(Theme.key_windowBackgroundWhiteBlueText4));
+        }
+
+        @Override
         protected Drawable getNewDrawable() {
             if (isCompactMode()) {
                 return getCompactBackground();
             }
             Drawable drawable = themeDelegate.getWallpaperDrawable();
-            return drawable != null ? drawable : super.getNewDrawable();
+            return wallpaperPhoto.resolve(backgroundView, drawable != null ? drawable : super.getNewDrawable(),
+                    app.heartgram.settings.ChatAppearance.get().wallpaperBlur());
         }
 
         private ColorDrawable compactBackground;
@@ -39369,6 +39381,7 @@ public class ChatActivity extends BaseFragment implements
     private float keyboardDragY;
 
     private int processSelectedOptionLongClick(ActionBarMenuSubItem cell, int option) {
+        if (app.exteraless.plugins.menus.MenuInjector.handleMessageMenuOption(option, true)) return 2;
         switch (option) {
             case nkbtn_savemessage:
                 saveCurrentToFavorites(true);
@@ -49625,28 +49638,28 @@ public class ChatActivity extends BaseFragment implements
                 Drawable drawable;
                 switch (entry.getKey()) {
                     case Theme.key_drawable_msgIn:
-                        drawable = new MessageDrawable(MessageDrawable.TYPE_TEXT, false, false, this);
+                        drawable = new MessageDrawable(MessageDrawable.TYPE_TEXT, false, false, this).asChatBackground();
                         break;
                     case Theme.key_drawable_msgInSelected:
-                        drawable = new MessageDrawable(MessageDrawable.TYPE_TEXT, false, true, this);
+                        drawable = new MessageDrawable(MessageDrawable.TYPE_TEXT, false, true, this).asChatBackground();
                         break;
                     case Theme.key_drawable_msgInMedia:
-                        drawable = new MessageDrawable(MessageDrawable.TYPE_MEDIA, false, false, this);
+                        drawable = new MessageDrawable(MessageDrawable.TYPE_MEDIA, false, false, this).asChatBackground();
                         break;
                     case Theme.key_drawable_msgInMediaSelected:
-                        drawable = new MessageDrawable(MessageDrawable.TYPE_MEDIA, false, true, this);
+                        drawable = new MessageDrawable(MessageDrawable.TYPE_MEDIA, false, true, this).asChatBackground();
                         break;
                     case Theme.key_drawable_msgOut:
-                        drawable = new MessageDrawable(MessageDrawable.TYPE_TEXT, true, false, this);
+                        drawable = new MessageDrawable(MessageDrawable.TYPE_TEXT, true, false, this).asChatBackground();
                         break;
                     case Theme.key_drawable_msgOutSelected:
-                        drawable = new MessageDrawable(MessageDrawable.TYPE_TEXT, true, true, this);
+                        drawable = new MessageDrawable(MessageDrawable.TYPE_TEXT, true, true, this).asChatBackground();
                         break;
                     case Theme.key_drawable_msgOutMedia:
-                        drawable = new MessageDrawable(MessageDrawable.TYPE_MEDIA, true, false, this);
+                        drawable = new MessageDrawable(MessageDrawable.TYPE_MEDIA, true, false, this).asChatBackground();
                         break;
                     case Theme.key_drawable_msgOutMediaSelected:
-                        drawable = new MessageDrawable(MessageDrawable.TYPE_MEDIA, true, true, this);
+                        drawable = new MessageDrawable(MessageDrawable.TYPE_MEDIA, true, true, this).asChatBackground();
                         break;
                     default:
                         drawable = entry.getValue();
@@ -50229,13 +50242,21 @@ public class ChatActivity extends BaseFragment implements
             builder.setTitle(LocaleController.getString(R.string.ClearDeleted));
             builder.setMessage(LocaleController.getString(R.string.ClearDeletedAlertMessage));
             builder.setPositiveButton(LocaleController.getString(R.string.Clear), (dialogInterface, i) -> {
-                AyuMessagesController.getInstance().deleteCurrent(dialog_id, mergeDialogId, () -> {
-                    AndroidUtilities.runOnUIThread(() -> {
-                        getNotificationCenter().removeObserver(ChatActivity.this, NotificationCenter.closeChats);
-                        getNotificationCenter().postNotificationName(NotificationCenter.closeChats);
-                        finishFragment();
-                    });
-                    if (!NekoConfig.disableVibration.Bool()) LaunchActivity.getLastFragment().getFragmentView().performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                final long ownerId = getUserConfig().getClientUserId();
+                final long clearedDialog = dialog_id;
+                AyuMessagesController.deleteCurrent(ownerId, clearedDialog, mergeDialogId, success -> {
+                    if (getUserConfig().getClientUserId() != ownerId || dialog_id != clearedDialog
+                            || getFragmentView() == null || LaunchActivity.getSafeLastFragment() != this) return;
+                    if (!success) {
+                        BulletinFactory.of(this).createErrorBulletin(getString(R.string.ErrorOccurred)).show();
+                        return;
+                    }
+                    if (!NekoConfig.disableVibration.Bool()) {
+                        getFragmentView().performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                    }
+                    getNotificationCenter().removeObserver(ChatActivity.this, NotificationCenter.closeChats);
+                    getNotificationCenter().postNotificationName(NotificationCenter.closeChats);
+                    finishFragment();
                 });
             });
             builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);

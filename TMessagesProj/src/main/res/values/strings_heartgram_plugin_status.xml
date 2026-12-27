@@ -5,4 +5,5 @@
     <string name="HGPluginHookEngine">The hook engine is unavailable. Check it in the plugin engine settings.</string>
     <string name="HGPluginHookIssue">A method hook failed to attach. Some features may require another plugin version.</string>
     <string name="HGPluginCallbackIssue">A plugin handler failed. Check the plugin log for details.</string>
+    <string name="HGPluginMenuIssue">A plugin menu item failed to load. Its visibility condition or format may be incompatible.</string>
 </resources>

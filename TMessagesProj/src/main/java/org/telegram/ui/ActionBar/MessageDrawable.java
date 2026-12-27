@@ -29,7 +29,39 @@ import org.telegram.ui.Components.blur3.utils.NinePatchBuilder;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 
+import app.heartgram.settings.ChatAppearance;
+import app.heartgram.settings.MessagePalette;
+
 public class MessageDrawable extends Drawable {
+
+    // Only the chat renderers opt in. Masks, forwards, sample themes and generic
+    // uses of the same path must not inherit the user's message backgrounds.
+    private boolean chatBackground;
+    private MessagePalette editorPreview;
+    private MotionBackgroundDrawable[] editorMotion;
+    private MessagePalette.FillCache fillCache;
+
+    public MessageDrawable asChatBackground() {
+        chatBackground = true;
+        return this;
+    }
+
+    public void setEditorPreview(MessagePalette palette) {
+        editorPreview = palette;
+    }
+
+    private MessagePalette.Bubble appearance() {
+        if ((!chatBackground && editorPreview == null) || overrideColor != null
+                || currentType == TYPE_PREVIEW || themePreview || isCompact()) return null;
+        MessagePalette palette = editorPreview != null ? editorPreview : ChatAppearance.get();
+        return palette.enabled() ? palette.bubble(isOut, Theme.isCurrentThemeMonet(resourcesProvider)) : null;
+    }
+
+    private int fill(MessagePalette.Bubble style, int index, int color) {
+        if (fillCache == null) fillCache = new MessagePalette.FillCache();
+        int text = getColor(isOut ? Theme.key_chat_messageTextOut : Theme.key_chat_messageTextIn);
+        return fillCache.resolve(style, index, color, text, isSelected);
+    }
 
     private Shader gradientShader;
     private int currentBackgroundHeight;
@@ -132,7 +164,7 @@ public class MessageDrawable extends Drawable {
     private boolean renderingBackgroundCache;
 
     private boolean isCompact() {
-        return Theme.isCompactMode(resourcesProvider) && currentType != TYPE_PREVIEW && overrideColor == null;
+        return editorPreview == null && Theme.isCompactMode(resourcesProvider) && currentType != TYPE_PREVIEW && overrideColor == null;
     }
 
     private int getCompactOutColor() {
@@ -149,10 +181,11 @@ public class MessageDrawable extends Drawable {
 
     public void applyMatrixScale() {
         if (gradientShader instanceof BitmapShader) {
+            MotionBackgroundDrawable[] gradients = editorMotion == null ? motionBackground : editorMotion;
             if (isCrossfadeBackground && crosfadeFromBitmap != null) {
                 int num = currentType == TYPE_PREVIEW ? 1 : 0;
-                float scaleW = (crosfadeFromBitmap.getWidth() / (float) motionBackground[num].getBounds().width());
-                float scaleH = (crosfadeFromBitmap.getHeight() / (float) motionBackground[num].getBounds().height());
+                float scaleW = (crosfadeFromBitmap.getWidth() / (float) gradients[num].getBounds().width());
+                float scaleH = (crosfadeFromBitmap.getHeight() / (float) gradients[num].getBounds().height());
                 float scale = 1.0f / Math.min(scaleW, scaleH);
                 matrix.postScale(scale, scale);
             } else {
@@ -162,9 +195,9 @@ public class MessageDrawable extends Drawable {
                 } else {
                     num = currentType == TYPE_PREVIEW ? 1 : 0;
                 }
-                Bitmap bitmap = motionBackground[num].getBitmap();
-                float scaleW = (bitmap.getWidth() / (float) motionBackground[num].getBounds().width());
-                float scaleH = (bitmap.getHeight() / (float) motionBackground[num].getBounds().height());
+                Bitmap bitmap = gradients[num].getBitmap();
+                float scaleW = (bitmap.getWidth() / (float) gradients[num].getBounds().width());
+                float scaleH = (bitmap.getHeight() / (float) gradients[num].getBounds().height());
                 float scale = 1.0f / Math.min(scaleW, scaleH);
                 matrix.postScale(scale, scale);
             }
@@ -238,8 +271,19 @@ public class MessageDrawable extends Drawable {
             gradientColor3 = 0;
             animatedGradient = false;
         }
+        MessagePalette.Bubble style = appearance();
+        if (style != null && style.color() != 0) {
+            gradientColor1 = gradientColor2 = gradientColor3 = 0;
+            animatedGradient = false;
+        }
         if (gradientColor1 != 0) {
             color = getColor(Theme.key_chat_outBubble);
+        }
+        if (style != null) {
+            color = fill(style, 0, color);
+            if (gradientColor1 != 0) gradientColor1 = fill(style, 1, gradientColor1);
+            if (gradientColor2 != 0) gradientColor2 = fill(style, 2, gradientColor2);
+            if (gradientColor3 != 0) gradientColor3 = fill(style, 3, gradientColor3);
         }
         int num = 0;
         if (themePreview) {
@@ -247,8 +291,14 @@ public class MessageDrawable extends Drawable {
         } else {
             num = currentType == TYPE_PREVIEW ? 1 : 0;
         }
-        if (!isCrossfadeBackground && gradientColor2 != 0 && animatedGradient && motionBackground[num] != null) {
-            int[] colors = motionBackground[num].getColors();
+        // A live draft may change every frame. Keep its gradient and bounds private,
+        // even while the previous chat is visible during a back gesture.
+        if (editorPreview != null && gradientColor2 != 0 && animatedGradient && editorMotion == null) {
+            editorMotion = new MotionBackgroundDrawable[motionBackground.length];
+        }
+        MotionBackgroundDrawable[] gradients = editorMotion == null ? motionBackground : editorMotion;
+        if (!isCrossfadeBackground && gradientColor2 != 0 && animatedGradient && gradients[num] != null) {
+            int[] colors = gradients[num].getColors();
             currentColor = colors[0];
             currentGradientColor1 = colors[1];
             currentGradientColor2 = colors[2];
@@ -261,13 +311,13 @@ public class MessageDrawable extends Drawable {
                     crosfadeFromBitmap.setHasAlpha(false);
                     crosfadeFromBitmapShader = new BitmapShader(crosfadeFromBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
                 }
-                if (motionBackground[num] == null) {
-                    motionBackground[num] = new MotionBackgroundDrawable();
+                if (gradients[num] == null) {
+                    gradients[num] = new MotionBackgroundDrawable();
                     if (currentType != TYPE_PREVIEW) {
-                        motionBackground[num].setPostInvalidateParent(true);
+                        gradients[num].setPostInvalidateParent(true);
                     }
                 }
-                motionBackground[num].setColors(color, gradientColor1, gradientColor2, gradientColor3, crosfadeFromBitmap);
+                gradients[num].setColors(color, gradientColor1, gradientColor2, gradientColor3, crosfadeFromBitmap);
                 crosfadeFromBitmapShader.setLocalMatrix(matrix);
             }
             gradientShader = crosfadeFromBitmapShader;
@@ -280,14 +330,14 @@ public class MessageDrawable extends Drawable {
             currentGradientColor3 = gradientColor3;
         } else if (gradientColor1 != 0 && (gradientShader == null || backgroundHeight != currentBackgroundHeight || currentColor != color || currentGradientColor1 != gradientColor1 || currentGradientColor2 != gradientColor2 || currentGradientColor3 != gradientColor3 || currentAnimateGradient != animatedGradient)) {
             if (gradientColor2 != 0 && animatedGradient) {
-                if (motionBackground[num] == null) {
-                    motionBackground[num] = new MotionBackgroundDrawable();
+                if (gradients[num] == null) {
+                    gradients[num] = new MotionBackgroundDrawable();
                     if (currentType != TYPE_PREVIEW) {
-                        motionBackground[num].setPostInvalidateParent(true);
+                        gradients[num].setPostInvalidateParent(true);
                     }
                 }
-                motionBackground[num].setColors(color, gradientColor1, gradientColor2, gradientColor3);
-                gradientShader = motionBackground[num].getBitmapShader();
+                gradients[num].setColors(color, gradientColor1, gradientColor2, gradientColor3);
+                gradientShader = gradients[num].getBitmapShader();
             } else {
                 if (gradientColor2 != 0) {
                     if (gradientColor3 != 0) {
@@ -317,7 +367,7 @@ public class MessageDrawable extends Drawable {
             paint.setColor(color);
         }
         if (gradientShader instanceof BitmapShader) {
-            motionBackground[num].setBounds(0, blurredViewTopOffset, backgroundWidth, backgroundHeight - heightOffset);
+            gradients[num].setBounds(0, blurredViewTopOffset, backgroundWidth, backgroundHeight - heightOffset);
         }
         currentBackgroundHeight = backgroundHeight;
 
@@ -391,6 +441,8 @@ public class MessageDrawable extends Drawable {
             color = getColor(isOut ? Theme.key_chat_outBubble : Theme.key_chat_inBubble);
         }
 
+        MessagePalette.Bubble style = appearance();
+        if (style != null) color = fill(style, 0, color);
         boolean drawWithShadow = shadow && gradientShader == null && !isSelected && !isCrossfadeBackground && !isCompact();
         int shadowColor = getColor(isOut ? Theme.key_chat_outBubbleShadow : Theme.key_chat_inBubbleShadow);
         boolean noTail = oeRemoveMessageTail();
@@ -472,6 +524,7 @@ public class MessageDrawable extends Drawable {
     }
 
     public MotionBackgroundDrawable getMotionBackgroundDrawable() {
+        if (editorMotion != null) return editorMotion[0];
         if (themePreview) {
             return motionBackground[2];
         }
@@ -596,11 +649,22 @@ public class MessageDrawable extends Drawable {
             return;
         }
         Rect bounds = getBounds();
-        if (paintToUse == null && paint.getStyle() == Paint.Style.FILL && gradientShader == null && overrideRoundRadius == 0 && overrideRounding <= 0) {
+        MessagePalette.Bubble style = paintToUse == null ? appearance() : null;
+        // While dragging the picker, draw the same vector path without allocating
+        // a new tinted nine-patch bitmap for every touch sample.
+        if (editorPreview == null && paintToUse == null && paint.getStyle() == Paint.Style.FILL && gradientShader == null && overrideRoundRadius == 0 && overrideRounding <= 0) {
             Drawable background = getBackgroundDrawable();
             if (background != null) {
                 background.setBounds(bounds);
-                background.draw(canvas);
+                if (style == null) {
+                    background.draw(canvas);
+                } else {
+                    // Multiply the animation alpha, never the text or the entire cell.
+                    int previous = background.getAlpha();
+                    background.setAlpha(style.alpha(alpha));
+                    background.draw(canvas);
+                    background.setAlpha(previous);
+                }
                 return;
             }
         }
@@ -654,10 +718,14 @@ public class MessageDrawable extends Drawable {
             generatePath(path, bounds, padding, rad, smallRad, nearRad, top, drawFullBottom, drawFullTop, paintToUse != null);
         }
 
+        int originalAlpha = p.getAlpha();
+        if (style != null) p.setAlpha(style.alpha(originalAlpha));
         canvas.drawPath(path, p);
+        if (style != null) p.setAlpha(originalAlpha);
         if (gradientShader != null && isSelected && paintToUse == null) {
             int color = getColor(Theme.key_chat_outBubbleGradientSelectedOverlay);
-            selectedPaint.setColor(ColorUtils.setAlphaComponent(color, (int) (Color.alpha(color) * alpha / 255f)));
+            int opacity = style == null ? alpha : style.alpha(alpha);
+            selectedPaint.setColor(ColorUtils.setAlphaComponent(color, (int) (Color.alpha(color) * opacity / 255f)));
             canvas.drawPath(path, selectedPaint);
         }
     }
@@ -869,7 +937,7 @@ public class MessageDrawable extends Drawable {
         }
         if (gradientShader == null) {
             Drawable background = getBackgroundDrawable();
-            if (background.getAlpha() != alpha) {
+            if (background != null && background.getAlpha() != alpha) {
                 background.setAlpha(alpha);
             }
         }

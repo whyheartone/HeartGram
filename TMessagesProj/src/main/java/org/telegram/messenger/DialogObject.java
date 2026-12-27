@@ -27,6 +27,11 @@ public class DialogObject {
         return dialog != null && (dialog.flags & 1) != 0;
     }
 
+    /** User dialog IDs already use the full, positive user ID. Kept for the plugin API. */
+    public static long makeUserDialogId(long userId) {
+        return userId;
+    }
+
     public static long makeFolderDialogId(int folderId) {
         return 0x2000000000000000L | (long) folderId;
     }

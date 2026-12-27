@@ -11,10 +11,11 @@ public final class PluginStatus {
     private volatile String denied;
     private volatile boolean hookFailed;
     private volatile boolean callbackFailed;
+    private volatile boolean menuFailed;
 
     void clear() {
         denied = null;
-        hookFailed = callbackFailed = false;
+        hookFailed = callbackFailed = menuFailed = false;
     }
 
     private static PluginStatus status(String id) {
@@ -37,6 +38,11 @@ public final class PluginStatus {
         if (status != null) status.callbackFailed = true;
     }
 
+    public static void menuFailed(String id) {
+        PluginStatus status = status(id);
+        if (status != null) status.menuFailed = true;
+    }
+
     public String warning(Plugin plugin) {
         if (!plugin.enabled || plugin.loadError != null) return null;
         if (!plugin.loaded) {
@@ -49,6 +55,7 @@ public final class PluginStatus {
         }
         if (hookFailed) return LocaleController.getString(XposedHooks.isNativeHooksBroken()
                 ? R.string.HGPluginHookEngine : R.string.HGPluginHookIssue);
+        if (menuFailed) return LocaleController.getString(R.string.HGPluginMenuIssue);
         if (callbackFailed) return LocaleController.getString(R.string.HGPluginCallbackIssue);
         return null;
     }

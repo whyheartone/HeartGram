@@ -1301,7 +1301,19 @@ def _sandboxed_import(name, globals=None, locals=None, fromlist=(), level=0):
             return cached
     try:
         module = _original_import(name, globals, locals, fromlist, level)
-    except ModuleNotFoundError as exc:
+    except ImportError as exc:
+        # Some SDKs import nested TL types as a package. Only repair this one
+        # spelling and keep every lookup behind the standard Java permission gate.
+        if (name == "org.telegram.tgnet.TLRPC" and fromlist and
+                all(type(item) is str and item.startswith("TL_") and item.isidentifier() for item in fromlist)):
+            from java import jclass
+            nested = types.ModuleType(name)
+            for item in fromlist:
+                target = name + "$" + item
+                if not guard_java_class(target):
+                    raise PermissionError(target) from exc
+                setattr(nested, item, jclass(target))
+            return nested
         # Chaquopy отдаёт «No module named 'org'» — корень пакета, а не то, что
         # действительно не нашлось. Настоящий запрос знает только этот кадр.
         if getattr(exc, "_exteraless_java_import", None) is None:

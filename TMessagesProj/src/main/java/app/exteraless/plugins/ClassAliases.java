@@ -9,6 +9,14 @@ public final class ClassAliases {
     private static final String[] ROOTS = {ROOT, MEDIA_ROOT};
 
     private static final String[][] EXACT = {
+            {"com.exteragram.messenger.icons.IconManager", "app.exteraless.icons.BaseIconPacks"},
+            {"org.telegram.ui.Cells.ChatMessageCell$SharedResources", "org.telegram.messenger.ChatMessageSharedResources"},
+            {"org.telegram.tgnet.tl.TL_account$TL_account_saveMusic", "org.telegram.tgnet.TLRPC$TL_account_saveMusic"},
+            {"org.telegram.tgnet.tl.TL_account$saveMusic", "org.telegram.tgnet.TLRPC$TL_account_saveMusic"},
+            {"org.telegram.tgnet.tl.TL_account$TL_saveMusic", "org.telegram.tgnet.TLRPC$TL_account_saveMusic"},
+            {"org.telegram.tgnet.tl.TL_fragment$TL_collectible_info", "org.telegram.tgnet.tl.TL_fragment$TL_collectibleInfo"},
+            {"org.telegram.tgnet.tl.TL_fragment$TL_fragmentCollectibleInfo", "org.telegram.tgnet.tl.TL_fragment$TL_collectibleInfo"},
+            {"org.telegram.tgnet.tl.TL_fragment$TL_fragment_collectibleInfo", "org.telegram.tgnet.tl.TL_fragment$TL_collectibleInfo"},
             {"com.exteragram.messenger.icons.IconPackType", "app.exteraless.icons.BaseIconPacks"},
             {"com.exteragram.messenger.icons.BaseIconSet", "app.exteraless.icons.BaseIconPacks"},
             {"com.exteragram.messenger.utils.chats.ChatUtils", "com.exteragram.messenger.utils.chats.ChatUtils"},
@@ -87,6 +95,10 @@ public final class ClassAliases {
         String exact = lookup(name);
         if (exact != null) {
             return exact;
+        }
+        String tlrpc = "org.telegram.tgnet.TLRPC";
+        if (name.startsWith(tlrpc + ".TL_") && name.indexOf('.', tlrpc.length() + 1) == -1) {
+            return tlrpc + "$" + name.substring(tlrpc.length() + 1);
         }
         if (!underRoot(name)) {
             return name;

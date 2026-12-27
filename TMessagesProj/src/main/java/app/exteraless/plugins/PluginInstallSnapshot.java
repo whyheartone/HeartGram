@@ -44,6 +44,10 @@ final class PluginInstallSnapshot implements AutoCloseable {
         }
     }
 
+    boolean sameContent(PluginInstallSnapshot other) {
+        return other != null && MessageDigest.isEqual(digest, other.digest);
+    }
+
     static boolean isArchive(File file) throws IOException {
         try (InputStream in = new FileInputStream(file)) {
             return in.read() == 'P' && in.read() == 'K' && in.read() == 3 && in.read() == 4;

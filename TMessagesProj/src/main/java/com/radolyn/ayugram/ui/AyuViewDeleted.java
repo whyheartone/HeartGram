@@ -1,5 +1,6 @@
 package com.radolyn.ayugram.ui;
 
+import com.radolyn.ayugram.messages.AyuHistoryIo;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
@@ -47,7 +48,6 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
@@ -218,7 +218,7 @@ public class AyuViewDeleted extends NekoDelegateFragment {
 
     private void reloadDeletedMessages(Runnable onComplete) {
         long userId = getUserConfig().getClientUserId();
-        Utilities.globalQueue.postRunnable(() -> {
+        AyuHistoryIo.post(() -> {
             List<DeletedMessageFull> latest = AyuMessagesController.getInstance().getLatestMessages(userId, dialogId, isEncrypted ? pageSizeEncrypted : pageSize);
             if (latest == null) {
                 latest = new ArrayList<>();
@@ -256,7 +256,7 @@ public class AyuViewDeleted extends NekoDelegateFragment {
             return;
         }
         long userId = getUserConfig().getClientUserId();
-        Utilities.globalQueue.postRunnable(() -> {
+        AyuHistoryIo.post(() -> {
             List<DeletedMessageFull> loaded = AyuMessagesController.getInstance().getMessagesByIds(userId, dialogId, messageIds);
             SparseArray<DeletedMessageFull> loadedById = new SparseArray<>();
             ArrayList<DeletedMessageFull> added = new ArrayList<>(loaded == null ? 0 : loaded.size());
@@ -537,7 +537,7 @@ public class AyuViewDeleted extends NekoDelegateFragment {
         int top = firstView != null ? firstView.getTop() : 0;
         DeletedMessageFull anchorMessage = firstPos >= 0 && firstPos < filteredMessages.size() ? filteredMessages.get(firstPos) : null;
 
-        Utilities.globalQueue.postRunnable(() -> {
+        AyuHistoryIo.post(() -> {
             List<DeletedMessageFull> olderDesc = AyuMessagesController.getInstance().getOlderMessagesBefore(userId, dialogId, currentOldestId, isEncrypted ? pageSizeEncrypted : pageSize);
             if (olderDesc == null || olderDesc.isEmpty()) {
                 AndroidUtilities.runOnUIThread(() -> {
@@ -688,7 +688,7 @@ public class AyuViewDeleted extends NekoDelegateFragment {
             }
         } else if (id == AyuConstants.DELETED_MEDIA_LOADED_NOTIFICATION) {
             try {
-                Utilities.globalQueue.postRunnable(() -> {
+                AyuHistoryIo.post(() -> {
                     File file = (File) args[1];
                     AyuMessageUtils.saveDownloadedMedia(file);
                 });
@@ -856,7 +856,7 @@ public class AyuViewDeleted extends NekoDelegateFragment {
                     long userId = getUserConfig().getClientUserId();
                     long dialogId = msg.getDialogId();
                     int messageId = msg.getId();
-                    Utilities.globalQueue.postRunnable(() -> AyuMessagesController.getInstance().delete(userId, dialogId, messageId));
+                    AyuHistoryIo.post(() -> AyuMessagesController.getInstance().delete(userId, dialogId, messageId));
                     if (pos >= 0 && pos < filteredMessages.size()) {
                         DeletedMessageFull toRemove = filteredMessages.remove(pos);
                         int removedMessageId = toRemove != null && toRemove.message != null ? toRemove.message.messageId : 0;
@@ -1042,7 +1042,7 @@ public class AyuViewDeleted extends NekoDelegateFragment {
             return;
         }
         long userId = getUserConfig().getClientUserId();
-        Utilities.globalQueue.postRunnable(() -> {
+        AyuHistoryIo.post(() -> {
             int count = AyuMessagesController.getInstance().getDeletedCount(userId, dialogId);
             AndroidUtilities.runOnUIThread(() -> {
                 if (actionBar != null) {

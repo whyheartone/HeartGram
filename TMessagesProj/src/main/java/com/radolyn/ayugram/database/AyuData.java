@@ -27,13 +27,13 @@ import com.radolyn.ayugram.database.dao.EditedMessageDao;
 import com.radolyn.ayugram.database.dao.LastSeenDao;
 import com.radolyn.ayugram.database.dao.SpyDao;
 import com.radolyn.ayugram.database.dao.DeletedDialogDao;
+import com.radolyn.ayugram.messages.AyuHistoryIo;
 import com.radolyn.ayugram.messages.AyuMessagesController;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.R;
-import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.BulletinFactory;
@@ -51,12 +51,12 @@ public class AyuData {
     private static final String IMPORT_DATABASE = AyuConstants.AYU_DATABASE + "-import";
 
     public static long dbSize, attachmentsSize, totalSize;
-    private static AyuDatabase database;
-    private static EditedMessageDao editedMessageDao;
-    private static DeletedMessageDao deletedMessageDao;
-    private static LastSeenDao lastSeenDao;
-    private static SpyDao spyDao;
-    private static DeletedDialogDao deletedDialogDao;
+    private static volatile AyuDatabase database;
+    private static volatile EditedMessageDao editedMessageDao;
+    private static volatile DeletedMessageDao deletedMessageDao;
+    private static volatile LastSeenDao lastSeenDao;
+    private static volatile SpyDao spyDao;
+    private static volatile DeletedDialogDao deletedDialogDao;
 
     private static final Migration MIGRATION_21_22 = new Migration(21, 22) {
         @Override
@@ -177,7 +177,40 @@ public class AyuData {
             }
         }
         clearReferences();
-        ApplicationLoader.applicationContext.deleteDatabase(AyuConstants.AYU_DATABASE);
+        Context context = ApplicationLoader.applicationContext;
+        if (!context.deleteDatabase(AyuConstants.AYU_DATABASE)
+                && context.getDatabasePath(AyuConstants.AYU_DATABASE).exists()) {
+            throw new IllegalStateException("Could not clear local message history");
+        }
+    }
+
+    /** Called only after confirming the global clear. Always release the blocking dialog. */
+    public static void clearAll(BaseFragment fragment, Runnable refresh) {
+        if (fragment.getParentActivity() == null) return;
+        AlertDialog progress = new AlertDialog(fragment.getParentActivity(),
+                AlertDialog.ALERT_TYPE_SPINNER, fragment.getResourceProvider());
+        progress.setCanCancel(false);
+        progress.show();
+        AyuHistoryIo.post(() -> {
+            boolean cleared = false;
+            try {
+                AyuMessagesController.getInstance().clean();
+                cleared = true;
+            } catch (RuntimeException error) {
+                FileLog.e("AyuData: failed to clear history", error);
+            } finally {
+                boolean success = cleared;
+                AndroidUtilities.runOnUIThread(() -> {
+                    progress.dismiss();
+                    if (fragment.getParentActivity() == null || fragment.getFragmentView() == null) return;
+                    BulletinFactory.of(fragment).createSimpleBulletin(success ? R.raw.done : R.raw.error,
+                            getString(success ? R.string.ClearMessageDatabaseNotification : R.string.ErrorOccurred)).show();
+                    loadSizes(() -> {
+                        if (fragment.getFragmentView() != null) refresh.run();
+                    });
+                });
+            }
+        });
     }
 
     private static void clearReferences() {
@@ -196,7 +229,7 @@ public class AyuData {
         AlertDialog progressDialog = new AlertDialog(fragment.getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER, fragment.getResourceProvider());
         progressDialog.setCanCancel(false);
         progressDialog.show();
-        Utilities.globalQueue.postRunnable(() -> {
+        AyuHistoryIo.post(() -> {
             try {
                 File dbFile = ApplicationLoader.applicationContext.getDatabasePath(AyuConstants.AYU_DATABASE);
                 File exportFile = new File(AndroidUtilities.getCacheDir(), AyuConstants.AYU_DATABASE_EXPORT);
@@ -233,7 +266,7 @@ public class AyuData {
         AlertDialog progressDialog = new AlertDialog(fragment.getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER, fragment.getResourceProvider());
         progressDialog.setCanCancel(false);
         progressDialog.show();
-        Utilities.globalQueue.postRunnable(() -> {
+        AyuHistoryIo.post(() -> {
             try {
                 importDatabase(importFile);
                 AndroidUtilities.runOnUIThread(() -> {
@@ -373,7 +406,7 @@ public class AyuData {
     }
 
     public static void loadSizes(Runnable onLoaded) {
-        Utilities.globalQueue.postRunnable(() -> {
+        AyuHistoryIo.post(() -> {
             dbSize = getDatabaseSize();
             attachmentsSize = getAttachmentsDirSize();
             totalSize = dbSize + attachmentsSize;

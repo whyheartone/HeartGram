@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="HGMessageBackgrounds">Message backgrounds</string>
+    <string name="HGMessageColorsSearch">Message transparency</string>
+    <string name="HGChatWallpaperEffects">Wallpaper effects</string>
+    <string name="HGBubbleIncoming">Incoming</string>
+    <string name="HGBubbleOutgoing">Outgoing</string>
+    <string name="HGBubbleWallpaper">Wallpaper</string>
+    <string name="HGBubbleUse">Customize messages</string>
+    <string name="HGBubbleAllThemes">Also apply without Monet</string>
+    <string name="HGBubbleMonetOnly">Only active in Monet themes. Enable the option above to see the changes here.</string>
+    <string name="HGBubbleTheme">Theme color</string>
+    <string name="HGBubbleColor">Background color</string>
+    <string name="HGBubbleOpacity">Opacity</string>
+    <string name="HGBubbleDim">Darkening</string>
+    <string name="HGWallpaperDim">Wallpaper dimming</string>
+    <string name="HGWallpaperTint">Theme tint</string>
+    <string name="HGWallpaperBlur">Blur wallpaper photo</string>
+    <string name="HGWallpaperHint">Dimming and tint are local to this device. Blur applies to the default wallpaper photo only.</string>
+    <string name="HGBubbleHint">Only the background changes. Similar text and background colors are adjusted for contrast.</string>
+    <string name="HGScreenSampleIn">How does this look?</string>
+    <string name="HGScreenSampleOut">Looks good!</string>
+    <string name="HGBubbleCompare">Hold to compare</string>
+    <string name="HGBubbleOriginal">Before</string>
+    <string name="HGBubbleReset">Reset messages</string>
+    <string name="HGWallpaperReset">Reset wallpaper effects</string>
+    <string name="HGBubbleSave">Save changes?</string>
+    <string name="HGBubbleDiscard">Discard</string>
+    <string name="HGBubbleCompact">This preview shows standard chats. Compact chats keep their own background.</string>
+</resources>

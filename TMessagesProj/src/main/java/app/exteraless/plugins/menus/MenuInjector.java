@@ -122,6 +122,7 @@ public final class MenuInjector {
             Boolean result = MVEL.executeExpression(compiled, context, Boolean.class);
             return result != null && result;
         } catch (Throwable t) {
+            app.exteraless.plugins.PluginStatus.menuFailed(item.pluginId);
             if (FAILED_CONDITIONS.size() < 512 && FAILED_CONDITIONS.add(item.pluginId + "/" + item.itemId + "/" + item.condition)) {
                 FileLog.e("MenuInjector: condition failed for " + item.pluginId + "/" + item.itemId, t);
             }
@@ -288,14 +289,17 @@ public final class MenuInjector {
      * @return true, если option — пункт плагина и клик обработан.
      */
     public static boolean handleMessageMenuOption(int option) {
+        return handleMessageMenuOption(option, false);
+    }
+
+    public static boolean handleMessageMenuOption(int option, boolean longPress) {
         int index = option - MESSAGE_OPTION_BASE;
         if (index < 0 || index >= messageMenuEntries.size()) {
             return false;
         }
         MessageMenuEntry entry = messageMenuEntries.get(index);
-        PluginsController.getInstance()
-                .dispatchMenuClick(entry.record.pluginId, entry.record.itemId, entry.context);
-        return true;
+        return PluginsController.getInstance()
+                .dispatchMenuClick(entry.record.pluginId, entry.record.itemId, entry.context, longPress);
     }
 
     // ---------- DRAWER_MENU (DrawerMenuView) ----------
@@ -337,6 +341,13 @@ public final class MenuInjector {
                 PluginsController.getInstance()
                         .dispatchMenuClick(record.pluginId, record.itemId, clickContext);
             });
+            if (record.onLongClick != null) {
+                itemView.setOnLongClickListener(v -> {
+                    if (onItemClick != null) onItemClick.run();
+                    return PluginsController.getInstance().dispatchMenuClick(record.pluginId, record.itemId,
+                            new HashMap<>(menuContext), true);
+                });
+            }
             container.addView(itemView);
         }
     }
@@ -453,7 +464,9 @@ public final class MenuInjector {
             }
             int icon = resolveIcon(null, record.icon);
             result.add(new MainMenuHelper.MenuItemInfo(icon, record.text != null ? record.text : record.itemId, () ->
-                    PluginsController.getInstance().dispatchMenuClick(record.pluginId, record.itemId, new HashMap<>(menuContext)), null));
+                    PluginsController.getInstance().dispatchMenuClick(record.pluginId, record.itemId, new HashMap<>(menuContext)),
+                    record.onLongClick == null ? null : () -> PluginsController.getInstance()
+                            .dispatchMenuClick(record.pluginId, record.itemId, new HashMap<>(menuContext), true)));
         }
         return result;
     }

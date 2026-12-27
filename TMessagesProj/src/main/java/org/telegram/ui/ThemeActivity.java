@@ -106,6 +106,9 @@ import org.telegram.ui.Cells.ThemeTypeCell;
 import org.telegram.ui.Cells.ThemesHorizontalListCell;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.BulletinFactory;
+import app.heartgram.settings.ChatAppearance;
+import app.heartgram.settings.MessageBackgroundActivity;
+import app.heartgram.settings.MessagePalette;
 import org.telegram.ui.Components.ColorPicker;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
@@ -226,6 +229,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private int monetSeedRow = -1;
+    private int messageBackgroundsRow = -1;
     public static String monetColorsTitle() {
         return HeartGramLabels.tr("Цвета Monet", "Monet colors");
     }
@@ -771,6 +775,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         bubbleRadiusRow = -1;
         monetStyleRow = -1;
         monetSeedRow = -1;
+        messageBackgroundsRow = -1;
         bubbleRadiusInfoRow = -1;
         chatListHeaderRow = -1;
         chatListRow = -1;
@@ -854,6 +859,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 themeAccentListRow = rowCount++;
             }
             monetStyleRow = rowCount++;
+            messageBackgroundsRow = rowCount++;
             bubbleRadiusInfoRow = rowCount++;
 
             Theme.ThemeInfo themeInfo = Theme.getCurrentTheme();
@@ -873,6 +879,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
             themeListRow2 = rowCount++;
             monetSeedRow = rowCount++;
+            messageBackgroundsRow = rowCount++;
             themeInfoRow = rowCount++;
 
             bubbleRadiusHeaderRow = rowCount++;
@@ -1340,6 +1347,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         listView.setOnItemClickListener((view, position, x, y) -> {
             if (position == monetSeedRow) {
                 showMonetPicker();
+            } else if (position == messageBackgroundsRow) {
+                presentFragment(new MessageBackgroundActivity());
             } else if (position == monetStyleRow) {
                 showMonetStyleOptions(view);
             } else if (position == enableAnimationsRow) {
@@ -2907,13 +2916,22 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         int color = MonetHelper.customSeed();
                         cell.setTextAndValue(monetColorsTitle(), color == 0
                                 ? monetDefaultLabel()
-                                : String.format(Locale.US, "#%06X", color & 0xFFFFFF), false);
+                                : String.format(Locale.US, "#%06X", color & 0xFFFFFF), true);
                     } else if (position == monetStyleRow) {
                         cell.setSubtitle(null);
                         cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon,
                                 Theme.key_windowBackgroundWhiteBlackText);
                         cell.setTextAndValue(getString(R.string.MonetStyleHeader),
-                                getString(monetStyleName()), false);
+                                getString(monetStyleName()), true);
+                    } else if (position == messageBackgroundsRow) {
+                        cell.setSubtitle(null);
+                        cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon,
+                                Theme.key_windowBackgroundWhiteBlackText);
+                        MessagePalette palette = ChatAppearance.get();
+                        String value = palette.bubble(false, Theme.isCurrentThemeMonet()) == null
+                                ? getString(R.string.Default)
+                                : palette.incoming().opacity() + "% · " + palette.outgoing().opacity() + "%";
+                        cell.setTextAndValue(getString(R.string.HGMessageBackgrounds), value, false);
                     } else if (position == backgroundRow) {
                         cell.setSubtitle(null);
                         cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
@@ -3023,7 +3041,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 return TYPE_BUBBLE_RADIUS;
             } else if (position == backgroundRow || position == editThemeRow || position == createNewThemeRow ||
                         position == liteModeRow || position == stickersRow || position == speechRow || position == monetStyleRow
-                        || position == monetSeedRow) {
+                        || position == monetSeedRow || position == messageBackgroundsRow) {
                 return TYPE_TEXT_PREFERENCE;
             } else if (position == swipeGestureRow) {
                 return TYPE_SWIPE_GESTURE;

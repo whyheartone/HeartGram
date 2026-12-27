@@ -1,0 +1,64 @@
+package app.heartgram.settings;
+
+import android.content.SharedPreferences;
+
+import org.telegram.messenger.ApplicationLoader;
+
+import app.heartgram.HeartGramPrefs;
+import app.heartgram.settings.MessagePalette.Bubble;
+
+/** Shared by the renderer, local editor and both backup formats. No preferences lookup per frame. */
+public final class ChatAppearance {
+    private ChatAppearance() {}
+
+    private static volatile MessagePalette current;
+    private static SharedPreferences observed;
+    private static final SharedPreferences.OnSharedPreferenceChangeListener LISTENER = (prefs, key) -> {
+        if (key == null || key.startsWith("bubble_") || key.startsWith("wallpaper_")) {
+            synchronized (ChatAppearance.class) {
+                current = null;
+            }
+        }
+    };
+
+    public static MessagePalette get() {
+        MessagePalette value = current;
+        return value != null ? value : load();
+    }
+
+    private static synchronized MessagePalette load() {
+        if (current != null) return current;
+        if (ApplicationLoader.applicationContext == null) return MessagePalette.DEFAULT;
+        if (observed == null) {
+            observed = HeartGramPrefs.prefs();
+            observed.registerOnSharedPreferenceChangeListener(LISTENER);
+        }
+        SharedPreferences p = observed;
+        return current = new MessagePalette(
+                p.getBoolean("bubble_enabled", false), p.getBoolean("bubble_other_themes", false),
+                read(p, "bubble_in_"), read(p, "bubble_out_"),
+                p.getInt("wallpaper_dim", 0), p.getInt("wallpaper_tint", 0), p.getBoolean("wallpaper_blur", false));
+    }
+
+    private static Bubble read(SharedPreferences p, String prefix) {
+        Bubble base = MessagePalette.DEFAULT_BUBBLE;
+        return new Bubble(p.getInt(prefix + "color", 0), p.getInt(prefix + "opacity", base.opacity()),
+                p.getInt(prefix + "dim", base.dim()));
+    }
+
+    public static synchronized void save(MessagePalette value) {
+        SharedPreferences.Editor e = HeartGramPrefs.prefs().edit();
+        write(e, "bubble_in_", value.incoming());
+        write(e, "bubble_out_", value.outgoing());
+        e.putBoolean("bubble_enabled", value.enabled()).putBoolean("bubble_other_themes", value.otherThemes())
+                .putInt("wallpaper_dim", value.wallpaperDim()).putInt("wallpaper_tint", value.wallpaperTint())
+                .putBoolean("wallpaper_blur", value.wallpaperBlur()).apply();
+        // If the renderer has not started yet, load() will subscribe on first use.
+        if (observed != null) current = value;
+    }
+
+    private static void write(SharedPreferences.Editor editor, String prefix, Bubble value) {
+        editor.putInt(prefix + "color", value.color()).putInt(prefix + "opacity", value.opacity())
+                .putInt(prefix + "dim", value.dim());
+    }
+}

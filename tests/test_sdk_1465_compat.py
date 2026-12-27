@@ -125,6 +125,62 @@ def test_single_hook_filter_descriptors():
     assert json.loads(raw) == {"before": [cond.to_dict()] * 2, "after": [cond.to_dict()] * 2}
 
 
+def test_reference_keywords_priority_and_detach(monkeypatch):
+    import base_plugin as bp
+    plugin = bp.BasePlugin()
+    plugin._exteraless_attach("fixture")
+    calls = []
+    removed = []
+    warnings = []
+    def record(*args):
+        calls.append(args)
+        return "handle"
+    def many(*args):
+        calls.append(args)
+        return '["first","second"]'
+    services = types.SimpleNamespace(hookMethod=record, hookAllMethods=many, hookAllConstructors=many,
+                                     unhook=removed.append)
+    monkeypatch.setattr(bp, "PluginServices", services)
+    monkeypatch.setattr(bp, "PythonBridge", types.SimpleNamespace(notePluginFailure=lambda *args: warnings.append(args)))
+    member, hook = object(), bp.MethodHook()
+    handle = plugin.hook_method(method_or_constructor=member, xposed_hook=hook, priority=None)
+    handles = plugin.hook_all_methods(hook_class=member, method_name="render", xposed_hook=hook, priority=None)
+    constructors = plugin.hook_all_constructors(hook_class=member, xposed_hook=hook, priority=0)
+    assert [args[-2] for args in calls] == [50, 50, 0]
+    assert all(args[0] == "fixture" and args[-3] is hook for args in calls)
+    handle.unhook()
+    handles[0].unhook()
+    constructors.unhook()
+    assert removed == ["handle", "first", "first", "second"]
+    assert warnings == []
+    services.hookMethod = lambda *args: None
+    services.hookAllMethods = lambda *args: "[]"
+    assert plugin.hook_method(member, hook) is None
+    assert not plugin.hook_all_methods(member, "missing", hook)
+    assert warnings == [("fixture", True), ("fixture", True)]
+    with pytest.raises(TypeError):
+        plugin.hook_method(member, hook, xposed_hook=hook)
+
+
+def test_menu_callback_bridge_keeps_tap_and_hold_separate(monkeypatch):
+    import base_plugin as bp
+    plugin = bp.BasePlugin()
+    plugin._exteraless_attach("fixture")
+    sent = []
+    def register(*args):
+        sent.append(args)
+        return "menu"
+    monkeypatch.setattr(bp, "PythonBridge", types.SimpleNamespace(addMenuItem=register))
+    tap, hold = lambda ctx: None, lambda ctx: None
+    assert plugin.add_menu_item(bp.MenuItemData(bp.MenuItemType.MESSAGE_CONTEXT_MENU, "Test", tap)) == "menu"
+    assert sent[-1][2:] == (tap,)
+    item = bp.MenuItemData(bp.MenuItemType.PROFILE_ACTION_MENU, "Profile", tap, on_long_click=hold)
+    assert plugin.add_menu_item(menu_item_data=item) == "menu"
+    assert sent[-1][2:] == (tap, hold)
+    plugin.add_menu_item("DRAWER_MENU", "Drawer", on_click=tap, on_long_click=hold)
+    assert sent[-1][2:] == (tap, hold)
+
+
 def test_stopping_plugin_detaches_queued_callbacks():
     from extera_utils.lifecycle import PluginScope, bind_task
     log = []

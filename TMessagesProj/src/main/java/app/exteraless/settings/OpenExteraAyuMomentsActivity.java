@@ -18,13 +18,11 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.radolyn.ayugram.database.AyuData;
-import com.radolyn.ayugram.messages.AyuMessagesController;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
-import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -871,19 +869,7 @@ public class OpenExteraAyuMomentsActivity extends BaseNekoSettingsActivity {
                 .setTitle(getString(R.string.ClearMessageDatabase))
                 .setMessage(getString(R.string.AreYouSure))
                 .setPositiveButton(getString(R.string.Clear), (dialog, which) -> {
-                    AlertDialog progressDialog = new AlertDialog(context, AlertDialog.ALERT_TYPE_SPINNER);
-                    progressDialog.setCanCancel(false);
-                    progressDialog.show();
-                    Utilities.globalQueue.postRunnable(() -> {
-                        AyuMessagesController.getInstance().clean();
-                        AndroidUtilities.runOnUIThread(() -> {
-                            progressDialog.dismiss();
-                            BulletinFactory.of(this)
-                                    .createSimpleBulletin(R.raw.done, getString(R.string.ClearMessageDatabaseNotification))
-                                    .show();
-                        });
-                        AyuData.loadSizes(this::refreshAyuDataSize);
-                    });
+                    AyuData.clearAll(this, this::refreshAyuDataSize);
                 })
                 .setNegativeButton(getString(R.string.Cancel), (d, w) -> d.dismiss())
                 .makeRed(AlertDialog.BUTTON_POSITIVE)

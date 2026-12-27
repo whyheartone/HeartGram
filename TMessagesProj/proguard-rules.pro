@@ -258,6 +258,8 @@
 # анализатора это мёртвый код. minifyEnabled в релизе вырезал бы его целиком.
 -keep class app.exteraless.plugins.** { *; }
 -keep class app.exteraless.icons.BaseIconPacks { public static int getIcon(int); }
+-keep class org.telegram.ui.Components.RLottieNative { public *; }
+-keep class org.telegram.ui.Components.RLottieNative$FrameSource
 -keep class app.exteraless.settings.utils.** { *; }
 -keep class app.exteraless.utils.text.** { *; }
 -keep class app.exteraless.pillstack.** { *; }

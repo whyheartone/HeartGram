@@ -127,6 +127,7 @@ public final class PluginsBackup {
                 return null;
             }
             List<Entry> entries = new ArrayList<>();
+            java.util.HashSet<String> seen = new java.util.HashSet<>();
             for (int i = 0; i < list.length(); i++) {
                 JSONObject item = list.optJSONObject(i);
                 if (item == null) {
@@ -135,7 +136,8 @@ public final class PluginsBackup {
                 String id = item.optString("id");
                 String file = item.optString("file");
                 String ext = extensionOf(file);
-                if (id.isEmpty() || ext == null || !file.equals("plugins/" + id + ext) || zip.getEntry(file) == null) {
+                if (!id.matches("[A-Za-z][A-Za-z0-9_-]{1,31}") || ext == null
+                        || !file.equals("plugins/" + id + ext) || zip.getEntry(file) == null || !seen.add(id)) {
                     continue;
                 }
                 JSONObject settings = item.optJSONObject("settings");
@@ -162,7 +164,7 @@ public final class PluginsBackup {
                     if (zipEntry == null) {
                         continue;
                     }
-                    File target = new File(dir, "import_" + i + extensionOf(entry.file));
+                    File target = File.createTempFile("hg-import-", extensionOf(entry.file), dir);
                     try (InputStream in = zip.getInputStream(zipEntry); OutputStream out = new FileOutputStream(target)) {
                         copy(in, out, MAX_ENTRY_SIZE);
                     } catch (Exception e) {
@@ -185,10 +187,7 @@ public final class PluginsBackup {
             for (int i = 0; i < ready.size(); i++) {
                 Entry entry = ready.get(i);
                 File file = files.get(i);
-                if (entry.settings != null) {
-                    controller.replacePluginSettings(entry.id, entry.settings);
-                }
-                controller.installPlugin(file, entry.enabled, false, (ok, error, plugin) -> {
+                controller.restorePlugin(file, entry, (ok, error, plugin) -> {
                     file.delete();
                     if (ok) {
                         counters[0]++;

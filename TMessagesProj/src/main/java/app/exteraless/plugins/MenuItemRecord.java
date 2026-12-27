@@ -35,10 +35,17 @@ public class MenuItemRecord {
     public final int priority;
     /** Python-колбэк on_click(context_map). */
     public final transient PyObject onClick;
+    public final transient PyObject onLongClick;
 
     public MenuItemRecord(String pluginId, String itemId, MenuType menuType, String text,
                           String subtext, String icon, String condition, int priority,
                           PyObject onClick) {
+        this(pluginId, itemId, menuType, text, subtext, icon, condition, priority, onClick, null);
+    }
+
+    public MenuItemRecord(String pluginId, String itemId, MenuType menuType, String text,
+                          String subtext, String icon, String condition, int priority,
+                          PyObject onClick, PyObject onLongClick) {
         this.pluginId = pluginId;
         this.itemId = itemId;
         this.menuType = menuType;
@@ -48,5 +55,6 @@ public class MenuItemRecord {
         this.condition = condition;
         this.priority = priority;
         this.onClick = onClick;
+        this.onLongClick = onLongClick;
     }
 }

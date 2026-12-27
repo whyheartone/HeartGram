@@ -20,6 +20,7 @@ import android.util.Base64;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.backup.PreferencesUtils;
 import com.exteragram.messenger.utils.network.ExteraHttpClient;
 
@@ -30,6 +31,7 @@ import org.telegram.messenger.DispatchQueue;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -88,7 +90,8 @@ public class SubscriptionsManager {
             var urls = new LinkedHashSet<String>();
             long now = System.currentTimeMillis();
             for (var metadata : getSubscriptions()) {
-                if (now >= metadata.expires || !getFileForUrl(metadata.url).exists()) {
+                long size = getFileForUrl(metadata.url).length();
+                if (now >= metadata.expires || size == 0 || size > MAX_LIST_BYTES) {
                     urls.add(metadata.url);
                 }
             }
@@ -100,7 +103,8 @@ public class SubscriptionsManager {
                 }
             }
             for (var url : urls) {
-                if (fetchSubscription(url, 0)) changed = true;
+                if (!ExteraConfig.getEnableAdBlock()) break;
+                if (fetchSubscription(url, 0) == Update.CHANGED) changed = true;
             }
             if (changed && onChanged != null) {
                 onChanged.run();
@@ -138,9 +142,14 @@ public class SubscriptionsManager {
     }
 
     private boolean writeFilterFile(File file, String content) {
+        return writeFilterFile(file, content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static boolean writeFilterFile(File file, byte[] bytes) {
+        if (bytes.length == 0 || bytes.length > MAX_LIST_BYTES) return false;
         var tempFile = new File(file.getPath() + ".tmp");
         try (var fos = new FileOutputStream(tempFile)) {
-            fos.write(content.getBytes(StandardCharsets.UTF_8));
+            fos.write(bytes);
         } catch (IOException e) {
             tempFile.delete();
             return false;
@@ -150,6 +159,23 @@ public class SubscriptionsManager {
             return false;
         }
         return true;
+    }
+
+    private static boolean sameContent(File file, byte[] expected) {
+        if (!file.isFile() || file.length() != expected.length) return false;
+        try (FileInputStream in = new FileInputStream(file)) {
+            byte[] buf = new byte[16384];
+            int pos = 0, n;
+            while ((n = in.read(buf)) != -1) {
+                if (n > expected.length - pos) return false;
+                for (int i = 0; i < n; i++) {
+                    if (buf[i] != expected[pos++]) return false;
+                }
+            }
+            return pos == expected.length;
+        } catch (IOException ignored) {
+            return false;
+        }
     }
 
     public boolean hasFilters() {
@@ -201,24 +227,26 @@ public class SubscriptionsManager {
         return paths;
     }
 
-    private boolean fetchSubscription(String url, int redirects) {
+    private enum Update { FAILED, SAME, CHANGED }
+
+    private Update fetchSubscription(String url, int redirects) {
         try {
             var request = new Request.Builder().url(url).header("User-Agent", USER_AGENT).build();
-            if (!request.url().isHttps()) return false;
+            if (!request.url().isHttps()) return Update.FAILED;
             try (var response = client.newCall(request).execute()) {
                 if (!response.isSuccessful()) {
-                    return false;
+                    return Update.FAILED;
                 }
 
                 // Also cap transparently decompressed and chunked responses. Keep the
                 // previous list if a captive portal or a CDN error page answered.
                 var body = response.body();
                 if (body == null || body.contentLength() > MAX_LIST_BYTES
-                        || body.source().request(MAX_LIST_BYTES + 1L)) return false;
+                        || body.source().request(MAX_LIST_BYTES + 1L)) return Update.FAILED;
                 var content = body.string();
                 int start = 0;
                 while (start < content.length() && Character.isWhitespace(content.charAt(start))) start++;
-                if (start == content.length() || content.charAt(start) == '<' || content.indexOf('\0') >= 0) return false;
+                if (start == content.length() || content.charAt(start) == '<' || content.indexOf('\0') >= 0) return Update.FAILED;
 
                 var redirectUrl = extractRedirect(content);
                 if (redirectUrl != null) {
@@ -226,31 +254,33 @@ public class SubscriptionsManager {
                     if (redirects >= MAX_REDIRECTS || target == null || !target.isHttps()
                             || !target.host().equals(request.url().host()) || target.port() != request.url().port()
                             || !target.username().isEmpty() || !target.password().isEmpty()
-                            || !fetchSubscription(target.toString(), redirects + 1)) {
-                        return false;
+                            || fetchSubscription(target.toString(), redirects + 1) == Update.FAILED) {
+                        return Update.FAILED;
                     }
                     unsubscribe(url);
                     synchronized (lock) {
                         prefs.edit().putString(KEY_REDIRECT + url, redirectUrl).apply();
                     }
-                    return true;
+                    return Update.CHANGED;
                 }
 
                 var metadata = parseMetadata(url, content);
 
-                if (metadata.rulesCount == 0 || !writeFilterFile(getFileForUrl(url), content)) {
-                    return false;
-                }
+                if (metadata.rulesCount == 0) return Update.FAILED;
+                File file = getFileForUrl(url);
+                byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+                boolean same = prefs.contains(KEY_METADATA + url) && sameContent(file, bytes);
+                if (!same && !writeFilterFile(file, bytes)) return Update.FAILED;
 
                 synchronized (lock) {
                     var editor = prefs.edit();
                     editor.putString(KEY_METADATA + url, metadata.toJson().toString());
                     editor.apply();
                 }
-                return true;
+                return same ? Update.SAME : Update.CHANGED;
             }
         } catch (Exception e) {
-            return false;
+            return Update.FAILED;
         }
     }
 
