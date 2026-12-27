@@ -5,6 +5,7 @@ import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 import static org.telegram.messenger.Utilities.clamp;
 
+import app.heartgram.Haptics;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
@@ -456,9 +457,9 @@ public class ProfileStoriesView extends View implements NotificationCenter.Notif
         if (SharedConfig.getDevicePerformanceClass() <= SharedConfig.PERFORMANCE_CLASS_LOW) {
             return;
         }
-        AndroidUtilities.vibrateCursor(this);
+        Haptics.cursor(this, Haptics.Action.STORY);
         AndroidUtilities.runOnUIThread(() -> {
-            AndroidUtilities.vibrateCursor(this);
+            Haptics.cursor(this, Haptics.Action.STORY);
         }, 180);
     }
 

@@ -1,5 +1,6 @@
 package org.telegram.ui.Components.Crop;
 
+import app.heartgram.Haptics;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -195,10 +196,10 @@ public class CropRotationWheel extends FrameLayout {
                     if (Math.abs(newAngle - MAX_ANGLE) < 0.001f && Math.abs(this.rotation - MAX_ANGLE) >= 0.001f ||
                         Math.abs(newAngle - -MAX_ANGLE) < 0.001f && Math.abs(this.rotation - -MAX_ANGLE) >= 0.001f) {
                         try {
-                            if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                            if (!NekoConfig.disableVibration.Bool()) Haptics.replace(this, Haptics.Action.EDITOR, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                         } catch (Exception ignored) {}
                     } else if (Math.floor(this.rotation / 2.5f) != Math.floor(newAngle / 2.5f)) {
-                        AndroidUtilities.vibrateCursor(this);
+                        Haptics.cursor(this, Haptics.Action.EDITOR);
                     }
                 } catch (Exception ignore) {}
             }

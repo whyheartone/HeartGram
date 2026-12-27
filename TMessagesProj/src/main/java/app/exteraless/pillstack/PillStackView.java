@@ -1,5 +1,6 @@
 package app.exteraless.pillstack;
 
+import app.heartgram.Haptics;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -46,7 +47,7 @@ public class PillStackView extends FrameLayout {
         }
         longClickPerformed = pills.get(currentIndex).onPillLongClicked();
         if (longClickPerformed) {
-            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            Haptics.replace(this, Haptics.Action.TAB, android.view.HapticFeedbackConstants.LONG_PRESS);
         }
     };
 

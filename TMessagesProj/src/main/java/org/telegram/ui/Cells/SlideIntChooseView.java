@@ -4,6 +4,7 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.formatString;
 import static org.telegram.messenger.LocaleController.getString;
 
+import app.heartgram.Haptics;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -117,7 +118,7 @@ public class SlideIntChooseView extends FrameLayout implements Theme.Colorable {
                 }
                 if (value != newValue) {
                     if (getStep(value) != getStep(newValue)) {
-                        AndroidUtilities.vibrateCursor(seekBarView);
+                        Haptics.cursor(seekBarView, Haptics.Action.SLIDER);
                     }
                     value = newValue;
                     updateTexts(value, true);

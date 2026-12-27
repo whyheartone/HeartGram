@@ -18,6 +18,8 @@ public final class PortablePreferences {
     // Match exact keys, never prefixes: e.g. a folder-preview toggle is portable,
     // a per-folder record holding a user or filter ID is not.
     private static final Set<String> BOOLEANS = Set.of(
+            "haptic_enabled", "haptic_group_navigation", "haptic_group_chat",
+            "haptic_group_media", "haptic_group_player", "haptic_group_controls",
             "bubble_enabled", "bubble_other_themes", "wallpaper_blur",
             "drawer_wallpaper", "player_sleep_timer_enabled", "voice_timestamp_bookmarks_enabled",
             "hg4_chat_search_smart", "folder_rich_previews", "monet_panels", "monet_bubbles",
@@ -35,6 +37,18 @@ public final class PortablePreferences {
     );
 
     private static final Map<String, Range> INTEGERS = Map.ofEntries(
+            integer("haptic_profile", 1, 3), integer("haptic_power", 0, 3), integer("haptic_density", 1, 3),
+            integer("haptic_tab", 0, 4), integer("haptic_folder", 0, 4), integer("haptic_open", 0, 4),
+            integer("haptic_back", 0, 4), integer("haptic_list", 0, 4), integer("haptic_context", 0, 4),
+            integer("haptic_menu_item", 0, 4), integer("haptic_menu", 0, 4), integer("haptic_reaction", 0, 4),
+            integer("haptic_reply", 0, 4), integer("haptic_select", 0, 4), integer("haptic_send", 0, 4),
+            integer("haptic_record", 0, 4), integer("haptic_emoji", 0, 4), integer("haptic_text", 0, 4),
+            integer("haptic_gallery", 0, 4), integer("haptic_viewer", 0, 4), integer("haptic_camera", 0, 4),
+            integer("haptic_editor", 0, 4), integer("haptic_story", 0, 4), integer("haptic_call", 0, 4),
+            integer("haptic_play", 0, 4), integer("haptic_skip", 0, 4), integer("haptic_seek", 0, 4),
+            integer("haptic_options", 0, 4), integer("haptic_switch", 0, 4), integer("haptic_slider", 0, 4),
+            integer("haptic_picker", 0, 4), integer("haptic_drag", 0, 4), integer("haptic_dialog", 0, 4),
+            integer("haptic_key", 0, 4), integer("haptic_error", 0, 4), integer("haptic_web", 0, 4),
             integer("bubble_in_color", -16777216, 0), integer("bubble_out_color", -16777216, 0),
             integer("bubble_in_opacity", 20, 100), integer("bubble_out_opacity", 20, 100),
             integer("bubble_in_dim", 0, 100), integer("bubble_out_dim", 0, 100),

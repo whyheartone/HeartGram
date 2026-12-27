@@ -10,6 +10,8 @@ package org.telegram.ui.ActionBar;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import app.heartgram.Haptics;
+
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
@@ -1700,7 +1702,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     containerView.addView(cell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.LEFT | Gravity.TOP, 0, topOffset, 0, 0));
                     topOffset += 48;
                     cell.setTag(a);
-                    cell.setOnClickListener(v -> dismissWithButtonClick((Integer) v.getTag()));
+                    cell.setOnClickListener(v -> {
+                        Haptics.tap(v, Haptics.Action.MENU_ITEM);
+                        dismissWithButtonClick((Integer) v.getTag());
+                    });
                     itemViews.add(cell);
                 }
             }

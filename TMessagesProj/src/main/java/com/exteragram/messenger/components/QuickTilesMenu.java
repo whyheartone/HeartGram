@@ -16,6 +16,7 @@ package com.exteragram.messenger.components;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import app.heartgram.Haptics;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -232,7 +233,7 @@ public abstract class QuickTilesMenu extends FrameLayout implements Choreographe
 
     private static void haptic(View view, int primitive, float scale, int fallback) {
         if (!SliderHapticsHelper.vibratePrimitive(primitive, scale)) {
-            view.performHapticFeedback(VibratorUtils.getType(fallback), HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+            Haptics.replace(view, Haptics.Action.MENU_ITEM, VibratorUtils.getType(fallback), HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
         }
     }
 

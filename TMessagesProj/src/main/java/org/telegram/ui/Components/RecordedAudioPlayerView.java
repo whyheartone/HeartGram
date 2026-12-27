@@ -6,6 +6,7 @@ import static org.telegram.messenger.AndroidUtilities.lerp;
 import static org.telegram.messenger.Utilities.clamp;
 import static org.telegram.messenger.Utilities.clamp01;
 
+import app.heartgram.Haptics;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -1202,7 +1203,7 @@ public class RecordedAudioPlayerView extends View {
                 setPlaying(false);
                 if (newStyleDelegate != null) newStyleDelegate.onTrimmingChanged(true);
                 try {
-                    performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP, android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                    Haptics.replace(this, Haptics.Action.SEEK, android.view.HapticFeedbackConstants.KEYBOARD_TAP, android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                 } catch (Exception ignore) {}
             } else {
                 playPressed = true;

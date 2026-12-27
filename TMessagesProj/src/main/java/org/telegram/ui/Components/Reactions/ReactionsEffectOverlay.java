@@ -1,5 +1,6 @@
 package org.telegram.ui.Components.Reactions;
 
+import app.heartgram.Haptics;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.annotation.SuppressLint;
@@ -479,7 +480,7 @@ public class ReactionsEffectOverlay {
                                 if (!isFinished) {
                                     isFinished = true;
                                     try {
-                                        if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                                        if (!NekoConfig.disableVibration.Bool()) Haptics.replace(this, Haptics.Action.REACTION, HapticFeedbackConstants.LONG_PRESS);
                                     } catch (Exception ignored) {}
 
                                     ViewGroup viewGroup = (ViewGroup) getParent();
@@ -830,7 +831,7 @@ public class ReactionsEffectOverlay {
             currentOverlay.startTime = System.currentTimeMillis();
             if (currentOverlay.animationType == LONG_ANIMATION && System.currentTimeMillis() - lastHapticTime > 200) {
                 lastHapticTime = System.currentTimeMillis();
-                if (!NekoConfig.disableVibration.Bool()) currentOverlay.cell.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                if (!NekoConfig.disableVibration.Bool()) Haptics.replace(currentOverlay.cell, Haptics.Action.REACTION, HapticFeedbackConstants.KEYBOARD_TAP);
             }
         } else {
             startShortAnimation();
@@ -851,7 +852,7 @@ public class ReactionsEffectOverlay {
             if (currentShortOverlay.animationType == SHORT_ANIMATION && System.currentTimeMillis() - lastHapticTime > 200) {
                 lastHapticTime = System.currentTimeMillis();
                 if (currentShortOverlay.cell != null) {
-                    if (!NekoConfig.disableVibration.Bool()) currentShortOverlay.cell.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    if (!NekoConfig.disableVibration.Bool()) Haptics.replace(currentShortOverlay.cell, Haptics.Action.REACTION, HapticFeedbackConstants.KEYBOARD_TAP);
                 }
             }
         }

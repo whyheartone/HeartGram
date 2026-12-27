@@ -18,6 +18,8 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 
+import app.heartgram.Haptics;
+
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -313,6 +315,8 @@ public class WavySeekBar extends View {
     }
 
     @SuppressLint("ClickableViewAccessibility")
+    private final Haptics.Drag seekFeedback = new Haptics.Drag(Haptics.Action.SEEK);
+
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (loading || !isEnabled()) {
@@ -327,6 +331,7 @@ public class WavySeekBar extends View {
                 movedWhileDragging = false;
                 dragging = true;
                 dragProgress = progressAt(event.getX());
+                seekFeedback.start(dragProgress, 0);
                 cancelJump();
                 getParent().requestDisallowInterceptTouchEvent(true);
                 animateDragState();
@@ -344,6 +349,7 @@ public class WavySeekBar extends View {
                     movedWhileDragging = true;
                 }
                 dragProgress = progressAt(event.getX());
+                if (movedWhileDragging) seekFeedback.move(this, dragProgress);
                 invalidate();
                 return true;
             case MotionEvent.ACTION_UP:
@@ -351,9 +357,11 @@ public class WavySeekBar extends View {
                     return false;
                 }
                 dragProgress = progressAt(event.getX());
+                seekFeedback.end(this, dragProgress);
                 finishDrag(true);
                 return true;
             case MotionEvent.ACTION_CANCEL:
+                seekFeedback.cancel();
                 if (dragging) {
                     finishDrag(movedWhileDragging);
                 }

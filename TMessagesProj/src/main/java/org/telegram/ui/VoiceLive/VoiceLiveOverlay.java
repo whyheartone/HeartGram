@@ -22,6 +22,7 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 
+import app.heartgram.Haptics;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -922,7 +923,7 @@ public class VoiceLiveOverlay extends View {
         pressed = -1;
         follow = false;
         flingV = 0;
-        try { performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); } catch (Throwable ignore) {}
+        try { Haptics.replace(this, Haptics.Action.CALL, HapticFeedbackConstants.KEYBOARD_TAP); } catch (Throwable ignore) {}
         invalidate();
         return (long) (FLY_MS * .74f);
     }
@@ -1716,7 +1717,7 @@ public class VoiceLiveOverlay extends View {
                 pressed = -1;
                 if (p >= 0 && hitAny(x, y) == p) {
                     try {
-                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                        Haptics.replace(this, Haptics.Action.CALL, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                     } catch (Exception ignore) {}
                     // after this frame: the press is seen to release before the layer leaves
                     post(() -> {

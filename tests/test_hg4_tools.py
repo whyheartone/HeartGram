@@ -23,7 +23,8 @@ def test_tools_match_portable_schema_and_search():
     schema = PREFS.read_text().split("// Current and legacy")[0]
     assert len(keys) == len(rows) == 17
     switches = {"storyPrivacyAlways", "message_menu_elevated", "drawer_wallpaper",
-                "bubble_enabled", "bubble_other_themes", "wallpaper_blur"}
+                "bubble_enabled", "bubble_other_themes", "wallpaper_blur", "haptic_enabled",
+                "haptic_group_navigation", "haptic_group_chat", "haptic_group_media", "haptic_group_player", "haptic_group_controls"}
     assert keys | switches == set(re.findall(r'"(\w+)"', schema.split('BOOLEANS = Set.of(')[1]))
     for direction in ("in", "out"):
         for suffix, bounds in {"opacity": (20, 100), "dim": (0, 100), "color": (-16777216, 0)}.items():
@@ -270,6 +271,10 @@ def test_runtime_rows_routes_and_round_trip(tmp_path):
               open("HeartGramSettings/chats",key,"InlineResultsActivity",key);
             for(String key:List.of("inlineNumberFormat","inlineTargetCurrency","inlineUnitConversion","inlineTimeZones"))
               open("HeartGramSettings/inlineResults",key,"InlineResultsActivity",key);
+            String haptics=linkPathFor("haptics");
+            assert haptics.equals("HeartGramSettings/haptics")&&isDeepLink(haptics);
+            for(String key:List.of("expressiveHaptics","hapticProfile","haptic_seek","haptic_reply"))
+              open(haptics,key,"HapticsActivity",key);
             String menu=linkPathFor("messageMenu");
             assert menu.equals("HeartGramSettings/messageMenu")&&isDeepLink(menu);
             String menuScreen="MessageMenuSettingsActivity";

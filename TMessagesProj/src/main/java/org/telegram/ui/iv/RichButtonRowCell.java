@@ -2,6 +2,7 @@ package org.telegram.ui.iv;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import app.heartgram.Haptics;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.PorterDuff;
@@ -304,7 +305,7 @@ public class RichButtonRowCell extends RichBlockCell implements Theme.Colorable 
                 longPressed = true;
                 button.setPressed(false);
                 try {
-                    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    Haptics.replace(this, Haptics.Action.MENU_ITEM, HapticFeedbackConstants.LONG_PRESS);
                 } catch (Exception ignore) {}
                 delegate.onEditButton(currentRow, index, this);
             };

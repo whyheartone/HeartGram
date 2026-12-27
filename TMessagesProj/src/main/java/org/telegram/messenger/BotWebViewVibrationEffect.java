@@ -1,5 +1,7 @@
 package org.telegram.messenger;
 
+import app.heartgram.Haptics;
+
 import android.os.Build;
 import android.os.VibrationEffect;
 
@@ -45,6 +47,19 @@ public enum BotWebViewVibrationEffect {
 
     public void vibrate() {
         if (NekoConfig.disableVibration.Bool()) return;
+        if (Haptics.enabled()) {
+            Haptics.Action action = switch (this) {
+                case APP_ERROR, NOTIFICATION_ERROR, NOTIFICATION_WARNING -> Haptics.Action.ERROR;
+                case NOTIFICATION_SUCCESS -> Haptics.Action.DIALOG;
+                case SELECTION_CHANGE -> Haptics.Action.PICKER;
+                default -> Haptics.Action.CONTEXT;
+            };
+            AndroidUtilities.runOnUIThread(() -> {
+                var fragment = org.telegram.ui.LaunchActivity.getSafeLastFragment();
+                if (fragment != null) Haptics.tap(fragment.getFragmentView(), action);
+            });
+            return;
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             AndroidUtilities.getVibrator().vibrate(getVibrationEffectForOreo());
         } else {

@@ -18,6 +18,8 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.LocaleController.getString;
 
+import app.heartgram.Haptics;
+
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -116,7 +118,7 @@ public class PlayerControlsView extends View {
     private final Runnable holdRunnable = () -> {
         if (pressed == BUTTON_PREV || pressed == BUTTON_NEXT) {
             holding = true;
-            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            Haptics.replace(this, Haptics.Action.SKIP, HapticFeedbackConstants.LONG_PRESS);
             if (delegate != null) {
                 delegate.onHold(pressed == BUTTON_PREV ? -1 : 1, true);
             }
@@ -436,6 +438,7 @@ public class PlayerControlsView extends View {
         if (delegate == null) {
             return;
         }
+        Haptics.tap(this, button == BUTTON_PLAY ? Haptics.Action.PLAY : Haptics.Action.SKIP);
         if (button == BUTTON_PREV) {
             playSkipAnimation(false);
             delegate.onPrevious();

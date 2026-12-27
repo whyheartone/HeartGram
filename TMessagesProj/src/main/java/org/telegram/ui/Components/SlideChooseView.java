@@ -1,5 +1,6 @@
 package org.telegram.ui.Components;
 
+import app.heartgram.Haptics;
 import android.content.Context;
 import android.os.Build;
 import android.graphics.Canvas;
@@ -208,7 +209,7 @@ public class SlideChooseView extends View {
 
     private void setOption(int index) {
         if (selectedIndex != index) {
-            AndroidUtilities.vibrateCursor(this);
+            Haptics.cursor(this, Haptics.Action.SLIDER);
         }
         selectedIndex = index;
         if (callback != null) {

@@ -3,6 +3,7 @@ package org.telegram.ui.Stories.recorder;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.getBitmapFromSurface;
 
+import app.heartgram.Haptics;
 import android.app.Activity;
 import android.content.ContentUris;
 import android.content.Context;
@@ -1676,7 +1677,7 @@ public class PreviewView extends FrameLayout {
                         allowRotation = Math.round(angle / 90f) * 90f - angle > 20f;
                     }
                     if (!snappedRotation) {
-                        AndroidUtilities.vibrateCursor(this);
+                        Haptics.cursor(this, Haptics.Action.EDITOR);
                         snappedRotation = true;
                     }
                 }
@@ -1696,7 +1697,7 @@ public class PreviewView extends FrameLayout {
                 if (Math.abs(rotDiff) < 3.5f) {
                     finalMatrix.postRotate(rotDiff, cx, cy);
                     if (!snappedRotation) {
-                        AndroidUtilities.vibrateCursor(this);
+                        Haptics.cursor(this, Haptics.Action.EDITOR);
                         snappedRotation = true;
                     }
                 } else {

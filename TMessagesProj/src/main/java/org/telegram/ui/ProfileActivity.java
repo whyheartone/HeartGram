@@ -8,6 +8,7 @@
 
 package org.telegram.ui;
 
+import app.heartgram.Haptics;
 import com.exteragram.messenger.export.ui.ExportActivity;
 import com.exteragram.messenger.export.ui.ExportUiHelper;
 import com.exteragram.messenger.utils.ui.GlassUiHelper;
@@ -9837,7 +9838,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         avatarsViewPager.setVisibility(View.VISIBLE);
 
                         try {
-                            if (!NekoConfig.disableVibration.Bool()) avatarContainer.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                            if (!NekoConfig.disableVibration.Bool()) Haptics.replace(avatarContainer, Haptics.Action.DRAG, HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                         } catch (Exception ignore) {
                         }
                     }
@@ -9920,7 +9921,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         expandAnimator.start();
                         ignoreScrollOnFullExpand = false;
                         try {
-                            if (!NekoConfig.disableVibration.Bool()) avatarContainer.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                            if (!NekoConfig.disableVibration.Bool()) Haptics.replace(avatarContainer, Haptics.Action.DRAG, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                         } catch (Exception ignore) {
                         }
                     }
@@ -17018,7 +17019,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         options.show();
-        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        Haptics.replace(view, Haptics.Action.CONTEXT, HapticFeedbackConstants.LONG_PRESS);
         return true;
     }
 

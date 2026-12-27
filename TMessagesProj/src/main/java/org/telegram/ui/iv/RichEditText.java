@@ -1,5 +1,6 @@
 package org.telegram.ui.iv;
 
+import app.heartgram.Haptics;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -492,7 +493,7 @@ public class RichEditText extends EditTextCaption implements Theme.Colorable {
         inlineButtonLongPressed = true;
         pressedInlineButton.setPressed(false);
         try {
-            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            Haptics.replace(this, Haptics.Action.TEXT, android.view.HapticFeedbackConstants.LONG_PRESS);
         } catch (Exception ignore) {}
         inlineButtonClickListener.onInlineButtonClick(this, pressedInlineButton, true);
     };

@@ -13,6 +13,8 @@ import static org.telegram.messenger.AndroidUtilities.lerp;
 import static org.telegram.messenger.LocaleController.formatString;
 import static org.telegram.messenger.LocaleController.getString;
 
+import app.heartgram.Haptics;
+
 import android.Manifest;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
@@ -651,6 +653,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 return super.onTouch(ev);
             }
         };
+        seekBarView.setFeedbackAction(Haptics.Action.SEEK);
         seekBarView.setLineWidth(4);
         seekBarView.setSliderStyleOverride(SeekBarView.SLIDER_STYLE_DEFAULT);
         seekBarView.setDelegate(new SeekBarView.SeekBarViewDelegate() {
@@ -1030,6 +1033,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                         AndroidUtilities.cancelRunOnUIThread(pressedRunnable);
                         AndroidUtilities.cancelRunOnUIThread(backSeek);
                         if (rewindingState == 0 && event.getAction() == MotionEvent.ACTION_UP && (System.currentTimeMillis() - startTime < 300)) {
+                            Haptics.tap(this, Haptics.Action.SKIP);
                             MediaController.getInstance().playPreviousMessage();
                             prevButton.setProgress(0f);
                             prevButton.playAnimation();
@@ -1076,6 +1080,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             if (MediaController.getInstance().isDownloadingCurrentMessage()) {
                 return;
             }
+            Haptics.tap(v, Haptics.Action.PLAY);
             if (MediaController.getInstance().isMessagePaused()) {
                 MediaController.getInstance().playMessage(MediaController.getInstance().getPlayingMessageObject());
             } else {
@@ -1147,6 +1152,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                     case MotionEvent.ACTION_CANCEL:
                     case MotionEvent.ACTION_UP:
                         if (!pressed && event.getAction() == MotionEvent.ACTION_UP && isPressed()) {
+                            Haptics.tap(this, Haptics.Action.SKIP);
                             MediaController.getInstance().playNextMessage();
                             nextButton.setProgress(0f);
                             nextButton.playAnimation();

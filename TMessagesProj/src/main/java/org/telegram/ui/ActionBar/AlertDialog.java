@@ -10,6 +10,8 @@ package org.telegram.ui.ActionBar;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import app.heartgram.Haptics;
+
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
@@ -1103,6 +1105,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 scrollContainer.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50));
                 cell.setOnClickListener(v -> {
                     if (onClickListener != null) {
+                        Haptics.tap(v, Haptics.Action.MENU_ITEM);
                         onClickListener.onClick(AlertDialog.this, (Integer) v.getTag());
                     }
                     dismiss();
@@ -1326,6 +1329,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 }
                 textView.setOnClickListener(v -> {
                     if (textView.isLoading()) return;
+                    Haptics.tap(v, Haptics.Action.DIALOG);
                     if (positiveButtonListener != null) {
                         positiveButtonListener.onClick(AlertDialog.this, Dialog.BUTTON_POSITIVE);
                     }

@@ -14,6 +14,8 @@ import static org.telegram.messenger.AndroidUtilities.find;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 import static org.telegram.messenger.LocaleController.getString;
 
+import app.heartgram.Haptics;
+
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
@@ -463,6 +465,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         addView(backButtonImageView, LayoutHelper.createFrame(54, 54, Gravity.LEFT | Gravity.TOP));
 
         backButtonImageView.setOnClickListener(v -> {
+            Haptics.tap(v, Haptics.Action.BACK);
             if (!actionModeVisible && isSearchFieldVisible) {
                 closeSearchField();
                 return;

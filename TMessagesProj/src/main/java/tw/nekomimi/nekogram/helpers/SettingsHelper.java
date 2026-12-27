@@ -33,6 +33,7 @@ import app.exteraless.plugins.ui.PluginsActivity;
 import app.exteraless.plugins.ui.PluginsInfoActivity;
 import app.heartgram.settings.HeartGramOption;
 import app.heartgram.settings.MessageMenuSettingsActivity;
+import app.heartgram.settings.HapticsActivity;
 import app.exteraless.settings.InlineResultsActivity;
 import tw.nekomimi.nekogram.settings.GhostModeActivity;
 import app.exteraless.settings.OpenExteraAppNavigationActivity;
@@ -159,7 +160,7 @@ public class SettingsHelper {
 
     private static final Set<String> EXTERALESS_SCREENS = new HashSet<>(Arrays.asList(
             "settings", "general", "appearance", "md3", "chats", "chatstyle", "tools", "ghost", "plugins", "pillstack", "other",
-            "ayumoments", "navigation", "menus", "messageMenu", "inlineResults", "media", "hiding", "bypass"));
+            "ayumoments", "navigation", "menus", "messageMenu", "haptics", "inlineResults", "media", "hiding", "bypass"));
 
     public static boolean isDeepLink(String path) {
         if (path == null) {
@@ -201,6 +202,8 @@ public class SettingsHelper {
             case "inlineResults":
             case "exteraless_inlineResults":
                 return HOST_EXTERALESS + "/inlineResults";
+            case "haptics":
+                return HOST_EXTERALESS + "/haptics";
             case "messageMenu":
                 return HOST_EXTERALESS + "/messageMenu";
             case "exteraless_media":
@@ -329,6 +332,9 @@ public class SettingsHelper {
                     break;
                 case "inlineResults":
                     fragment = new InlineResultsActivity();
+                    break;
+                case "haptics":
+                    fragment = neko_fragment = new HapticsActivity();
                     break;
                 case "messageMenu":
                     fragment = neko_fragment = new MessageMenuSettingsActivity();
@@ -492,6 +498,8 @@ public class SettingsHelper {
     }
 
     private static String rowTitle(BaseNekoSettingsActivity fragment, String key) {
+        if (fragment instanceof HapticsActivity) return HapticsActivity.rowTitle(key);
+        if ("haptics".equals(key)) return HapticsActivity.title();
         if (fragment instanceof MessageMenuSettingsActivity) return MessageMenuSettingsActivity.rowTitle(key);
         if ("inlineMathSettings".equals(key)) return getString(R.string.OEInlineTitle);
         if ("messageMenu".equals(key)) return MessageMenuSettingsActivity.title();
@@ -564,6 +572,7 @@ public class SettingsHelper {
         exteralessFragments.add(new OpenExteraChatsActivity());
         exteralessFragments.add(new OpenExteraChatsActivity(OpenExteraChatsActivity.SCREEN_MENUS));
         exteralessFragments.add(new MessageMenuSettingsActivity());
+        exteralessFragments.add(new HapticsActivity());
         exteralessFragments.add(new OpenExteraChatsActivity(OpenExteraChatsActivity.SCREEN_MEDIA));
         exteralessFragments.add(new OpenExteraChatsActivity(OpenExteraChatsActivity.SCREEN_HIDING));
         exteralessFragments.add(new OpenExteraOtherActivity());
@@ -620,6 +629,8 @@ public class SettingsHelper {
         items.add(new SettingsSearchResult(29423, getString(R.string.HGChatWallpaperEffects), e_title,
                 getString(R.string.ChatSettings), R.drawable.msg_background,
                 () -> callback.presentFragment(MessageBackgroundActivity.wallpaper())));
+        items.add(new SettingsSearchResult(29424, app.heartgram.HeartGramLabels.tr("Вибрация в плеере", "Player vibration"), e_title,
+                HapticsActivity.title(), R.drawable.msg_media, () -> callback.presentFragment(new HapticsActivity())));
         items.add(new SettingsSearchResult(29000, getString(R.string.OEAppearanceUseSystemEmoji), e_title,
                 getString(R.string.EmojiSets), R.drawable.msg_emoji_smiles, () -> {
                     NekoEmojiSettingsActivity emoji = new NekoEmojiSettingsActivity();

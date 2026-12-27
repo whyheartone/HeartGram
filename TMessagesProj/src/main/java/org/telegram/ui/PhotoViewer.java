@@ -8,6 +8,7 @@
 
 package org.telegram.ui;
 
+import app.heartgram.Haptics;
 import com.exteragram.messenger.icons.SvgDocumentPreview;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -1489,7 +1490,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         bottomSheet.scrollNavBar = true;
         bottomSheet.show();
         try {
-            if (!NekoConfig.disableVibration.Bool()) containerView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            if (!NekoConfig.disableVibration.Bool()) Haptics.replace(containerView, Haptics.Action.VIEWER, HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
         } catch (Exception ignore) {}
         bottomSheet.setItemColor(0,0xffffffff, 0xffffffff);
         bottomSheet.setItemColor(1,0xffffffff, 0xffffffff);
@@ -7960,7 +7961,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
             if (options.getItemsCount() == 0) return false;
             try {
-                if (!NekoConfig.disableVibration.Bool()) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                if (!NekoConfig.disableVibration.Bool()) Haptics.replace(view, Haptics.Action.VIEWER, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
             } catch (Exception ignored) {}
 
             options.show();

@@ -4,6 +4,7 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 import static org.telegram.messenger.LocaleController.getString;
 
+import app.heartgram.Haptics;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
@@ -593,7 +594,7 @@ public class StickerMakerView extends FrameLayout implements NotificationCenter.
             for (int i = 0; i < objects.length; ++i) {
                 final boolean hover = objects[i] == object && (ev.getAction() != MotionEvent.ACTION_CANCEL && ev.getAction() != MotionEvent.ACTION_UP);
                 if (hover && !objects[i].hover) {
-                    AndroidUtilities.vibrateCursor(this);
+                    Haptics.cursor(this, Haptics.Action.EDITOR);
                 }
                 objects[i].hover = hover;
             }

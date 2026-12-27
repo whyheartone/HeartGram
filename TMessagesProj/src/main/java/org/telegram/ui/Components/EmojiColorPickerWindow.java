@@ -2,6 +2,7 @@ package org.telegram.ui.Components;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import app.heartgram.Haptics;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -97,7 +98,7 @@ public class EmojiColorPickerWindow extends PopupWindow {
         }
         int newSelection = Math.max(0, Math.min(5, x / (emojiSize + dp(4))));
         if (getSelection() != newSelection) {
-            AndroidUtilities.vibrateCursor(pickerView);
+            Haptics.cursor(pickerView, Haptics.Action.EMOJI);
             setSelection(newSelection);
         }
     }
@@ -284,7 +285,7 @@ public class EmojiColorPickerWindow extends PopupWindow {
                     }
                 }
                 if (lastSelection[0] != selection[0] || lastSelection[1] != selection[1]) {
-                    AndroidUtilities.vibrateCursor(this);
+                    Haptics.cursor(this, Haptics.Action.EMOJI);
                     if (onSelectionUpdate != null) {
                         onSelectionUpdate.run(selection[0], selection[1]);
                     }

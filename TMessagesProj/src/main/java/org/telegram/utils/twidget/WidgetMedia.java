@@ -1,5 +1,6 @@
 package org.telegram.utils.twidget;
 
+import app.heartgram.Haptics;
 import android.content.Context;
 import android.text.TextUtils;
 import android.view.HapticFeedbackConstants;
@@ -1384,7 +1385,7 @@ public final class WidgetMedia {
                     int feedback = "selection".equals(haptic) ? HapticFeedbackConstants.CLOCK_TICK
                             : "notification".equals(haptic) ? HapticFeedbackConstants.CONFIRM
                             : HapticFeedbackConstants.KEYBOARD_TAP;
-                    view.performHapticFeedback(feedback);
+                    Haptics.replace(view, Haptics.Action.WEB, feedback);
                 }
             }
         }

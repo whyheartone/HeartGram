@@ -3,6 +3,7 @@ package app.exteraless.player;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 
+import app.heartgram.Haptics;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -135,7 +136,7 @@ public class WavySeekBar extends View {
                     getParent().requestDisallowInterceptTouchEvent(true);
                 }
                 dragProgress = progressAt(event.getX());
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                Haptics.replace(this, Haptics.Action.SEEK, HapticFeedbackConstants.KEYBOARD_TAP);
                 if (delegate != null) {
                     delegate.onSeekStart();
                     delegate.onSeekMove(dragProgress);

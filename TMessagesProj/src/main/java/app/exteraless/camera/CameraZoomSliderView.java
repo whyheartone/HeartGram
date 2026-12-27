@@ -1,5 +1,6 @@
 package app.exteraless.camera;
 
+import app.heartgram.Haptics;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.TimeInterpolator;
@@ -219,7 +220,7 @@ public abstract class CameraZoomSliderView extends View {
             if (!compactGestureDown || movedPastSlop || expanded) {
                 return;
             }
-            performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+            Haptics.replace(CameraZoomSliderView.this, Haptics.Action.CAMERA, HapticFeedbackConstants.CONTEXT_CLICK);
             dragStartedFromCompact = true;
             beginDrag(downX);
             setExpanded(true, true);
@@ -887,7 +888,7 @@ public abstract class CameraZoomSliderView extends View {
         if (index == selectedToggleIndex && selectedShowsStopValue) {
             return;
         }
-        performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+        Haptics.replace(this, Haptics.Action.CAMERA, HapticFeedbackConstants.CONTEXT_CLICK);
         animateZoomTo(toggleStops[index], true, index);
     }
 
@@ -954,7 +955,7 @@ public abstract class CameraZoomSliderView extends View {
             } else if (segment != dragPrimarySegment) {
                 final int previous = dragPrimarySegment;
                 dragPrimarySegment = segment;
-                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                Haptics.replace(this, Haptics.Action.CAMERA, HapticFeedbackConstants.CLOCK_TICK);
                 final float stickiness = calculateStickiness(velocity);
                 if (stickiness > 0f) {
                     final int anchor = Math.max(previous, segment);
@@ -1000,7 +1001,7 @@ public abstract class CameraZoomSliderView extends View {
             return;
         }
         lastHapticTick = tick;
-        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        Haptics.replace(this, Haptics.Action.CAMERA, HapticFeedbackConstants.CLOCK_TICK);
     }
 
     private void setDragTick(float tick) {
@@ -1018,7 +1019,7 @@ public abstract class CameraZoomSliderView extends View {
 
     private void finishDrag(boolean click, boolean haptic) {
         if (click && haptic) {
-            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            Haptics.replace(this, Haptics.Action.CAMERA, HapticFeedbackConstants.CLOCK_TICK);
         }
         dragging = false;
         compactGestureDown = false;

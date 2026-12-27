@@ -2,6 +2,7 @@ package app.exteraless.player;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import app.heartgram.Haptics;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -157,7 +158,7 @@ public class MorphButton extends android.view.View {
 
     @Override
     public boolean performClick() {
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        Haptics.replace(this, Haptics.Action.PLAY, HapticFeedbackConstants.KEYBOARD_TAP);
         playSoundEffect(SoundEffectConstants.CLICK);
         return super.performClick();
     }

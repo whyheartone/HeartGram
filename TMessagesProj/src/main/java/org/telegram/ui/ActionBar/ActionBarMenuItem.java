@@ -10,6 +10,7 @@ package org.telegram.ui.ActionBar;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import app.heartgram.Haptics;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
@@ -353,7 +354,7 @@ public class ActionBarMenuItem extends FrameLayout {
                         getParent().requestDisallowInterceptTouchEvent(true);
                     }
                     if (overlayMenu) {
-                        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                        Haptics.replace(this, Haptics.Action.CONTEXT, HapticFeedbackConstants.LONG_PRESS);
                     }
                     toggleSubMenu();
                     subMenuOpenedByGesture = true;

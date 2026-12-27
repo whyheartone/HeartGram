@@ -19,6 +19,7 @@
 
 package me.vkryl.android.util;
 
+import app.heartgram.Haptics;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
@@ -148,7 +149,7 @@ public class ClickHelper {
     if (delegate.ignoreHapticFeedbackSettings(x, y)) {
       ViewUtils.hapticVibrate(view, true, delegate.forceEnableVibration());
     } else {
-      if (!NekoConfig.disableVibration.Bool()) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+      if (!NekoConfig.disableVibration.Bool()) Haptics.replace(view, Haptics.Action.CONTEXT, HapticFeedbackConstants.LONG_PRESS);
     }
     flags |= FLAG_IN_LONG_PRESS;
     flags &= ~FLAG_AWAITING_CUSTOM_LONG_PRESS;

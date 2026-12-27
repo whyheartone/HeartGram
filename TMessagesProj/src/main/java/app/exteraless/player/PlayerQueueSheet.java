@@ -3,6 +3,7 @@ package app.exteraless.player;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
+import app.heartgram.Haptics;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -198,7 +199,7 @@ public class PlayerQueueSheet extends BottomSheet implements NotificationCenter.
                 if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && viewHolder != null && viewHolder.itemView instanceof Row) {
                     dragging = true;
                     container.requestDisallowInterceptTouchEvent(true);
-                    viewHolder.itemView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    Haptics.replace(viewHolder.itemView, Haptics.Action.OPTIONS, HapticFeedbackConstants.LONG_PRESS);
                     ((Row) viewHolder.itemView).setDragging(true);
                 }
             }

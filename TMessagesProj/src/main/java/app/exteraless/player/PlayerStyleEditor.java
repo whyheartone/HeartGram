@@ -3,6 +3,7 @@ package app.exteraless.player;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
+import app.heartgram.Haptics;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.ColorStateList;
@@ -457,7 +458,7 @@ public class PlayerStyleEditor extends LinearLayout {
                 item.setBackground(bg);
                 item.setOnClickListener(v -> {
                     if (getter.getAsInt() != index) {
-                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        Haptics.replace(v, Haptics.Action.OPTIONS, HapticFeedbackConstants.KEYBOARD_TAP);
                         onSelect.accept(index);
                         refresh();
                     }
@@ -546,7 +547,7 @@ public class PlayerStyleEditor extends LinearLayout {
                     valueView.setText(format(value));
                     if (value != last) {
                         last = value;
-                        bar.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                        Haptics.replace(bar, Haptics.Action.OPTIONS, HapticFeedbackConstants.CLOCK_TICK);
                         onChange.accept(value);
                     }
                     if (end) {
@@ -666,7 +667,7 @@ public class PlayerStyleEditor extends LinearLayout {
             background.setCornerRadius(dp(8));
             setOnClickListener(v -> {
                 boolean value = !getter.get();
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                Haptics.replace(v, Haptics.Action.OPTIONS, HapticFeedbackConstants.KEYBOARD_TAP);
                 onChange.accept(value);
                 refresh();
             });

@@ -101,7 +101,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
     private int generalHeaderRow;
     private int disableNumberRoundingRow;
     private int formatTimeWithSecondsRow;
-    private int inAppVibrationRow;
+    private int inAppVibrationRow, hapticSettingsRow;
     private int filterZalgoRow;
     private int blockAdsRow;
     private int weakDeviceModeRow;
@@ -187,6 +187,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         disableNumberRoundingRow = addRow("disableNumberRounding");
         formatTimeWithSecondsRow = addRow("formatTimeWithSeconds");
         inAppVibrationRow = addRow("inAppVibration");
+        hapticSettingsRow = addRow("haptics");
         filterZalgoRow = addRow("filterZalgo");
         blockAdsRow = addRow("blockAds", "BlockAds");
         addRow("battery_saver_effects");
@@ -448,6 +449,11 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
 
         if (position == customDoHRow) {
             showCustomDoHDialog();
+            return;
+        }
+
+        if (position == hapticSettingsRow) {
+            presentFragment(new app.heartgram.settings.HapticsActivity());
             return;
         }
 
@@ -1285,7 +1291,9 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                 }
                 case TYPE_SETTINGS: {
                     TextSettingsCell cell = (TextSettingsCell) holder.itemView;
-                    if (position == translatorRow) {
+                    if (position == hapticSettingsRow) {
+                        cell.setText(app.heartgram.settings.HapticsActivity.title(), true);
+                    } else if (position == translatorRow) {
                         cell.setText(getString(R.string.TranslatorSettings), true);
                     } else if (position == glyphRow) {
                         cell.setText(getString(R.string.OEGlyphTitle), false);
@@ -1403,7 +1411,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                     || position == wsRow || position == pushStatusRow || position == batteryOptimizationRow
                     || position == savePathRow
                     || position == showIdAndDcRow || position == defaultProfileTabRow
-                    || position == translatorRow || position == glyphRow) {
+                    || position == translatorRow || position == glyphRow || position == hapticSettingsRow) {
                 return TYPE_SETTINGS;
             }
             return TYPE_CHECK;

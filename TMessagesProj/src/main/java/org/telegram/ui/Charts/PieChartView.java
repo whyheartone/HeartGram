@@ -1,5 +1,6 @@
 package org.telegram.ui.Charts;
 
+import app.heartgram.Haptics;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -387,7 +388,7 @@ public class PieChartView extends StackLinearChartView<PieChartViewData> {
 
             pieLegendView.setTranslationX(xl);
             pieLegendView.setTranslationY(yl);
-            AndroidUtilities.vibrateCursor(this);
+            Haptics.cursor(this, Haptics.Action.PICKER);
         }
         moveLegend();
     }

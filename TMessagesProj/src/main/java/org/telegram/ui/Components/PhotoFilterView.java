@@ -8,6 +8,7 @@
 
 package org.telegram.ui.Components;
 
+import app.heartgram.Haptics;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -1468,11 +1469,11 @@ public class PhotoFilterView extends FrameLayout implements FilterShaders.Filter
                         int newValueInt = Math.round(newValue * 100), lastValueInt = Math.round(value * 100), lastVibrateValueInt = Math.round(lastVibrateValue * 100);
                         if (newValueInt != lastValueInt && (newValueInt == 100 || newValueInt == 0)) {
                             try {
-                                if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                                if (!NekoConfig.disableVibration.Bool()) Haptics.replace(this, Haptics.Action.EDITOR, HapticFeedbackConstants.KEYBOARD_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                             } catch (Exception ignore) {}
                             lastVibrateValue = newValue;
                         } else if (Math.abs(newValueInt - lastVibrateValueInt) > (SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_HIGH ? 5 : 10)) {
-                            AndroidUtilities.vibrateCursor(this);
+                            Haptics.cursor(this, Haptics.Action.EDITOR);
                             lastVibrateValue = newValue;
                         }
                         filterView.setEnhanceValue(newValue);

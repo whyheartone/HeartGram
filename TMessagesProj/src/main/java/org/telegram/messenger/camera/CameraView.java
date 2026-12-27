@@ -10,6 +10,7 @@ package org.telegram.messenger.camera;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import app.heartgram.Haptics;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -1089,7 +1090,7 @@ public class CameraView extends FrameLayout implements TextureView.SurfaceTextur
             vibrator.vibrate(vibrationEffect);
         } else {
             try {
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                Haptics.replace(this, Haptics.Action.CAMERA, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
             } catch (Exception ignored) {}
         }
     }

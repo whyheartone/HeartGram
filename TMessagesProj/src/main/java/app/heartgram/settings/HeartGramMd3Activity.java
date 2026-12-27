@@ -287,7 +287,7 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
 
     private void afterTilesChanged() {
         if (preview != null) {
-            preview.refresh();
+            preview.refreshTiles();
         }
         AndroidUtilities.cancelRunOnUIThread(notifyList);
         AndroidUtilities.runOnUIThread(notifyList, 120);
@@ -351,8 +351,7 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             View view = null;
             if (viewType == TYPE_PREVIEW) {
-                preview = new TilesPreviewView(mContext);
-                view = preview;
+                view = new TilesPreviewView(mContext, getResourceProvider());
             } else if (viewType == TYPE_SLIDER_RADIUS) {
                 AvatarCornersSeekBar bar = new AvatarCornersSeekBar(mContext, v -> {
                     HeartGramPrefs.prefs().edit().putInt("tiles_radius", v).apply();
@@ -441,9 +440,8 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
                     break;
                 }
                 case TYPE_PREVIEW:
-                    if (preview != null) {
-                        preview.refresh();
-                    }
+                    preview = (TilesPreviewView) holder.itemView;
+                    preview.refresh();
                     break;
                 case TYPE_SLIDER_RADIUS:
                 case TYPE_SLIDER_GAP:

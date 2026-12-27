@@ -1,5 +1,6 @@
 package org.telegram.ui.Stories.recorder;
 
+import app.heartgram.Haptics;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -243,7 +244,7 @@ public class DualCameraView extends CameraView {
                     if (tapTime > 0) {
                         this.dualToggleShape();
                         try {
-                            if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                            if (!NekoConfig.disableVibration.Bool()) Haptics.replace(this, Haptics.Action.CAMERA, HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                         } catch (Exception ignored) {}
                     }
                 }, ViewConfiguration.getLongPressTimeout());
@@ -350,7 +351,7 @@ public class DualCameraView extends CameraView {
                             allowRotation = Math.round(angle / 90f) * 90f - angle > 20f;
                         }
                         if (!snappedRotation) {
-                            AndroidUtilities.vibrateCursor(this);
+                            Haptics.cursor(this, Haptics.Action.CAMERA);
                             snappedRotation = true;
                         }
                     }
@@ -366,7 +367,7 @@ public class DualCameraView extends CameraView {
                     if (Math.abs(rotDiff) < 5f) {
                         finalMatrix.postRotate(rotDiff, cx, cy);
                         if (!snappedRotation) {
-                            AndroidUtilities.vibrateCursor(this);
+                            Haptics.cursor(this, Haptics.Action.CAMERA);
                             snappedRotation = true;
                         }
                     } else {

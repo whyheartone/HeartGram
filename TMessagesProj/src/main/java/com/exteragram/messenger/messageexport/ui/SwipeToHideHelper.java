@@ -16,6 +16,7 @@ package com.exteragram.messenger.messageexport.ui;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import app.heartgram.Haptics;
 import android.animation.ValueAnimator;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -177,7 +178,7 @@ final class SwipeToHideHelper extends RecyclerView.ItemDecoration implements Mes
         if (passed != thresholdPassed) {
             thresholdPassed = passed;
             if (passed) {
-                AndroidUtilities.vibrateCursor(listView);
+                Haptics.cursor(listView, Haptics.Action.DRAG);
             }
         }
         for (int i = 0; i < cells.size(); i++) {

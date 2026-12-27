@@ -8,6 +8,7 @@
 
 package org.telegram.ui.Components;
 
+import app.heartgram.Haptics;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -469,7 +470,7 @@ public class SeekBar {
 
         if (timestampIndex != currentTimestamp) {
             if (pressed) {
-                AndroidUtilities.vibrateCursor(parentView);
+                Haptics.cursor(parentView, Haptics.Action.SEEK);
             }
             currentTimestamp = timestampIndex;
             if (currentTimestamp >= 0 && currentTimestamp < timestamps.size()) {

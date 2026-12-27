@@ -18,6 +18,7 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 
+import app.heartgram.Haptics;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -206,7 +207,7 @@ public final class TabletSplitUiHelper {
         if (snap != snapped) {
             snapped = snap;
             if (snap) {
-                AndroidUtilities.vibrateCursor(handleView);
+                Haptics.cursor(handleView, Haptics.Action.DRAG);
             }
             animateSnap(snap);
         }

@@ -2,6 +2,8 @@ package org.telegram.ui.Components;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import app.heartgram.Haptics;
+
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.LayoutTransition;
@@ -310,7 +312,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                     boolean b2 = newProgress > 1f;
                     if (b1 != b2) {
                         try {
-                            if (!NekoConfig.disableVibration.Bool()) recyclerListView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                            Haptics.replace(recyclerListView, Haptics.Action.REACTION, HapticFeedbackConstants.KEYBOARD_TAP);
                         } catch (Exception ignore) {}
                     }
                     if (pullingLeftOffset < 0) {
@@ -343,7 +345,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                     boolean b2 = newProgress > 1f;
                     if (b1 != b2) {
                         try {
-                            if (!NekoConfig.disableVibration.Bool()) recyclerListView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                            Haptics.replace(recyclerListView, Haptics.Action.REACTION, HapticFeedbackConstants.KEYBOARD_TAP);
                         } catch (Exception ignore) {}
                     }
                     if (customReactionsContainer != null) {
@@ -429,6 +431,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         recyclerListView.setOnItemClickListener((view, position) -> {
             if (delegate != null && view instanceof ReactionHolderView) {
                 ReactionHolderView reactionHolderView = (ReactionHolderView) view;
+                Haptics.tap(view, Haptics.Action.REACTION);
                 delegate.onReactionClicked(this, reactionHolderView.currentReaction, false, false);
             }
         });
@@ -1715,11 +1718,12 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
 
     public void onReactionClicked(View emojiView, ReactionsLayoutInBubble.VisibleReaction visibleReaction, boolean longpress) {
         if (delegate != null) {
+            if (type != TYPE_MESSAGE_EFFECTS) Haptics.tap(this, Haptics.Action.REACTION);
             delegate.onReactionClicked(emojiView, visibleReaction, longpress, true);
         }
         if (type == TYPE_MESSAGE_EFFECTS) {
             try {
-                if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                Haptics.replace(this, Haptics.Action.REACTION, HapticFeedbackConstants.KEYBOARD_TAP);
             } catch (Exception ignore) {}
         }
     }
@@ -2424,7 +2428,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             @Override
             public void run() {
                 try {
-                    if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    Haptics.replace(ReactionHolderView.this, Haptics.Action.REACTION, HapticFeedbackConstants.LONG_PRESS);
                 } catch (Exception ignored) {}
                 pressedReactionPosition = visibleReactionsList.indexOf(currentReaction);
                 pressedReaction = currentReaction;
@@ -2456,6 +2460,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                     clicked = true;
                     if (System.currentTimeMillis() - lastReactionSentTime > 300) {
                         lastReactionSentTime = System.currentTimeMillis();
+                        if (pressedReaction == null) Haptics.tap(this, Haptics.Action.REACTION);
                         delegate.onReactionClicked(this, currentReaction, pressedProgress > 0.8f, false);
                     }
                 }

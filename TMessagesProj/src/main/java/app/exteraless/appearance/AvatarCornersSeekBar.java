@@ -2,6 +2,7 @@ package app.exteraless.appearance;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import app.heartgram.Haptics;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -212,7 +213,7 @@ public class AvatarCornersSeekBar extends FrameLayout {
         headerValue.setText(label, isLaidOut() && org.telegram.messenger.SharedConfig.animationsEnabled());
         if (dragging && (roundedValue == min || roundedValue == max) && roundedValue != vibro) {
             vibro = roundedValue;
-            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            Haptics.replace(this, Haptics.Action.SLIDER, HapticFeedbackConstants.CLOCK_TICK, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
         } else if (roundedValue > min && roundedValue < max) {
             vibro = -1;
         }

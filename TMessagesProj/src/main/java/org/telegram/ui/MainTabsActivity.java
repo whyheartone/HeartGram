@@ -5,6 +5,7 @@ import static org.telegram.messenger.AndroidUtilities.lerp;
 import static org.telegram.messenger.LocaleController.getString;
 import static org.telegram.ui.Components.Premium.LimitReachedBottomSheet.TYPE_ACCOUNTS;
 
+import app.heartgram.Haptics;
 import org.telegram.messenger.FileLog;
 import android.animation.Animator;
 import android.content.Context;
@@ -476,6 +477,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                     return;
                 }
 
+                Haptics.tap(v, Haptics.Action.TAB);
                 selectTab(position, true);
                 viewPager.scrollToPosition(position);
             });
@@ -625,7 +627,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     /** [NEWS-SETTINGS] A long press on News opens its settings, through the feed when it is open (it follows a change). */
     private boolean openNewsSettings(View anchor) {
         if (getContext() == null || getParentActivity() == null || !newsTabShown) return false;
-        anchor.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS, android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        Haptics.replace(anchor, Haptics.Action.TAB, android.view.HapticFeedbackConstants.LONG_PRESS, android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
         for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
             final BaseFragment fragment = fragmentsArr.valueAt(a).fragment;
             if (fragment instanceof NewsActivity) {

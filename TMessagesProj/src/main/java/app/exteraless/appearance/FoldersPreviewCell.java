@@ -6,6 +6,12 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.view.Gravity;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.widget.TextView;
+import java.util.function.IntConsumer;
+import org.telegram.messenger.AndroidUtilities;
+import app.heartgram.HeartGramPrefs;
 import android.widget.FrameLayout;
 
 import org.telegram.messenger.LocaleController;
@@ -29,14 +35,19 @@ import xyz.nextalone.nagram.NaConfig;
 @SuppressLint("ViewConstructor")
 public class FoldersPreviewCell extends FrameLayout {
 
-    private static final int TAB_ALL = 0;
-    private static final int TAB_GROUPS = 1;
-    private static final int TAB_BOTS = 2;
-    private static final int TAB_CHANNELS = 3;
+    public static final int TAB_ALL = 0;
+    public static final int TAB_GROUPS = 1;
+    public static final int TAB_BOTS = 2;
+    public static final int TAB_CHANNELS = 3;
 
     private final Theme.ResourcesProvider resourcesProvider;
     private final FilterTabsView tabsView;
     private final GlassSourceColor backgroundSource;
+    private final BlurredBackgroundDrawable glass;
+    private final TextView title;
+    private final IntConsumer pageChanged;
+    private int renderedStyle = -1;
+    private int selected = TAB_ALL;
 
     private int renderedTitleType = Integer.MIN_VALUE;
 
@@ -45,16 +56,40 @@ public class FoldersPreviewCell extends FrameLayout {
     }
 
     public FoldersPreviewCell(Context context, Theme.ResourcesProvider resourcesProvider) {
+        this(context, resourcesProvider, null);
+    }
+
+    /** The optional listener switches a local list of sample rows, never a real chat page. */
+    public FoldersPreviewCell(Context context, Theme.ResourcesProvider resourcesProvider, IntConsumer pageChanged) {
         super(context);
+        this.pageChanged = pageChanged;
         this.resourcesProvider = resourcesProvider;
         setWillNotDraw(false);
         setClipChildren(false);
 
-        tabsView = new FilterTabsView(context, resourcesProvider);
+        title = new TextView(context);
+        title.setGravity(Gravity.CENTER);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+        title.setMaxLines(1);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setIncludeFontPadding(false);
+        addView(title, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36, Gravity.TOP, 16, 8, 16, 0));
+
+        tabsView = new FilterTabsView(context, resourcesProvider) {
+            // The real implementation reloads the account's own filters here.
+            @Override public void toggleAllTabs(boolean show) {}
+        };
         tabsView.setDelegate(new FilterTabsView.FilterTabsViewDelegate() {
             @Override
             public void onPageSelected(FilterTabsView.Tab tab, boolean forward) {
-                // The preview has no pages, but the real selector animation is useful here.
+            }
+
+            @Override
+            public void onTabSelected(FilterTabsView.Tab tab, boolean forward, boolean animated) {
+                selected = tab.id;
+                updateTitle();
+                if (pageChanged != null) pageChanged.accept(selected);
             }
 
             @Override
@@ -70,7 +105,12 @@ public class FoldersPreviewCell extends FrameLayout {
                 if (NaConfig.INSTANCE.getIgnoreUnreadCount().Int() == NekoConfig.DIALOG_FILTER_EXCLUDE_ALL) {
                     return 0;
                 }
-                return tabId == (NekoConfig.hideAllTab.Bool() ? TAB_GROUPS : TAB_ALL) ? 3 : 0;
+                return switch (tabId) {
+                    case TAB_ALL -> 15;
+                    case TAB_GROUPS -> 3;
+                    case TAB_CHANNELS -> 12;
+                    default -> 0;
+                };
             }
 
             @Override
@@ -93,32 +133,66 @@ public class FoldersPreviewCell extends FrameLayout {
 
             @Override
             public boolean canPerformActions() {
-                return false;
+                return true;
             }
         });
-        tabsView.setHorizontalScrollingEnabled(false);
+        tabsView.setHorizontalScrollingEnabled(true);
 
         // Match the component setup in DialogsActivity. Only the obsolete preview
         // frame is omitted: the cell itself remains transparent and blends into its row.
         backgroundSource = new GlassSourceColor();
         backgroundSource.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
-        BlurredBackgroundDrawable background = new BlurredBackgroundDrawableViewFactory(backgroundSource)
-                .create(tabsView, BlurredBackgroundProviderImpl.topPanel(resourcesProvider));
-        background.setRadius(dp(18));
-        background.setPadding(dp(6.666f));
+        glass = new BlurredBackgroundDrawableViewFactory(backgroundSource)
+                .create(tabsView, BlurredBackgroundProviderImpl.topPanelTabs(resourcesProvider));
+        glass.setRadius(dp(18));
+        glass.setPadding(dp(6.666f));
         tabsView.setPadding(0, dp(7), 0, dp(7));
-        tabsView.setBlurredBackground(background);
+        addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 50, Gravity.TOP));
+        refresh();
+    }
 
-        addView(tabsView, LayoutHelper.createFrame(
-                LayoutHelper.MATCH_PARENT, 50, Gravity.CENTER, 21, 0, 21, 0));
-        rebuildTabs(false);
+    public void refresh() {
+        int style = HeartGramPrefs.folderStyle();
+        if (style != renderedStyle) {
+            renderedStyle = style;
+            tabsView.setBlurredBackground(style == 0 ? glass : null);
+            if (style != 0) tabsView.setBackground(null);
+        }
+        boolean header = pageChanged != null || AppearanceConfig.folderNameAsTitle();
+        title.setVisibility(header ? VISIBLE : GONE);
+        title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+        LayoutParams params = (LayoutParams) tabsView.getLayoutParams();
+        params.height = dp(style == 2 ? Math.max(50, HeartGramPrefs.folderPillHeight() + 14) : 50);
+        params.topMargin = dp(header ? 42 : 10);
+        params.leftMargin = params.rightMargin = dp(style == 0 ? 8 : 2);
+        tabsView.setLayoutParams(params);
+        if (renderedTitleType != NekoConfig.tabsTitleType.Int()
+                || tabsView.showAllChatsTab == NekoConfig.hideAllTab.Bool()) {
+            rebuildTabs(false);
+        } else {
+            tabsView.checkTabsCounter();
+            updateTitle();
+        }
+        invalidate();
+    }
+
+    private void updateTitle() {
+        int label = switch (selected) {
+            case TAB_GROUPS -> R.string.FilterGroups;
+            case TAB_BOTS -> R.string.FilterBots;
+            case TAB_CHANNELS -> R.string.FilterChannels;
+            default -> 0;
+        };
+        title.setText(AppearanceConfig.folderNameAsTitle() && label != 0
+                ? LocaleController.getString(label) : "HeartGram");
     }
 
     private void rebuildTabs(boolean animated) {
         renderedTitleType = NekoConfig.tabsTitleType.Int();
         tabsView.showAllChatsTab = !NekoConfig.hideAllTab.Bool();
+        // Keep the selected folder across style changes and counter updates.
+        if (selected == TAB_ALL && !tabsView.showAllChatsTab) tabsView.resetTabId();
         tabsView.removeTabs();
-        tabsView.resetTabId();
 
         if (tabsView.showAllChatsTab) {
             tabsView.addTab(TAB_ALL, TAB_ALL, LocaleController.getString(R.string.FilterAllChats),
@@ -168,6 +242,7 @@ public class FoldersPreviewCell extends FrameLayout {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        if (pageChanged != null) return;
         canvas.drawLine(LocaleController.isRTL ? 0 : dp(21), getMeasuredHeight() - 1,
                 getMeasuredWidth() - (LocaleController.isRTL ? dp(21) : 0), getMeasuredHeight() - 1,
                 Theme.dividerPaint);
@@ -175,8 +250,10 @@ public class FoldersPreviewCell extends FrameLayout {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        LayoutParams params = (LayoutParams) tabsView.getLayoutParams();
+        int height = params.topMargin + params.height + dp(pageChanged == null ? 10 : 2);
         super.onMeasure(
                 MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(dp(86), MeasureSpec.EXACTLY));
+                MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
     }
 }

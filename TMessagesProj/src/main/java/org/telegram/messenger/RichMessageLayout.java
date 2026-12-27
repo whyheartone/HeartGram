@@ -5,6 +5,7 @@ import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.tgnet.TLObject.hasFlag;
 import static org.telegram.tgnet.TLObject.setFlag;
 
+import app.heartgram.Haptics;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
@@ -2101,7 +2102,7 @@ public class RichMessageLayout {
                     final boolean hit = act == MotionEvent.ACTION_UP && showMoreRect.contains(x, y);
                     showMorePressed = false;
                     if (hit && delegate != null && cell != null) {
-                        if (view != null) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                        if (view != null) Haptics.replace(view, Haptics.Action.CONTEXT, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                         delegate.didPressShowMore(cell);
                     }
                     return true;
@@ -3315,7 +3316,7 @@ public class RichMessageLayout {
                     longPressFired = true;
                     if (view != null) {
                         try {
-                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                            Haptics.replace(view, Haptics.Action.CONTEXT, HapticFeedbackConstants.LONG_PRESS);
                         } catch (Exception ignore) {}
                     }
                     pressedButtonSpan.didPress(root.getCell(), root.getDelegate(), true);
@@ -3325,7 +3326,7 @@ public class RichMessageLayout {
                 longPressFired = true;
                 if (view != null) {
                     try {
-                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                        Haptics.replace(view, Haptics.Action.CONTEXT, HapticFeedbackConstants.LONG_PRESS);
                     } catch (Exception ignore) {}
                 }
                 dispatchLinkClick(pressedLink, true);
@@ -10065,7 +10066,7 @@ public class RichMessageLayout {
             checkbox.setChecked(newChecked, true);
             invalidateCell();
             if (root.view != null) {
-                root.view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                Haptics.replace(root.view, Haptics.Action.SWITCH, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
             }
             final Runnable revertOnError = () -> {
                 setCheckboxChecked(!newChecked);

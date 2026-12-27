@@ -2,6 +2,7 @@ package app.exteraless.appearance;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import app.heartgram.Haptics;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -219,7 +220,7 @@ public class AltSeekbar extends FrameLayout {
         }
         if (endpoint != vibro) {
             vibro = endpoint;
-            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK,
+            Haptics.replace(this, Haptics.Action.SLIDER, HapticFeedbackConstants.CLOCK_TICK,
                     HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
         }
     }

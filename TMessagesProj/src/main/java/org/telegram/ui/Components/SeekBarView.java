@@ -10,6 +10,8 @@ package org.telegram.ui.Components;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import app.heartgram.Haptics;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -264,6 +266,12 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         delegate = seekBarViewDelegate;
     }
 
+    private Haptics.Drag feedback = new Haptics.Drag(Haptics.Action.SLIDER);
+
+    public void setFeedbackAction(Haptics.Action action) {
+        feedback = new Haptics.Drag(action);
+    }
+
     boolean captured;
     float sx, sy;
     boolean onTouch(MotionEvent ev) {
@@ -272,11 +280,13 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         }
 
         if (ev.getAction() == MotionEvent.ACTION_DOWN) {
+            feedback.start(getProgress(), separatorsCount - 1);
             sx = ev.getX();
             sy = ev.getY();
             return true;
         } else if (ev.getAction() == MotionEvent.ACTION_UP || ev.getAction() == MotionEvent.ACTION_CANCEL) {
             captured = false;
+            if (ev.getAction() == MotionEvent.ACTION_CANCEL) feedback.cancel();
             if (ev.getAction() == MotionEvent.ACTION_UP) {
                 final ViewConfiguration vc = ViewConfiguration.get(getContext());
                 if (Math.abs(ev.getY() - sy) < vc.getScaledTouchSlop()) {
@@ -295,6 +305,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
             }
             if (pressed) {
                 if (ev.getAction() == MotionEvent.ACTION_UP) {
+                    feedback.end(this, getProgress());
                     if (twoSided) {
                         float w = (getMeasuredWidth() - selectorWidth) / 2;
                         if (thumbX >= w) {
@@ -353,6 +364,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
                     } else if (thumbX > getMeasuredWidth() - selectorWidth) {
                         thumbX = getMeasuredWidth() - selectorWidth;
                     }
+                    feedback.move(this, getProgress());
                     if (reportChanges) {
                         if (twoSided) {
                             float w = (getMeasuredWidth() - selectorWidth) / 2;
@@ -396,7 +408,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         }
         if (separatorsCount > 1) {
             int value = Math.round((separatorsCount - 1) * progress);
-            if (!stop && value != lastValue) {
+            if (!stop && value != lastValue && !Haptics.enabled()) {
                 AndroidUtilities.vibrateCursor(this);
             }
             lastValue = value;
@@ -986,7 +998,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
 
         if (timestampIndex != currentTimestamp) {
             timestampLabel[1] = timestampLabel[0];
-            if (pressed) {
+            if (pressed && !Haptics.enabled()) {
                 AndroidUtilities.vibrateCursor(this);
             }
             if (timestampIndex >= 0 && timestampIndex < timestamps.size()) {

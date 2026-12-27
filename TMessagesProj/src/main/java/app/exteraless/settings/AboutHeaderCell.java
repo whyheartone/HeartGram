@@ -1,5 +1,6 @@
 package app.exteraless.settings;
 
+import app.heartgram.Haptics;
 import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.text.TextUtils;
@@ -71,7 +72,7 @@ public class AboutHeaderCell extends LinearLayout {
             IconPacksConfig.toggleSystemIconShape();
             IconShapeHelper.invalidate();
             shapePath = null;
-            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS,
+            Haptics.replace(v, Haptics.Action.CONTEXT, HapticFeedbackConstants.LONG_PRESS,
                     HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
             v.invalidate();
             return true;

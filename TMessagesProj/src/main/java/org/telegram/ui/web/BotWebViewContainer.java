@@ -6,6 +6,8 @@ import static org.telegram.messenger.AndroidUtilities.replaceSingleLinkBold;
 import static org.telegram.messenger.LocaleController.formatString;
 import static org.telegram.messenger.LocaleController.getString;
 
+import app.heartgram.Haptics;
+
 import android.Manifest;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
@@ -2001,7 +2003,8 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
                         }
                     }
                     if (vibrationEffect != null) {
-                        vibrationEffect.vibrate();
+                        if (Haptics.enabled()) Haptics.tap(BotWebViewContainer.this, Haptics.Action.WEB);
+                        else vibrationEffect.vibrate();
                     }
                 } catch (Exception e) {
                     FileLog.e(e);

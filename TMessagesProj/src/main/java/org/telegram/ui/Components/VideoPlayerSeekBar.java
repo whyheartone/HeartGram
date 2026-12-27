@@ -8,6 +8,7 @@
 
 package org.telegram.ui.Components;
 
+import app.heartgram.Haptics;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -597,7 +598,7 @@ public class VideoPlayerSeekBar {
         if (timestampIndex != currentTimestamp) {
             timestampLabel[1] = timestampLabel[0];
             if (pressed) {
-                AndroidUtilities.vibrateCursor(parentView);
+                Haptics.cursor(parentView, Haptics.Action.VIEWER);
             }
             if (timestampIndex >= 0 && timestampIndex < timestamps.size()) {
                 CharSequence label = timestamps.get(timestampIndex).second;

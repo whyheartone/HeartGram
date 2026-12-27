@@ -9,6 +9,7 @@ package org.telegram.ui.VoiceLive;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 
+import app.heartgram.Haptics;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -2626,7 +2627,7 @@ public class VoiceFieldOverlay extends View {
                 }
                 invalidate();
                 if (p >= 0 && hit(e.getX(), e.getY()) == p) {
-                    performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                    Haptics.replace(this, Haptics.Action.CALL, android.view.HapticFeedbackConstants.KEYBOARD_TAP);
                     if (p == 0) delegate.onSendText();
                     else if (p == 1) delegate.onEnhance();
                     else if (p == 4) delegate.onStylesMenu();
@@ -2711,7 +2712,7 @@ public class VoiceFieldOverlay extends View {
         pressed = -1; // the release that follows sends nothing
         invalidate();
         try {
-            performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP, android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            Haptics.replace(this, Haptics.Action.CALL, android.view.HapticFeedbackConstants.KEYBOARD_TAP, android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
         } catch (Exception ignore) {}
         delegate.onSendLongPress();
     }

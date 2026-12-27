@@ -40,7 +40,7 @@ public final class ChatTiles {
 
     public static final int[] GAPS = {0, 1, 2, 4, 6, 8};
     public static final int[] RADII = {8, 12, 16, 20, 24, 28};
-    private static final int SIDE_DP = 8, INNER_RADIUS_DP = 6, GROUP_GAP_DP = 3, LIST_TOP_DP = 6;
+    static final int SIDE_DP = 8, INNER_RADIUS_DP = 6, GROUP_GAP_DP = 3, LIST_TOP_DP = 6;
 
     private static final Paint card = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path path = new Path();
@@ -160,7 +160,7 @@ public final class ChatTiles {
         }
     }
 
-    private static void roundPath(Path p, float l, float t, float r, float b, float upper, float lower) {
+    static void roundPath(Path p, float l, float t, float r, float b, float upper, float lower) {
         float h = b - t;
         upper = Math.min(upper, h / 2f);
         lower = Math.min(lower, h / 2f);

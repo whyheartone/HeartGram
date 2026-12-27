@@ -13,6 +13,7 @@ import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 import static org.telegram.ui.ActionBar.Theme.multAlpha;
 
+import app.heartgram.Haptics;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.annotation.SuppressLint;
@@ -1181,11 +1182,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                                 view.playSoundEffect(SoundEffectConstants.CLICK);
                             } catch (Exception ignore) {}
                             view.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED);
-                            if (onItemClickListener != null) {
-                                onItemClickListener.onItemClick(view, position);
-                            } else if (onItemClickListenerExtended != null) {
-                                onItemClickListenerExtended.onItemClick(view, position, x - view.getX(), y - view.getY());
-                            }
+                            dispatchTouchItemClick(view, position, x, y);
                         }
                         AndroidUtilities.runOnUIThread(clickRunnable = new Runnable() {
                             @Override
@@ -1201,11 +1198,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                                         } catch (Exception ignore) {}
                                         view.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED);
                                         if (position != -1) {
-                                            if (onItemClickListener != null) {
-                                                onItemClickListener.onItemClick(view, position);
-                                            } else if (onItemClickListenerExtended != null) {
-                                                onItemClickListenerExtended.onItemClick(view, position, x - view.getX(), y - view.getY());
-                                            }
+                                            dispatchTouchItemClick(view, position, x, y);
                                         }
                                     }
                                 }
@@ -1236,14 +1229,14 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     if (onItemLongClickListener != null) {
                         if (onItemLongClickListener.onItemClick(currentChildView, currentChildPosition)) {
                             try {
-                                if (!NekoConfig.disableVibration.Bool()) child.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                                if (!NekoConfig.disableVibration.Bool()) Haptics.replace(child, Haptics.Action.CONTEXT, HapticFeedbackConstants.LONG_PRESS);
                             } catch (Exception ignored) {}
                             child.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_LONG_CLICKED);
                         }
                     } else {
                         if (onItemLongClickListenerExtended.onItemClick(currentChildView, currentChildPosition, event.getX() - currentChildView.getX(), event.getY() - currentChildView.getY())) {
                             try {
-                                if (!NekoConfig.disableVibration.Bool()) child.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                                if (!NekoConfig.disableVibration.Bool()) Haptics.replace(child, Haptics.Action.CONTEXT, HapticFeedbackConstants.LONG_PRESS);
                             } catch (Exception ignored) {}
                             child.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_LONG_CLICKED);
                             longPressCalled = true;
@@ -2066,6 +2059,32 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     public OnItemClickListener getOnItemClickListener() {
         return onItemClickListener;
+    }
+
+    private static int checkState(View view) {
+        if (view instanceof org.telegram.ui.Cells.TextCheckCell cell) return cell.isChecked() ? 1 : 0;
+        if (view instanceof org.telegram.ui.Cells.TextCheckCell2 cell) return cell.isChecked() ? 1 : 0;
+        if (view instanceof org.telegram.ui.Cells.CheckBoxCell cell) return cell.isChecked() ? 1 : 0;
+        return -1;
+    }
+
+    /** Dispatch a committed tap once. Direct clickItem(), data binding and scrolling stay silent. */
+    private void dispatchTouchItemClick(View view, int position, float x, float y) {
+        final int before = checkState(view);
+        if (onItemClickListener != null) {
+            onItemClickListener.onItemClick(view, position);
+        } else if (onItemClickListenerExtended != null) {
+            onItemClickListenerExtended.onItemClick(view, position, x - view.getX(), y - view.getY());
+        } else {
+            return;
+        }
+        if (before >= 0) {
+            int after = checkState(view);
+            if (before != after) Haptics.toggle(view, after != 0);
+        } else if (settingsSections && (view instanceof org.telegram.ui.Cells.TextSettingsCell
+                || view instanceof org.telegram.ui.Cells.TextCell)) {
+            Haptics.tap(view, Haptics.Action.LIST);
+        }
     }
 
     public void clickItem(View item, int position) {

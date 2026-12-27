@@ -17,6 +17,8 @@ package com.exteragram.messenger.player.ui;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
+import app.heartgram.Haptics;
+
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.ColorFilter;
@@ -855,7 +857,7 @@ public class PlayerSettingsSheet extends BottomSheet {
                 item.setBackground(bg);
                 item.setOnClickListener(v -> {
                     if (getter.getAsInt() != index) {
-                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        Haptics.replace(v, Haptics.Action.OPTIONS, HapticFeedbackConstants.KEYBOARD_TAP);
                         onSelect.accept(index);
                         refresh();
                     }
@@ -965,7 +967,7 @@ public class PlayerSettingsSheet extends BottomSheet {
             background.setCornerRadius(dp(10));
             setOnClickListener(v -> {
                 final boolean value = !getter.get();
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                Haptics.replace(v, Haptics.Action.OPTIONS, HapticFeedbackConstants.KEYBOARD_TAP);
                 onChange.accept(value);
                 refresh();
             });

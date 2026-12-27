@@ -15,6 +15,8 @@ import static org.telegram.messenger.AndroidUtilities.lerp;
 import static org.telegram.messenger.LocaleController.formatPluralString;
 import static org.telegram.messenger.LocaleController.getString;
 
+import app.heartgram.Haptics;
+
 import android.Manifest;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
@@ -339,6 +341,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 photoEntry.editedInfo = null;
             }
             photoEntry.editedInfo = videoEditedInfo;
+            Haptics.change(gridView, Haptics.Action.GALLERY, add);
 
             int count = gridView.getChildCount();
             for (int a = 0; a < count; a++) {
@@ -4798,6 +4801,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 } else {
                     v.setChecked(-1, added, true);
                 }
+                Haptics.change(v, Haptics.Action.GALLERY, added);
                 addToSelectedPhotos(photoEntry, index);
                 int updateIndex = index;
                 if (PhotoAttachAdapter.this == cameraAttachAdapter) {

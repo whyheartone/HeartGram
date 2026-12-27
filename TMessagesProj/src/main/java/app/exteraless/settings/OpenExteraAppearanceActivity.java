@@ -175,6 +175,8 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     private AvatarCornersPreviewCell avatarCornersPreviewCell;
     private ChatListPreviewCell chatListPreviewCell;
     private FoldersPreviewCell foldersPreviewCell;
+    private static final Runnable reloadFolders = () -> org.telegram.messenger.NotificationCenter
+            .getGlobalInstance().postNotificationName(org.telegram.messenger.NotificationCenter.reloadInterface);
     private FabShapeCell fabShapeCell;
 
     /**
@@ -650,7 +652,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     private void invalidatePreviews() {
         if (avatarCornersPreviewCell != null) avatarCornersPreviewCell.invalidate();
         if (chatListPreviewCell != null) chatListPreviewCell.invalidate();
-        if (foldersPreviewCell != null) foldersPreviewCell.invalidate();
+        if (foldersPreviewCell != null) foldersPreviewCell.refresh();
         if (fabShapeCell != null) fabShapeCell.invalidate();
     }
 
@@ -689,6 +691,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             if (view instanceof TextCheckCell) {
                 ((TextCheckCell) view).setChecked(on);
             }
+            if (foldersPreviewCell != null) foldersPreviewCell.refresh();
             org.telegram.messenger.NotificationCenter.getGlobalInstance().postNotificationName(org.telegram.messenger.NotificationCenter.reloadInterface);
             return;
         }
@@ -875,8 +878,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     listAdapter.notifyItemChanged(position);
                 }
                 if (foldersPreviewCell != null) {
-                    foldersPreviewCell.updateTabTitle(true);
-                    foldersPreviewCell.updateTabIcons(true);
+                    foldersPreviewCell.refresh();
                 }
                 getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
             });
@@ -1082,7 +1084,9 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                 case TYPE_PILL_SLIDER: {
                     AvatarCornersSeekBar pill = new AvatarCornersSeekBar(mContext, value -> {
                         app.heartgram.HeartGramPrefs.prefs().edit().putInt("folder_pill_h", value).apply();
-                        org.telegram.messenger.NotificationCenter.getGlobalInstance().postNotificationName(org.telegram.messenger.NotificationCenter.reloadInterface);
+                        if (foldersPreviewCell != null) foldersPreviewCell.refresh();
+                        AndroidUtilities.cancelRunOnUIThread(reloadFolders);
+                        AndroidUtilities.runOnUIThread(reloadFolders, 150);
                     }, 24, 40, app.heartgram.HeartGramLabels.tr("Высота кнопки", "Button height"), "24", "40");
                     pill.setValueSuffix("dp");
                     pill.setValue(app.heartgram.HeartGramPrefs.folderPillHeight());
@@ -1092,14 +1096,17 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                 }
                 case TYPE_FOLDER_STYLE:
                     view = new app.heartgram.folders.FolderStyleView(mContext, () -> {
-                        org.telegram.messenger.NotificationCenter.getGlobalInstance().postNotificationName(org.telegram.messenger.NotificationCenter.reloadInterface);
-                        // у вида «Кнопки» появляется строка «Высота кнопки»
-                        AndroidUtilities.runOnUIThread(() -> {
-                            updateRows();
-                            if (listAdapter != null) {
-                                listAdapter.notifyDataSetChanged();
-                            }
-                        }, 150);
+                        if (foldersPreviewCell != null) foldersPreviewCell.refresh();
+                        // The height row is the only structural change. Keep the preview and scroll state.
+                        int oldHeightRow = folderPillHeightRow;
+                        if (listView != null && listView.isAnimating()) listView.getItemAnimator().endAnimations();
+                        updateRows();
+                        if (listAdapter != null) {
+                            if (oldHeightRow < 0 && folderPillHeightRow >= 0) listAdapter.notifyItemInserted(folderPillHeightRow);
+                            if (oldHeightRow >= 0 && folderPillHeightRow < 0) listAdapter.notifyItemRemoved(oldHeightRow);
+                        }
+                        AndroidUtilities.cancelRunOnUIThread(reloadFolders);
+                        AndroidUtilities.runOnUIThread(reloadFolders, 150);
                     });
                     break;
                 case TYPE_FOLDERS:
@@ -1140,6 +1147,13 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position, boolean partial) {
             switch (holder.getItemViewType()) {
+                case TYPE_FOLDERS:
+                    foldersPreviewCell = (FoldersPreviewCell) holder.itemView;
+                    foldersPreviewCell.refresh();
+                    break;
+                case TYPE_PILL_SLIDER:
+                    ((AvatarCornersSeekBar) holder.itemView).setValue(app.heartgram.HeartGramPrefs.folderPillHeight());
+                    break;
                 case TYPE_SECTION_SLIDER:
                     ((AvatarCornersSeekBar) holder.itemView).setValue(AppearanceConfig.settingsSectionRadius());
                     break;

@@ -1,5 +1,6 @@
 package org.telegram.ui.Stories;
 
+import app.heartgram.Haptics;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -431,7 +432,7 @@ public class SelfStoryViewsPage extends FrameLayout implements Theme.Colorable, 
                 itemOptions.show();
 
                 try {
-                    if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                    if (!NekoConfig.disableVibration.Bool()) Haptics.replace(SelfStoryViewsPage.this, Haptics.Action.STORY, HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                 } catch (Exception ignore) {}
 
                 return true;

@@ -8,6 +8,8 @@
 
 package org.telegram.ui.Cells;
 
+import app.heartgram.Haptics;
+
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
@@ -45,7 +47,11 @@ public abstract class BaseCell extends ViewGroup {
                 checkingForLongPress = false;
                 if (onLongPress()) {
                     try {
-                        if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                        if (BaseCell.this instanceof ChatMessageCell) {
+                            Haptics.replace(BaseCell.this, Haptics.Action.MENU, HapticFeedbackConstants.LONG_PRESS);
+                        } else if (!NekoConfig.disableVibration.Bool()) {
+                            Haptics.replace(BaseCell.this, Haptics.Action.CONTEXT, HapticFeedbackConstants.LONG_PRESS);
+                        }
                     } catch (Exception ignore) {}
                     MotionEvent event = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0);
                     onTouchEvent(event);

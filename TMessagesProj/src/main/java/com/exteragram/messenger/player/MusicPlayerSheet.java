@@ -19,6 +19,8 @@ import static org.telegram.messenger.AndroidUtilities.lerp;
 import static org.telegram.messenger.LocaleController.formatString;
 import static org.telegram.messenger.LocaleController.getString;
 
+import app.heartgram.Haptics;
+
 import android.annotation.SuppressLint;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
@@ -712,6 +714,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
 
         shuffleButton = createIconButton(context, R.drawable.player_new_shuffle, shuffleBackground = createToggle());
         shuffleButton.setOnClickListener(v -> {
+            Haptics.tap(v, Haptics.Action.OPTIONS);
             MediaController.getInstance().setPlaybackOrderType(SharedConfig.shuffleMusic ? 0 : 2);
             updateOrderButtons(true);
             queueView.update();
@@ -724,6 +727,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
 
         repeatButton = createIconButton(context, R.drawable.player_new_repeatall, repeatBackground = createToggle());
         repeatButton.setOnClickListener(v -> {
+            Haptics.tap(v, Haptics.Action.OPTIONS);
             SharedConfig.setRepeatMode((SharedConfig.repeatMode + 1) % 3);
             updateOrderButtons(true);
         });
@@ -735,7 +739,10 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
 
         speedButton = createIconButton(context, 0, speedBackground = new ExpressiveStateDrawable(12).setSelectedRadius(ACTION_BUTTON_DP / 2f).setInset(0, (ACTION_BUTTON_DP - SPEED_OUTLINE_HEIGHT_DP) / 2f));
         speedButton.setImageDrawable(speedIcon = new SpeedTextDrawable());
-        speedButton.setOnClickListener(v -> cycleSpeed());
+        speedButton.setOnClickListener(v -> {
+            Haptics.tap(v, Haptics.Action.OPTIONS);
+            cycleSpeed();
+        });
         speedButton.setOnLongClickListener(v -> {
             showSpeedMenu(v);
             return true;
@@ -744,12 +751,18 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
 
         lyricsButton = createIconButton(context, R.drawable.formatting_quote, lyricsBackground = createModeSegment(ExpressiveStateDrawable.INNER_RIGHT));
         lyricsButton.setContentDescription(getString(R.string.PlayerLyrics));
-        lyricsButton.setOnClickListener(v -> selectMode(mode == MODE_LYRICS ? MODE_COVER : MODE_LYRICS));
+        lyricsButton.setOnClickListener(v -> {
+            Haptics.tap(v, Haptics.Action.OPTIONS);
+            selectMode(mode == MODE_LYRICS ? MODE_COVER : MODE_LYRICS);
+        });
         playerLayout.addOwnView(lyricsButton);
 
         queueButton = createIconButton(context, R.drawable.player_new_queue, queueBackground = createModeSegment(ExpressiveStateDrawable.INNER_LEFT));
         queueButton.setContentDescription(getString(R.string.PlayerQueue));
-        queueButton.setOnClickListener(v -> selectMode(mode == MODE_QUEUE ? MODE_COVER : MODE_QUEUE));
+        queueButton.setOnClickListener(v -> {
+            Haptics.tap(v, Haptics.Action.OPTIONS);
+            selectMode(mode == MODE_QUEUE ? MODE_COVER : MODE_QUEUE);
+        });
         playerLayout.addOwnView(queueButton);
 
         seekSpeedDrawable = new SeekSpeedDrawable(playerLayout::invalidate, false, true);
@@ -1535,7 +1548,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             return;
         }
         final boolean save = !actions.isInProfile(messageObject);
-        profileButton.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        Haptics.replace(profileButton, Haptics.Action.OPTIONS, HapticFeedbackConstants.KEYBOARD_TAP);
         final Runnable done = () -> {
             updateProfileState(true);
             bulletins().createSimpleBulletin(save ? R.raw.saved_messages : R.raw.ic_delete, getString(save ? R.string.AudioSaveToMyProfileSaved : R.string.AudioSaveToMyProfileUnsaved)).show();

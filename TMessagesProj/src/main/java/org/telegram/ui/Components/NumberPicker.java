@@ -16,6 +16,7 @@
 
 package org.telegram.ui.Components;
 
+import app.heartgram.Haptics;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
@@ -933,7 +934,7 @@ public class NumberPicker extends LinearLayout implements Theme.Colorable {
         mValue = mFantomValue = current;
         updateInputTextView();
         if (Math.abs(previous - current) > 0.9f) {
-            AndroidUtilities.vibrateCursor(this);
+            Haptics.cursor(this, Haptics.Action.PICKER);
         }
         if (notifyChange) {
             notifyChange(previous, current);

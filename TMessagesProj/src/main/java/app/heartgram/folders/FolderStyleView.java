@@ -1,5 +1,8 @@
 package app.heartgram.folders;
 
+import static app.heartgram.HeartGramLabels.tr;
+
+import app.heartgram.Haptics;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -19,8 +22,8 @@ import app.heartgram.HeartGramPrefs;
  * Нажатие сразу сохраняет выбор и вызывает onChange.
  */
 public final class FolderStyleView extends View {
-    static final String[] NAMES = {"Telegram", "Вкладки", "Кнопки"};
-    private static final int N = NAMES.length;
+    private final String[] names = {"Telegram", tr("Вкладки", "Tabs"), tr("Кнопки", "Buttons")};
+    private static final int N = 3;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -41,7 +44,13 @@ public final class FolderStyleView extends View {
 
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
-        setMeasuredDimension(MeasureSpec.getSize(widthSpec), (int) dp(112));
+        int width = MeasureSpec.getSize(widthSpec);
+        float available = Math.max(1, (width - dp(32) - dp(8) * (N - 1)) / N - dp(2));
+        text.setTextSize(dp(13));
+        float widest = 0;
+        for (String name : names) widest = Math.max(widest, text.measureText(name));
+        if (widest > available) text.setTextSize(dp(13) * available / widest);
+        setMeasuredDimension(width, (int) dp(112));
     }
 
     private float cardWidth() {
@@ -119,7 +128,7 @@ public final class FolderStyleView extends View {
             }
             text.setColor(textColor);
             float center = (top + h + getHeight()) / 2f;
-            c.drawText(NAMES[i], left + w / 2f, center - (text.ascent() + text.descent()) / 2f, text);
+            c.drawText(names[i], left + w / 2f, center - (text.ascent() + text.descent()) / 2f, text);
         }
     }
 
@@ -165,7 +174,7 @@ public final class FolderStyleView extends View {
             tapCandidate = false;
             if (i >= 0 && i == cardAt(downX, downY) && i != HeartGramPrefs.folderStyle()) {
                 HeartGramPrefs.setFolderStyle(i);
-                performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                Haptics.replace(this, Haptics.Action.FOLDER, android.view.HapticFeedbackConstants.KEYBOARD_TAP);
                 invalidate();
                 if (onChange != null) {
                     onChange.run();

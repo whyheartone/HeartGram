@@ -3,6 +3,7 @@ package app.exteraless.player;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
+import app.heartgram.Haptics;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -2620,7 +2621,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                     return true;
                 case MotionEvent.ACTION_UP:
                     if (tapTarget != PlayerStyleEditor.TARGET_NONE) {
-                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        Haptics.replace(this, Haptics.Action.OPTIONS, HapticFeedbackConstants.KEYBOARD_TAP);
                         styleEditor.focus(tapTarget);
                     }
                     tapTarget = PlayerStyleEditor.TARGET_NONE;

@@ -8,6 +8,7 @@
 
 package org.telegram.ui.Components;
 
+import app.heartgram.Haptics;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -140,7 +141,7 @@ public class ScrollSlidingTabStrip extends HorizontalScrollView {
             }
             if (p >= 0 && p < tabsContainer.getChildCount()) {
                 try {
-                    if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    if (!NekoConfig.disableVibration.Bool()) Haptics.replace(ScrollSlidingTabStrip.this, Haptics.Action.TAB, HapticFeedbackConstants.LONG_PRESS);
                 } catch (Exception ignored) {}
 
                 draggindViewDxOnScreen = 0f;

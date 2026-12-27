@@ -3,6 +3,7 @@ package org.telegram.ui.iv;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
+import app.heartgram.Haptics;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -2280,14 +2281,14 @@ public class RichEditorListView extends UniversalRecyclerView {
                         } else if (pressTarget instanceof RichTableCell) {
                             RichTableCell cell = (RichTableCell) pressTarget;
                             if (handleTableHandleTap(cell, localX, localY)) {
-                                try { cell.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); } catch (Exception ignore) {}
+                                try { Haptics.replace(cell, Haptics.Action.TEXT, android.view.HapticFeedbackConstants.LONG_PRESS); } catch (Exception ignore) {}
                                 longPressConsumed = true;
                                 return;
                             }
                             TL_iv.pageTableCell tableCell = cell.findCellAt(localX, localY);
                             if (tableCell != null) {
                                 startCellSelectionDrag(cell, tableCell);
-                                try { cell.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); } catch (Exception ignore) {}
+                                try { Haptics.replace(cell, Haptics.Action.TEXT, android.view.HapticFeedbackConstants.LONG_PRESS); } catch (Exception ignore) {}
                                 longPressConsumed = true;
                             } else {
                                 startBlockDrag(pressTarget);
@@ -2617,7 +2618,7 @@ public class RichEditorListView extends UniversalRecyclerView {
         longPressConsumed = true;
         if (textSelectionHelper.isInSelectionMode()) textSelectionHelper.clear();
         try {
-            cell.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            Haptics.replace(cell, Haptics.Action.TEXT, android.view.HapticFeedbackConstants.LONG_PRESS);
         } catch (Exception ignore) {}
         itemTouchHelper.startDrag(holder);
     }

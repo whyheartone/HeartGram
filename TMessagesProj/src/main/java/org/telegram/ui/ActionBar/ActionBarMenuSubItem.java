@@ -3,6 +3,8 @@ package org.telegram.ui.ActionBar;
 import org.telegram.messenger.AndroidUtilities;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import app.heartgram.Haptics;
+
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -63,6 +65,12 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
     private int itemHeight = 48;
     protected final Theme.ResourcesProvider resourcesProvider;
     public Runnable openSwipeBackLayout;
+
+    @Override
+    public boolean performClick() {
+        if (isEnabled() && hasOnClickListeners()) Haptics.tap(this, Haptics.Action.MENU_ITEM);
+        return super.performClick();
+    }
 
     public ActionBarMenuSubItem(Context context, boolean top, boolean bottom) {
         this(context, false, top, bottom);

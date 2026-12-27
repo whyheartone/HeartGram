@@ -3,6 +3,7 @@ package tw.nekomimi.nekogram.utils;
 import static android.view.Display.DEFAULT_DISPLAY;
 import static org.telegram.messenger.LocaleController.getString;
 
+import app.heartgram.Haptics;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -266,8 +267,7 @@ public class AndroidUtil {
             try {
                 Optional.ofNullable(LaunchActivity.getSafeLastFragment())
                         .ifPresent(fragment ->
-                                fragment.getFragmentView()
-                                        .performHapticFeedback(HapticFeedbackConstants.LONG_PRESS,
+                                Haptics.replace(fragment.getFragmentView(), Haptics.Action.CONTEXT, HapticFeedbackConstants.LONG_PRESS,
                                                 HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING)
                         );
             } catch (Exception ignored) {

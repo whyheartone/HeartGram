@@ -112,7 +112,8 @@ def test_portable_preference_wire_formats(tmp_path):
                 "reply_thread_highlight","storyPrivacyAlways","battery_saver_effects",
                 "reply_full_quote","personal_chat_pin","panel_pinch","inline_highlights",
                 "message_menu_elevated","md3_expressive","monet_expressive",
-                "bubble_enabled","bubble_other_themes","wallpaper_blur"
+                "bubble_enabled","bubble_other_themes","wallpaper_blur","haptic_enabled",
+                "haptic_group_navigation", "haptic_group_chat", "haptic_group_media", "haptic_group_player", "haptic_group_controls"
             };
             static String[] privateKeys = {
                 "token_account","hwid","rounddual_available","badge_list_etag","badge_list_cache",
@@ -127,6 +128,11 @@ def test_portable_preference_wire_formats(tmp_path):
                 from.putInt("am_style",11).putInt("anim_style",6).putInt("tiles_bright",-20).putInt("monet_seed",0xffa114be);
                 from.putInt("bubble_in_color",0xffeea114).putInt("bubble_in_opacity", 85).putInt("bubble_in_dim", 5);
                 from.putInt("bubble_out_color",0).putInt("bubble_out_opacity",20).putInt("bubble_out_dim",100);
+                from.putInt("haptic_profile",3).putInt("haptic_power",0).putInt("haptic_density",1);
+                String[] actions={"tab","folder","open","back","list","context","menu_item","menu","reaction","reply","select","send",
+                        "record","emoji","text","gallery","viewer","camera","editor","story","call","play","skip","seek",
+                        "options","switch","slider","picker","drag","dialog","key","error","web"};
+                for(int i=0;i<actions.length;i++) from.putInt("haptic_"+actions[i],i%5);
                 from.putInt("wallpaper_tint",40).putInt("wallpaper_dim",60);
                 from.putInt("message_menu_style",3).putInt("emoji_grid",-1).putInt("gif_grid",1).putInt("sticker_grid",0);
                 from.putBoolean("md3_menus",false).putBoolean("status_loop",false);
@@ -136,13 +142,14 @@ def test_portable_preference_wire_formats(tmp_path):
                 yes(exportedJson.equals(exportedEtg),"wire formats diverged");
                 JsonObject roundTrip=exportedJson.getAsJsonObject(PortablePreferences.SECTION);
                 for(String key: privateKeys) yes(!roundTrip.has(key),"private setting exported: "+key);
-                yes(roundTrip.size()==40,"known legacy and new values missing");
+                int expected=40+9+actions.length;
+                yes(roundTrip.size()==expected,"known legacy and new values missing");
                 yes(!roundTrip.has("attachment_grid_actions") && !roundTrip.has("attachment_quick_grid"), "retired grid exported");
                 HeartGramPrefs.current = new Prefs();
-                yes(Etg.recognize(exportedJson)==40 && Etg.importHeartGram(exportedJson)==40,"default JSON to ETG");
+                yes(Etg.recognize(exportedJson)==expected && Etg.importHeartGram(exportedJson)==expected,"default JSON to ETG");
                 yes(Neko.export().equals(exportedJson),"ETG restore round trip");
                 Prefs restored=new Prefs(); HeartGramPrefs.current=restored;
-                yes(Neko.restore(exportedEtg)==40,"ETG to default JSON");
+                yes(Neko.restore(exportedEtg)==expected,"ETG to default JSON");
                 yes(Boolean.FALSE.equals(restored.entries.get("player_sleep_timer_enabled")) &&
                     Boolean.FALSE.equals(restored.entries.get("md3_menus")), "explicit false lost");
                 var legacy = JsonParser.parseString("{\"heartgram_ui\":{\"attachment_quick_grid\":true,"
@@ -153,6 +160,7 @@ def test_portable_preference_wire_formats(tmp_path):
                     "retired keys changed device preferences");
                 JsonObject hostile=JsonParser.parseString(
                     "{\"heartgram_ui\":{\"monet_bubbles\":\"false\",\"reply_thread_highlight\":1,"
+                    + "\"haptic_profile\":4,\"haptic_play\":-1,\"haptic_skip\":5,\"haptic_enabled\":1,"
                     + "\"bubble_in_opacity\":19,\"bubble_out_color\":1,\"wallpaper_tint\":41,\"wallpaper_blur\":null,"
                     + "\"chat_input_height\":2147483648,\"folder_style\":1.5,\"am_style\":12,"
                     + "\"attachment_grid_actions\":\"poll,poll,unknown\",\"md3_menus\":[],\"message_menu_style\":4,\"emoji_grid\":-2,"

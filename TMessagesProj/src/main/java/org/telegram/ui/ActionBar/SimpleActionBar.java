@@ -3,6 +3,8 @@ package org.telegram.ui.ActionBar;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 
+import app.heartgram.Haptics;
+
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -153,6 +155,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
         backButton.setVisibility(GONE);
         backButton.setContentDescription(LocaleController.getString(R.string.AccDescrGoBack));
         backButton.setOnClickListener(v -> {
+            Haptics.tap(v, Haptics.Action.BACK);
             if (!actionModeVisible && searchFieldVisible) {
                 closeSearchField();
                 return;

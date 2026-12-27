@@ -10,6 +10,7 @@ import static org.telegram.messenger.Utilities.clamp01;
 import static org.telegram.ui.Stars.StarGiftSheet.getGiftName;
 import static org.telegram.ui.Stars.StarGiftSheet.isMineWithActions;
 
+import app.heartgram.Haptics;
 import android.app.Activity;
 import android.content.Context;
 import org.telegram.ui.Components.AlertsCreator;
@@ -2192,7 +2193,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
                     s.delete(MAX_LENGTH, s.length());
                     AndroidUtilities.shakeView(editText);
                     try {
-                        if (!NekoConfig.disableVibration.Bool()) editText.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                        if (!NekoConfig.disableVibration.Bool()) Haptics.replace(editText, Haptics.Action.ERROR, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                     } catch (Exception ignore) {}
                     ignoreTextChange = false;
                 }
