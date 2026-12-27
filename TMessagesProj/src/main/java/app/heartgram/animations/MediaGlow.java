@@ -68,7 +68,7 @@ public final class MediaGlow {
         WeakReference<Bitmap> source;
         String imageKey;
         long start;
-        int pad;
+        int pad, previousPad;
     }
     private static final java.util.WeakHashMap<Object, GlowTransition> transitions = new java.util.WeakHashMap<>();
     private static long lastClipStartMs, lastClipGlowDrawnMs;
@@ -314,6 +314,13 @@ public final class MediaGlow {
         retryClip = null;
         lastClipStartMs = lastClipGlowDrawnMs = 0;
         lastClipSource = null;
+        onMotionMediaChanged();
+    }
+
+    /** The same video surface can be rebound without ever leaving the window. */
+    public static void onMotionMediaChanged() {
+        Object old = dynOwner.get();
+        if (old != null) forgetFade(old);
         videoHost.clear();
         motionContent.clear();
         motionVersion++;
@@ -339,7 +346,7 @@ public final class MediaGlow {
     }
 
     private static float fadeAlpha(Object owner, boolean ready, View host) {
-        return fadeAlpha(owner, ready, host, true);
+        return fadeAlpha(owner, ready, host, false);
     }
 
     @SuppressWarnings("unchecked")
@@ -424,6 +431,9 @@ public final class MediaGlow {
     }
 
     private static void drawStill(Canvas canvas, Bitmap b, RectF r, float alpha, ImageReceiver receiver, View host) {
+        // Neighbours may be prefetched or drawn fully transparent during page changes.
+        // Prepare the cached bitmap elsewhere, but start its fade only once visible.
+        if (alpha <= 0f || r == null || r.width() <= 0 || r.height() <= 0) return;
         int pad = PADS[size()];
         Bitmap glowSource = b;
         Bitmap glow = cachedGlow(b, pad, host);
@@ -447,8 +457,13 @@ public final class MediaGlow {
                 forgetFade(fadeKey);
                 transitions.remove(fadeKey);
                 transition = null;
-                previousSource = null;
             }
+        }
+        // A receiver may already have discarded its thumbnail before the larger
+        // image's worker result arrives. Keep the last published glow for this key.
+        if (glow == null && transition != null && transition.current != null && !transition.current.isRecycled()) {
+            glow = transition.current;
+            pad = transition.pad;
         }
         Bitmap clipSource = lastClipSource == null ? null : lastClipSource.get();
         boolean sameClip = clipSource != null && (clipSource == b || clipSource == thumb);
@@ -463,11 +478,10 @@ public final class MediaGlow {
         }
         transition.imageKey = imageKey;
         if (transition.current != glow) {
-            // The same receiver can now show another photo. Only blend a live
-            // thumbnail into its own full-size image, not into unrelated content.
-            boolean upgradesCurrentThumb = previousSource != null && previousSource == thumb
-                    && glowSource != thumb;
-            transition.previous = transition.pad == pad && upgradesCurrentThumb ? transition.current : null;
+            // The media identity was already checked above. This also covers a
+            // thumbnail which is no longer retained and a live change of radius.
+            transition.previous = transition.current;
+            transition.previousPad = transition.pad;
             transition.source = new WeakReference<>(glowSource);
             transition.current = glow;
             transition.pad = pad;
@@ -477,7 +491,7 @@ public final class MediaGlow {
             float t = Math.min(1f, (SystemClock.uptimeMillis() - transition.start) / 220f);
             if (t < 1f && !transition.previous.isRecycled()) {
                 t = t * t * (3f - 2f * t);
-                blit(canvas, transition.previous, pad, r, alpha * fade * (1f - t));
+                blit(canvas, transition.previous, transition.previousPad, r, alpha * fade * (1f - t));
                 fade *= t;
                 requestFadeFrame(host);
             } else {
@@ -575,7 +589,13 @@ public final class MediaGlow {
     private static void accept(Object owner, int[] px, int w, int h, int pad) {
         boolean same = dynOwner.get() == owner && dynBmp != null && dynW == w && dynH == h && dynPad == pad;
         dynTarget = px;
-        if (!same) { // другое видео или размер: показываем сразу, без перетекания
+        if (!same) {
+            if (dynOwner.get() != owner) {
+                // A fresh drawable may have the same ImageReceiver as the last GIF.
+                // Its first frame must never inherit an unrelated full-opacity glow.
+                forgetFade(owner);
+                transitions.remove(owner);
+            }
             dynShown = px.clone();
             dynW = w;
             dynH = h;
@@ -642,6 +662,7 @@ public final class MediaGlow {
     }
 
     private static void drawDynamic(Canvas canvas, Object owner, RectF r, float alpha, View host) {
+        if (alpha <= 0f) return;
         boolean ready = dynOwner.get() == owner && dynBmp != null;
         float fade = fadeAlpha(owner, ready, host);
         if (!ready) {
@@ -661,7 +682,7 @@ public final class MediaGlow {
     /** GIF и видео, которые рисует сам ImageReceiver. */
     private static void drawMoving(Canvas canvas, ImageReceiver owner, android.graphics.drawable.Drawable d, RectF r, float alpha) {
         long now = SystemClock.uptimeMillis();
-        // Keep the receiver's fade, but reject work after it switches to a new GIF.
+        // A different GIF invalidates in-flight work, even if the receiver is reused.
         selectMotion(d);
         boolean first = dynOwner.get() != owner || dynBmp == null;
         if (first || (!dynBusy && videoEnabled() && now - dynLastSample >= SAMPLE_MS)) {

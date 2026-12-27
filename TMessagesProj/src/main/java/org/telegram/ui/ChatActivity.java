@@ -36685,15 +36685,6 @@ public class ChatActivity extends BaseFragment implements
                     layout.addView(infoText, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.FILL));
                     popupLayout.addView(layout);
                 }
-
-                if (GroupedIconsView.useGroupedIcons() && lastMessageMenuStatus.hasActions()) {
-                    final MessageObject actionMessage = selectedObject;
-                    final var menuActionsStatus = this.lastMessageMenuStatus;
-                    GroupedIconsView actions = new GroupedIconsView(getContext(), ChatActivity.this, actionMessage, menuActionsStatus.allowReply, menuActionsStatus.allowReplyPm, menuActionsStatus.allowEdit, menuActionsStatus.allowDelete, menuActionsStatus.allowForward, menuActionsStatus.allowCopy, menuActionsStatus.allowCopyPhoto, menuActionsStatus.allowCopyLink, menuActionsStatus.allowCopyLinkPm, savedFileActions);
-                    GroupedIconsView.appendActions(popupLayout, menuStyle, actions.linearLayout, themeDelegate, glassMenu);
-
-                }
-
             }
 
             if (selectedObject != null && selectedObject.isEphemeral() && chatMode != MODE_WELCOME_MESSAGES && !showWelcomeMessageRevertOption(selectedObject)) {
@@ -36702,6 +36693,13 @@ public class ChatActivity extends BaseFragment implements
                 View tapAndHoldView = createMenuTextOption(getContext(), themeDelegate, getString(R.string.EphemeralMessageMenuHint), 13);
                 tapAndHoldView.setMinimumHeight(dp(32));
                 popupLayout.addView(tapAndHoldView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            }
+
+            if (optionsView == null && GroupedIconsView.useGroupedIcons() && lastMessageMenuStatus.hasActions()) {
+                final MessageObject actionMessage = selectedObject;
+                final var menuActionsStatus = this.lastMessageMenuStatus;
+                GroupedIconsView actions = new GroupedIconsView(getContext(), ChatActivity.this, actionMessage, menuActionsStatus.allowReply, menuActionsStatus.allowReplyPm, menuActionsStatus.allowEdit, menuActionsStatus.allowDelete, menuActionsStatus.allowForward, menuActionsStatus.allowCopy, menuActionsStatus.allowCopyPhoto, menuActionsStatus.allowCopyLink, menuActionsStatus.allowCopyLinkPm, savedFileActions);
+                GroupedIconsView.appendActions(popupLayout, menuStyle, actions.linearLayout, themeDelegate, glassMenu);
             }
 
             ChatScrimPopupContainerLayout scrimPopupContainerLayout = new ChatScrimPopupContainerLayout(contentView.getContext()) {

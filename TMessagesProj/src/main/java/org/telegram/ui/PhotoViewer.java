@@ -16954,6 +16954,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
 
         if (!sameImage) {
+            if (this == Instance) app.heartgram.animations.MediaGlow.onMotionMediaChanged();
             setWindowHdrColorMode(false);
             draggingDown = false;
             translationX = 0;

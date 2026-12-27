@@ -249,9 +249,8 @@ final class MessageMenuPreview extends FrameLayout {
                         ActionBarPopupWindowLayout.FLAG_DONT_USE_SCROLLVIEW, style.tiles(), style == MessageMenuStyle.SEPARATE);
                 footer.setAnimationEnabled(false);
                 if (glass) {
-                    actionsPlate = footer;
-                    footer.setBackground(factory.create(footer).setColorProvider(GlassMenuHelper.scrimMenuBackground(resources))
-                            .setRadius(dp(24)).setPadding(dp(8)).setHasPadding(true));
+                    actionsPlate = actions;
+                    footer.setGlassBackgroundFactory(factory);
                 }
                 tw.nekomimi.nekogram.ui.components.GroupedIconsView.appendActions(footer, style, actions, resources, glass);
             }
@@ -281,8 +280,13 @@ final class MessageMenuPreview extends FrameLayout {
             this.footer = footer;
             setOrientation(VERTICAL);
             if (list.getItemsCount() > 0) addView(list, createLinear(WRAP_CONTENT, WRAP_CONTENT));
-            if (footer != null) addView(footer, createLinear(MATCH_PARENT, WRAP_CONTENT, Gravity.START, 0,
-                    list.getItemsCount() == 0 ? 0 : 4, 0, 0));
+            if (footer != null) {
+                LayoutParams params = createLinear(MATCH_PARENT, WRAP_CONTENT);
+                if (list.getItemsCount() > 0) {
+                    params.topMargin = dp(8) - footer.getPaddingTop() - list.getPaddingBottom();
+                }
+                addView(footer, params);
+            }
         }
 
         @Override protected void onMeasure(int w, int h) {
@@ -356,7 +360,7 @@ final class MessageMenuPreview extends FrameLayout {
         } else {
             coverPlate(canvas, sample, reactionsPlate, 0);
             coverPlate(canvas, sample, itemsPlate, dp(8));
-            coverPlate(canvas, sample, actionsPlate, dp(8));
+            coverPlate(canvas, sample, actionsPlate, 0);
         }
     }
 
@@ -368,7 +372,8 @@ final class MessageMenuPreview extends FrameLayout {
         if (plateBounds.isEmpty()) return;
         plateRect.set(plateBounds);
         plateClip.rewind();
-        plateClip.addRoundRect(plateRect, dp(24), dp(24), Path.Direction.CW);
+        float radius = plate == actionsPlate ? plateRect.height() / 2f : dp(24);
+        plateClip.addRoundRect(plateRect, radius, radius, Path.Direction.CW);
         int save = canvas.save();
         canvas.clipPath(plateClip);
         // Composite the same blurred chat opaquely before the translucent glass. No unfiltered

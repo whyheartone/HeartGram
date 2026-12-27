@@ -437,9 +437,10 @@ def support_palettes(tmp_path_factory):
             public void draw(android.graphics.Canvas c){onDraw(c);}
             public int getWidth(){return 110;} public int getHeight(){return 110;}
         }""",
+        "android.view.Gravity": "public class Gravity {public static final int CENTER=17;}",
         "android.widget.FrameLayout": """public class FrameLayout extends android.view.View {
             public static class LayoutParams {
-                public static final int MATCH_PARENT=-1; public LayoutParams(int w,int h){}
+                public static final int MATCH_PARENT=-1; public LayoutParams(int w,int h){} public LayoutParams(int w,int h,int g){}
             }
             public java.util.List<android.view.View> children=new java.util.ArrayList<>();
             public FrameLayout(android.content.Context c){super(c);}
@@ -525,10 +526,10 @@ def support_palettes(tmp_path_factory):
             }
             public static void main(String[] args) throws Exception {
                 var theme=new LiveTheme();
-                var heart=new HeartGramSupportHeartView(new Context(),theme);
-                var fallback=heart.children.get(0);
-                var mesh=(GLIconTextureView)heart.children.get(1);
-                var stars=heart.children.get(2);
+                var heart=new HeartGramSupportHeartView(new Context(),theme,110);
+                var fallback=heart.children.get(1);
+                var mesh=(GLIconTextureView)heart.children.get(2);
+                var stars=heart.children.get(0);
                 yes(mesh.kind==Icon3D.TYPE_SUPPORT_HEART && !mesh.idle);
                 yes(fallback.getVisibility()==View.VISIBLE);
                 var keys=new java.util.HashSet<Integer>();
@@ -627,7 +628,7 @@ def support_palettes(tmp_path_factory):
                 yes(heart.disallowed && stars.pending!=null);
                 var roseStars=new Canvas();
                 stars.draw(roseStars);
-                yes(roseStars.stars>=1 && roseStars.stars<=6);
+                yes(roseStars.stars>10 && roseStars.stars<=28);
                 theme.accent=0xff4b87e2;
                 heart.updateColors();
                 var blueStars=new Canvas();
@@ -637,18 +638,22 @@ def support_palettes(tmp_path_factory):
                 yes(!heart.disallowed && mesh.delay==mesh.vsync);
                 while(mesh.delay==mesh.vsync){SystemClock.now+=mesh.delay;mesh.runDelayed();}
                 yes(mesh.mRenderer.angleY==0 && mesh.mRenderer.angleX==0 && mesh.delay==2000);
-                // The independent particles have a hard end; no repeated UI work.
-                SystemClock.now+=1000;
-                stars.runDelayed();
-                var exhausted=new Canvas();
-                stars.draw(exhausted);
-                yes(exhausted.stars==0 && stars.pending==null);
+                // Multiple complete cycles while the GL scene rests have no blank
+                // frames and request no additional GL draws.
+                int drawsBefore = mesh.frames;
+                for (int frame=0;frame<540;frame++) {
+                    SystemClock.now+=16;
+                    stars.runDelayed();
+                    var ambient=new Canvas();
+                    stars.draw(ambient);
+                    yes(ambient.stars>10 && stars.pending!=null && mesh.frames==drawsBefore);
+                }
 
                 touch(mesh,MotionEvent.ACTION_DOWN,55,55,1);
                 touch(mesh,MotionEvent.ACTION_MOVE,55,-80,1);
                 yes(mesh.mRenderer.angleY==62);
                 touch(mesh,MotionEvent.ACTION_CANCEL,55,-80,1);
-                yes(!heart.disallowed && stars.pending==null);
+                yes(!heart.disallowed && stars.pending!=null);
                 while(mesh.delay==mesh.vsync){SystemClock.now+=mesh.delay;mesh.runDelayed();}
                 yes(mesh.mRenderer.angleY==0);
 
@@ -691,7 +696,7 @@ def support_palettes(tmp_path_factory):
                 mesh.tree.scroll.onScrollChanged();
                 yes(heart.disallowed);
                 mesh.winy+=5; mesh.tree.draw.onPreDraw();
-                yes(!heart.disallowed && stars.pending==null);
+                yes(!heart.disallowed && stars.pending!=null);
                 touch(mesh,MotionEvent.ACTION_UP,1,55,1);
 
                 touch(mesh,MotionEvent.ACTION_DOWN,55,55,1);
@@ -734,7 +739,7 @@ def support_palettes(tmp_path_factory):
                 app.heartgram.HeartGramPrefs.store.changed("battery_saver_effects");
                 yes(mesh.getVisibility()==View.VISIBLE && !mesh.paused);
                 mesh.onVisibilityAggregated(false);
-                yes(mesh.paused);
+                yes(mesh.paused && stars.pending==null);
                 mesh.fail();
                 mesh.onSurfaceTextureUpdated(a);
                 yes(fallback.getVisibility()==View.VISIBLE && mesh.alpha==0);
@@ -751,10 +756,10 @@ def support_palettes(tmp_path_factory):
                 yes(heart.context.resolver.observer==null && heart.context.receiver==null &&
                     app.heartgram.HeartGramPrefs.store.listener==null);
                 app.heartgram.HeartGramPrefs.reduce=true;
-                var light=new HeartGramSupportHeartView(new Context(),theme);
-                var staticFallback=light.children.get(0);
-                yes(light.children.size()==3 && light.children.get(1).getVisibility()==View.GONE &&
-                    staticFallback.getVisibility()==View.VISIBLE && light.children.get(2).pending==null);
+                var light=new HeartGramSupportHeartView(new Context(),theme,110);
+                var staticFallback=light.children.get(1);
+                yes(light.children.size()==3 && light.children.get(2).getVisibility()==View.GONE &&
+                    staticFallback.getVisibility()==View.VISIBLE && light.children.get(0).pending==null);
                 staticFallback.draw(c);
                 int initial=c.light;
                 theme.accent=0xff344cef;
@@ -771,7 +776,7 @@ def support_palettes(tmp_path_factory):
 def test_support_view_fallback_lifecycle(support_palettes):
     assert set(support_palettes) == {"dark-red", "monet-blue", "light-rose", "dark-rose", "transparent-rose"}
     sheet = (SUPPORT/"HeartGramSupportSheet.java").read_text()
-    assert "new HeartGramSupportHeartView(context, fragment.getResourceProvider())" in sheet
+    assert "new HeartGramSupportHeartView(context, fragment.getResourceProvider(), dp(SUPPORT_HEART_DP))" in sheet
     assert "SUPPORT_HEART_DP = 160" in sheet and "SUPPORT_HEADER_DP = 128" in sheet
     assert "dp(customBadge ? 106 : SUPPORT_HEADER_DP)" in sheet
     assert "HeartGramBadgeSheet.createEmojiView" in sheet
@@ -790,7 +795,8 @@ def test_support_view_fallback_lifecycle(support_palettes):
     assert "TYPE_SUPPORT_HEART" not in (SUPPORT/"HeartGramBadgeSheet.java").read_text()
 
 
-def test_support_shader_draws_real_mesh_on_host_gles(support_palettes):
+@pytest.mark.parametrize("samples,size", [(0, 220), (4, 512)])
+def test_support_shader_draws_real_mesh_on_host_gles(support_palettes, samples, size):
     import ctypes as c
     import math
     import struct
@@ -830,10 +836,9 @@ def test_support_shader_draws_real_mesh_on_host_gles(support_palettes):
     destroy_context = bind(egl, "eglDestroyContext", uint, ptr, ptr)
     destroy_surface = bind(egl, "eglDestroySurface", uint, ptr, ptr)
     make_current = bind(egl, "eglMakeCurrent", uint, ptr, ptr, ptr, ptr)
-    attrs = (integer * 15)(0x3033, 1, 0x3040, 4, 0x3024, 8, 0x3023, 8, 0x3022, 8,
-                           0x3021, 8, 0x3025, 16, 0x3038)
+    attrs = (integer * 19)(0x3033, 1, 0x3040, 4, 0x3024, 8, 0x3023, 8, 0x3022, 8,
+                           0x3021, 8, 0x3025, 16, 0x3032, int(samples > 0), 0x3031, samples, 0x3038)
     config, count, context, surface = ptr(), integer(), None, None
-    size = 220
     try:
         assert bind(egl, "eglBindAPI", uint, uint)(0x30A0)
         assert bind(egl, "eglChooseConfig", uint, ptr, intptr, c.POINTER(ptr), integer, intptr)(
@@ -997,7 +1002,8 @@ def test_support_shader_draws_real_mesh_on_host_gles(support_palettes):
         bind(gl, "glEnable", None, uint)(0x0B44)  # GL_CULL_FACE on the closed support mesh
         replacement = upload(assets/"models/support_heart.binobj", True)
         for yaw, before in legacy.items():
-            assert jumps(before) > .10  # Quantitatively reproduce the visible fan.
+            if not samples:
+                assert jumps(before) > .10  # Reproduce the old fan at the original resolution.
             preview(before, "legacy", yaw)
             for theme, pair in support_palettes.items():
                 pixels = render(replacement, yaw, pair, indexed=True)
@@ -1008,7 +1014,10 @@ def test_support_shader_draws_real_mesh_on_host_gles(support_palettes):
                 assert pixel[3] == 255
                 assert pixel[2] > pixel[0] if theme == "monet-blue" else pixel[0] > pixel[1]
                 assert jumps(pixels) < .02, (theme, yaw, jumps(pixels))
-                preview(pixels, theme, yaw)
+                if samples:
+                    # Count resolved antialiased edge pixels, not just EGL capability flags.
+                    assert sum(0 < a < 255 for a in pixels[3::4]) > size * .7
+                preview(pixels, theme + ("-msaa" if samples else ""), yaw)
 
         # The idle animation now visits the back and both sides of the actual indexed mesh.
         # A flat billboard would vanish edge-on, a one-sided shell would vanish on the back.

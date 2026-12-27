@@ -10,6 +10,7 @@ import android.view.Gravity;
 import android.view.View;
 import androidx.core.graphics.ColorUtils;
 import app.heartgram.settings.MessageMenuStyle;
+import app.exteraless.appearance.GlassMenuHelper;
 import app.exteraless.chats.ChatsConfig;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -144,30 +145,32 @@ public class GroupedIconsView extends FrameLayout {
                                      MessageMenuStyle style, ActionBarRow bar, Theme.ResourcesProvider resources,
                                      boolean glassAvailable) {
         if (bar.getChildCount() == 0) return;
-        if (popup.getItemsCount() > 0) {
-            if (glassAvailable || style == MessageMenuStyle.MATERIAL) popup.addSectionBreak();
-            else popup.addView(new org.telegram.ui.ActionBar.ActionBarPopupWindow.GapView(bar.getContext(), resources),
-                    org.telegram.ui.Components.LayoutHelper.createLinear(-1, 8));
-        }
-        styleActions(style, bar, resources, glassAvailable);
+        popup.beginActionRow();
+        styleActions(style, bar, resources, glassAvailable ? popup.getGlassBackgroundFactory() : null);
         popup.addView(bar, org.telegram.ui.Components.LayoutHelper.createLinear(-1, -2));
     }
 
-    private static void styleActions(MessageMenuStyle style, LinearLayout bar, Theme.ResourcesProvider resources, boolean glassAvailable) {
-        boolean round = !style.tiles() || ChatsConfig.messageMenuRoundBar.Bool();
-        int fill = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resources);
+    private static void styleActions(MessageMenuStyle style, ActionBarRow bar, Theme.ResourcesProvider resources,
+                                     org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory factory) {
+        final boolean round = !style.tiles() || ChatsConfig.messageMenuRoundBar.Bool();
+        final int height = dp(factory != null ? 56 : style.rowHeightDp());
         bar.setMinimumWidth(dp(48 * bar.getChildCount()));
-        int outer = dp(round ? 24 : 12);
-        if (style.tiles()) {
-            fill = ColorUtils.blendARGB(fill, Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resources), .10f);
-        }
-        // The live glass popup already draws a separate blurred section for this row.
-        if (!glassAvailable) {
-            bar.setBackground(Theme.createRoundRectDrawable(outer, fill));
+        // The row owns its silhouette. Reusing the list's inset background here
+        // leaves rectangular corners visible around the pill, especially in MD3.
+        final int radius = round ? (height + 1) / 2 : dp(12);
+        if (factory != null) {
+            bar.setBackground(factory.create(bar, true)
+                    .setColorProvider(GlassMenuHelper.scrimMenuBackground(resources)).setRadius(radius));
+        } else {
+            int fill = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resources);
+            if (style.tiles()) {
+                fill = ColorUtils.blendARGB(fill, Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resources), .10f);
+            }
+            bar.setBackground(Theme.createRoundRectDrawable(radius, fill));
         }
         bar.setClipToOutline(true);
         for (int i = 0; i < bar.getChildCount(); i++) {
-            bar.getChildAt(i).setLayoutParams(new LinearLayout.LayoutParams(0, dp(glassAvailable ? 60 : style.rowHeightDp()), 1f));
+            bar.getChildAt(i).setLayoutParams(new LinearLayout.LayoutParams(0, height, 1f));
         }
     }
 

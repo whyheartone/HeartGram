@@ -12,14 +12,15 @@ def test_support_gpu_budget_and_closed_depth():
     vertices = floats // 3
     coords = struct.unpack_from(f">{floats}f", binary, 4)
     indices, = struct.unpack_from(">i", binary, 20 + 8*floats)
-    assert 4000 <= indices // 3 < 4500  # signed #214 had 6912
-    assert 24*vertices + 2*indices < 80_000  # old expanded position/normal/UV: 663,552 bytes
+    assert indices // 3 == 6912  # 128 samples around 27 non-polar rings
+    assert 24*vertices + 2*indices < 128_000  # old expanded position/normal/UV: 663,552 bytes
     assert max(coords[2::3])-min(coords[2::3]) > 27  # thicker than the prior 20.2-unit relief
-    assert len(binary) < 200_000
+    assert len(binary) < 335_000
     view = (SUPPORT/"HeartGramSupportHeartView.java").read_text()
-    assert "getMaxRenderSize() { return 224; }" in view
-    assert "getMsaaSamples() { return 0; }" in view
+    assert "getMaxRenderSize() { return 640; }" in view
+    assert "getMsaaSamples()" not in view
     gl_view = (JAVA/"org/telegram/ui/Components/Premium/GLIcon/GLIconTextureView.java").read_text()
+    assert "protected int getMsaaSamples() {\n        return 4;" in gl_view
     assert "EGL10.EGL_SAMPLE_BUFFERS, getMsaaSamples() > 0 ? 1 : 0" in gl_view
     assert "(float) getMaxRenderSize() / Math.max(1, Math.max(width, height))" in gl_view
     assert gl_view.index("if (support && !awaitSupportFrame()) return;") < gl_view.index("            initGL();")
@@ -76,8 +77,8 @@ def test_support_actual_java_gpu_upload_binds_once_and_draws_indexed(tmp_path):
                 SupportHeartMesh mesh=new SupportHeartMesh(ctx,"support_heart.binobj",5,8);
                 yes(GLES20.uploads==2 && GLES20.binds==2);
                 for (int i=0;i<60;i++) mesh.draw();
-                yes(GLES20.uploads==2 && GLES20.binds==2 && GLES20.draws==60 && GLES20.count==12096);
-                yes(GLES20.arrayBytes==48432 && GLES20.indexBytes==24192);
+                yes(GLES20.uploads==2 && GLES20.binds==2 && GLES20.draws==60 && GLES20.count==20736);
+                yes(GLES20.arrayBytes==82992 && GLES20.indexBytes==41472);
                 mesh.destroy();
                 yes(GLES20.deletes==2);
                 ctx.assets.resource[ctx.assets.resource.length-1]^=1; // make final normal not match its vertex

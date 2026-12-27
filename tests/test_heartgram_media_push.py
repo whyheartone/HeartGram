@@ -345,6 +345,70 @@ class Regression {
         MediaGlow.onViewerClosed();
         assert MediaGlow.transitions.isEmpty() && MediaGlow.fadeAlpha(still, true, null) == 0f;
 
+        // ImageReceiver releases the small bitmap as soon as the full one is
+        // installed, before our background blur has been published.
+        MediaGlow.onViewerClosed();
+        still.imageKey = "same-after-release";
+        still.src = still.thumb = new Bitmap(62, 62);
+        SystemClock.now = 8000;
+        MediaGlow.drawStill(composition, still.src, rect, 1f, still, null);
+        SystemClock.now = 8500;
+        MediaGlow.drawStill(composition, still.src, rect, 1f, still, null);
+        Bitmap smallGlow = MediaGlow.transitions.get(still).current;
+        still.src = new Bitmap(650, 645);
+        still.thumb = null;
+        composition.drawn.clear(); composition.alphas.clear();
+        SystemClock.now = 8516;
+        MediaGlow.drawStill(composition, still.src, rect, 1f, still, null);
+        assert composition.drawn.equals(Arrays.asList(smallGlow)) && composition.alphas.equals(Arrays.asList(255))
+                : "the glow vanished while the full photo was pending";
+        q.jobs.remove().run();
+        while (!MediaGlow.main.isEmpty()) MediaGlow.main.remove().run();
+        SystemClock.now = 8532;
+        MediaGlow.drawStill(composition, still.src, rect, 1f, still, null);
+        assert MediaGlow.transitions.get(still).previous == smallGlow;
+        composition.drawn.clear(); composition.alphas.clear();
+        SystemClock.now = 8642;
+        MediaGlow.drawStill(composition, still.src, rect, 1f, still, null);
+        assert composition.alphas.equals(Arrays.asList(127, 127));
+        // A new animated image may reuse the same receiver on the very next frame.
+        MediaGlow.onViewerClosed();
+        gif.drawable=new AnimatedFileDrawable();
+        SystemClock.now = 9000;
+        MediaGlow.drawMoving(composition,gif,gif.drawable,rect,1f);
+        SystemClock.now += 400;
+        MediaGlow.drawMoving(composition,gif,gif.drawable,rect,1f);
+        assert composition.alphas.get(composition.alphas.size()-1)==255;
+        gif.drawable=new AnimatedFileDrawable();
+        SystemClock.now += 16;
+        composition.alphas.clear();
+        MediaGlow.drawMoving(composition,gif,gif.drawable,rect,1f);
+        assert composition.alphas.isEmpty() : "new GIF inherited opacity of a previous frame";
+        MediaGlow.onViewerClosed();
+        while (!q.jobs.isEmpty()) q.jobs.remove().run();
+        while (!MediaGlow.main.isEmpty()) MediaGlow.main.remove().run();
+        // Reusing the same video surface invalidates both its pixels and pending copies.
+        MediaGlow.videoHost = new WeakReference<>(surface);
+        MediaGlow.selectMotion(surface);
+        MediaGlow.accept(surface, new int[]{0xff111111,0xffeeeeee},2,1,12);
+        MediaGlow.drawDynamic(composition,surface,rect,1f,null);
+        MediaGlow.sample(surface);
+        staleFrame = MediaGlow.copyingFrame;
+        assert staleFrame != null && !staleFrame.dead;
+        int pendingJobs = q.jobs.size();
+        MediaGlow.onMotionMediaChanged();
+        PixelCopy.pending.accept(0);
+        assert staleFrame.dead && q.jobs.size()==pendingJobs && MediaGlow.dynOwner.get()==null;
+        assert MediaGlow.dynBmp==null && MediaGlow.videoHost.get()==null;
+        // Preloaded, fully transparent receivers should not consume the fade while hidden.
+        SystemClock.now = 10000;
+        MediaGlow.drawStill(composition, clipPhoto, rect, 0f, opened, null);
+        SystemClock.now += 400;
+        composition.alphas.clear();
+        MediaGlow.drawStill(composition, clipPhoto, rect, 1f, opened, null);
+        assert composition.alphas.isEmpty() : "prefetched photo used the entire fade off screen";
+        MediaGlow.onViewerClosed();
+
         for (int pad: MediaGlow.PADS) {
             int[] dimensions=new int[2];
             int[] out=MediaGlow.blurSmall(new Bitmap(64,128),pad,dimensions);

@@ -16,19 +16,19 @@ def test_message_wave(tmp_path):
                 assert delay + ROW_WAVE_MS <= MENU_ENTER_MS;
                 float last = 0;
                 for (int ms = 0; ms <= MENU_ENTER_MS; ms++) {
-                    float phase = Math.max(0, Math.min(1, (ms - delay - 32) / (ROW_WAVE_MS - 32)));
-                    float alpha = waveProgress(phase);
+                    float alpha = cascadeAt(ms - delay);
                     assert alpha >= last && alpha <= 1;
-                    assert inkOffset(phase) >= -1.001f && inkOffset(phase) < .1f;
                     last = alpha;
                 }
                 assert last == 1;
                 previous = delay;
             }
         }
-        assert rowDelay(1, 4) >= 40;
-        assert MENU_ENTER_MS >= 380 && MENU_ENTER_MS <= 440;
-        assert inkOffset(.7f) > 0 && inkOffset(1f) == 0;
+        assert rowDelay(0, 4) == 45 && rowDelay(1, 4) == 80;
+        assert iconDelay(0, 4) == 100 && iconDelay(3, 4) == 205;
+        assert iconDelay(11, 12) <= WAVE_SPAN_MS + .001f;
+        assert PLATE_ENTER_MS >= 380 && PLATE_ENTER_MS <= 440;
+        assert cascadeAt(0) == 0 && cascadeAt(200) == .96875f && cascadeAt(400) == 1;
         // The width leads the height, followed by one small rebound. The first
         // third is gentler than the old cubic profile, especially on tall lists.
         assert messageWidthAt(0) == 0 && messageHeightAt(0) == 0;
@@ -68,7 +68,11 @@ import java.util.ArrayList;
 class Fixture {
     static final int VISIBLE = 0;
     static class View {
-        float alpha, dy, transitionProgress;
+        static final int LAYOUT_DIRECTION_RTL = 1;
+        int direction;
+        int getLayoutDirection() {return direction;}
+        float alpha, dx, dy, transitionProgress;
+        void setTranslationX(float x) {dx = x;}
         ArrayList<View> children = new ArrayList<>();
         int getChildCount() {return children.size();}
         View getChildAt(int i) {return children.get(i);}
@@ -101,14 +105,18 @@ class Fixture {
         for (int hz : new int[]{60, 90, 120, 144}) {
             p.prepareMessageGroupMotion();
             assert p.waveCount == 7 && p.groupY == 0 && last.alpha == 0;
+            icons.direction = hz == 90 ? 1 : 0;
             p.advanceGroupEntrance(132);
             assert p.groupY > 0 && p.groupY < 1;
+            assert icons.getChildAt(0).alpha > 0 && icons.getChildAt(1).alpha == 0;
+            assert last.dy == 0 && last.dx == (hz == 90 ? -12 : 12);
+            assert p.linearLayout.getChildAt(0).dy < 0 && p.linearLayout.getChildAt(0).dx == 0;
             p.swipeBackLayout.transitionProgress = .12f;
             p.advanceGroupEntrance(148);
             p.swipeBackLayout.transitionProgress = 0;
             for (float ms = 148 + 1000f/hz; ms < MENU_ENTER_MS; ms += 1000f/hz) {
                 p.advanceGroupEntrance(ms);
-                assert p.groupX == 1 && p.groupY == 1 && last.alpha == 1 && last.dy == 0;
+                assert p.groupX == 1 && p.groupY == 1 && last.alpha == 1 && last.dy == 0 && last.dx == 0;
             }
         }
     }
@@ -158,3 +166,56 @@ def test_plugin_page_does_not_duplicate_message_controls():
     assert chat.count("GroupedIconsView.appendActions(") == 1
     assert "appendPluginActions(" not in chat
     assert "addViewToSwipeBack(pluginPage)" in chat
+
+
+def test_chat_header_fade_stays_inside_toolbar_and_visible_panels(tmp_path):
+    source = (JAVA / "app/exteraless/appearance/ChatHeaderUiHelper.java").read_text()
+    fade = source[source.index("    public static int getChatTopFadeHeight()"):
+                  source.index("    public static float getTopPanelActionBarGapOffset")]
+    run_fixture(tmp_path, """
+class Fixture {
+    static boolean md3;
+    static boolean isMaterial3ChatHeaderStyle() {return md3;}
+    static class AndroidUtilities {
+        static float density;
+        static int dp(float d) {return (int)Math.ceil(density*d);}
+    }
+    static class Theme {static int key_windowBackgroundGray = 42;}
+    static class ActionBar {
+        static final int VISIBLE=0;
+        int height, visibility;
+        int getMeasuredHeight(){return height;}
+        int getVisibility(){return visibility;}
+    }
+    static class ChatActivityFadeView {
+        int alpha, zone, height, color;
+        void setFadeTopAlpha(int a){alpha=a;}
+        void setFadeZoneTop(int z){zone=z;}
+        void setTopFadeColor(int c){color=c;}
+        void setFadeHeightTop(int h){height=h;}
+    }
+""" + fade + """
+    public static void main(String[] args) {
+        for(float density: new float[]{1, 1.5f, 2.75f, 3.125f, 4}) {
+            AndroidUtilities.density=density;
+            ActionBar bar=new ActionBar();
+            bar.height=AndroidUtilities.dp(84);
+            for (int extra: new int[]{0,1,7,48,95,154}) {
+                int visible=bar.height+AndroidUtilities.dp(extra);
+                ChatActivityFadeView f=new ChatActivityFadeView();
+                md3=false;
+                bar.visibility=ActionBar.VISIBLE;
+                setupChatTopFade(f,bar,99,visible);
+                assert f.zone==visible && f.height==AndroidUtilities.dp(48) && f.alpha==255;
+                md3=true;
+                setupChatTopFade(f,bar,99,visible);
+                assert f.zone==bar.height+AndroidUtilities.dp(42)+Math.round(.5f*(visible-bar.height));
+                assert f.color==99 && f.height==AndroidUtilities.dp(78);
+                bar.visibility=8;
+                setupChatTopFade(f,bar,99,visible);
+                assert f.alpha==0;
+            }
+        }
+    }
+}
+""")

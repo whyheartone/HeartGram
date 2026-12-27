@@ -64,9 +64,9 @@ public final class ChatHeaderUiHelper {
                 forum ? AppearanceConfig.CORNER_TYPE_FORUM : AppearanceConfig.CORNER_TYPE_DEFAULT, hasStories);
     }
 
-    /** Only the lower edge fades into the message list. */
+    /** Blend within the toolbar and any visible pinned panel. */
     public static int getChatTopFadeHeight() {
-        return AndroidUtilities.dp(isMaterial3ChatHeaderStyle() ? 78.0f : 24.0f);
+        return AndroidUtilities.dp(isMaterial3ChatHeaderStyle() ? 78.0f : 48.0f);
     }
 
     /** M3 ? height + dp(42) : height. */
@@ -94,11 +94,9 @@ public final class ChatHeaderUiHelper {
             fadeView.setFadeZoneTop(getScaledChatTopFadeZone(actionBar, zone));
             fadeView.setTopFadeColor(fadeColor);
         } else {
-            // Cover the complete title/status area. Only fade below the toolbar.
-            int edge = getChatTopFadeHeight();
-            fadeView.setFadeZoneTop(Math.max(zone, actionBar.getMeasuredHeight() + edge));
+            fadeView.setFadeZoneTop(zone);
         }
-        fadeView.setFadeHeightTop(getChatTopFadeHeight(), false);
+        fadeView.setFadeHeightTop(getChatTopFadeHeight());
     }
 
     public static float getTopPanelActionBarGapOffset(ChatActivityTopPanelLayout topPanel) {

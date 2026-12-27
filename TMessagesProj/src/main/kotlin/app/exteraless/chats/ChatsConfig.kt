@@ -211,7 +211,7 @@ object ChatsConfig {
     @JvmField
     val messageMenuAskAi = addConfig("OEChatsmessageMenuAskAi", ConfigItem.configTypeBool, true)
     @JvmField
-    val messageMenuRoundBar = addConfig("OEChatsmessageMenuRoundBar", ConfigItem.configTypeBool, false)
+    val messageMenuRoundBar = addConfig("OEChatsmessageMenuRoundBar", ConfigItem.configTypeBool, true)
     /** Код валюты, пусто значит по номеру телефона. */
     @JvmField
     val inlineMathRubTarget = addConfig("OEChatsInlineMathRubTarget", ConfigItem.configTypeString, "USD")

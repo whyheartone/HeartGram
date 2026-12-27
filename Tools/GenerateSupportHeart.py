@@ -48,24 +48,38 @@ def build():
     # shape details toward the interior so they cannot make radial ridges.
     harmonics = [(2/samples)*sum(r*math.cos(math.tau*k*j/samples) for j,r in enumerate(radii))
                  * math.exp(-.5*(.057*k)**2) for k in range(1, 25)]
-    # Smooth indexed normals need fewer faces than the original dense OBJ.
-    width, rings = 96, 22
+    # Put more samples at the cleft, tip and widest ring. Derive the
+    # normals from the surface, so highlight symmetry is independent of
+    # the diagonal selected for each pair of triangles.
+    width, rings = 128, 28
     depth = 14.1
     positions = [(0, 0, -depth)]
+    normals = [(0, 0, -1)]
+    powers = [max(1, k * .45) for k in range(1, len(harmonics)+1)]
     table = []
     for j in range(width):
-        theta = math.tau*j/width
+        t = math.tau*j/width
+        theta = t - .14*math.sin(2*t)
         table.append((math.sin(theta), math.cos(theta),
-                      [a*math.cos((k+1)*theta) for k,a in enumerate(harmonics)]))
+                      [a*math.cos(k*theta) for k,a in enumerate(harmonics, 1)],
+                      [-k*a*math.sin(k*theta) for k,a in enumerate(harmonics, 1)]))
     for ring in range(1, rings):
-        angle = math.pi * (ring / rings - .5)
+        t = math.pi * (ring / rings - .5)
+        angle = t - .09*math.sin(2*t)
         rho = math.cos(angle)
         depth_z = depth * math.sin(angle)
-        weight = [rho ** max(1, (k + 1) * .45) for k in range(len(harmonics))]
-        for sx, cy, terms in table:
+        weight = [rho ** p for p in powers]
+        for sx, cy, terms, slopes in table:
             radius = rho * (base + sum(a*b for a,b in zip(weight, terms)))
             positions.append((sx*radius, cy*radius, depth_z))
+            dr_theta = rho * sum(a*b for a,b in zip(weight, slopes))
+            dr_angle = -math.sin(angle) * (base + sum((p+1)*a*b for p,a,b in zip(powers, weight, terms)))
+            n = (depth*rho*(sx*radius - cy*dr_theta),
+                 depth*rho*(cy*radius + sx*dr_theta), -radius*dr_angle)
+            length = math.hypot(*n)
+            normals.append(tuple(v / length for v in n))
     positions.append((0, 0, depth))
+    normals.append((0, 0, 1))
 
     def index(r, j):
         return 1 + (r - 1) * width + j % width
@@ -78,17 +92,6 @@ def build():
             c, d = index(r + 1, j + 1), index(r + 1, j)
             triangles.extend(((a, c, b), (a, d, c)))
         triangles.append((index(rings - 1, j), len(positions) - 1, index(rings - 1, j + 1)))
-
-    normals = [[0.] * 3 for _ in positions]
-    for a, b, c in triangles:
-        u = [positions[b][i] - positions[a][i] for i in range(3)]
-        v = [positions[c][i] - positions[a][i] for i in range(3)]
-        cross = (u[1]*v[2] - u[2]*v[1], u[2]*v[0] - u[0]*v[2], u[0]*v[1] - u[1]*v[0])
-        for vertex in (a, b, c):
-            for i in range(3):
-                normals[vertex][i] += cross[i]
-    assert normals[-1][2] > 0 and normals[0][2] < 0
-    normals = [[x / math.sqrt(sum(y*y for y in vec)) for x in vec] for vec in normals]
 
     def section(points):
         values = [0.0 if abs(value) < 1e-12 else value for point in points for value in point]

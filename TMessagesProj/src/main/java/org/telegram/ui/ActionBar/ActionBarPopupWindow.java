@@ -125,6 +125,7 @@ public class ActionBarPopupWindow extends PopupWindow {
         private ArrayList<AnimatorSet> itemAnimators;
         private HashMap<View, Integer> positions = new HashMap<>();
         private View sectionBreak;
+        private boolean actionsOnly;
         private int gapStartY = -1000000;
         private int gapEndY = -1000000;
         private final Rect bgPaddings = new Rect();
@@ -620,13 +621,16 @@ public class ActionBarPopupWindow extends PopupWindow {
             return linearLayout.getMeasuredHeight();
         }
 
-        public void addSectionBreak() {
+        public void beginActionRow() {
+            actionsOnly = getItemsCount() == 0;
+            if (actionsOnly) return;
             sectionBreak = new android.widget.Space(getContext());
             linearLayout.addView(sectionBreak, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
         }
 
         public void removeInnerViews() {
             sectionBreak = null;
+            actionsOnly = false;
             linearLayout.removeAllViews();
         }
 
@@ -705,17 +709,17 @@ public class ActionBarPopupWindow extends PopupWindow {
                     row.setAlpha(1f);
                     row.setTranslationY(0f);
                     int icons = bar.getChildCount();
+                    int step = bar.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? -dp(12) : dp(12);
                     for (int j = 0; j < icons; j++) {
                         View icon = bar.getChildAt(j);
-                        float delay = ICON_SPAN_MS * j / Math.max(1, icons - 1);
-                        float phase = unit((elapsed - delay - 32f) / (ROW_WAVE_MS - ICON_SPAN_MS - 32f));
-                        icon.setTranslationY(inkOffset(phase) * dp(9));
-                        icon.setAlpha(waveProgress(phase));
+                        float progress = cascadeAt(ms - iconDelay(j, icons));
+                        icon.setTranslationX((1f - progress) * step);
+                        icon.setAlpha(progress * (icon.isEnabled() ? 1f : .5f));
                     }
                 } else {
-                    float phase = unit((elapsed - 32f) / (ROW_WAVE_MS - 32f));
-                    row.setAlpha(waveProgress(phase) * (row.isEnabled() ? 1f : .5f));
-                    row.setTranslationY(inkOffset(phase) * dp(9));
+                    float progress = cascadeAt(elapsed);
+                    row.setAlpha(progress * (row.isEnabled() ? 1f : .5f));
+                    row.setTranslationY((progress - 1f) * dp(12));
                 }
             }
             linearLayout.invalidate();
@@ -801,7 +805,7 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         public void startMessageGroupMotion() {
             stopMessageGroupEnter();
-            int duration = Math.max(PLATE_ENTER_MS, ROW_WAVE_MS + Math.round(rowDelay(Math.max(0, waveCount - 1), waveCount)));
+            int duration = MENU_ENTER_MS;
             messageGroupEnter = ValueAnimator.ofFloat(0f, (float) duration);
             messageGroupEnter.setDuration(duration);
             messageGroupEnter.setInterpolator(new android.view.animation.LinearInterpolator());
@@ -863,7 +867,7 @@ public class ActionBarPopupWindow extends PopupWindow {
             if (swipeBackGravityBottom) {
                 setTranslationY(getMeasuredHeight() * (1f - backScaleY));
             }
-            final boolean split = backgroundDrawable != null && sectionBreak != null && gapStartY == -1000000
+            final boolean split = backgroundDrawable != null && sectionBreak != null
                     && (swipeBackLayout == null || swipeBackLayout.transitionProgress == 0)
                     && sectionBreak.getHeight() > 0;
             if (messageGroupMotion && (swipeBackLayout == null || swipeBackLayout.transitionProgress == 0f)) {
@@ -906,10 +910,16 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         private void drawPopupContents(Canvas canvas, boolean split, float reactionsEnterProgress) {
-            if (backgroundDrawable != null) {
-                int gapStartY = split ? sectionBreak.getTop() : this.gapStartY;
-                int start = gapStartY - (scrollView == null ? 0 : scrollView.getScrollY());
-                int end = (split ? sectionBreak.getBottom() : gapEndY) - (scrollView == null ? 0 : scrollView.getScrollY());
+            // The action row paints its own background. Limit the list plate to its
+            // real rows, including when a second, internal gap or a scroll is present.
+            final int scroll = scrollView == null ? 0 : scrollView.getScrollY();
+            final int limit = split ? getPaddingTop() + sectionBreak.getTop() + bgPaddings.bottom - scroll
+                    : getVisibleHeight();
+            final int plateBottom = Math.min(getVisibleHeight(), limit);
+            if (backgroundDrawable != null && !actionsOnly && plateBottom > bgPaddings.top) {
+                int gapStartY = this.gapStartY;
+                int start = gapStartY - scroll;
+                int end = gapEndY - scroll;
                 boolean hasGap = false;
                 for (int i = 0; i < linearLayout.getChildCount(); i++) {
                     if (linearLayout.getChildAt(i) instanceof GapView && linearLayout.getChildAt(i).getVisibility() == View.VISIBLE) {
@@ -942,11 +952,11 @@ public class ActionBarPopupWindow extends PopupWindow {
                         AndroidUtilities.rectTmp2.set(left, (int) (height * (1.0f - backScaleY)), left + scaledWidth, height);
                     } else {
                         if (start > -dp(16)) {
-                            int h = getVisibleHeight();
+                            int h = plateBottom;
                             if (a == 0) {
                                 int scaledWidth = (int) (getMeasuredWidth() * backScaleX);
                                 int left = getSwipeBackScaledLeft(scaledWidth);
-                                AndroidUtilities.rectTmp2.set(left, (scrollView == null ? 0 : -scrollView.getScrollY()) + (gapStartY != -1000000 ? dp(1) : 0), left + scaledWidth, (gapStartY != -1000000 ? Math.min(h, start + (split && md3Menus ? bgPaddings.top : dp(16))) : h) - subtractBackgroundHeight);
+                                AndroidUtilities.rectTmp2.set(left, (scrollView == null ? 0 : -scrollView.getScrollY()) + (gapStartY != -1000000 ? dp(1) : 0), left + scaledWidth, (gapStartY != -1000000 ? Math.min(h, start + dp(16)) : h) - subtractBackgroundHeight);
                             } else {
                                 if (h < end) {
                                     if (gapStartY != -1000000) {
@@ -961,7 +971,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                         } else {
                             int scaledWidth = (int) (getMeasuredWidth() * backScaleX);
                             int left = getSwipeBackScaledLeft(scaledWidth);
-                            AndroidUtilities.rectTmp2.set(left, (gapStartY < 0 ? 0 : -dp(16)), left + scaledWidth, (int) (getMeasuredHeight() * backScaleY) - subtractBackgroundHeight);
+                            AndroidUtilities.rectTmp2.set(left, (gapStartY < 0 ? 0 : -dp(16)), left + scaledWidth, plateBottom - subtractBackgroundHeight);
                         }
                     }
                     if (reactionsEnterProgress != 1f) {
@@ -1410,9 +1420,10 @@ public class ActionBarPopupWindow extends PopupWindow {
     private static final int ROW_ENTER_MS = 180;
     private static final int ROW_STEP_MS = 14;
     private static final int MAX_STEPS = 6;
-    private static final int ROW_WAVE_MS = 218;
-    private static final int WAVE_SPAN_MS = 184;
-    private static final int ICON_SPAN_MS = 60;
+    // Separate cascades, as in exteraGram's grouped menu. A long menu still
+    // completes in one bounded interval, independent of the display refresh rate.
+    private static final int ROW_WAVE_MS = 400;
+    private static final int WAVE_SPAN_MS = 240;
     private static final int PLATE_ENTER_MS = 416;
     private static final int MENU_ENTER_MS = Math.max(PLATE_ENTER_MS, ROW_WAVE_MS + WAVE_SPAN_MS);
 
@@ -1444,17 +1455,22 @@ public class ActionBarPopupWindow extends PopupWindow {
     }
 
     private static float rowDelay(int index, int count) {
-        return index * Math.min(44f, WAVE_SPAN_MS / (float) Math.max(1, count - 1));
+        return 45f + index * Math.min(35f, (WAVE_SPAN_MS - 45f) / Math.max(1, count - 1));
+    }
+
+    private static float iconDelay(int index, int count) {
+        return 100f + index * Math.min(35f, (WAVE_SPAN_MS - 100f) / Math.max(1, count - 1));
+    }
+
+    private static float cascadeAt(float elapsed) {
+        if (elapsed <= 0f) return 0f;
+        if (elapsed >= ROW_WAVE_MS) return 1f;
+        float t = 1f - elapsed / ROW_WAVE_MS;
+        return 1f - t * t * t * t * t;
     }
 
     private static float waveProgress(float t) {
         return t * t * (3f - 2f * t);
-    }
-
-    // Content catches up with the plate and settles without ever bouncing its opacity.
-    private static float inkOffset(float phase) {
-        float t = phase - 1f;
-        return t * t * (2.4f * t + 1.4f);
     }
 
     private static void revealRow(View child, int index, float ms, boolean fromBottom) {

@@ -21,6 +21,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -65,17 +66,17 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         @Override public void onReceive(Context context, Intent intent) { refreshMotionSettings(); }
     };
 
-    HeartGramSupportHeartView(Context context, Theme.ResourcesProvider resourcesProvider) {
+    HeartGramSupportHeartView(Context context, Theme.ResourcesProvider resourcesProvider, int iconSize) {
         super(context);
         this.resourcesProvider = resourcesProvider;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        fallback = new HeartSilhouette(context);
-        addView(fallback, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         stars = new HeartStars(context);
+        addView(stars, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        fallback = new HeartSilhouette(context);
+        addView(fallback, new LayoutParams(iconSize, iconSize, Gravity.CENTER));
         mesh = new MeshView(context, fallback, stars);
         refreshMotionSettings();
-        addView(mesh, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-        addView(stars, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        addView(mesh, new LayoutParams(iconSize, iconSize, Gravity.CENTER));
         updateColors();
     }
 
@@ -239,8 +240,9 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         // ThemeBind walks both the wrapper and this child. The wrapper owns the colors and
         // resolves the same palette for the mesh and Canvas fallback.
         @Override public void updateColors() {}
-        @Override protected int getMaxRenderSize() { return 224; }
-        @Override protected int getMsaaSamples() { return 0; }
+        // Native pixels up to xxxhdpi. Use the GL view's 4x MSAA with its
+        // existing device fallback, without upscaling a small square buffer.
+        @Override protected int getMaxRenderSize() { return 640; }
 
         @Override
         protected void onAttachedToWindow() {
@@ -270,6 +272,7 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
             observer = null;
             aggregatelyVisible = false;
             enoughVisible = false;
+            stars.stop();
             hasLocation = false;
             stopMotion(true);
             setPaused(true);
@@ -297,6 +300,7 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
             if (currentSurface == surface && !reduced && !failed && isAttachedToWindow()
                     && fallback.getVisibility() != INVISIBLE) {
                 fallback.setVisibility(INVISIBLE);
+                refreshStars();
             }
         }
 
@@ -304,6 +308,7 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
             if (currentSurface == surface) {
                 currentSurface = null;
+                stars.stop();
                 stopMotion(true);
                 fallback.setVisibility(VISIBLE);
             }
@@ -313,6 +318,7 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         @Override
         protected void onRenderError() {
             failed = true;
+            stars.stop();
             stopMotion(true);
             setPaused(true);
             setAlpha(0f);
@@ -322,6 +328,17 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         private void refreshRenderState() {
             setPaused(!aggregatelyVisible || !isAttachedToWindow() || getWindowVisibility() != VISIBLE
                     || reduced || failed);
+            refreshStars();
+        }
+
+        private void refreshStars() {
+            if (animatorEnabled && !reduced && !failed && aggregatelyVisible && enoughVisible
+                    && isAttachedToWindow() && getWindowVisibility() == VISIBLE && currentSurface != null
+                    && fallback.getVisibility() == INVISIBLE) {
+                stars.start();
+            } else {
+                stars.stop();
+            }
         }
 
         private boolean onHostPreDraw() {
@@ -330,6 +347,7 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
                     && visibleRect.width() * 4 >= getWidth() * 3 && visibleRect.height() * 4 >= getHeight() * 3;
             if (enoughVisible != visible) {
                 enoughVisible = visible;
+                refreshStars();
                 if (!visible) stopMotion(false);
                 else scheduleIdle(IDLE_DELAY_MS);
             }
@@ -387,7 +405,6 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
             }
             if (phase == Phase.REST) {
                 // Begin at the actual visible angle. A scroll can interrupt the last turn.
-                startStars();
                 animate(Phase.TURN, yaw + 360f, 0, TURN_MS);
                 return;
             }
@@ -476,10 +493,7 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
                     float distance = (float) Math.hypot(dx, dy);
                     float gain = dragGain(distance, slop);
                     if (!dragging && gain <= 0f) return true;
-                    if (!dragging) {
-                        dragging = true;
-                        startStars();
-                    }
+                    dragging = true;
                     // Both render rotations negate their angles. Removing the radial slop
                     // keeps the first visible move continuous in either direction.
                     applyPose(startYaw - dx * gain * YAW_PER_WIDTH / Math.max(1, getWidth()),
@@ -492,16 +506,11 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
                     endGesture(tapped);
                     return true;
                 case MotionEvent.ACTION_CANCEL:
-                    stars.stop();
                     endGesture(false);
                     return true;
                 default:
                     return pointer != NO_POINTER;
             }
-        }
-
-        private void startStars() {
-            if (fallback.getVisibility() == INVISIBLE && animatorEnabled && !reduced) stars.start();
         }
 
         private void releasePointer() {
@@ -525,7 +534,6 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         public boolean performClick() {
             super.performClick();
             if (!idleAllowed()) return true;
-            startStars();
             float front = frontYaw();
             if (Math.abs(yaw - front) > 10 || Math.abs(pitch) > 10) {
                 settle();
@@ -545,7 +553,6 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
             phase = Phase.REST;
             releasePointer();
             dragging = false;
-            stars.stop();
             if (resetPose) applyPose(0, 0);
         }
 
@@ -585,12 +592,17 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         return Math.max(min, Math.min(max, value));
     }
 
-    /** A short, Canvas-only accent; no allocations or GL wakeups between bursts. */
+    /** Continuous, independently phased particles behind the mesh. No GL wakeups. */
     private static final class HeartStars extends View {
-        private static final long BURST_MS = 970;
-        private static final int COUNT = 6;
-        private static final float[] DX = {-.24f, .22f, -.34f, .32f, -.12f, .14f};
-        private static final float[] DY = {-.30f, -.34f, -.17f, -.19f, -.38f, -.35f};
+        private static final int COUNT = 28;
+        private static final float[] DX = new float[COUNT], DY = new float[COUNT];
+        static {
+            for (int i = 0; i < COUNT; i++) {
+                double angle = i * 2.399963229728653; // golden angle
+                DX[i] = (float) Math.cos(angle);
+                DY[i] = (float) Math.sin(angle);
+            }
+        }
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path star = new Path();
         private final Runnable tick = this::advance;
@@ -631,11 +643,6 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
 
         private void advance() {
             if (startedAt < 0) return;
-            long remaining = BURST_MS - (SystemClock.uptimeMillis() - startedAt);
-            if (remaining <= 0) {
-                stop();
-                return;
-            }
             invalidate();
             postOnAnimation(tick);
         }
@@ -644,18 +651,20 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         protected void onDraw(Canvas canvas) {
             if (startedAt < 0) return;
             long age = SystemClock.uptimeMillis() - startedAt;
+            float cx = getWidth() * .5f, cy = getHeight() * .5f;
             float side = Math.min(getWidth(), getHeight());
+            float reachX = Math.min(cx - .03f * side, side * 1.07f);
+            float reachY = side * .37f;
             for (int i = 0; i < COUNT; i++) {
-                float t = (age - 34L * i) / 800f;
-                if (t <= 0f || t >= 1f) continue;
-                float r = side * (.016f + (i % 3) * .004f);
-                float rise = t * (2f - t);
-                float opacity = Math.min(1f, 7f * t) * (1f - t) * (1f - t);
+                int lifetime = 2200 + (i * 593 % 1700);
+                float t = ((age + lifetime * ((i * 11) % COUNT) / COUNT) % lifetime) / (float) lifetime;
+                float envelope = 4f * t * (1f - t);
+                float r = side * (.011f + (i % 4) * .004f) * (.5f + .5f * envelope);
+                float distance = .29f + .71f * t * (2f - t);
                 paint.setColor((i & 1) == 0 ? base : light);
-                paint.setAlpha(Math.round(180f * opacity));
+                paint.setAlpha(Math.round((132 + i % 3 * 30) * envelope * envelope));
                 canvas.save();
-                canvas.translate(getWidth() * .5f + side * DX[i] * (.6f + .65f * rise),
-                        getHeight() * .5f + side * DY[i] * (.55f + .65f * rise));
+                canvas.translate(cx + reachX * DX[i] * distance, cy + reachY * DY[i] * distance);
                 canvas.scale(r, r);
                 canvas.drawPath(star, paint);
                 canvas.restore();
