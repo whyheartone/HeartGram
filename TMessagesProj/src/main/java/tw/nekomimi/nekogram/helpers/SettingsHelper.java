@@ -627,8 +627,8 @@ public class SettingsHelper {
         items.add(new SettingsSearchResult(29422, getString(R.string.HGMessageColorsSearch), e_title,
                 getString(R.string.ChatSettings), R.drawable.msg_theme,
                 () -> callback.presentFragment(new MessageBackgroundActivity())));
-        items.add(new SettingsSearchResult(29425, getString(R.string.HGVideoWallpaper), e_title,
-                getString(R.string.HGMessageBackgrounds), R.drawable.msg_background,
+        items.add(new SettingsSearchResult(29425, getString(R.string.HGVideoWallpaper), getString(R.string.ChatSettings),
+                getString(R.string.ChangeChatBackground), R.drawable.msg_video,
                 () -> callback.presentFragment(MessageBackgroundActivity.wallpaper())));
         items.add(new SettingsSearchResult(29423, getString(R.string.HGChatWallpaperEffects), e_title,
                 getString(R.string.ChatSettings), R.drawable.msg_background,

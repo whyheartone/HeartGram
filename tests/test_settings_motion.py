@@ -528,7 +528,7 @@ def test_video_wallpaper_visibility_and_parallax(tmp_path):
     chat = (JAVA / "org/telegram/ui/ChatActivity.java").read_text(encoding="utf-8")
     frame = (JAVA / "org/telegram/ui/Components/SizeNotifierFrameLayout.java").read_text(encoding="utf-8")
     start = chat.index("private final Runnable syncVideoWallpaper =")
-    sync = chat[start:chat.index("};", start)+2].replace("app.heartgram.settings.VideoWallpaper.saved()", "saved()")
+    sync = chat[start:chat.index("};", start)+2]
     lifecycle = frame[frame.index("    private void updateParallax()"):frame.index("    @Override", frame.index("    private void updateParallax()"))]
     run_fixture(tmp_path, """
 class Fixture {
@@ -552,7 +552,7 @@ class Fixture {
             int getWindowVisibility() {return visibility;}
             void setEnabled(boolean on) {sensor = on;}
             void pause() {playing = false;}
-            String saved() {return "clip";}
+            String defaultVideo = "clip";
             void showVideoWallpaper(String uri) {
                 if (uri != null && !playing) starts++;
                 playing = uri != null;
@@ -606,6 +606,84 @@ class Fixture {
             v.updateParallax();
             assert !v.sensor;
         }
+    }
+}
+""")
+
+
+def test_wallpaper_still_is_shared_and_rejects_late_frames(tmp_path):
+    source = (JAVA / "app/heartgram/settings/WallpaperPoster.java").read_text(encoding="utf-8")
+    entries = source[source.index("    private static volatile Entry saved"):source.index("    private static Bitmap extract(")]
+    access = source[source.index("    private static Entry request("):source.index("    static boolean draw(")]
+    run_fixture(tmp_path, """
+import java.util.*;
+class Fixture {
+    record Uri(String name) {}
+    record Bitmap(Uri uri) {}
+    static class VideoWallpaper {
+        static Uri selected;
+        static Uri saved() { return selected; }
+    }
+    static class View {
+        int draws;
+        void invalidate() { draws++; }
+    }
+    static class Editor extends View implements Listener {
+        int success, failure;
+        public void onPosterReady(Uri uri, boolean available) {
+            if (available) success++; else failure++;
+        }
+    }
+    static Deque<Runnable> jobs = new ArrayDeque<>(), events = new ArrayDeque<>(), timers = new ArrayDeque<>();
+    static java.util.concurrent.Executor LOADER = jobs::add;
+    static class AndroidUtilities {
+        static void runOnUIThread(Runnable task) { events.add(task); }
+        static void runOnUIThread(Runnable task, long delay) { timers.add(task); }
+        static void cancelRunOnUIThread(Runnable task) { timers.remove(task); }
+    }
+    static int decodes;
+    static Bitmap extract(Uri uri) { decodes++; return new Bitmap(uri); }
+""" + entries + access + """
+    public static void main(String[] args) {
+        var chat = new View();
+        var preview = new Editor();
+        var original = VideoWallpaper.selected = new Uri("original");
+        prefetch();
+        for (int i = 0; i < 120; i++) {
+            assert get(chat, VideoWallpaper.saved()) == null && pending(preview, original);
+        }
+        assert jobs.size() == 1;
+        jobs.remove().run();
+        events.remove().run();
+        var first = get(chat, VideoWallpaper.saved());
+        assert first != null && first == get(preview, VideoWallpaper.saved()) && chat.draws == 1 && preview.success == 1;
+        var a = new Uri("a");
+        var b = new Uri("b");
+        assert pending(preview, a);
+        jobs.remove().run();
+        assert pending(preview, b);
+        events.remove().run(); // a finished after the user chose b
+        assert preview.success == 1 && get(chat, VideoWallpaper.saved()) == first && pending(preview, b);
+        jobs.remove().run();
+        events.remove().run();
+        var frame = get(preview, b);
+        assert frame.uri() == b && preview.success == 2 && timers.isEmpty();
+        selected(VideoWallpaper.selected = b);
+        discardDraft(b);
+        assert get(chat, VideoWallpaper.saved()) == frame && jobs.isEmpty() && decodes == 3;
+        assert pending(preview, a);
+        jobs.remove().run();
+        timers.remove().run();
+        events.remove().run(); // timeout wins over late result
+        assert !pending(preview, a) && get(preview, a) == null && preview.failure == 1;
+        assert get(chat, VideoWallpaper.saved()) == frame && jobs.isEmpty();
+        retry(a);
+        assert pending(preview, a);
+        discardDraft(a);
+        jobs.remove().run();
+        assert decodes == 4 && events.isEmpty();
+        selected(VideoWallpaper.selected = null);
+        assert get(chat, VideoWallpaper.saved()) == null && jobs.isEmpty();
     }
 }
 """)

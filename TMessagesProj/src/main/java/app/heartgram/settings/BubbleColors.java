@@ -16,6 +16,18 @@ public final class BubbleColors {
         BubbleColors bubbleColors();
     }
 
+    /** Match the global chat drawables in settings samples, leaving scoped chat themes alone. */
+    public static Theme.ResourcesProvider themePreview(Theme.ResourcesProvider provider) {
+        if (provider != null) return provider;
+        return new Source() {
+            private final BubbleColors colors = new BubbleColors(this);
+            @Override public BubbleColors bubbleColors() { return colors; }
+            @Override public int getColor(int key) { return Theme.getColor(key); }
+            @Override public int getCurrentColor(int key) { return Theme.getCurrentColor(key); }
+            @Override public boolean hasGradientService() { return Theme.hasGradientService(); }
+        };
+    }
+
     private static final int BODY = 1, DETAIL = 2, LINK = 3;
     private static final byte[] roles = new byte[Theme.colorsCount];
 
@@ -73,6 +85,11 @@ public final class BubbleColors {
         boolean out = roles[key] < 0;
         Bubble bubble = style(out);
         if (bubble == null || bubble.usesThemeText()) return original;
+        // The first stop alone cannot tell us which ink is readable across a theme gradient.
+        if (out && bubble.text() == MessagePalette.TEXT_AUTO && bubble.color() == 0 && bubble.dim() == 0
+                && provider.getCurrentColor(key_chat_outBubbleGradient1) != 0) {
+            return original | 0xff000000;
+        }
         int role = Math.abs(roles[key]);
         int base = bubble.color() != 0 ? bubble.color() : provider.getColor(out ? key_chat_outBubble : key_chat_inBubble);
         return bubble.foreground(base, original, role == DETAIL, role == LINK);

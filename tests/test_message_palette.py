@@ -1,5 +1,7 @@
 """Host-side contract for the editor and the exact colors used by MessageDrawable."""
 
+import re
+
 from test_hg4_websupport import JAVA, run_java
 
 SETTINGS = JAVA / "app/heartgram/settings"
@@ -53,6 +55,20 @@ def test_theme_defaults_direction_opacity_contrast_and_overlay(tmp_path):
                 check(wallpaper(50, 0).overlay(-1) == 0x80000000);
                 check(wallpaper(50, 40).overlay(0xff7000e0) == 0xb3200040);
                 var white = in.withColor(0xffffffff);
+                // Monet dark uses gray n1_800 for the body, even darker n1_900 for the time.
+                for (Bubble style : new Bubble[]{white, in}) {
+                    for (int opacity = 20; opacity <= 100; ++opacity) {
+                        var current = style.withOpacity(opacity);
+                        check(current.foreground(0xffeeeeee, 0xff303030, false, false) == 0xff121418);
+                        check(current.foreground(0xffeeeeee, 0x88303030, false, false) == 0xff121418);
+                        check(current.foreground(0xffeeeeee, 0xff000000, false, false) == 0xff000000);
+                        check(current.foreground(0xffeeeeee, 0x88191919, true, false) == 0xff191919);
+                        check(current.foreground(0xffeeeeee, 0x88004a94, false, true) == 0xff004a94);
+                        check(current.withText(MessagePalette.TEXT_THEME)
+                                .foreground(0xffeeeeee, 0x88303030, false, false) == 0x88303030);
+                    }
+                }
+                check(in.foreground(0xff121418, 0x88dddddd, false, false) == 0xffffffff);
                 check(white.fill(0, false) == 0xffffffff && white.withOpacity(20).fill(0, false) == 0xffffffff);
                 check(white.foreground(0, -1, false, false) != -1);
                 check(white.withText(MessagePalette.TEXT_THEME).foreground(0, -1, false, false) == -1);
@@ -87,6 +103,73 @@ def test_theme_defaults_direction_opacity_contrast_and_overlay(tmp_path):
             }
         }
     """, "app.heartgram.settings.PaletteCheck")
+
+
+def test_preview_and_chat_use_the_same_visible_direction_ink(tmp_path):
+    source = (SETTINGS / "BubbleColors.java").read_text(encoding="utf-8")
+    keys = sorted(set(re.findall(r"\bkey_chat_\w+", source)))
+    drawables = sorted(set(re.findall(r"\bkey_drawable_\w+", source)))
+    constants = "".join(f"public static final int {key}={i};" for i, key in enumerate(keys))
+    constants += "".join(f'public static final String {key}="{key}";' for key in drawables)
+    run_java(tmp_path, [SETTINGS / "MessagePalette.java", SETTINGS / "BubbleColors.java"], {
+        "org.telegram.ui.ActionBar.Theme": "public class Theme {" + constants + """
+            public static int colorsCount = 256, gradient;
+            public static boolean compact, monet = true;
+            public interface ResourcesProvider {
+                int getColor(int key);
+                int getCurrentColor(int key);
+                boolean hasGradientService();
+                default boolean isCompactMode() { return compact; }
+                default boolean isMonet() { return monet; }
+            }
+            public static int getColor(int key) { return key == key_chat_outBubble ? -1 : 0xff171717; }
+            public static int getCurrentColor(int key) { return key == key_chat_outBubbleGradient1 ? gradient : 0; }
+            public static boolean hasGradientService() { return true; }
+        }""",
+        "app.heartgram.settings.ChatAppearance": """class ChatAppearance {
+            static MessagePalette saved = MessagePalette.DEFAULT;
+            static MessagePalette get() { return saved; }
+        }""",
+        "android.graphics.PorterDuff": "public class PorterDuff { public enum Mode { SRC_IN } }",
+        "android.graphics.PorterDuffColorFilter": "public record PorterDuffColorFilter(int color, PorterDuff.Mode mode) {}",
+        "android.graphics.drawable.Drawable": """public abstract class Drawable {
+            public static abstract class ConstantState { public abstract Drawable newDrawable(); }
+            public abstract ConstantState getConstantState();
+            public abstract Drawable mutate();
+            public abstract void setColorFilter(android.graphics.PorterDuffColorFilter color);
+        }""",
+    }, """
+        import static org.telegram.ui.ActionBar.Theme.*;
+        public class Ink {
+            static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+            public static void main(String[] args) {
+                var provider = (BubbleColors.Source) BubbleColors.themePreview(null);
+                check(BubbleColors.themePreview(provider) == provider);
+                var preview = provider.bubbleColors();
+                var chat = new BubbleColors(provider);
+                int out = key_chat_messageTextOut, in = key_chat_messageTextIn;
+                int gray = 0xff303030;
+                check(preview.color(out, gray) == gray);
+                var bubble = MessagePalette.DEFAULT_BUBBLE.withOpacity(65);
+                var draft = new MessagePalette(false, false, true, false, bubble, bubble, 0, 0, false);
+                preview.preview(draft);
+                check(preview.color(out, gray) == 0xff121418 && preview.color(in, gray) == gray);
+                check(chat.color(out, gray) == gray);
+                ChatAppearance.saved = draft;
+                check(chat.color(out, gray) == preview.color(out, gray));
+                compact = true;
+                check(preview.color(out, gray) == gray);
+                compact = false;
+                monet = false;
+                check(chat.color(out, gray) == gray);
+                monet = true;
+                gradient = 0xff111111;
+                check(chat.color(out, 0x88eeeeee) == 0xffeeeeee);
+                preview.preview(new MessagePalette(true, true, bubble, bubble.withColor(0xffffffff), 0, 0, false));
+                check(preview.color(out, gray) == 0xff121418 && preview.color(in, gray) == -1);
+            }
+        }
+    """, "app.heartgram.settings.Ink")
 
 
 def test_save_and_backup_restore_refresh_the_cached_palette(tmp_path):
@@ -227,6 +310,10 @@ def test_local_video_grants_preserve_existing_access_and_last_good_choice(tmp_pa
     run_java(tmp_path, [], {}, """
         import java.util.*;
         class VideoCheck {
+            static class WallpaperPoster {
+                static Uri current;
+                static void selected(Uri value) { current = value; }
+            }
             static class Intent { static int FLAG_GRANT_READ_URI_PERMISSION = 1; }
             record Uri(String value) {
                 static Uri parse(String value) { return new Uri(value); }
@@ -270,10 +357,13 @@ def test_local_video_grants_preserve_existing_access_and_last_good_choice(tmp_pa
                 r.grants.add(existing);
                 if (saved() != null || save(c,Uri.parse("file:///private"))) throw new AssertionError();
                 if (!save(c,existing) || !save(c,next) || !save(c,next)) throw new AssertionError();
+                r.grants.remove(next);
+                if (!save(c,next) || !r.grants.contains(next)) throw new AssertionError("grant not repaired");
                 r.deny = true;
                 if (save(c,Uri.parse("content://gallery/revoked")) || !next.equals(saved())) throw new AssertionError();
-                if (!r.grants.equals(Set.of(existing,next))) throw new AssertionError();
-                if (!save(c,null) || saved()!=null || !r.grants.equals(Set.of(existing))) throw new AssertionError();
+                if (!r.grants.equals(Set.of(existing,next)) || !next.equals(WallpaperPoster.current)) throw new AssertionError();
+                clear(c);
+                if (saved()!=null || WallpaperPoster.current!=null || !r.grants.equals(Set.of(existing))) throw new AssertionError();
             }
         }
     """, "app.heartgram.settings.VideoCheck")

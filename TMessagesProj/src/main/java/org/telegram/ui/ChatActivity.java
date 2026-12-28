@@ -3649,6 +3649,11 @@ public class ChatActivity extends BaseFragment implements
 
         agentBotChat = dialog_id > 0 && AppGlobalConfig.getInstance(currentAccount).agentBotIds.contains(dialog_id);
         themeDelegate = parentThemeDelegate != null ? parentThemeDelegate : new ThemeDelegate();
+        // Warm one still during navigation. Wait for navigation to finish before playing.
+        if (!isCompactMode() && themeDelegate.backgroundDrawable == null
+                && app.heartgram.settings.ChatAppearance.get().wallpaperDim() != 100) {
+            app.heartgram.settings.WallpaperPoster.prefetch();
+        }
         if (themeDelegate.isThemeChangeAvailable(false)) {
             observersGroup.addGlobal(NotificationCenter.needSetDayNightTheme);
         }
@@ -20297,6 +20302,19 @@ public class ChatActivity extends BaseFragment implements
             if (chatActivityFadeView != null) chatActivityFadeView.invalidate();
         }
 
+        private Uri defaultVideo = app.heartgram.settings.VideoWallpaper.saved();
+        private final app.heartgram.settings.WallpaperPoster poster = new app.heartgram.settings.WallpaperPoster();
+
+        private void refreshVideoSource() {
+            Uri next = app.heartgram.settings.VideoWallpaper.saved();
+            if (java.util.Objects.equals(defaultVideo, next)) return;
+            defaultVideo = next;
+            poster.clear();
+            // Drop the previous surface even behind the settings stack or a partial back swipe.
+            showVideoWallpaper(null);
+            invalidateBackground();
+        }
+
         private final Runnable syncVideoWallpaper = () -> {
             // The chat under a swipe is resumed even if the user later cancels it.
             // Only start a decoder once navigation has committed.
@@ -20305,7 +20323,7 @@ public class ChatActivity extends BaseFragment implements
             boolean useDefault = !inPreviewMode && !isCompactMode() && !isInsideContainer
                     && parentThemeDelegate == null && themeDelegate.backgroundDrawable == null
                     && !isWallpaperFullyDimmed();
-            showVideoWallpaper(useDefault ? app.heartgram.settings.VideoWallpaper.saved() : null);
+            showVideoWallpaper(useDefault ? defaultVideo : null);
         };
 
         @Override
@@ -21820,9 +21838,15 @@ public class ChatActivity extends BaseFragment implements
             if (isCompactMode()) {
                 return getCompactBackground();
             }
-            Drawable drawable = themeDelegate.getWallpaperDrawable();
-            Drawable wallpaper = drawable != null ? drawable : super.getNewDrawable();
-            if (isWallpaperFullyDimmed() || hasVideoWallpaper() && drawable == null) return wallpaper;
+            // getWallpaperDrawable() falls back to the ordinary photo. Check the actual
+            // per-chat override before resolving it, including on the very first draw.
+            if (defaultVideo != null && themeDelegate.backgroundDrawable == null && !isWallpaperFullyDimmed()) {
+                Drawable still = poster.resolve(backgroundView == null ? this : backgroundView, defaultVideo,
+                        getThemedColor(Theme.key_windowBackgroundGray));
+                if (still != null) return still;
+            }
+            Drawable wallpaper = themeDelegate.getWallpaperDrawable();
+            if (isWallpaperFullyDimmed() || hasVideoWallpaper() && themeDelegate.backgroundDrawable == null) return wallpaper;
             return wallpaperPhoto.resolve(backgroundView, wallpaper,
                     app.heartgram.settings.ChatAppearance.get().wallpaperBlur());
         }
@@ -21838,6 +21862,7 @@ public class ChatActivity extends BaseFragment implements
         }
 
         protected boolean getNewDrawableMotion() {
+            if (isCompactMode() || defaultVideo != null && themeDelegate.backgroundDrawable == null) return false;
             if (themeDelegate.wallpaper == null) {
                 return super.getNewDrawableMotion();
             }
@@ -25404,6 +25429,7 @@ public class ChatActivity extends BaseFragment implements
     private void didReceivedNotification2(int id, int account, final Object... args) {
         if (id == NotificationCenter.invalidateMotionBackground || id == NotificationCenter.chatAppearanceChanged) {
             if (id == NotificationCenter.chatAppearanceChanged && contentView != null) {
+                contentView.refreshVideoSource();
                 contentView.invalidateBackground();
                 contentView.syncVideoWallpaper.run();
             }
@@ -34136,6 +34162,7 @@ public class ChatActivity extends BaseFragment implements
             chatAttachAlert.onResume();
         }
         if (contentView != null) {
+            contentView.refreshVideoSource();
             contentView.onResume();
             contentView.syncVideoWallpaper.run();
         }
@@ -50088,8 +50115,9 @@ public class ChatActivity extends BaseFragment implements
         }
         if (contentView.getBackgroundImage() == null || AndroidUtilities.isTablet()) {
             // compact mode starts with its plain background, a chat drawn by the pull-down transition never swaps it in
-            final Drawable drawable = isCompactMode() ? contentView.getCompactBackground() : Theme.getCachedWallpaper();
-            contentView.setBackgroundImage(drawable, !isCompactMode() && Theme.isWallpaperMotion());
+            Drawable drawable = contentView.defaultVideo != null ? contentView.getNewDrawable()
+                    : isCompactMode() ? contentView.getCompactBackground() : null;
+            contentView.setBackgroundImage(drawable != null ? drawable : Theme.getCachedWallpaper(), contentView.getNewDrawableMotion());
         }
     }
 

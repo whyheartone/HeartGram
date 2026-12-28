@@ -33,6 +33,7 @@ import org.telegram.ui.Stories.recorder.StoryEntry;
 public class ReactionsContainerPreviewCell extends LinearLayout {
 
     private final Drawable shadowDrawable;
+    private final Theme.ResourcesProvider resourcesProvider;
     private final INavigationLayout parentLayout;
     public BaseFragment fragment;
     public ReactionsContainerLayout tagSelector;
@@ -47,6 +48,7 @@ public class ReactionsContainerPreviewCell extends LinearLayout {
         super(context);
         int currentAccount = UserConfig.selectedAccount;
         parentLayout = layout;
+        this.resourcesProvider = resourcesProvider;
 
         setWillNotDraw(false);
         setOrientation(LinearLayout.VERTICAL);
@@ -78,8 +80,16 @@ public class ReactionsContainerPreviewCell extends LinearLayout {
         return who == oldBackgroundDrawable || super.verifyDrawable(who);
     }
 
+    private final app.heartgram.settings.ChatWallpaperPreview chatWallpaper = new app.heartgram.settings.ChatWallpaperPreview(this::drawThemeWallpaper);
+
     @Override
     protected void onDraw(Canvas canvas) {
+        chatWallpaper.draw(canvas, this, resourcesProvider);
+        shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
+        shadowDrawable.draw(canvas);
+    }
+
+    private void drawThemeWallpaper(Canvas canvas) {
         Drawable newDrawable = Theme.getCachedWallpaperNonBlocking();
         if (Theme.wallpaperLoadTask != null) {
             invalidate();
@@ -151,8 +161,6 @@ public class ReactionsContainerPreviewCell extends LinearLayout {
                 invalidate();
             }
         }
-        shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
-        shadowDrawable.draw(canvas);
     }
 
     @Override

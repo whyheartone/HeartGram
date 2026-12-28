@@ -2746,6 +2746,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                     wallpaperInfo = null;
                 }
                 Theme.getActiveTheme().setOverrideWallpaper(wallpaperInfo);
+                app.heartgram.settings.VideoWallpaper.clear(ApplicationLoader.applicationContext);
                 Theme.reloadWallpaper(true);
                 if (!sameFile) {
                     ImageLoader.getInstance().removeImage(ImageLoader.getHttpFileName(toFile.getAbsolutePath()) + "@100_100");

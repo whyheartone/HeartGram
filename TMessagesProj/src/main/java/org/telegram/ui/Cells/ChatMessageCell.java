@@ -18376,33 +18376,20 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private Paint selectionOverlayPaint;
 
     public void setupTextColors() {
-        if (currentMessageObject.isOutOwner()) {
-            Theme.chat_msgTextPaint.setColor(getThemedColor(Theme.key_chat_messageTextOut));
-            Theme.chat_msgGameTextPaint.setColor(getThemedColor(Theme.key_chat_messageTextOut));
-            Theme.chat_msgTextCodePaint.setColor(getThemedColor(Theme.key_chat_messageTextOut));
-            Theme.chat_msgTextCode2Paint.setColor(getThemedColor(Theme.key_chat_messageTextOut));
-            Theme.chat_msgTextCode3Paint.setColor(getThemedColor(Theme.key_chat_messageTextOut));
-            Theme.chat_msgGameTextPaint.linkColor =
-            Theme.chat_replyTextPaint.linkColor =
-            Theme.chat_quoteTextPaint.linkColor =
-            Theme.chat_msgTextPaint.linkColor =
-            Theme.chat_msgTextCodePaint.linkColor =
-            Theme.chat_msgTextCode2Paint.linkColor =
-            Theme.chat_msgTextCode3Paint.linkColor = getThemedColor(Theme.key_chat_messageLinkOut);
-        } else {
-            Theme.chat_msgTextPaint.setColor(getThemedColor(Theme.key_chat_messageTextIn));
-            Theme.chat_msgGameTextPaint.setColor(getThemedColor(Theme.key_chat_messageTextIn));
-            Theme.chat_msgTextCodePaint.setColor(getThemedColor(Theme.key_chat_messageTextIn));
-            Theme.chat_msgTextCode2Paint.setColor(getThemedColor(Theme.key_chat_messageTextIn));
-            Theme.chat_msgTextCode3Paint.setColor(getThemedColor(Theme.key_chat_messageTextIn));
-            Theme.chat_msgGameTextPaint.linkColor =
-            Theme.chat_replyTextPaint.linkColor =
-            Theme.chat_quoteTextPaint.linkColor =
-            Theme.chat_msgTextPaint.linkColor =
-            Theme.chat_msgTextCodePaint.linkColor =
-            Theme.chat_msgTextCode2Paint.linkColor =
-            Theme.chat_msgTextCode3Paint.linkColor = getThemedColor(Theme.key_chat_messageLinkIn);
-        }
+        boolean out = currentMessageObject.isOutOwner();
+        int bodyColor = getThemedColor(out ? Theme.key_chat_messageTextOut : Theme.key_chat_messageTextIn);
+        Theme.chat_msgTextPaint.setColor(bodyColor);
+        Theme.chat_msgGameTextPaint.setColor(bodyColor);
+        Theme.chat_msgTextCodePaint.setColor(bodyColor);
+        Theme.chat_msgTextCode2Paint.setColor(bodyColor);
+        Theme.chat_msgTextCode3Paint.setColor(bodyColor);
+        Theme.chat_msgGameTextPaint.linkColor =
+        Theme.chat_replyTextPaint.linkColor =
+        Theme.chat_quoteTextPaint.linkColor =
+        Theme.chat_msgTextPaint.linkColor =
+        Theme.chat_msgTextCodePaint.linkColor =
+        Theme.chat_msgTextCode2Paint.linkColor =
+        Theme.chat_msgTextCode3Paint.linkColor = getThemedColor(out ? Theme.key_chat_messageLinkOut : Theme.key_chat_messageLinkIn);
 
         if (documentAttach != null) {
             if (documentAttachType == DOCUMENT_ATTACH_TYPE_AUDIO || documentAttachType == DOCUMENT_ATTACH_TYPE_ROUND) {

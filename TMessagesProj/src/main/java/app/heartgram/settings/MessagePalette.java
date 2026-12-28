@@ -61,7 +61,7 @@ public record MessagePalette(boolean incomingEnabled, boolean incomingOtherTheme
         }
 
         public boolean usesThemeText() {
-            return text == TEXT_THEME || (text == TEXT_AUTO && color == 0 && dim == 0);
+            return text == TEXT_THEME;
         }
 
         /** Opacity affects only the bubble. Even at 20%, text, links and timestamps keep their ink. */
@@ -70,8 +70,13 @@ public record MessagePalette(boolean incomingEnabled, boolean incomingOtherTheme
             int bg = fill(base, false);
             double fill = luminance(bg) + .05;
             boolean light = text == TEXT_LIGHT || (text == TEXT_AUTO && fill < .22913);
-            if (text == TEXT_AUTO && readable(original, fill, light)) return original;
             int ink = light ? 0xffffffff : 0xff121418;
+            // A theme's gray body text may pass contrast against the solid fill but look
+            // washed out over a photo. Keep stronger ink and distinct link/detail hues.
+            if (text == TEXT_AUTO && readable(original, fill, light)
+                    && (secondary || link || (!light && luminance(original) < luminance(ink)))) {
+                return original | 0xff000000;
+            }
             if (link) {
                 int accent = light ? 0xffa7d9ff : 0xff004a94;
                 if (text != TEXT_AUTO || readable(accent, fill, light)) return accent;

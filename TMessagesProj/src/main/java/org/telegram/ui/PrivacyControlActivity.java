@@ -369,7 +369,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
             messageObject.eventId = 1;
             messageObject.resetLayout();
 
-            cell = new ChatMessageCell(context, currentAccount);
+            cell = new ChatMessageCell(context, currentAccount, false, null, app.heartgram.settings.BubbleColors.themePreview(null));
             cell.setDelegate(new ChatMessageCell.ChatMessageCellDelegate() {
 
             });
@@ -392,8 +392,18 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
         }
 
 
+        private final app.heartgram.settings.ChatWallpaperPreview chatWallpaper = new app.heartgram.settings.ChatWallpaperPreview(this::drawThemeWallpaper);
+
         @Override
         protected void onDraw(Canvas canvas) {
+            chatWallpaper.draw(canvas, this, getResourceProvider());
+            if (!(getParent() instanceof RecyclerListView && ((RecyclerListView) getParent()).hasSections())) {
+                shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
+                shadowDrawable.draw(canvas);
+            }
+        }
+
+        private void drawThemeWallpaper(Canvas canvas) {
             Drawable newDrawable = Theme.getCachedWallpaperNonBlocking();
             if (newDrawable != null && backgroundDrawable != newDrawable) {
                 if (backgroundGradientDisposable != null) {
@@ -433,11 +443,6 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                 canvas.restore();
             } else {
                 super.onDraw(canvas);
-            }
-
-            if (!(getParent() instanceof RecyclerListView && ((RecyclerListView) getParent()).hasSections())) {
-                shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
-                shadowDrawable.draw(canvas);
             }
         }
 

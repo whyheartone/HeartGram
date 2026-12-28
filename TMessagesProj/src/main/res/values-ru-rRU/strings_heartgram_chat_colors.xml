@@ -16,6 +16,7 @@
     <string name="HGWallpaperDim">Затемнение обоев</string>
     <string name="HGWallpaperTint">Оттенок темы</string>
     <string name="HGWallpaperBlur">Размыть фоновое фото</string>
+    <string name="HGWallpaperLocalEffects">Затемнение и оттенок видны только на этом устройстве.</string>
     <string name="HGWallpaperHint">Затемнение и оттенок видны только на этом устройстве. Размытие применяется к общему фоновому фото.</string>
     <string name="HGBubbleHint">Непрозрачность меняет только фон сообщения. В режиме «Авто» цвет текста подбирается под заливку. Для прозрачных сообщений можно выбрать светлый или тёмный текст под обои.</string>
     <string name="HGScreenSampleIn">Как тебе цвет?</string>
@@ -41,12 +42,12 @@
     <string name="HGBubbleResetIn">Сбросить входящие</string>
     <string name="HGBubbleResetOut">Сбросить исходящие</string>
     <string name="HGVideoWallpaper">Живые обои</string>
-    <string name="HGVideoWallpaperInfo">Видео из галереи для фона чатов</string>
+    <string name="HGRegularWallpaper">Обычные обои</string>
     <string name="HGVideoChoose">Выбрать видео</string>
     <string name="HGVideoReplace">Заменить видео</string>
     <string name="HGVideoRemove">Вернуть обычные обои</string>
-    <string name="HGVideoHint">Видео повторяется без звука в чатах со стандартным фоном. Оригинал должен оставаться на устройстве.</string>
+    <string name="HGVideoHint">В настройках виден первый кадр. В чатах со стандартным фоном видео повторяется без звука. Сохраните оригинал на устройстве.</string>
     <string name="HGVideoPaused">Анимация фона приостановлена. Проверьте анимации и энергосбережение в настройках.</string>
     <string name="HGVideoError">Не удалось открыть видео. Выберите доступный на устройстве видеофайл.</string>
-    <string name="HGVideoLoading">Подождите, пока появится видео</string>
+    <string name="HGVideoLoading">Загружается первый кадр…</string>
 </resources>

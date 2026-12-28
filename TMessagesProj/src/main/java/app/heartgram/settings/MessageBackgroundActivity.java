@@ -22,6 +22,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarLayout;
@@ -43,12 +44,14 @@ import app.heartgram.Haptics;
 import app.heartgram.settings.MessagePalette.Bubble;
 
 /** Local draft only. Neither dragging a slider nor comparing the samples changes an open chat. */
-public final class MessageBackgroundActivity extends BaseFragment implements ActionBarLayout.SharedGlassBackTransition {
+public final class MessageBackgroundActivity extends BaseFragment implements ActionBarLayout.SharedGlassBackTransition, NotificationCenter.NotificationCenterDelegate {
     private static final int WALLPAPER = 2;
     private static final int PICK_VIDEO = 29425;
     private final Uri originalVideo = VideoWallpaper.saved();
     private Uri video = originalVideo;
-    private TextView chooseVideo, removeVideo, videoHint;
+    private boolean pickedVideo;
+    private TextView chooseVideo, removeVideo, videoHint, effectsHint;
+    private ChatColorOptions paletteOptions;
     private TextCheckCell blurPhoto;
     private static final int[] LABELS = { R.string.HGBubbleIncoming, R.string.HGBubbleOutgoing, R.string.HGBubbleWallpaper };
 
@@ -95,7 +98,6 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     @Override public View createView(Context context) {
         setHasOwnBackground(true);
         simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
-        simpleActionBar.setTitle(getString(R.string.HGMessageBackgrounds));
         simpleActionBar.createMenu().addItem(1, R.drawable.ic_ab_done).setContentDescription(getString(R.string.Done));
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override public void onItemClick(int id) {
@@ -105,7 +107,9 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         });
 
         pages = column(context);
+        pages.setTag(org.telegram.ui.Components.RecyclerListView.TAG_NOT_SECTION);
         bubblePage = wallpaperPage = null;
+        paletteOptions = null;
         bindBubbles = null;
         dragControls.clear();
         scroll = new SectionsScrollView(context, pages, getResourceProvider()) {
@@ -196,16 +200,17 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     }
 
     private boolean changed() {
-        return !Objects.equals(video, originalVideo) || !draft().equals(original);
+        return pickedVideo || !Objects.equals(video, originalVideo) || !draft().equals(original);
     }
 
     private void save() {
-        if (!Objects.equals(video, originalVideo)) {
+        if (pickedVideo || !Objects.equals(video, originalVideo)) {
             if (video != null && preview.waitingForVideo()) {
                 Toast.makeText(preview.getContext(), getString(R.string.HGVideoLoading), Toast.LENGTH_SHORT).show();
                 return;
             }
-            if (!VideoWallpaper.save(preview.getContext(), video)) {
+            if ((video != null && WallpaperPoster.get(preview, video) == null)
+                    || !VideoWallpaper.save(preview.getContext(), video)) {
                 videoError();
                 return;
             }
@@ -250,6 +255,8 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     }
 
     private void showTab(boolean animate) {
+        int title = tab == WALLPAPER ? R.string.HGVideoWallpaper : R.string.HGMessageBackgrounds;
+        simpleActionBar.setTitle(getString(title));
         int accent = getThemedColor(Theme.key_windowBackgroundWhiteBlueText4);
         for (int i = 0; i < tabs.length; i++) {
             boolean active = i == tab;
@@ -368,6 +375,8 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
             }
             change(tab, bubbles[tab].withColor(color));
         });
+        paletteOptions = swatches;
+        swatches.setVideo(video);
         colors.addView(swatches, MATCH_PARENT, WRAP_CONTENT);
         ((View) useTheme.getParent()).setOnClickListener(v -> {
             Haptics.tap(v, Haptics.Action.PICKER);
@@ -451,20 +460,37 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         return value;
     }
 
+    @Override public void didReceivedNotification(int id, int account, Object... args) {
+        if (id == NotificationCenter.didSetNewWallpapper && preview != null) {
+            if (wallpaperPage != null) updateBlurAvailability();
+            preview.invalidate();
+        }
+    }
+
     @Override public void onResume() {
         super.onResume();
+        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.didSetNewWallpapper);
         updateVideo();
     }
 
     @Override public void onPause() {
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didSetNewWallpapper);
         super.onPause();
         if (preview != null) preview.updateVideo(video, false, this::videoError);
+    }
+
+    @Override public void onFragmentDestroy() {
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didSetNewWallpapper);
+        WallpaperPoster.discardDraft(video);
+        super.onFragmentDestroy();
     }
 
     private void videoError() {
         if (preview == null || isFinishing()) return;
         Toast.makeText(preview.getContext(), getString(R.string.HGVideoError), Toast.LENGTH_LONG).show();
-        if (!Objects.equals(video, originalVideo)) {
+        if (pickedVideo || !Objects.equals(video, originalVideo)) {
+            WallpaperPoster.discardDraft(video);
+            pickedVideo = false;
             video = originalVideo;
             updateVideo();
         }
@@ -473,6 +499,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     private void updateVideo() {
         if (preview == null) return;
         preview.updateVideo(video, !isPaused(), this::videoError);
+        if (paletteOptions != null) paletteOptions.setVideo(video);
         if (wallpaperPage == null) return;
         chooseVideo.setText(getString(video == null ? R.string.HGVideoChoose : R.string.HGVideoReplace));
         removeVideo.setVisibility(video == null ? View.GONE : View.VISIBLE);
@@ -483,8 +510,8 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
 
     private void updateBlurAvailability() {
         boolean available = video == null && (blur || WallpaperPhoto.canBlur(Theme.getCachedWallpaperNonBlocking()));
-        blurPhoto.setEnabled(available);
-        blurPhoto.setAlpha(available ? 1f : .55f);
+        blurPhoto.setVisibility(available ? View.VISIBLE : View.GONE);
+        effectsHint.setText(getString(available ? R.string.HGWallpaperHint : R.string.HGWallpaperLocalEffects));
     }
 
     private void pickVideo() {
@@ -513,6 +540,8 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
                 || preview == null || isFinishing()) return;
         Uri uri = data.getData();
         if (uri == null || !"content".equals(uri.getScheme())) return;
+        WallpaperPoster.retry(uri);
+        pickedVideo = true;
         video = uri;
         updateVideo();
     }
@@ -535,6 +564,8 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         LinearLayout videoCard = card();
         chooseVideo = videoButton(videoCard, R.string.HGVideoChoose, Theme.key_windowBackgroundWhiteBlueText4, this::pickVideo);
         removeVideo = videoButton(videoCard, R.string.HGVideoRemove, Theme.key_text_RedRegular, () -> {
+            WallpaperPoster.discardDraft(video);
+            pickedVideo = false;
             video = null;
             updateVideo();
         });
@@ -546,8 +577,8 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
             blur = value;
             updateBlurAvailability();
         });
+        effectsHint = hint(R.string.HGWallpaperHint);
         updateVideo();
-        hint(R.string.HGWallpaperHint);
         if (Theme.isCompactMode(getResourceProvider())) hint(R.string.HGBubbleCompact);
         reset(R.string.HGWallpaperReset, () -> {
             // Only "Return to regular wallpaper" should remove the selected video.
@@ -653,6 +684,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
 
     private LinearLayout card() {
         LinearLayout card = column(body.getContext());
+        card.setClipToOutline(true);
         card.setBackground(Theme.createRoundRectDrawable(dp(app.exteraless.appearance.AppearanceConfig.sectionRadius()),
                 getThemedColor(Theme.key_windowBackgroundWhite)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);

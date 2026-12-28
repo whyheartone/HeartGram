@@ -213,6 +213,8 @@ public class SectionsScrollView extends HapticScrollView implements IBlur3Captur
     private void collectSections() {
         sectionsCount = 0;
         children.clear();
+        // A self-styled page already draws its own cards, gaps and rounded corners.
+        if (Objects.equals(contentView.getTag(), RecyclerListView.TAG_NOT_SECTION)) return;
         gatherChildren(contentView, 0, 0);
 
         View start = null, prev = null;

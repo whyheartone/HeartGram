@@ -57,7 +57,7 @@ public class WideChannelPostsPreviewCell extends FrameLayout {
 
     public WideChannelPostsPreviewCell(Context context, BaseFragment fragment) {
         super(context);
-        resourcesProvider = fragment.getResourceProvider();
+        resourcesProvider = app.heartgram.settings.BubbleColors.themePreview(fragment.getResourceProvider());
         setWillNotDraw(false);
         setClipChildren(false);
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
@@ -288,8 +288,16 @@ public class WideChannelPostsPreviewCell extends FrameLayout {
         cell.layout(childLeft, childTop, childLeft + cell.getMeasuredWidth(), childTop + cell.getMeasuredHeight());
     }
 
+    private final app.heartgram.settings.ChatWallpaperPreview chatWallpaper = new app.heartgram.settings.ChatWallpaperPreview(this::drawThemeWallpaper);
+
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
+        chatWallpaper.draw(canvas, this, resourcesProvider);
+        shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
+        shadowDrawable.draw(canvas);
+    }
+
+    private void drawThemeWallpaper(Canvas canvas) {
         Drawable drawable = Theme.getCachedWallpaperNonBlocking();
         if (drawable == null) {
             canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider));
@@ -326,8 +334,6 @@ public class WideChannelPostsPreviewCell extends FrameLayout {
                 canvas.restore();
             }
         }
-        shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
-        shadowDrawable.draw(canvas);
     }
 
     @Override

@@ -18,6 +18,7 @@ import android.graphics.RectF;
 import android.graphics.Path;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
+import android.net.Uri;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -93,7 +94,7 @@ final class MessageMenuPreview extends FrameLayout {
 
     MessageMenuPreview(Context context, Theme.ResourcesProvider resources) {
         super(context);
-        this.resources = resources;
+        this.resources = BubbleColors.themePreview(resources);
         setLayoutParams(new androidx.recyclerview.widget.RecyclerView.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
@@ -114,7 +115,7 @@ final class MessageMenuPreview extends FrameLayout {
         };
         addView(card, createFrame(MATCH_PARENT, WRAP_CONTENT));
         card.setBackgroundColor(color(Theme.key_chat_wallpaper));
-        wallpaper = new ImageView(context);
+        wallpaper = new PreviewWallpaper(context);
         wallpaper.setScaleType(ImageView.ScaleType.CENTER_CROP);
         backdrop = new FrameLayout(context);
         card.addView(backdrop, createFrame(MATCH_PARENT, MATCH_PARENT));
@@ -132,6 +133,34 @@ final class MessageMenuPreview extends FrameLayout {
 
     private int color(int key) {
         return Theme.getColor(key, resources);
+    }
+
+    private final class PreviewWallpaper extends ImageView implements WallpaperPoster.Listener {
+        PreviewWallpaper(Context context) {
+            super(context);
+        }
+
+        private final ChatWallpaperPreview chatWallpaper = new ChatWallpaperPreview(this::drawThemeWallpaper);
+
+        @Override protected void onDraw(Canvas canvas) {
+            chatWallpaper.draw(canvas, this, resources);
+        }
+
+        private void drawThemeWallpaper(Canvas canvas) {
+            // The software glass sample can draw a poster, but not a hardware-only theme bitmap.
+            if (canvas.isHardwareAccelerated() || Build.VERSION.SDK_INT < 26
+                    || source == null || source.getConfig() != Bitmap.Config.HARDWARE) {
+                super.onDraw(canvas);
+            }
+        }
+
+        @Override public void onPosterReady(Uri uri, boolean available) {
+            // Recapture the glass once, without rebuilding the popup or replaying its animation.
+            if (capture && sourceGlass.getBitmap() != null) {
+                sourceGlass.setBitmap(null);
+                MessageMenuPreview.this.requestLayout();
+            }
+        }
     }
 
     private void updateWallpaper() {
@@ -429,12 +458,7 @@ final class MessageMenuPreview extends FrameLayout {
         Canvas canvas = new Canvas(sample);
         canvas.scale((float) sample.getWidth() / width, (float) sample.getHeight() / height);
         canvas.drawColor(color(Theme.key_chat_wallpaper));
-        if (Build.VERSION.SDK_INT < 26 || source == null || source.getConfig() != Bitmap.Config.HARDWARE) {
-            backdrop.draw(canvas);
-        } else {
-            // Software Canvas cannot sample a HARDWARE wallpaper. Keep the preview bubbles.
-            conversation.draw(canvas);
-        }
+        backdrop.draw(canvas);
         Utilities.stackBlurBitmap(sample, 6);
         // setBitmap rebuilds its center-crop matrix; install our preview-space scale afterwards.
         sourceGlass.setBitmap(sample);

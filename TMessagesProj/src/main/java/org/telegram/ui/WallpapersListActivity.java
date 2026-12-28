@@ -568,7 +568,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                                 req.wallpaper = inputWallPaper;
                             }
 
-                            if (wallPaper.slug != null && wallPaper.slug.equals(selectedBackgroundSlug)) {
+                            if (dialogId == 0 && wallPaper.slug != null && wallPaper.slug.equals(selectedBackgroundSlug)) {
                                 selectedBackgroundSlug = Theme.hasWallpaperFromTheme() ? Theme.THEME_BACKGROUND_SLUG : Theme.DEFAULT_BACKGROUND_SLUG;
                                 Theme.getActiveTheme().setOverrideWallpaper(null);
                                 Theme.reloadWallpaper(true);
@@ -732,7 +732,7 @@ public class WallpapersListActivity extends BaseFragment implements Notification
             if (position == uploadImageRow) {
                 updater.openGallery();
             } else if (position == setColorRow) {
-                WallpapersListActivity activity = new WallpapersListActivity(TYPE_COLOR);
+                WallpapersListActivity activity = new WallpapersListActivity(TYPE_COLOR, dialogId);
                 activity.patterns = patterns;
                 presentFragment(activity);
             } else if (position == resetRow) {
@@ -749,7 +749,14 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                     progressDialog.setCanCancel(false);
                     progressDialog.show();
                     TL_account.resetWallPapers req = new TL_account.resetWallPapers();
-                    ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> loadWallpapers(false)));
+                    final android.net.Uri previous = app.heartgram.settings.VideoWallpaper.saved();
+                    ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+                        if (dialogId == 0 && response instanceof TLRPC.TL_boolTrue && previous != null
+                                && previous.equals(app.heartgram.settings.VideoWallpaper.saved())) {
+                            app.heartgram.settings.VideoWallpaper.clear(ApplicationLoader.applicationContext);
+                        }
+                        loadWallpapers(false);
+                    }));
                 });
                 builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
                 AlertDialog dialog = builder.create();
@@ -1694,7 +1701,9 @@ public class WallpapersListActivity extends BaseFragment implements Notification
                     view = new WallpaperCell(mContext) {
                         @Override
                         protected void onWallpaperClick(Object wallPaper, int index) {
-                            presentFragment(new ThemePreviewActivity(wallPaper, null, true, false));
+                            ThemePreviewActivity preview = new ThemePreviewActivity(wallPaper, null, true, false);
+                            preview.setDialogId(dialogId);
+                            presentFragment(preview);
                         }
                     };
                     view.setTag(RecyclerListView.TAG_NOT_SECTION);

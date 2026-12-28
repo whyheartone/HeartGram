@@ -66,6 +66,8 @@ public class ThemePreviewMessagesCell extends LinearLayout {
     private Drawable shadowDrawable;
     private INavigationLayout parentLayout;
     private final int type;
+    private final Theme.ResourcesProvider previewResources;
+    private boolean useChatWallpaper;
 
     public BaseFragment fragment;
 
@@ -108,6 +110,8 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         super(context);
         this.type = type;
         parentLayout = layout;
+        previewResources = resourcesProvider;
+        useChatWallpaper = type == TYPE_FONT || type == TYPE_REACTIONS_DOUBLE_TAP;
 
         setWillNotDraw(false);
         setOrientation(LinearLayout.VERTICAL);
@@ -557,8 +561,27 @@ public class ThemePreviewMessagesCell extends LinearLayout {
         return compactBackground;
     }
 
+    // The text size setting and the theme browser both use type 0. Only the former
+    // should display the user's current wallpaper over the selected theme.
+    public void setUseChatWallpaper(boolean enabled) {
+        useChatWallpaper = enabled;
+        invalidate();
+    }
+
+    private final app.heartgram.settings.ChatWallpaperPreview chatWallpaper = new app.heartgram.settings.ChatWallpaperPreview(this::drawThemeWallpaper);
+
     @Override
     protected void onDraw(Canvas canvas) {
+        if (useChatWallpaper && overrideDrawable == null) chatWallpaper.draw(canvas, this, previewResources);
+        else drawThemeWallpaper(canvas);
+        // inside a section the preview has no shadow edge
+        if (type != TYPE_FONT && !(getParent() instanceof RecyclerListView && ((RecyclerListView) getParent()).hasSections())) {
+            shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
+            shadowDrawable.draw(canvas);
+        }
+    }
+
+    private void drawThemeWallpaper(Canvas canvas) {
         Drawable newDrawable = overrideDrawable != null ? overrideDrawable : Theme.getCachedWallpaperNonBlocking();
         if (Theme.wallpaperLoadTask != null) {
             invalidate();
@@ -641,11 +664,6 @@ public class ThemePreviewMessagesCell extends LinearLayout {
                 compactAnimation = false;
                 invalidate();
             }
-        }
-        // inside a section the preview has no shadow edge
-        if (type != TYPE_FONT && !(getParent() instanceof RecyclerListView && ((RecyclerListView) getParent()).hasSections())) {
-            shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
-            shadowDrawable.draw(canvas);
         }
     }
 

@@ -30,15 +30,15 @@ import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import java.util.Objects;
 
 /** Render real chat cells against a private palette. The conversation behind this editor keeps its own paints. */
-final class MessageBackgroundPreview extends FrameLayout {
+final class MessageBackgroundPreview extends FrameLayout implements WallpaperPoster.Listener {
     private final MessagePalette original;
     private MessagePalette draft;
     private final Theme.ResourcesProvider resources;
     private final ImageView wallpaper;
     private final Uri originalVideo = VideoWallpaper.saved();
-    private VideoWallpaper video;
-    private Uri draftVideo, validatedVideo;
-    private boolean resumed;
+    private Uri draftVideo = originalVideo;
+    private Runnable videoFailed;
+    private final WallpaperPoster poster = new WallpaperPoster();
     private final View overlay;
     private final PreviewTheme theme;
     private final ThemePreviewMessagesCell messages;
@@ -54,7 +54,9 @@ final class MessageBackgroundPreview extends FrameLayout {
         this.account = account;
         this.resources = resources;
         this.original = draft = original;
-        setBackgroundColor(color(Theme.key_chat_wallpaper));
+        setBackground(Theme.createRoundRectDrawable(dp(app.exteraless.appearance.AppearanceConfig.sectionRadius()),
+                color(Theme.key_chat_wallpaper)));
+        setClipToOutline(true);
         setContentDescription(getString(R.string.HGBubbleCompare));
         setClickable(true);
         setFocusable(true);
@@ -103,51 +105,33 @@ final class MessageBackgroundPreview extends FrameLayout {
     }
 
     void updateVideo(Uri source, boolean active, Runnable failed) {
-        if (!Objects.equals(source, draftVideo)) validatedVideo = null;
         draftVideo = source;
-        resumed = active;
+        videoFailed = active ? failed : null;
         if (!active && comparing) {
             removeCallbacks(restore);
-            comparing = false;
-            show(draft);
+            compare(false);
         }
-        if (video == null && (source != null || originalVideo != null)) {
-            video = new VideoWallpaper(getContext(), () -> {
-                // A deleted original can fail during hold-to-compare. Keep the replacement.
-                if (!comparing || Objects.equals(originalVideo, draftVideo)) failed.run();
-            });
-            video.setOnFrameChanged(() -> {
-                invalidate();
-                if (!comparing && video.hasFrame()) {
-                    validatedVideo = draftVideo;
-                    if (draft.wallpaperDim() == 100) video.pause();
-                }
-            });
-            addView(video, 1, createFrame(MATCH_PARENT, MATCH_PARENT));
+        // Validate even if the keyboard or a small window has hidden the preview.
+        if (active && source != null && !Objects.equals(source, originalVideo)
+                && !WallpaperPoster.pending(this, source) && WallpaperPoster.get(this, source) == null) {
+            post(() -> onPosterReady(source, false));
         }
-        syncVideo();
+        invalidate();
     }
 
-    private void syncVideo() {
-        if (video == null) return;
-        // A fully black overlay needs no decoding. A new pick still gets one
-        // frame for validation before it can replace the saved wallpaper.
-        boolean covered = (comparing ? original : draft).wallpaperDim() == 100;
-        boolean validate = !comparing && !Objects.equals(draftVideo, originalVideo)
-                && !Objects.equals(draftVideo, validatedVideo);
-        video.show(comparing ? originalVideo : draftVideo, resumed && (!covered || validate));
+    @Override public void onPosterReady(Uri uri, boolean available) {
+        if (!available && uri.equals(draftVideo) && !uri.equals(originalVideo) && videoFailed != null) {
+            videoFailed.run();
+        }
     }
 
     boolean waitingForVideo() {
-        return video != null && !Objects.equals(draftVideo, validatedVideo)
-                && video.isShown() && VideoWallpaper.motionAllowed();
+        return WallpaperPoster.pending(this, draftVideo);
     }
 
     void update(MessagePalette next) {
         if (draft.equals(next)) return;
-        boolean coverageChanged = (draft.wallpaperDim() == 100) != (next.wallpaperDim() == 100);
         draft = next;
-        if (!comparing && coverageChanged) syncVideo();
         if (!comparing) show(next);
     }
 
@@ -161,8 +145,10 @@ final class MessageBackgroundPreview extends FrameLayout {
     }
 
     private void updateWallpaper() {
-        Drawable next = photo.resolve(this, Theme.getCachedWallpaperNonBlocking(),
-                (comparing ? original : draft).wallpaperBlur());
+        Drawable next = poster.resolve(this, comparing ? originalVideo : draftVideo, color(Theme.key_windowBackgroundGray));
+        if (next == null) {
+            next = photo.resolve(this, Theme.getCachedWallpaperNonBlocking(), (comparing ? original : draft).wallpaperBlur());
+        }
         if (next == source) return;
         source = next;
         if (next instanceof MotionBackgroundDrawable motion) {
@@ -184,8 +170,7 @@ final class MessageBackgroundPreview extends FrameLayout {
 
     @Override protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
         if (child == wallpaper) {
-            if ((comparing ? original : draft).wallpaperDim() == 100
-                    || video != null && video.hasFrame() && video.getAlpha() == 1f) return false;
+            if ((comparing ? original : draft).wallpaperDim() == 100) return false;
             updateWallpaper();
         }
         return super.drawChild(canvas, child, drawingTime);
@@ -194,7 +179,6 @@ final class MessageBackgroundPreview extends FrameLayout {
     private void compare(boolean on) {
         if (comparing == on) return;
         comparing = on;
-        syncVideo();
         show(on ? original : draft);
     }
 
@@ -247,7 +231,6 @@ final class MessageBackgroundPreview extends FrameLayout {
         int width = MeasureSpec.getSize(widthSpec), heightLimit = MeasureSpec.getSize(heightSpec);
         setMeasuredDimension(width, heightLimit);
         wallpaper.measure(widthSpec, heightSpec);
-        if (video != null) video.measure(widthSpec, heightSpec);
         overlay.measure(widthSpec, heightSpec);
         measureChildWithMargins(label, widthSpec, 0, heightSpec, 0);
         int remaining = heightLimit - label.getMeasuredHeight() - dp(12);
@@ -272,7 +255,6 @@ final class MessageBackgroundPreview extends FrameLayout {
 
     @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         wallpaper.layout(0, 0, getWidth(), getHeight());
-        if (video != null) video.layout(0, 0, getWidth(), getHeight());
         overlay.layout(0, 0, getWidth(), getHeight());
         int labelLeft = (getWidth() - label.getMeasuredWidth()) / 2;
         int labelBottom = getHeight() - ((LayoutParams) label.getLayoutParams()).bottomMargin;

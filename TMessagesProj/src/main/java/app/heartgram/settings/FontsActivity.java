@@ -254,7 +254,7 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
         style(incoming, link, new TypefaceSpan(null, 0, Theme.key_chat_messageLinkIn, getResourceProvider()));
         style(incoming, link, new UnderlineSpan());
         ThemePreviewMessagesCell chat = new ThemePreviewMessagesCell(getParentActivity(), parentLayout,
-                getResourceProvider(), currentAccount, incoming, outgoing);
+                BubbleColors.themePreview(getResourceProvider()), currentAccount, incoming, outgoing);
         GradientDrawable background = new GradientDrawable();
         background.setColor(color(Theme.key_windowBackgroundWhite));
         background.setCornerRadius(dp(22));

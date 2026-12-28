@@ -44,11 +44,12 @@ public class StickerSizePreviewMessagesCell extends LinearLayout {
     private final ChatMessageCell[] cells = new ChatMessageCell[2];
     private final MessageObject[] messageObjects = new MessageObject[2];
     private final Drawable shadowDrawable;
+    private final Theme.ResourcesProvider resourcesProvider;
 
     public StickerSizePreviewMessagesCell(Context context, BaseFragment fragment) {
         super(context);
 
-        var resourcesProvider = fragment.getResourceProvider();
+        resourcesProvider = app.heartgram.settings.BubbleColors.themePreview(fragment.getResourceProvider());
         fragmentView = (FrameLayout) fragment.getFragmentView();
 
         setWillNotDraw(false);
@@ -187,12 +188,18 @@ public class StickerSizePreviewMessagesCell extends LinearLayout {
         }
     }
 
+    private final app.heartgram.settings.ChatWallpaperPreview chatWallpaper = new app.heartgram.settings.ChatWallpaperPreview(this::drawThemeWallpaper);
+
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
+        chatWallpaper.draw(canvas, this, resourcesProvider);
+        shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
+        shadowDrawable.draw(canvas);
+    }
+
+    private void drawThemeWallpaper(Canvas canvas) {
         Drawable drawable = Theme.getCachedWallpaperNonBlocking();
-        if (drawable == null) {
-            return;
-        }
+        if (drawable == null) return;
         drawable.setAlpha(255);
         if (drawable instanceof ColorDrawable || drawable instanceof GradientDrawable || drawable instanceof MotionBackgroundDrawable) {
             drawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
@@ -223,8 +230,6 @@ public class StickerSizePreviewMessagesCell extends LinearLayout {
             drawable.draw(canvas);
             canvas.restore();
         }
-        shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
-        shadowDrawable.draw(canvas);
     }
 
     @Override

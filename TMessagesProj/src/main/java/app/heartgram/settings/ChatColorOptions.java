@@ -41,7 +41,7 @@ import app.heartgram.Haptics;
 import app.heartgram.HeartGramPrefs;
 
 /** Shared between the message background editor and the Monet color dialog. */
-public final class ChatColorOptions extends LinearLayout implements NotificationCenter.NotificationCenterDelegate {
+public final class ChatColorOptions extends LinearLayout implements NotificationCenter.NotificationCenterDelegate, WallpaperPoster.Listener {
     private static final String HISTORY = "recent_chat_colors";
     private static final int COLUMNS = 5;
     private static final int[] PRESETS = {
@@ -54,6 +54,17 @@ public final class ChatColorOptions extends LinearLayout implements Notification
     private final LinearLayout wallpaper;
     private final ArrayList<Swatch> swatches = new ArrayList<>();
     private int selected, generation;
+    private android.net.Uri video = VideoWallpaper.saved();
+
+    void setVideo(android.net.Uri source) {
+        if (java.util.Objects.equals(video, source)) return;
+        video = source;
+        if (isAttachedToWindow()) readWallpaper();
+    }
+
+    @Override public void onPosterReady(android.net.Uri uri, boolean available) {
+        if (uri.equals(video) && isAttachedToWindow()) readWallpaper();
+    }
 
     public ChatColorOptions(Context context, Theme.ResourcesProvider resources, IntConsumer choose) {
         super(context);
@@ -131,8 +142,13 @@ public final class ChatColorOptions extends LinearLayout implements Notification
 
     private void readWallpaper() {
         int version = ++generation;
-        Drawable source = Theme.getCachedWallpaperNonBlocking();
         int fallback = Theme.getColor(Theme.key_chat_wallpaper, resources);
+        if (WallpaperPoster.pending(this, video)) {
+            setWallpaperColors(null, fallback);
+            return;
+        }
+        Bitmap still = WallpaperPoster.get(this, video);
+        Drawable source = still != null ? new BitmapDrawable(getResources(), still) : Theme.getCachedWallpaperNonBlocking();
         if (source instanceof MotionBackgroundDrawable motion) {
             setWallpaperColors(motion.getColors(), fallback);
         } else if (source instanceof BackgroundGradientDrawable gradient) {

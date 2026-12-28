@@ -117,7 +117,8 @@ public class ReactionsDoubleTapManageActivity extends BaseFragment implements No
                 View view;
                 switch (viewType) {
                     case 0:
-                        ThemePreviewMessagesCell messagesCell = new ThemePreviewMessagesCell(context, parentLayout, ThemePreviewMessagesCell.TYPE_REACTIONS_DOUBLE_TAP);
+                        ThemePreviewMessagesCell messagesCell = new ThemePreviewMessagesCell(context, parentLayout,
+                                ThemePreviewMessagesCell.TYPE_REACTIONS_DOUBLE_TAP, 0, app.heartgram.settings.BubbleColors.themePreview(null));
                         messagesCell.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
                         messagesCell.fragment = ReactionsDoubleTapManageActivity.this;
                         view = messagesCell;

@@ -534,12 +534,13 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
         if (attached && backgroundDrawable instanceof ChatBackgroundDrawable) {
             ((ChatBackgroundDrawable) backgroundDrawable).onDetachedFromWindow(backgroundView);
         }
-        backgroundDrawable = bitmap;
-        if (attached && backgroundDrawable instanceof ChatBackgroundDrawable) {
-            ((ChatBackgroundDrawable) backgroundDrawable).onAttachedToWindow(backgroundView);
-        }
         if (attached && backgroundDrawable instanceof MotionBackgroundDrawable) {
             ((MotionBackgroundDrawable) backgroundDrawable).onDetachedFromWindow();
+        }
+        backgroundDrawable = bitmap;
+        backgroundMotion = motion;
+        if (attached && backgroundDrawable instanceof ChatBackgroundDrawable) {
+            ((ChatBackgroundDrawable) backgroundDrawable).onAttachedToWindow(backgroundView);
         }
         if (attached && backgroundDrawable instanceof MotionBackgroundDrawable) {
             ((MotionBackgroundDrawable) backgroundDrawable).onAttachedToWindow();

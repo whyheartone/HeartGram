@@ -110,6 +110,7 @@ import app.heartgram.settings.ChatAppearance;
 import app.heartgram.settings.ChatColorOptions;
 import app.heartgram.settings.MessageBackgroundActivity;
 import app.heartgram.settings.MessagePalette;
+import app.heartgram.settings.VideoWallpaper;
 import org.telegram.ui.Components.ColorPicker;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
@@ -481,7 +482,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 addView(compactModeCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 50, Gravity.LEFT | Gravity.TOP, 0, 48, 0, 0));
             }
 
-            messagesCell = new ThemePreviewMessagesCell(context, parentLayout, 0);
+            messagesCell = new ThemePreviewMessagesCell(context, parentLayout, 0, 0, app.heartgram.settings.BubbleColors.themePreview(null));
+            messagesCell.setUseChatWallpaper(true);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
                 messagesCell.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             }
@@ -1067,6 +1069,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     public boolean onFragmentCreate() {
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.locationPermissionGranted);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.didSetNewWallpapper);
+        NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.chatAppearanceChanged);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.themeListUpdated);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.themeAccentListUpdated);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.emojiLoaded);
@@ -1091,6 +1094,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         stopLocationUpdate();
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.locationPermissionGranted);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didSetNewWallpapper);
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.chatAppearanceChanged);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.themeListUpdated);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.themeAccentListUpdated);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);
@@ -1109,7 +1113,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.locationPermissionGranted) {
             updateSunTime(null, true);
-        } else if (id == NotificationCenter.didSetNewWallpapper || id == NotificationCenter.emojiLoaded) {
+        } else if (id == NotificationCenter.didSetNewWallpapper || id == NotificationCenter.emojiLoaded || id == NotificationCenter.chatAppearanceChanged) {
             if (listView != null) {
                 listView.invalidateViews();
             }
@@ -1375,7 +1379,15 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                     ((TextCheckCell) view).setChecked(!animations);
                 }
             } else if (position == backgroundRow) {
-                presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL));
+                boolean live = VideoWallpaper.saved() != null;
+                var menu = app.exteraless.appearance.GlassMenuHelper.newChoiceMenu(this, view);
+                menu.add(R.drawable.msg_background, getString(R.string.HGRegularWallpaper),
+                        () -> presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL)));
+                if (!live) menu.putCheck();
+                menu.add(R.drawable.msg_video, getString(R.string.HGVideoWallpaper),
+                        () -> presentFragment(MessageBackgroundActivity.wallpaper()));
+                if (live) menu.putCheck();
+                menu.show();
             } else if (position == changeUserColor) {
                 presentFragment(new PeerColorActivity(0).setOnApplied(this));
             } else if (position == sendByEnterRow) {

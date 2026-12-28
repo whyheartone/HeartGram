@@ -42,15 +42,27 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
     private static final String OWNED = "wallpaper_video_grant";
     private static final int READ = Intent.FLAG_GRANT_READ_URI_PERMISSION;
 
+    private static volatile Uri cachedUri;
+    private static Uri failedUri;
+    private static long retryAt;
+
     public static Uri saved() {
         String stored = HeartGramPrefs.prefs().getString(KEY, null);
-        Uri uri = stored == null ? null : Uri.parse(stored);
-        return uri != null && ContentResolver.SCHEME_CONTENT.equals(uri.getScheme()) ? uri : null;
+        if (stored == null) return cachedUri = null;
+        Uri uri = cachedUri;
+        if (uri != null && stored.equals(uri.toString())) return uri;
+        uri = Uri.parse(stored);
+        return cachedUri = ContentResolver.SCHEME_CONTENT.equals(uri.getScheme()) ? uri : null;
+    }
+
+    public static void clear(Context context) {
+        save(context, null);
     }
 
     static boolean save(Context context, Uri next) {
         Uri old = saved();
-        if (Objects.equals(old, next)) return true;
+        boolean same = Objects.equals(old, next);
+        if (same && next == null) return true;
         ContentResolver resolver = context.getContentResolver();
         boolean own = false;
         if (next != null) {
@@ -69,8 +81,14 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
             }
         }
         var prefs = HeartGramPrefs.prefs();
-        boolean release = old != null && prefs.getBoolean(OWNED, false);
+        // Re-selecting the same document can repair a revoked grant. Preserve ownership
+        // of an existing grant, and never release the document we just selected.
+        boolean owned = old != null && prefs.getBoolean(OWNED, false);
+        boolean release = !same && owned;
+        if (same && owned) own = true;
+        failedUri = null;
         prefs.edit().putString(KEY, next == null ? null : next.toString()).putBoolean(OWNED, own).apply();
+        WallpaperPoster.selected(next);
         if (release) {
             try {
                 resolver.releasePersistableUriPermission(old, READ);
@@ -89,6 +107,7 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
     private Uri source;
     private boolean active;
     private Playback playback;
+    private boolean releasing;
     private int videoWidth, videoHeight;
     private boolean observingPower;
     private boolean interactive;
@@ -144,10 +163,13 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
             releasePlayer();
         } else if (source == null || !motionAllowed()) {
             clearFrameAndRelease();
+        } else if (source.equals(failedUri) && android.os.SystemClock.elapsedRealtime() < retryAt) {
+            // Avoid re-opening an unreadable document on every chat transition.
+            clearFrameAndRelease();
         } else if (!isAvailable()) {
             // Some hardware renderers skip building a TextureView layer at zero alpha.
             setAlpha(1f / 255f);
-        } else if (playback == null) {
+        } else if (playback == null && !releasing) {
             playback = new Playback();
             postDelayed(playback.timeout, 15000);
             playback.start();
@@ -163,6 +185,7 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
         if (playback == null) return;
         Playback old = playback;
         playback = null;
+        releasing = true;
         old.release();
     }
 
@@ -325,6 +348,8 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
             if (closed) return;
             AndroidUtilities.runOnUIThread(() -> {
                 if (playback != this) return;
+                failedUri = uri;
+                retryAt = android.os.SystemClock.elapsedRealtime() + 30000;
                 clearFrameAndRelease();
                 active = false;
                 if (failed != null) failed.run();
@@ -346,6 +371,12 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
             } finally {
                 surface.release();
                 quitSafely();
+                // A quick resume may reuse the same SurfaceTexture. Hand it off only after
+                // the previous decoder has detached, without blocking the main thread.
+                AndroidUtilities.runOnUIThread(() -> {
+                    releasing = false;
+                    if (active) updatePlayback();
+                });
             }
         }
     }
