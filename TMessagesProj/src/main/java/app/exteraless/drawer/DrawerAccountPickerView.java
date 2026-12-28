@@ -503,6 +503,23 @@ public class DrawerAccountPickerView extends FrameLayout {
         private final DrawerAccountUnreadBadge unreadBadge;
         private final Paint checkPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF avatarRect = new RectF();
+        private final Paint selectionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (!selected) return;
+            float half = AndroidUtilities.dpf2(.5f);
+            float radius = AndroidUtilities.dp(12);
+            avatarRect.set(half, half, getWidth() - half, getHeight() - half);
+            selectionPaint.setStyle(Paint.Style.FILL);
+            selectionPaint.setColor(Theme.multAlpha(checkPaint.getColor(), .09f));
+            canvas.drawRoundRect(avatarRect, radius, radius, selectionPaint);
+            selectionPaint.setStyle(Paint.Style.STROKE);
+            selectionPaint.setStrokeWidth(half * 2);
+            selectionPaint.setColor(Theme.multAlpha(checkPaint.getColor(), .40f));
+            canvas.drawRoundRect(avatarRect, radius, radius, selectionPaint);
+        }
 
         private boolean selected;
 

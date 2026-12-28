@@ -162,7 +162,12 @@ public class SnowflakesEffect {
     }
 
     public void onDraw(View parent, Canvas canvas) {
-        if (parent == null || canvas == null || !LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)) {
+        onDraw(parent, canvas, false);
+    }
+
+    public void onDraw(View parent, Canvas canvas, boolean explicitlyEnabled) {
+        boolean full = LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND);
+        if (parent == null || canvas == null || (!full && !explicitlyEnabled)) {
             return;
         }
         updateColors(); // cheap (cached), follows theme switches: owners never call it
@@ -190,10 +195,12 @@ public class SnowflakesEffect {
             }
         }
 
-        int createPerFrame = viewType == 0 ? 1 : 10;
-        if (particles.size() < maxCount) {
+        // An explicit choice still works with background effects disabled, with fewer particles.
+        int limit = full ? maxCount : maxCount / 4;
+        int createPerFrame = viewType == 0 ? 1 : (full ? 10 : 2);
+        if (particles.size() < limit) {
             for (int i = 0; i < createPerFrame; i++) {
-                if (particles.size() < maxCount && Utilities.random.nextFloat() > 0.7f) {
+                if (particles.size() < limit && Utilities.random.nextFloat() > 0.7f) {
                     int statusBarHeight = AndroidUtilities.statusBarHeight;
                     float cx = Utilities.random.nextFloat() * parent.getMeasuredWidth();
                     float cy;
@@ -238,10 +245,11 @@ public class SnowflakesEffect {
         }
 
         long newTime = System.currentTimeMillis();
-        long dt = Math.min(17, newTime - lastAnimationTime);
+        long dt = Math.max(0, Math.min(full ? 17 : 40, newTime - lastAnimationTime));
         updateParticles(dt);
         lastAnimationTime = newTime;
-        parent.invalidate();
+        if (full) parent.postInvalidateOnAnimation();
+        else parent.postInvalidateDelayed(33);
     }
 
 

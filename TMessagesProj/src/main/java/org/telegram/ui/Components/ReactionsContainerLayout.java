@@ -1548,6 +1548,18 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             return;
         }
 
+        appendAvailableReactions(currentAccount, type, channelReactions, visibleReactions, hashSet);
+    }
+
+    /** Use the same favourites, account ordering and premium rules as a private chat. */
+    public static List<ReactionsLayoutInBubble.VisibleReaction> getPreviewReactions(int account) {
+        List<ReactionsLayoutInBubble.VisibleReaction> reactions = new ArrayList<>();
+        appendAvailableReactions(account, TYPE_DEFAULT, false, reactions, new HashSet<>());
+        return reactions;
+    }
+
+    private static void appendAvailableReactions(int currentAccount, int type, boolean channelReactions,
+            List<ReactionsLayoutInBubble.VisibleReaction> visibleReactions, HashSet<ReactionsLayoutInBubble.VisibleReaction> hashSet) {
         ArrayList<TLRPC.Reaction> topReactions;
         if (type == TYPE_TAGS) {
             topReactions = MediaDataController.getInstance(currentAccount).getSavedReactions();
@@ -1562,7 +1574,6 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                     if (!hashSet.contains(visibleReaction)) {
                         hashSet.add(visibleReaction);
                         visibleReactions.add(visibleReaction);
-                        added++;
                     }
                 }
             }
@@ -1571,7 +1582,6 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                 if (!hashSet.contains(visibleReaction)) {
                     hashSet.add(visibleReaction);
                     visibleReactions.add(visibleReaction);
-                    added++;
                 }
             }
         } else {
@@ -1580,7 +1590,6 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                     if (!hashSet.contains(visibleReaction) && (UserConfig.getInstance(currentAccount).isPremium() || visibleReaction.documentId == 0)) {
                         hashSet.add(visibleReaction);
                         visibleReactions.add(visibleReaction);
-                        added++;
                     }
                 }
             }
@@ -1590,11 +1599,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                 if (!hashSet.contains(visibleReaction) && (type == TYPE_TAGS || UserConfig.getInstance(currentAccount).isPremium() || visibleReaction.documentId == 0)) {
                     hashSet.add(visibleReaction);
                     visibleReactions.add(visibleReaction);
-                    added++;
                 }
-                //            if (added == 16) {
-                //                break;
-                //            }
             }
         }
 

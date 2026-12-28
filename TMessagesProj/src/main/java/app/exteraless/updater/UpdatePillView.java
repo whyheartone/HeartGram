@@ -40,13 +40,14 @@ public class UpdatePillView extends LinearLayout {
         setOrientation(VERTICAL);
         setBackground(Theme.createRoundRectDrawable(dp(18), Theme.getColor(Theme.key_featuredStickers_addButton)));
         setElevation(dp(4));
-        setPadding(dp(16), dp(12), dp(12), dp(12));
+        setPadding(dp(14), dp(8), dp(14), dp(8));
         setClickable(true);
 
         final int onAccent = Theme.getColor(Theme.key_featuredStickers_buttonText);
 
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(HORIZONTAL);
+        row.setBaselineAligned(false);
         row.setGravity(Gravity.CENTER_VERTICAL);
 
         icon = new ImageView(context);
@@ -59,6 +60,8 @@ public class UpdatePillView extends LinearLayout {
         label.setTypeface(AndroidUtilities.bold());
         label.setTextColor(onAccent);
         label.setSingleLine(true);
+        label.setGravity(Gravity.CENTER_VERTICAL);
+        label.setIncludeFontPadding(false);
         label.setEllipsize(TextUtils.TruncateAt.END);
         row.addView(label, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL));
 
@@ -74,7 +77,7 @@ public class UpdatePillView extends LinearLayout {
 
         progress = new ProgressBar(context, onAccent);
         progress.setVisibility(GONE);
-        addView(progress, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 4, 0, 10, 0, 0));
+        addView(progress, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 4, 0, 5, 0, 1));
     }
 
     public void setOnCloseClickListener(OnClickListener listener) {
@@ -109,7 +112,9 @@ public class UpdatePillView extends LinearLayout {
         }
 
         void setValue(float value) {
-            target = Math.max(0f, Math.min(1f, value));
+            value = Math.max(0f, Math.min(1f, value));
+            if (target == value) return;
+            target = value;
             if (animator != null) {
                 animator.cancel();
             }

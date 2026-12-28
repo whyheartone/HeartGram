@@ -147,7 +147,13 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment implements o
         listAdapter = createAdapter(context);
 
         listView.setAdapter(listAdapter);
-        listView.setOnItemClickListener(this::onItemClick);
+        listView.setOnItemClickListener((view, position, x, y) -> runWhenListReady(() -> {
+            // The pressed-state delay may outlive this screen or the row's binding.
+            if (view.isEnabled() && view.getParent() == listView && position >= 0
+                    && listView.getChildAdapterPosition(view) == position) {
+                onItemClick(view, position, x, y);
+            }
+        }));
         listView.setClipToPadding(false);
         listView.setOnItemLongClickListener((view, position, x, y) -> {
             if (onItemLongClick(view, position, x, y)) {
@@ -230,6 +236,26 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment implements o
         return null;
     }
 
+    /** Never send adapter changes into a layout pass or back to a replaced screen. */
+    protected final void runWhenListReady(Runnable update) {
+        final RecyclerListView list = listView;
+        final BaseListAdapter adapter = listAdapter;
+        if (list == null || adapter == null || isFinished || isFinishing() || isPaused()) return;
+        if (!list.isComputingLayout()) {
+            update.run();
+            return;
+        }
+        // One frame is sufficient for a normal layout. Never repost indefinitely
+        // if Android has interrupted a layout during a back gesture.
+        list.postOnAnimation(() -> {
+            if (list == listView && adapter == listAdapter && list.getAdapter() == adapter
+                    && list.isAttachedToWindow() && !isFinished && !isFinishing() && !isPaused()
+                    && !list.isComputingLayout()) {
+                update.run();
+            }
+        });
+    }
+
     protected abstract void onItemClick(View view, int position, float x, float y);
 
     protected boolean onItemLongClick(View view, int position, float x, float y) {
@@ -244,10 +270,10 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment implements o
     @Override
     public void onResume() {
         super.onResume();
-        if (listView != null) listView.setSettingsSections(true);
-        if (listAdapter != null) {
+        runWhenListReady(() -> {
+            listView.setSettingsSections(true);
             listAdapter.notifyDataSetChanged();
-        }
+        });
     }
 
     protected boolean hasWhiteActionBar() {
@@ -616,7 +642,11 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment implements o
                     view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     break;
             }
-            // noinspection ConstantConditions
+            return fullWidthHolder(view);
+        }
+
+        // This fork's vertical LinearLayoutManager defaults to WRAP_CONTENT on both axes.
+        protected final RecyclerListView.Holder fullWidthHolder(View view) {
             view.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT));
             return new RecyclerListView.Holder(view);
         }

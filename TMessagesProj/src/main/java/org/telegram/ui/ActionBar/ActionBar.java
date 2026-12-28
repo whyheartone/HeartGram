@@ -627,6 +627,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                     fireworksEffect = null;
                 }
             } else if (NekoConfig.actionBarDecoration.Int() == 2) {
+                snowflakesEffect = null;
                 if (fireworksEffect == null) {
                     fireworksEffect = new FireworksEffect();
                 }
@@ -642,10 +643,9 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                     fireworksEffect = null;
                 }
             }
-            if (snowflakesEffect != null) {
-                snowflakesEffect.onDraw(this, canvas);
-            } else if (fireworksEffect != null) {
-                fireworksEffect.onDraw(this, canvas);
+            if (NekoConfig.actionBarDecoration.Int() != 1) {
+                if (snowflakesEffect != null) snowflakesEffect.onDraw(this, canvas);
+                else if (fireworksEffect != null) fireworksEffect.onDraw(this, canvas);
             }
         }
         if (clip) {
@@ -2858,6 +2858,12 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
 
         super.dispatchDraw(canvas);
+        // Custom titles and stories do not draw either legacy titleTextView.
+        if ((supportsHolidayImage || parentFragment instanceof org.telegram.ui.ChatActivity)
+                && NekoConfig.actionBarDecoration.Int() == 1 && !titleOverlayShown && !isSearchFieldVisible) {
+            if (snowflakesEffect == null) snowflakesEffect = new SnowflakesEffect(0);
+            snowflakesEffect.onDraw(this, canvas, true);
+        }
     }
 
     private int customHeaderAlpha = 255;

@@ -66,7 +66,9 @@ public final class BotTokenLogin {
         input.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         input.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
         input.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint));
-        input.setMinHeight(dp(48));
+        input.setBackground(Theme.createRoundRectDrawable(dp(12), Theme.getColor(Theme.key_dialogBackgroundGray)));
+        input.setPadding(dp(14), dp(12), dp(14), dp(12));
+        input.setMinHeight(dp(52));
         body.addView(input, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
                 Gravity.CENTER, 22, 0, 22, 4));
         dialog = new AlertDialog.Builder(activity)

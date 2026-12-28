@@ -195,7 +195,6 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                         canvas.clipRect(0, actionBarHeight, width, getMeasuredHeight() - bottomClip);
                         drawable.setBounds(x, y, x + width, y + height);
                         drawable.draw(canvas);
-                        checkSnowflake(canvas);
                         canvas.restore();
                         if (a == 1) {
                             placeGift(motionBackgroundDrawable);
@@ -223,7 +222,6 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                     }
                     drawable.setBounds(0, 0, getMeasuredWidth(), getRootView().getMeasuredHeight());
                     drawable.draw(canvas);
-                    checkSnowflake(canvas);
                     if (bottomClip != 0) {
                         canvas.restore();
                     }
@@ -234,7 +232,6 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                     }
                     drawable.setBounds(0, backgroundTranslationY, getMeasuredWidth(), backgroundTranslationY + getRootView().getMeasuredHeight());
                     drawable.draw(canvas);
-                    checkSnowflake(canvas);
                     if (bottomClip != 0) {
                         canvas.restore();
                     }
@@ -246,7 +243,6 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                         canvas.scale(scale, scale);
                         drawable.setBounds(0, 0, (int) Math.ceil(getMeasuredWidth() / scale), (int) Math.ceil(getRootView().getMeasuredHeight() / scale));
                         drawable.draw(canvas);
-                        checkSnowflake(canvas);
                         canvas.restore();
                     } else {
                         int actionBarHeight = (isActionBarVisible() ? ActionBar.getCurrentActionBarHeight() : 0) + (isStatusBarVisible() && occupyStatusBar ? AndroidUtilities.statusBarHeight : 0);
@@ -262,7 +258,6 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                         canvas.clipRect(0, actionBarHeight, width, getMeasuredHeight() - bottomClip);
                         drawable.setBounds(x, y, x + width, y + height);
                         drawable.draw(canvas);
-                        checkSnowflake(canvas);
                         canvas.restore();
                     }
                 } else {
@@ -283,7 +278,6 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                     );
 
                     drawable.draw(canvas);
-                    checkSnowflake(canvas);
                     if (bottomClip != 0) {
                         canvas.restore();
                     }
@@ -315,6 +309,8 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                 canvas.drawColor(overlay);
                 canvas.restore();
             }
+            // One pass over the final wallpaper, including static images and theme crossfades.
+            checkSnowflake(canvas);
             if (themeAnimationValue != 1f) {
                 backgroundView.invalidate();
             }
@@ -673,13 +669,25 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     }
 
     private void checkSnowflake(Canvas canvas) {
-        if (((backgroundView != null && Theme.canStartHolidayAnimation() && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)) || NaConfig.INSTANCE.getChatDecoration().Int() == 1) && NaConfig.INSTANCE.getChatDecoration().Int() != 2) {
-            if (snowflakesEffect == null) {
-                snowflakesEffect = new SnowflakesEffect(1);
-                snowflakesEffect.setForcedColor(0xFFFFFFFF);
+        final int decoration = NaConfig.INSTANCE.getChatDecoration().Int();
+        final boolean forced = decoration == 1;
+        if (!forced && (decoration == 2 || !LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)
+                || !Theme.canStartHolidayAnimation())) {
+            if (snowflakesEffect != null) {
+                snowflakesEffect = null;
+                post(staticChangedListener);
             }
-            snowflakesEffect.onDraw(backgroundView, canvas);
+            return;
         }
+        if (snowflakesEffect == null) {
+            snowflakesEffect = new SnowflakesEffect(1);
+            snowflakesEffect.setForcedColor(0xFFFFFFFF);
+            post(staticChangedListener);
+        }
+        int save = canvas.save();
+        if (bottomClip != 0) canvas.clipRect(0, 0, backgroundView.getWidth(), backgroundView.getHeight() - bottomClip);
+        snowflakesEffect.onDraw(backgroundView, canvas, forced);
+        canvas.restoreToCount(save);
     }
 
     protected boolean useRootView() {

@@ -874,9 +874,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                 ((TextCheckCell) view).setChecked(enabled);
             }
             rebuildAll();
-            if (enabled) {
-                showPowerSaverNotice();
-            }
             return;
         } else if (position == forceBlurRow) {
             boolean enabled = !LiteMode.isEnabledSetting(LiteMode.FLAG_CHAT_BLUR);

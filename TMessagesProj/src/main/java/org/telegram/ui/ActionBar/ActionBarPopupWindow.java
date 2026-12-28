@@ -505,6 +505,17 @@ public class ActionBarPopupWindow extends PopupWindow {
             return glassBackgroundFactory;
         }
 
+        /** A chooser first measures its labels, then expands to the anchor's minimum width. */
+        public void fillChoiceWidth() {
+            if (swipeBackLayout != null) swipeBackLayout.getLayoutParams().width = LayoutHelper.MATCH_PARENT;
+            if (scrollView != null) scrollView.getLayoutParams().width = LayoutHelper.MATCH_PARENT;
+            linearLayout.getLayoutParams().width = LayoutHelper.MATCH_PARENT;
+            for (int i = 0; i < linearLayout.getChildCount(); i++) {
+                View item = linearLayout.getChildAt(i);
+                if (item instanceof ActionBarMenuSubItem) item.getLayoutParams().width = LayoutHelper.MATCH_PARENT;
+            }
+        }
+
         public void setFitItems(boolean value) {
             fitItems = value;
         }

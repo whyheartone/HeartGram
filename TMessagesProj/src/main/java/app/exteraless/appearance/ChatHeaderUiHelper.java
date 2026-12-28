@@ -69,9 +69,9 @@ public final class ChatHeaderUiHelper {
         return AndroidUtilities.dp(isMaterial3ChatHeaderStyle() ? 78.0f : 48.0f);
     }
 
-    /** Leave a short fade below the title, clear of the first message. */
+    /** Keep the beta20.8 fade below the title, including the top of a pinned panel. */
     public static int getChatTopFadeZone(int height) {
-        return isMaterial3ChatHeaderStyle() ? height + AndroidUtilities.dp(18.0f) : height;
+        return isMaterial3ChatHeaderStyle() ? height + AndroidUtilities.dp(42.0f) : height;
     }
 
     public static int getScaledChatTopFadeZone(ActionBar actionBar, int height) {
@@ -88,7 +88,6 @@ public final class ChatHeaderUiHelper {
     }
 
     public static void setupChatTopFade(ChatActivityFadeView fadeView, ActionBar actionBar, int fadeColor, int actionBarHeight) {
-        fadeView.useChatWallpaper(isMaterial3ChatHeaderStyle());
         fadeView.setFadeTopAlpha(actionBar.getVisibility() == ActionBar.VISIBLE ? 255 : 0);
         final int zone = getChatTopFadeZone(actionBarHeight);
         if (isMaterial3ChatHeaderStyle()) {

@@ -3,6 +3,7 @@ package org.telegram.ui.Components;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
+import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
@@ -69,7 +70,9 @@ public class EditTextEffects extends ReceiveContentEditText {
             eff.startRipple(lastRippleX, lastRippleY, rad, true);
         }
     };
-    private Rect rect = new Rect();
+    private final Rect rect = new Rect();
+    private Paint spoilerBacking;
+    private Layout spoilerLayout;
     private boolean clipToPadding;
 
     public EditTextEffects(Context context) {
@@ -230,6 +233,10 @@ public class EditTextEffects extends ReceiveContentEditText {
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
         invalidateQuotes(false);
+        // Drafts can receive spans before TextView has installed its new layout.
+        if (spoilerLayout != getLayout() && !isSpoilersRevealed) {
+            invalidateSpoilers();
+        }
     }
 
     /**
@@ -376,16 +383,26 @@ public class EditTextEffects extends ReceiveContentEditText {
                 canvas.restore();
             }
 
-            rect.set(0, (int) (getScrollY() - super.getExtendedPaddingTop() - offsetY), getWidth(), (int) (getMeasuredHeight() + getScrollY() + super.getExtendedPaddingBottom() - offsetY));
+            // EditTextBoldCursor temporarily resets View.mScrollY while drawing. The
+            // canvas already includes the real scroll, text padding and parent clip.
             canvas.save();
-            canvas.clipRect(rect);
+            if (spoilers.get(0).hasRipplePath()) {
+                canvas.clipPath(path, Region.Op.DIFFERENCE);
+            }
             canvas.translate(spoilerPaddingLeft, 0);
+            canvas.getClipBounds(rect);
+            if (spoilerBacking == null) spoilerBacking = new Paint(Paint.ANTI_ALIAS_FLAG);
+            final int inset = AndroidUtilities.dp(1);
+            final int radius = AndroidUtilities.dp(3);
             for (SpoilerEffect eff : spoilers) {
                 Rect b = eff.getBounds();
-                if (rect.top <= b.bottom && rect.bottom >= b.top || b.top <= rect.bottom && b.bottom >= rect.top) {
-                    eff.setColor(eff.insideQuote ? quoteColor : getCurrentTextColor());
-                    eff.draw(canvas);
-                }
+                if (b.isEmpty() || !Rect.intersects(rect, b)) continue;
+                int color = eff.insideQuote && (quoteColor >>> 24) != 0 ? quoteColor : getCurrentTextColor();
+                // Keep a visible mask even before the particle shader is ready.
+                spoilerBacking.setColor(Theme.multAlpha(color, .16f));
+                canvas.drawRoundRect(b.left, b.top + inset, b.right, b.bottom - inset, radius, radius, spoilerBacking);
+                eff.setColor(color);
+                eff.draw(canvas);
             }
             canvas.restore();
         }
@@ -473,8 +490,8 @@ public class EditTextEffects extends ReceiveContentEditText {
             return;
         }
 
-        Layout layout = getLayout();
-        if (layout != null && layout.getText() instanceof Spannable) {
+        Layout layout = spoilerLayout = getLayout();
+        if (layout != null && getText() != null && layout.getText().length() == getText().length()) {
             if (drawAnimatedEmojiDrawables && animatedEmojiDrawables != null) {
                 animatedEmojiDrawables.recordPositions(false);
             }

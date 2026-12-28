@@ -891,8 +891,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private boolean settingsPreview;
     private MessagesController.DialogFilter previewFilter;
 
-    public void setDialogPreview(TLRPC.Dialog dialog, MessagesController.DialogFilter filter) {
+    private boolean allowPreviewPin;
+
+    public void setDialogPreview(TLRPC.Dialog dialog, MessagesController.DialogFilter filter, boolean allowPin) {
         settingsPreview = true;
+        allowPreviewPin = allowPin;
         previewFilter = filter;
         bindDialog(dialog, DialogsActivity.DIALOGS_TYPE_DEFAULT, 0,
                 FolderPreviewSettings.isDetailed(currentAccount, filter == null ? 0 : filter.id));
@@ -3695,7 +3698,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 reactionMentionCount = forumTopic.unread_reactions_count;
                 pollVotesMentionCount = forumTopic.unread_poll_votes_count;
             }
-            if (dialogsType == DialogsActivity.DIALOGS_TYPE_ADD_USERS_TO) {
+            if (dialogsType == DialogsActivity.DIALOGS_TYPE_ADD_USERS_TO || (settingsPreview && !allowPreviewPin)) {
                 drawPin = false;
             }
 

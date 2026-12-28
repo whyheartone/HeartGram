@@ -30,7 +30,7 @@ import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextDetailSettingsCell;
-import org.telegram.ui.Cells.HeaderCell;
+import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.LayoutHelper;
@@ -215,8 +215,10 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
         GlassMenuHelper.showChoices(this, view, getBaseSimpleGlass().menuFactory, titles, checked, index -> {
             Haptics.setPower(POWERS[index]);
             Haptics.sample(view, null);
-            listAdapter.notifyItemChanged(power, PARTIAL);
-            listAdapter.notifyItemChanged(info, PARTIAL);
+            runWhenListReady(() -> {
+                listAdapter.notifyItemChanged(power, PARTIAL);
+                listAdapter.notifyItemChanged(info, PARTIAL);
+            });
         });
     }
 
@@ -273,8 +275,8 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
                 Haptics.setGroupEnabled(section, on);
             }
             ((TextCheckCell) view).setChecked(on);
-            Haptics.toggle(view, on);
-            listAdapter.notifyItemChanged(info, PARTIAL);
+            // RecyclerListView provides the toggle feedback once after a committed click.
+            refreshRow(info);
             return;
         }
         if (sections.containsKey(position)) {
@@ -297,7 +299,7 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
                 GlassMenuHelper.showChoices(this, view, getBaseSimpleGlass().menuFactory,
                         frequencies(), Haptics.density() - 1, index -> {
                     Haptics.setDensity(index + 1);
-                    listAdapter.notifyItemChanged(density, PARTIAL);
+                    refreshRow(density);
                 });
             }
             return;
@@ -309,8 +311,10 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
                             "All actions will use the default Expressive profile."))
                     .setPositiveButton(getString(R.string.Reset), (d, which) -> {
                         Haptics.resetStyles();
-                        listAdapter.notifyItemRangeChanged(profile, info - profile + 1, PARTIAL);
-                        listAdapter.notifyItemRangeChanged(header + 1, GROUPS.length, PARTIAL);
+                        runWhenListReady(() -> {
+                            listAdapter.notifyItemRangeChanged(profile, info - profile + 1, PARTIAL);
+                            listAdapter.notifyItemRangeChanged(header + 1, GROUPS.length, PARTIAL);
+                        });
                     })
                     .setNegativeButton(getString(R.string.Cancel), null).create());
             return;
@@ -322,7 +326,7 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
             showDialog(new HapticPatternSheet(getParentActivity(), getResourceProvider(), action, label(action),
                     current, (index, strength) -> {
                 Haptics.setAction(action, index, strength);
-                listAdapter.notifyItemChanged(position, PARTIAL);
+                refreshRow(position);
             }));
             return;
         }
@@ -332,8 +336,12 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
         GlassMenuHelper.showChoices(this, view, getBaseSimpleGlass().menuFactory, choices, current, index -> {
             Haptics.select(action, index);
             Haptics.sample(view, action);
-            listAdapter.notifyItemChanged(position, PARTIAL);
+            refreshRow(position);
         });
+    }
+
+    private void refreshRow(int position) {
+        runWhenListReady(() -> listAdapter.notifyItemChanged(position, PARTIAL));
     }
 
     private static int displayChoice(Action action) {
@@ -400,9 +408,9 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
             }
 
             @Override public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
-                if (type == TYPE_PREVIEW) return new RecyclerListView.Holder(new Preview(mContext, currentAccount));
-                if (type == TYPE_PROFILES) return new RecyclerListView.Holder(new HapticProfileSelector(mContext, getResourceProvider()));
-                if (type == TYPE_GROUP) return new RecyclerListView.Holder(new GroupRow(mContext));
+                if (type == TYPE_PREVIEW) return fullWidthHolder(new Preview(mContext, currentAccount));
+                if (type == TYPE_PROFILES) return fullWidthHolder(new HapticProfileSelector(mContext, getResourceProvider()));
+                if (type == TYPE_GROUP) return fullWidthHolder(new GroupRow(mContext));
                 return super.onCreateViewHolder(parent, type);
             }
 

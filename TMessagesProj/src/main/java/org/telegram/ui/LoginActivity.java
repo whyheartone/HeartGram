@@ -161,6 +161,7 @@ import org.telegram.tgnet.tl.TL_account;
 import org.telegram.tgnet.tl.TL_update;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
+import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.INavigationLayout;
@@ -630,7 +631,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 marginLayoutParams.topMargin = AndroidUtilities.dp(16) + statusBarHeight;
 
                 marginLayoutParams = (MarginLayoutParams) moreButtonView.getLayoutParams();
-                marginLayoutParams.topMargin = AndroidUtilities.dp(16) + statusBarHeight;
+                marginLayoutParams.topMargin = AndroidUtilities.dp(8) + statusBarHeight;
 
                 marginLayoutParams = (MarginLayoutParams) radialProgressView.getLayoutParams();
                 marginLayoutParams.topMargin = AndroidUtilities.dp(16) + statusBarHeight;
@@ -831,38 +832,9 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         updateProxyButton(false, true);*/
         moreButtonView = new ActionBarMenuItem(context, null, 0, Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         moreButtonView.setIcon(R.drawable.ic_ab_other);
-        moreButtonView.addSubItem(0, R.drawable.msg_policy_solar, getString(R.string.Proxy));
-        moreButtonView.addSubItem(1, R.drawable.msg_qrcode_solar, getString(R.string.ImportLogin));
-        if (BuildVars.SUPPORTS_PASSKEYS) moreButtonView.addSubItem(4, R.drawable.menu_passkey_add, getString(R.string.PasskeyLogin));
-        moreButtonView.addSubItem(2, R.drawable.msg_permissions_solar, getString(R.string.CustomApi)).setContentDescription(getString(R.string.CustomApi));
-        moreButtonView.addSubItem(3, R.drawable.msg_retry_solar, getString(R.string.TestBackend));
-        moreButtonView.setDelegate(id -> {
-            if (id == 0) {
-                presentFragment(new ProxyListActivity());
-            } else if (id == 1) {
-                setPage(VIEW_QR_LOGIN, true, null, false);
-            } else if (id == 2) {
-                try {
-                    NekoXConfig.showCustomApiBottomSheet(this);
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-            } else if (id == 3) {
-                PhoneView phoneView = (PhoneView)views[VIEW_PHONE_INPUT];
-                if (phoneView.testBackendCheckBox != null) {
-                     phoneView.testBackendCheckBox.setVisibility(phoneView.testBackendCheckBox.getVisibility() == View.GONE ? View.VISIBLE : View.GONE);
-                }
-            } else if (id == 4) {
-                PhoneView phoneView = (PhoneView)views[VIEW_PHONE_INPUT];
-                if (phoneView != null) {
-                    phoneView.requestPasskey(true, true);
-                }
-            }
-        });
-        moreButtonView.setSubMenuOpenSide(1);
-        moreButtonView.setOnClickListener(view -> moreButtonView.toggleSubMenu());
+        moreButtonView.setOnClickListener(v -> showLoginOptions());
         moreButtonView.setContentDescription(LocaleController.getString(R.string.AccDescrMoreOptions));
-        sizeNotifierFrameLayout.addView(moreButtonView, LayoutHelper.createFrame(32, 32, Gravity.RIGHT | Gravity.TOP, 16, 16, 16, 16));
+        sizeNotifierFrameLayout.addView(moreButtonView, LayoutHelper.createFrame(48, 48, Gravity.RIGHT | Gravity.TOP, 8, 8, 8, 8));
 
         radialProgressView = new RadialProgressView(context);
         radialProgressView.setSize(AndroidUtilities.dp(20));
@@ -2076,6 +2048,50 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
     private TLRPC.TL_help_termsOfService currentTermsOfService;
 
+    private boolean canLoginAsBot() {
+        return newAccount && activityMode == MODE_LOGIN && currentViewNum == VIEW_PHONE_INPUT
+                && !testBackend && !getConnectionsManager().isTestBackend()
+                && !UserConfig.getInstance(currentAccount).isClientActivated();
+    }
+
+    private void showLoginOptions() {
+        if (activityMode != MODE_LOGIN || currentViewNum != VIEW_PHONE_INPUT || botLogin != null
+                || !(views[VIEW_PHONE_INPUT] instanceof PhoneView phone) || phone.nextPressed
+                || isRequestingFirebaseSms || phone.fpnvDestroyed || isFinishing()) return;
+        // Recreate after switching backends so bot sign-in never appears on a test server.
+        var menu = ItemOptions.makeStyledOptions(this, moreButtonView, false, false)
+                .setGravity(Gravity.RIGHT).setDrawScrim(false);
+        if (app.exteraless.appearance.GlassMenuHelper.blurAvailable(currentAccount, getResourceProvider())) {
+            menu.setMenuGlassLook(app.exteraless.appearance.GlassMenuHelper.scrimMenuBackground(getResourceProvider()));
+        }
+        int keyboard = keyboardView.isShown() ? keyboardView.getHeight() : sizeNotifierFrameLayout.measureKeyboardHeight();
+        int room = sizeNotifierFrameLayout.getHeight() - keyboard - moreButtonView.getBottom() - AndroidUtilities.dp(16);
+        menu.setMaxHeight(Math.max(AndroidUtilities.dp(96), room));
+        menu.add(R.drawable.msg_qrcode_solar, getString(R.string.ImportLogin),
+                () -> setPage(VIEW_QR_LOGIN, true, null, false));
+        if (BuildVars.SUPPORTS_PASSKEYS) {
+            menu.add(R.drawable.menu_passkey_add, getString(R.string.PasskeyLogin), () -> phone.requestPasskey(true, true));
+        }
+        if (canLoginAsBot()) menu.add(R.drawable.msg_bot, getString(R.string.HGBotLogin), phone::requestBotLogin);
+        menu.addGap();
+        menu.add(R.drawable.msg_policy_solar, getString(R.string.Proxy), () -> presentFragment(new ProxyListActivity()));
+        menu.add(R.drawable.msg_permissions_solar, getString(R.string.CustomApi), () -> {
+            try {
+                NekoXConfig.showCustomApiBottomSheet(this);
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        });
+        if (phone.testBackendCheckBox != null) {
+            menu.add(R.drawable.msg_retry_solar, getString(R.string.TestBackend), () -> {
+                View check = phone.testBackendCheckBox;
+                check.setVisibility(check.getVisibility() == View.GONE ? View.VISIBLE : View.GONE);
+            });
+        }
+        if (menu.getLayout() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout rows) rows.fillChoiceWidth();
+        menu.show();
+    }
+
     public class PhoneView extends SlideView implements AdapterView.OnItemSelectedListener, NotificationCenter.NotificationCenterDelegate {
         private AnimatedPhoneNumberEditText codeField;
         private AnimatedPhoneNumberEditText phoneField;
@@ -2627,33 +2643,6 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 if (!testBackend) {
                     testBackendCheckBox.setVisibility(GONE);
                 }
-            }
-
-            if (newAccount && activityMode == MODE_LOGIN && !testBackend) {
-                TextView botButton = new TextView(context);
-                botButton.setText(getString(R.string.HGBotLogin));
-                botButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-                botButton.setTypeface(AndroidUtilities.bold());
-                botButton.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText));
-                botButton.setMinimumHeight(AndroidUtilities.dp(48));
-                botButton.setGravity(Gravity.CENTER);
-                botButton.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 7));
-                botButton.setOnClickListener(v -> {
-                    if (botLogin != null || nextPressed || isRequestingFirebaseSms || fpnvDestroyed
-                            || currentViewNum != VIEW_PHONE_INPUT || !newAccount || testBackend
-                            || !(getParentActivity() instanceof LaunchActivity)) return;
-                    AndroidUtilities.hideKeyboard(phoneField);
-                    botLogin = new app.heartgram.accounts.BotTokenLogin(LoginActivity.this, auth -> {
-                        if (!fpnvDestroyed && newAccount && !LoginActivity.this.isFinishing()
-                                && !UserConfig.getInstance(currentAccount).isClientActivated()) {
-                            onAuthSuccess(auth);
-                        }
-                    });
-                    if (!botLogin.show(LoginActivity.this, () -> botLogin = null)) botLogin = null;
-                });
-                addView(botButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT,
-                        LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 28, 0, 28, 0));
-                bottomMargin = Math.max(0, bottomMargin - 48);
             }
 
             if (bottomMargin > 0 && !AndroidUtilities.isSmallScreen()) {
@@ -3767,6 +3756,19 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         private boolean requestedPasskey = false;
         private boolean requestingPasskey = false;
         private Runnable cancelRequestingPasskey;
+        private void requestBotLogin() {
+            if (botLogin != null || nextPressed || isRequestingFirebaseSms || fpnvDestroyed
+                    || !canLoginAsBot() || !(getParentActivity() instanceof LaunchActivity)) return;
+            AndroidUtilities.hideKeyboard(phoneField);
+            botLogin = new app.heartgram.accounts.BotTokenLogin(LoginActivity.this, auth -> {
+                if (!fpnvDestroyed && newAccount && !LoginActivity.this.isFinishing()
+                        && !UserConfig.getInstance(currentAccount).isClientActivated()) {
+                    onAuthSuccess(auth);
+                }
+            });
+            if (!botLogin.show(LoginActivity.this, () -> botLogin = null)) botLogin = null;
+        }
+
         private void requestPasskey(boolean clickedButton, boolean force) {
             if (activityMode != MODE_LOGIN) return;
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || !BuildVars.SUPPORTS_PASSKEYS) return;

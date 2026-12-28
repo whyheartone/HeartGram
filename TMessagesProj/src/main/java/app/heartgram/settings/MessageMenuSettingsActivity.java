@@ -189,7 +189,7 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
             @Override
             public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
                 if (type == TYPE_PREVIEW) {
-                    return new RecyclerListView.Holder(new MessageMenuPreview(mContext, getResourceProvider()));
+                    return fullWidthHolder(new MessageMenuPreview(mContext, getResourceProvider()));
                 }
                 return super.onCreateViewHolder(parent, type);
             }

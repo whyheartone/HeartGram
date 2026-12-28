@@ -103,11 +103,14 @@ public final class TilesPreviewView extends LinearLayout {
             MessagesController.DialogFilter filter = pages.filter(page);
             List<TLRPC.Dialog> items = pages.rows(page);
             count = Math.min(items.size(), cells.length);
+            // Keep the real order and text. Show both tile groups even if every sampled chat is pinned.
+            boolean pinAvailable = true;
             for (int i = 0; i < cells.length; i++) {
                 DialogCell cell = cells[i];
                 cell.setVisibility(i < count ? VISIBLE : GONE);
                 if (i < count) {
-                    cell.setDialogPreview(items.get(i), filter);
+                    cell.setDialogPreview(items.get(i), filter, pinAvailable);
+                    if (cell.getIsPinned()) pinAvailable = false;
                     cell.checkHeight();
                 }
             }

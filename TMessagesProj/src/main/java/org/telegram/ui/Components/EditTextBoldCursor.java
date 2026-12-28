@@ -972,7 +972,8 @@ public class EditTextBoldCursor extends EditTextEffects {
                 scrollY = mScrollYField.getInt(this);
                 mScrollYField.set(this, 0);
             } else {
-                scrollY = getScrollX();
+                // No mScrollY override: TextView already accounts for the real scroll.
+                scrollY = 0;
             }
         } catch (Exception e) {
             if (BuildVars.DEBUG_PRIVATE_VERSION) {

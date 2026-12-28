@@ -19,14 +19,12 @@ import android.graphics.Path;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.widget.ScrollView;
 import org.telegram.messenger.MediaDataController;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
@@ -35,7 +33,6 @@ import org.telegram.utils.glass.source.GlassSourceBitmap;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import androidx.core.graphics.ColorUtils;
 
@@ -47,7 +44,10 @@ import org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Cells.ThemePreviewMessagesCell;
-import org.telegram.ui.Components.EmojiTextView;
+import org.telegram.messenger.Emoji;
+import org.telegram.messenger.ImageLocation;
+import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
+import org.telegram.ui.Components.ReactionsContainerLayout;
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 
 import tw.nekomimi.nekogram.NekoConfig;
@@ -242,7 +242,7 @@ final class MessageMenuPreview extends FrameLayout {
             reactions.addView(more, createLinear(26, 26));
             for (int i = 0; i < reactions.getChildCount(); i++) pressOnly(reactions.getChildAt(i), true);
             if (glass) reactionsPlate = reactions;
-            scene.addView(reactions, createLinear(MATCH_PARENT, 48, Gravity.START, 0, 0, 0, 6));
+            scene.addView(reactions, createLinear(WRAP_CONTENT, 48, Gravity.START, 0, 0, 0, 6));
         }
         if (elevate) bubble(scene, 1, false, tr("Всё в одном месте", "Everything in one place"), 0);
         PreviewList menu = new PreviewList(style);
@@ -265,6 +265,13 @@ final class MessageMenuPreview extends FrameLayout {
             if (ChatsConfig.messageMenuCopy.Bool()) item(menu, R.string.Copy, R.drawable.msg_copy);
             if (ChatsConfig.messageMenuForward.Bool()) item(menu, R.string.Forward, R.drawable.msg_forward);
             if (ChatsConfig.messageMenuDelete.Bool()) item(menu, R.string.Delete, R.drawable.msg_delete);
+        }
+        if (!style.tiles()) {
+            menu.updateRadialSelectors();
+            if (glass) {
+                menu.setEdgeRowsInset(dp(5));
+                menu.setItemsSelectorOverride(24, 0, 0);
+            }
         }
         ActionBarPopupWindowLayout footer = null;
         if (group) {
@@ -437,30 +444,32 @@ final class MessageMenuPreview extends FrameLayout {
 
     private void addReactions(LinearLayout row, int account) {
         MediaDataController media = MediaDataController.getInstance(account);
-        java.util.LinkedHashSet<Object> choices = new java.util.LinkedHashSet<>();
-        for (var list : java.util.Arrays.asList(media.getTopReactions(), media.getRecentReactions())) {
-            if (list == null) continue;
-            for (TLRPC.Reaction reaction : list) {
-                if (choices.size() >= 7) break;
-                if (reaction instanceof TLRPC.TL_reactionCustomEmoji custom) choices.add(custom.document_id);
-                else if (reaction instanceof TLRPC.TL_reactionEmoji emoji) choices.add(emoji.emoticon);
+        var choices = ReactionsContainerLayout.getPreviewReactions(account);
+        if (choices.isEmpty()) {
+            // The account cache may still be cold on first launch.
+            for (String emoji : new String[]{"👍", "❤️", "🔥", "🥰", "👏", "😁", "🤔"}) {
+                choices.add(ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(emoji));
             }
         }
-        java.util.Collections.addAll(choices, "👍", "❤️", "🔥", "🥰", "👏", "😁", "🤔");
-        for (Object choice : choices) {
+        for (var choice : choices) {
             if (row.getChildCount() == 7) break;
-            if (choice instanceof Long id) {
-                BackupImageView image = new BackupImageView(getContext());
-                image.setAnimatedEmojiDrawable(new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, account, id));
-                row.addView(image, createLinear(0, 34, 1f));
+            BackupImageView image = new BackupImageView(getContext());
+            image.setSize(dp(30), dp(30));
+            if (choice.documentId != 0) {
+                image.setAnimatedEmojiDrawable(new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, account, choice.documentId));
+            } else if (choice.emojicon != null) {
+                var reaction = media.getReactionsMap().get(choice.emojicon);
+                Drawable fallback = Emoji.getEmojiDrawable(choice.emojicon);
+                if (reaction != null && reaction.select_animation != null) {
+                    image.getImageReceiver().setImage(ImageLocation.getForDocument(reaction.select_animation),
+                            "60_60_firstframe", null, null, fallback, 0, "tgs", choice, 0);
+                } else {
+                    image.setImageDrawable(fallback);
+                }
             } else {
-                TextView text = new EmojiTextView(getContext());
-                text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 25);
-                text.setGravity(Gravity.CENTER);
-                text.setSingleLine();
-                text.setText((String) choice);
-                row.addView(text, createLinear(0, MATCH_PARENT, 1f));
+                continue;
             }
+            row.addView(image, createLinear(34, 34, 1f));
         }
     }
 
@@ -515,6 +524,7 @@ final class MessageMenuPreview extends FrameLayout {
         ActionBarMenuSubItem item = new ActionBarMenuSubItem(getContext(), false, false, resources);
         item.setTextAndIcon(getString(label), icon);
         item.setItemHeight(previewStyle.rowHeightDp());
+        item.setSelectorColor(Theme.multAlpha(color(Theme.key_actionBarDefaultSubmenuItem), .10f));
         item.setMinimumWidth(dp(MessageMenuStyle.MIN_ROW_WIDTH_DP));
         pressOnly(item, false);
         menu.addView(item, createLinear(MATCH_PARENT, WRAP_CONTENT));

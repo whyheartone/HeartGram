@@ -131,6 +131,7 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
 
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
+        if (position == md3MenuNoBackingRow && !ChatTiles.menus()) return;
         final String key = rowMapReverse.get(position);
         if (HeartGramOption.toggle(key, view)) {
             if ("md3_expressive".equals(key)) {
@@ -170,6 +171,10 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
             }
             afterTilesChanged();
             refreshTileControlAlphas();
+            // The menu follows tiles until it has an explicit preference.
+            if (!HeartGramPrefs.prefs().contains("md3_menus")) {
+                listAdapter.notifyItemRangeChanged(md3MenusRow, 2, PARTIAL);
+            }
         } else if (position == tilesTintRow) {
             boolean on = ChatTiles.tint() != 1;
             HeartGramPrefs.prefs().edit().putInt("tiles_tint", on ? 1 : 0).apply();
@@ -340,6 +345,7 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int pos = holder.getAdapterPosition();
+            if (pos == md3MenuNoBackingRow && !ChatTiles.menus()) return false;
             if (pos == previewRow || pos == tilesRadiusRow || pos == tilesGapRow || pos == tilesBrightRow) {
                 return false;
             }
@@ -402,6 +408,7 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
                 case TYPE_CHECK: {
                     TextCheckCell cell = (TextCheckCell) holder.itemView;
                     final float tilesAlpha = ChatTiles.enabled() ? 1f : 0.45f;
+                    cell.setEnabled(position != md3MenuNoBackingRow || ChatTiles.menus());
                     cell.setAlpha(1f);
                     if (HeartGramOption.bind(rowMapReverse.get(position), cell)) return;
                     if (position == tilesEnabledRow) {

@@ -264,7 +264,7 @@ class Fixture {
 """)
 
 
-def test_chat_header_fade_stays_inside_toolbar_and_visible_panels(tmp_path):
+def test_chat_header_matches_beta_20_8_with_and_without_top_panels(tmp_path):
     source = (JAVA / "app/exteraless/appearance/ChatHeaderUiHelper.java").read_text()
     fade = source[source.index("    public static int getChatTopFadeHeight()"):
                   source.index("    public static float getTopPanelActionBarGapOffset")]
@@ -285,8 +285,6 @@ class Fixture {
     }
     static class ChatActivityFadeView {
         int alpha, zone, height, color;
-        boolean useMaterialPhoto;
-        void useChatWallpaper(boolean material){useMaterialPhoto=material;}
         void setFadeTopAlpha(int a){alpha=a;}
         void setFadeZoneTop(int z){zone=z;}
         void setTopFadeColor(int c){color=c;}
@@ -304,10 +302,10 @@ class Fixture {
                 md3=false;
                 bar.visibility=ActionBar.VISIBLE;
                 setupChatTopFade(f,bar,99,visible);
-                assert f.zone==visible && f.height==AndroidUtilities.dp(48) && f.alpha==255 && !f.useMaterialPhoto;
+                assert f.zone==visible && f.height==AndroidUtilities.dp(48) && f.alpha==255;
                 md3=true;
                 setupChatTopFade(f,bar,99,visible);
-                assert f.zone==bar.height+AndroidUtilities.dp(18)+Math.round(.5f*(visible-bar.height)) && f.useMaterialPhoto;
+                assert f.zone==bar.height+AndroidUtilities.dp(42)+Math.round(.5f*(visible-bar.height));
                 assert f.color==99 && f.height==AndroidUtilities.dp(78);
                 bar.visibility=8;
                 setupChatTopFade(f,bar,99,visible);
@@ -317,3 +315,57 @@ class Fixture {
     }
 }
 """)
+
+
+def test_haptic_layout_guard(tmp_path):
+    base = (JAVA / "tw/nekomimi/nekogram/settings/BaseNekoSettingsActivity.java").read_text()
+    haptics = (JAVA / "app/heartgram/settings/HapticsActivity.java").read_text()
+    # These two unrelated HeaderCell classes have the same simple name.
+    header = "import tw.nekomimi.nekogram.ui.cells.HeaderCell;"
+    assert header in base and header in haptics
+    assert "fullWidthHolder(new HapticProfileSelector" in haptics
+    guard = base[base.index("    protected final void runWhenListReady"):base.index("    protected abstract void onItemClick")]
+    run_fixture(tmp_path, """class Fixture {
+        boolean isFinished, paused;
+        boolean isFinishing() { return false; }
+        boolean isPaused() { return paused; }
+        static class BaseListAdapter {}
+        BaseListAdapter listAdapter = new BaseListAdapter();
+        class RecyclerListView {
+            boolean busy, attached = true;
+            Runnable pending;
+            BaseListAdapter getAdapter() { return listAdapter; }
+            boolean isComputingLayout() { return busy; }
+            boolean isAttachedToWindow() { return attached; }
+            void postOnAnimation(Runnable task) { pending = task; }
+            void frame() { Runnable task = pending; pending = null; task.run(); }
+        }
+        RecyclerListView listView = new RecyclerListView();
+    """ + guard + """
+        int count;
+        void check() {
+            Runnable update = () -> { assert !listView.busy; count++; };
+            runWhenListReady(update);
+            assert count == 1;
+            listView.busy = true;
+            runWhenListReady(update);
+            assert count == 1;
+            listView.busy = false;
+            listView.frame();
+            assert count == 2;
+            for (int i = 0; i < 5; i++) {
+                listView.busy = true;
+                runWhenListReady(update);
+                listView.busy = i == 0;
+                paused = i == 1;
+                listView.attached = i != 2;
+                if (i == 3) listAdapter = new BaseListAdapter();
+                isFinished = i == 4;
+                listView.frame();
+                assert count == 2 && listView.pending == null;
+                paused = false;
+                listView.attached = true;
+            }
+        }
+        public static void main(String[] args) { new Fixture().check(); }
+    }""")

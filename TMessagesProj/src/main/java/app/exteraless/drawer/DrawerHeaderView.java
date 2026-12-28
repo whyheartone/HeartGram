@@ -116,6 +116,19 @@ public class DrawerHeaderView extends FrameLayout {
         invalidate();
     }
 
+    private org.telegram.ui.Components.SnowflakesEffect snow;
+
+    @Override protected void dispatchDraw(android.graphics.Canvas canvas) {
+        if (tw.nekomimi.nekogram.NekoConfig.actionBarDecoration.Int() == 1) {
+            if (snow == null) snow = new org.telegram.ui.Components.SnowflakesEffect(0);
+            snow.setForcedColor(0xffffffff);
+            snow.onDraw(this, canvas, true);
+        } else {
+            snow = null;
+        }
+        super.dispatchDraw(canvas);
+    }
+
     private final android.graphics.Rect savedWallpaperBounds = new android.graphics.Rect();
 
     @Override
@@ -151,20 +164,12 @@ public class DrawerHeaderView extends FrameLayout {
         this(context, -1);
     }
 
-    /** Settings display the same crop, account and area behind the status bar as the drawer. */
+    /** Apply the drawer's focus, zoom and status inset to the full settings card width. */
     public static DrawerHeaderView preview(Context context, int account) {
         DrawerHeaderView header = new DrawerHeaderView(context, account);
         header.setStatusBarInset(AndroidUtilities.statusBarHeight);
         header.updateColors();
         return header;
-    }
-
-    @Override protected void onMeasure(int widthSpec, int heightSpec) {
-        if (previewAccount >= 0) {
-            int width = Math.min(MeasureSpec.getSize(widthSpec), Math.max(1, DrawerContainer.calculateDrawerWidth()));
-            widthSpec = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY);
-        }
-        super.onMeasure(widthSpec, heightSpec);
     }
 
     private DrawerHeaderView(Context context, int previewAccount) {
@@ -487,6 +492,7 @@ public class DrawerHeaderView extends FrameLayout {
 
     @Override
     protected void onDetachedFromWindow() {
+        snow = null;
         prefs.unregisterOnSharedPreferenceChangeListener(onWallpaperChange);
         super.onDetachedFromWindow();
         premiumStatusDrawable.detach();

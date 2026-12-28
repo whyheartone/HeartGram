@@ -47,6 +47,8 @@ public final class SettingsChoiceOptions extends ItemOptions {
 
     @Override public ItemOptions show() {
         if (overlay != null || getItemsCount() == 0) return this;
+        // Match the whole plate, including the space next to a short option in the fallback popup.
+        if (getLayout() instanceof ActionBarPopupWindowLayout rows) rows.fillChoiceWidth();
         if (!(screen.getFragmentView() instanceof FrameLayout root) || !row.isAttachedToWindow()
                 || !(getLayout() instanceof ActionBarPopupWindowLayout panel)) return fallback();
         View list = null;
