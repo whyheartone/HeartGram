@@ -39,6 +39,7 @@ def test_apk_choice(tmp_path):
             public static void main(String[] args) {
                 checkAssets("HeartGram-v13.4.6-beta20.8");
                 checkAssets("HeartGram-v13.4.6-beta.21");
+                checkAssets("HeartGram-v13.4.6-beta.22");
             }
             static void checkAssets(String name) {
                 prefix=name;
@@ -136,6 +137,15 @@ def test_release_channel_and_version(tmp_path):
                 BuildConfig.BUILD_BETA_LABEL="beta21";
                 old.tag="v13.4.6-beta.21";
                 if(!Boolean.FALSE.equals(compareReleasesLocal(old)))throw new AssertionError("self update");
+                Release stable=new Release();
+                stable.tag="v13.4.6-beta.22";
+                stable.name="HeartGram v13.4.6 Beta 22";
+                NaConfig.INSTANCE.channel=1;
+                if(!matchesCurrentChannel(stable) || comparePublishedReleases(old,stable)>=0
+                        || !Boolean.TRUE.equals(compareReleasesLocal(stable)))throw new AssertionError("stable from beta21");
+                BuildConfig.BUILD_BETA_LABEL="beta22";
+                if(!Boolean.FALSE.equals(compareReleasesLocal(stable)))throw new AssertionError("beta22 self update");
+                BuildConfig.BUILD_BETA_LABEL="beta21";
                 old.tag="v13.4.6-beta21.1";
                 if(!Boolean.TRUE.equals(compareReleasesLocal(old)))throw new AssertionError("patch");
             }

@@ -158,7 +158,6 @@ final class HapticProfileSelector extends LinearLayout {
             setEllipsize(android.text.TextUtils.TruncateAt.END);
             setIncludeFontPadding(false);
             setGravity(Gravity.CENTER);
-            setPadding(0, dp(29), 0, 0);
             setOnClickListener(v -> choose(this));
             android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
             mask.setColor(android.graphics.Color.WHITE);
@@ -166,17 +165,22 @@ final class HapticProfileSelector extends LinearLayout {
             setBackground(new android.graphics.drawable.RippleDrawable(
                     android.content.res.ColorStateList.valueOf(Theme.getColor(Theme.key_listSelector, provider)), null,
                     new android.graphics.drawable.InsetDrawable(mask, dp(3), dp(3), dp(3), dp(3))));
+            // Installing the inset ripple replaces TextView padding. Reserve the wave band last.
+            setPadding(0, dp(31), 0, 0);
         }
 
         @Override protected void onDraw(Canvas canvas) {
             paint.setColor(getCurrentTextColor());
             int[] heights = WAVES[index];
-            float mid = getWidth() * .5f, cy = dp(24);
+            float mid = getWidth() * .5f, cy = dp(23);
+            float maxHalfHeight = Math.max(0, Math.min(cy - dp(6),
+                    getBaseline() + getPaint().ascent() - dp(4) - cy));
             float half = dp(3) / 2f;
             for (int i = 0; i < heights.length; i++) {
                 float x = mid + (i - 3) * dp(5);
                 float y = dp(heights[i]) / 2f;
                 if (selected == index) y *= 1f + pulse * .36f;
+                y = Math.min(y, maxHalfHeight);
                 canvas.drawRoundRect(x - half, cy - y, x + half, cy + y, half, half, paint);
             }
             super.onDraw(canvas);

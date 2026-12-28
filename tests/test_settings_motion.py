@@ -380,6 +380,10 @@ def test_haptic_layout_guard(tmp_path):
     header = "import tw.nekomimi.nekogram.ui.cells.HeaderCell;"
     assert header in base and header in haptics
     assert "fullWidthHolder(new HapticProfileSelector" in haptics
+    selector = (JAVA / "app/heartgram/settings/HapticProfileSelector.java").read_text()
+    pad = selector[selector.index("        Pad(Context context"):selector.index("        @Override protected void onDraw")]
+    # InsetDrawable supplies its own padding and would reset the space above the caption.
+    assert pad.index("setBackground(") < pad.index("setPadding(")
     guard = base[base.index("    protected final void runWhenListReady"):base.index("    protected abstract void onItemClick")]
     run_fixture(tmp_path, """class Fixture {
         boolean isFinished, paused;
