@@ -1665,9 +1665,14 @@ public class ActionBarPopupWindow extends PopupWindow {
         );
         windowAnimatorSet.setDuration(150 + 16 * visibleCount);
         windowAnimatorSet.addListener(new AnimatorListenerAdapter() {
+            private boolean cancelled;
+
+            @Override public void onAnimationCancel(Animator animation) { cancelled = true; }
+
             @Override
             public void onAnimationEnd(Animator animation) {
                 content.startAnimationPending = false;
+                if (cancelled) return;
                 int count = content.getItemsCount();
                 for (int a = 0; a < count; a++) {
                     View child = content.getItemAt(a);
@@ -1768,10 +1773,15 @@ public class ActionBarPopupWindow extends PopupWindow {
             windowAnimatorSet.setDuration(150 + 16 * Math.min(visibleCount, 10));
             final ActionBarPopupWindowLayout opening = content;
             windowAnimatorSet.addListener(new AnimatorListenerAdapter() {
+                private boolean cancelled;
+
+                @Override public void onAnimationCancel(Animator animation) { cancelled = true; }
+
                 @Override
                 public void onAnimationEnd(Animator animation) {
                     windowAnimatorSet = null;
                     opening.startAnimationPending = false;
+                    if (cancelled) return;
                     // Rows enter on their own clock. Forcing the last rows opaque for
                     // one frame makes them blink when the next animation tick arrives.
                     for (int i = 0; i < opening.getItemsCount(); i++) {

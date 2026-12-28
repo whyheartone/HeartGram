@@ -2,6 +2,67 @@
 from test_hg4_visuals import JAVA, run_fixture
 
 
+def test_cancelled_popup_does_not_flash_unrevealed_rows(tmp_path):
+    source = (JAVA / "org/telegram/ui/ActionBar/ActionBarPopupWindow.java").read_text(encoding="utf-8")
+    cascade = source.index("        content.clipChildren = true;", source.index("public static AnimatorSet startAnimation("))
+    popup = source.index("final ActionBarPopupWindowLayout opening = content;")
+    def listener(start):
+        begin = source.index("new AnimatorListenerAdapter() {", start)
+        return source[begin:source.index("});", begin) + 1]
+
+    run_fixture(tmp_path, """
+import java.util.*;
+class Fixture {
+    static class Animator {}
+    static class AnimatorListenerAdapter {
+        public void onAnimationCancel(Animator animation) {}
+        public void onAnimationEnd(Animator animation) {}
+    }
+    static class View {
+        float alpha, y = 6;
+        boolean enabled = true;
+        void setAlpha(float value) {alpha = value;}
+        void setTranslationY(float value) {y = value;}
+        boolean isEnabled() {return enabled;}
+        void invalidate() {}
+    }
+    static class GapView extends View {}
+    static class Panel {
+        boolean startAnimationPending = true;
+        View linearLayout = new View();
+        Map<View, Animator> itemAnimators = new IdentityHashMap<>();
+        View[] rows = {new View(), new View(), new View(), new GapView()};
+        int getItemsCount() {return rows.length;}
+        View getItemAt(int i) {return rows[i];}
+    }
+    static Animator windowAnimatorSet;
+    public static void main(String[] args) {
+        for (boolean cancel : new boolean[]{true, false}) {
+            for (boolean independentRows : new boolean[]{true, false}) {
+                Panel content = new Panel(), opening = content;
+                View[] rows = content.rows;
+                rows[0].alpha = .38f;
+                rows[1].enabled = false;
+                if (independentRows) content.itemAnimators.put(rows[0], new Animator());
+                AnimatorListenerAdapter listener = independentRows ?
+""" + listener(popup) + " : " + listener(cascade) + """;
+                Animator animation = windowAnimatorSet = new Animator();
+                if (cancel) listener.onAnimationCancel(animation);
+                listener.onAnimationEnd(animation);
+                assert !content.startAnimationPending;
+                if (independentRows) assert windowAnimatorSet == null;
+                assert rows[0].alpha == (cancel || independentRows ? .38f : 1f);
+                assert rows[1].alpha == (cancel ? 0f : .5f);
+                assert rows[2].alpha == (cancel ? 0f : 1f);
+                assert rows[2].y == (cancel ? 6f : 0f);
+                assert rows[3].alpha == 0;
+            }
+        }
+    }
+}
+""")
+
+
 def test_message_wave(tmp_path):
     source = (JAVA / "org/telegram/ui/ActionBar/ActionBarPopupWindow.java").read_text()
     timing = source[source.index("    private static final int ROW_WAVE_MS"):source.index("    private static void revealRow")]
