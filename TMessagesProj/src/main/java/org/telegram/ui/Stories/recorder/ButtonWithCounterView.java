@@ -127,6 +127,8 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
         text.setAnimationProperties(.3f, 0, 250, CubicBezierInterpolator.EASE_OUT_QUINT);
         text.setCallback(this);
         text.setTextSize(dp(14));
+        // Anchor both lines to the font's ascent/descent, independent of extra font padding.
+        text.setIncludeFontPadding(false);
         if (filled) {
             text.setTypeface(AndroidUtilities.bold());
         }
@@ -136,6 +138,7 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
         subText.setAnimationProperties(.3f, 0, 250, CubicBezierInterpolator.EASE_OUT_QUINT);
         subText.setCallback(this);
         subText.setTextSize(dp(12));
+        subText.setIncludeFontPadding(false);
         subText.setGravity(Gravity.CENTER_HORIZONTAL);
 
         countText = new AnimatedTextView.AnimatedTextDrawable(false, false, true);
@@ -606,12 +609,14 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
             float countAlpha = countAlphaAnimated.set(this.countAlpha);
 
             float lightningWidth = withCounterIcon ? AndroidUtilities.dp(12) : 0;
-            float width = textWidth + lightningWidth + calculateCounterWidth((dp(5.66f + 5 + 5) + countText.getCurrentWidth()), countAlpha);
+            final float width = textWidth + lightningWidth + calculateCounterWidth((dp(5.66f + 5 + 5) + countText.getCurrentWidth()), countAlpha);
+            // AnimatedTextDrawable centers its own layout, including spans. Give it the whole
+            // button height so changing lines cannot shift the center by a rounding pixel.
             AndroidUtilities.rectTmp2.set(
                     (int) ((getMeasuredWidth() - width - getWidth()) / 2f),
-                    (int) ((getMeasuredHeight() - text.getHeight()) / 2f - dp(1)),
+                    0,
                     (int) ((getMeasuredWidth() - width + getWidth()) / 2f + textWidth),
-                    (int) ((getMeasuredHeight() + text.getHeight()) / 2f - dp(1))
+                    getMeasuredHeight()
             );
             AndroidUtilities.rectTmp2.offset(0, (int) (-dp(7) * subTextT));
             text.setAlpha((int) (globalAlpha * (1f - loadingT) * AndroidUtilities.lerp(.5f, 1f, enabledT)));
@@ -619,18 +624,17 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
             text.draw(canvas);
 
             if (subTextVisible) {
-                float subTextWidth = subText.getCurrentWidth();
-                width = subTextWidth;
+                final float subTextWidth = subText.getCurrentWidth();
                 AndroidUtilities.rectTmp2.set(
-                        (int) ((getMeasuredWidth() - width - getWidth()) / 2f),
-                        (int) ((getMeasuredHeight() - subText.getHeight()) / 2f - dp(1)),
-                        (int) ((getMeasuredWidth() - width + getWidth()) / 2f + subTextWidth),
-                        (int) ((getMeasuredHeight() + subText.getHeight()) / 2f - dp(1))
+                        (int) ((getMeasuredWidth() - subTextWidth - getWidth()) / 2f),
+                        0,
+                        (int) ((getMeasuredWidth() - subTextWidth + getWidth()) / 2f + subTextWidth),
+                        getMeasuredHeight()
                 );
                 AndroidUtilities.rectTmp2.offset(0, dp(11));
                 canvas.save();
                 float scale = AndroidUtilities.lerp(.1f, 1f, subTextT);
-                canvas.scale(scale, scale, AndroidUtilities.rectTmp2.centerX(), AndroidUtilities.rectTmp2.bottom);
+                canvas.scale(scale, scale, AndroidUtilities.rectTmp2.centerX(), AndroidUtilities.rectTmp2.exactCenterY() + subText.getHeight() / 2f);
                 subText.setAlpha((int) (subTextAlpha * (1f - loadingT) * subTextT * AndroidUtilities.lerp(.5f, 1f, enabledT)));
                 subText.setBounds(AndroidUtilities.rectTmp2);
                 subText.draw(canvas);

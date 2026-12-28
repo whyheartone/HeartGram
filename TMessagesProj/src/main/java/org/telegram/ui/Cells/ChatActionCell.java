@@ -440,7 +440,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
 
     private GradientClip giftPremiumTextClip;
     private TextLayout giftPremiumText;
-    private int giftPremiumTextMoreX, giftPremiumTextMoreY, giftPremiumTextMoreH;
+    private float giftPremiumTextMoreX, giftPremiumTextMoreCenterY;
+    private boolean giftPremiumTextMoreRtl;
     private Text giftPremiumTextMore;
     
     class TextLayout {
@@ -456,10 +457,10 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             this.paint = textPaint;
             this.width = width;
             layout = new StaticLayout(text, textPaint, width, Layout.Alignment.ALIGN_CENTER, 1.1f, 0.0f, false);
+            spoilers.clear();
+            patchedLayout.set(null);
             if (currentMessageObject == null || !currentMessageObject.isSpoilersRevealed) {
                 SpoilerEffect.addSpoilers(ChatActionCell.this, layout, -1, width, null, spoilers);
-            } else if (spoilers != null) {
-                spoilers.clear();
             }
             attach();
         }
@@ -553,6 +554,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         avatarDrawable = new AvatarDrawable();
         TAG = DownloadController.getInstance(currentAccount).generateObserverTag();
 
+        giftTextPaint.setTypeface(AndroidUtilities.regular());
+        giftSubtitlePaint.setTypeface(AndroidUtilities.regular());
         giftTitlePaint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 16, getResources().getDisplayMetrics()));
         giftSubtitlePaint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 15, getResources().getDisplayMetrics()));
         giftTextPaint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 15, getResources().getDisplayMetrics()));
@@ -1441,7 +1444,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                     result = true;
                 }
                 if (giftPremiumText != null && giftPremiumTextCollapsed) {
-                    AndroidUtilities.rectTmp.set(giftPremiumText.x, giftPremiumText.y, giftPremiumText.x + giftPremiumText.layout.getWidth(), giftPremiumText.y + giftPremiumText.layout.getHeight());
+                    AndroidUtilities.rectTmp.set(giftPremiumText.x, giftPremiumText.y, giftPremiumText.x + giftPremiumText.layout.getWidth(), giftPremiumText.y + giftPremiumTextCollapsedHeight);
                     if (AndroidUtilities.rectTmp.contains(x, y)) {
                         textPressed = true;
                         result = true;
@@ -1513,7 +1516,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                             textPressed = false;
                             result = true;
                         } else {
-                            AndroidUtilities.rectTmp.set(giftPremiumText.x, giftPremiumText.y, giftPremiumText.x + giftPremiumText.layout.getWidth(), giftPremiumText.y + giftPremiumText.layout.getHeight());
+                            AndroidUtilities.rectTmp.set(giftPremiumText.x, giftPremiumText.y, giftPremiumText.x + giftPremiumText.layout.getWidth(), giftPremiumText.y + giftPremiumTextCollapsedHeight);
                             if (!AndroidUtilities.rectTmp.contains(x, y)) {
                                 textPressed = false;
                                 result = true;
@@ -1638,7 +1641,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         }
         if (!result) {
             if (event.getAction() == MotionEvent.ACTION_DOWN || (pressedLink != null || spoilerPressed != null) && event.getAction() == MotionEvent.ACTION_UP) {
-                if (giftPremiumText != null && giftPremiumText.spoilers != null && !giftPremiumText.spoilers.isEmpty() && !isSpoilerRevealing) {
+                if (giftPremiumText != null && !giftPremiumText.spoilers.isEmpty() && !isSpoilerRevealing
+                        && (!giftPremiumTextCollapsed || y < giftPremiumText.y + giftPremiumTextCollapsedHeight)) {
                     for (SpoilerEffect eff : giftPremiumText.spoilers) {
                         if (eff.getBounds().contains((int) (x - giftPremiumText.x), (int) (y - giftPremiumText.y))) {
                             pressedLink = null;
@@ -2047,10 +2051,12 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             boolean isGiftChannel = isGiftChannel(messageObject);
             int imageSize = getImageSize(messageObject);
             float y;
+            final int giftTextHeight = giftPremiumText == null ? 0
+                    : giftPremiumTextCollapsed ? giftPremiumTextCollapsedHeight : giftPremiumText.layout.getHeight();
             if (isNewStyleButtonLayout()) {
-                y = textY + textHeight + dp(4) + (imageSize > 0 ? (dp(16) * 2 + imageSize) : dp(16)) + (giftPremiumText == null ? 0 : giftPremiumText.layout.getHeight() + dp(4));
+                y = textY + textHeight + dp(4) + (imageSize > 0 ? (dp(16) * 2 + imageSize) : dp(16)) + (giftPremiumText == null ? 0 : giftTextHeight + dp(4));
             } else {
-                y = textY + textHeight + giftRectSize * 0.075f + imageSize + dp(4) + (giftPremiumText == null ? 0 : giftPremiumText.layout.getHeight() + dp(4));
+                y = textY + textHeight + giftRectSize * 0.075f + imageSize + dp(4) + (giftPremiumText == null ? 0 : giftTextHeight + dp(4));
             }
             giftPremiumAdditionalHeight = 0;
             if (giftPremiumTitleLayout != null) {
@@ -2070,7 +2076,6 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 giftPremiumAdditionalHeight -= dp(30);
             }
 
-            int giftTextHeight = giftPremiumText == null ? 0 : giftPremiumText.layout.getHeight();
             if (giftPremiumText == null) {
                 giftPremiumAdditionalHeight = 0;
             } else if (giftPremiumSubtitleLayout != null) {
@@ -3043,7 +3048,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             giftPremiumSubtitleLayout = null;
         }
         if (releasedBy != null) {
-            giftPremiumReleasedText = new Text(releasedBy, 10);
+            giftPremiumReleasedText = new Text(releasedBy, 10, AndroidUtilities.regular());
             giftPremiumReleasedText.paint.linkColor = 0xFFFFFFFF;
         } else {
             giftPremiumReleasedText = null;
@@ -3080,21 +3085,25 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             } catch (Exception ignore) {
             }
             giftPremiumText.setText(text, giftTextPaint, textWidth);
-            if (allowCollapsing && giftPremiumText.layout.getLineCount() > 3) {
+            // Clip the original layout. Cutting off a UTF-16 unit and laying it out again
+            // could split an emoji, reflow line three and leave duplicate spoiler ranges.
+            final Layout caption = giftPremiumText.layout;
+            if (allowCollapsing && caption.getLineCount() > 3) {
                 giftPremiumTextCollapsed = !giftPremiumTextUncollapsed;
-                giftPremiumTextCollapsedHeight = giftPremiumText.layout.getLineBottom(2);
+                if (giftPremiumTextCollapsed) giftPremiumTextExpandedAnimated.set(false, true);
+                giftPremiumTextCollapsedHeight = caption.getLineBottom(2);
                 giftPremiumTextMore = new Text(LocaleController.getString(R.string.Gift2CaptionMore), giftTextPaint.getTextSize() / AndroidUtilities.density, AndroidUtilities.bold());
-                giftPremiumTextMoreY = giftPremiumText.layout.getLineBottom(2);
-                giftPremiumTextMoreH = giftPremiumTextMoreY - giftPremiumText.layout.getLineTop(2);
-                giftPremiumTextMoreX = (int) giftPremiumText.layout.getLineRight(2);
+                giftPremiumTextMoreCenterY = caption.getLineBaseline(2)
+                        - giftPremiumTextMore.getLayout().getLineBaseline(0) + giftPremiumTextMore.getHeight() / 2f;
+                giftPremiumTextMoreRtl = caption.getParagraphDirection(2) < 0;
+                giftPremiumTextMoreX = giftPremiumTextMoreRtl
+                        ? Math.min(caption.getLineLeft(2), textWidth - giftPremiumTextMore.getCurrentWidth())
+                        : Math.max(0, caption.getLineRight(2) - giftPremiumTextMore.getCurrentWidth());
             } else {
                 giftPremiumTextCollapsed = false;
                 giftPremiumTextExpandedAnimated.set(true, true);
                 giftPremiumTextCollapsedHeight = 0;
-            }
-            if (giftPremiumTextCollapsed) {
-                int index = giftPremiumText.layout.getLineEnd(2) - 1;
-                giftPremiumText.setText(index >= 0 ? text.subSequence(0, index) : text, giftTextPaint, textWidth);
+                giftPremiumTextMore = null;
             }
         }
         if (button != null) {
@@ -3514,6 +3523,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                     h = AndroidUtilities.lerp(giftPremiumTextCollapsedHeight, h, expanded);
                     AndroidUtilities.rectTmp.set(0, -dp(20), getWidth(), h);
                     canvas.saveLayerAlpha(AndroidUtilities.rectTmp, 0xFF, Canvas.ALL_SAVE_FLAG);
+                    canvas.clipRect(AndroidUtilities.rectTmp);
                 } else {
                     canvas.save();
                 }
@@ -3528,13 +3538,20 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                     if (giftPremiumTextClip == null) {
                         giftPremiumTextClip = new GradientClip();
                     }
-                    canvas.translate(-(giftRectSize - dp(16) - giftPremiumText.layout.getWidth()) / 2f, 0);
-                    AndroidUtilities.rectTmp.set(giftPremiumTextMoreX - giftPremiumTextMore.getCurrentWidth() + dp(8), giftPremiumTextMoreY - giftPremiumTextMoreH - dp(6), giftPremiumTextMoreX + dp(6), giftPremiumTextMoreY);
+                    final float left = giftPremiumTextMoreX;
+                    final float right = left + giftPremiumTextMore.getCurrentWidth();
+                    final int top = giftPremiumText.layout.getLineTop(2);
+                    AndroidUtilities.rectTmp.set(left, top, right, giftPremiumTextCollapsedHeight);
                     giftPremiumTextClip.clipOut(canvas, AndroidUtilities.rectTmp, 1f - expanded);
-                    AndroidUtilities.rectTmp.set(giftPremiumTextMoreX - giftPremiumTextMore.getCurrentWidth() - dp(16), giftPremiumTextMoreY - giftPremiumTextMoreH - dp(6), giftPremiumTextMoreX - giftPremiumTextMore.getCurrentWidth() + dp(8), giftPremiumTextMoreY);
-                    giftPremiumTextClip.draw(canvas, AndroidUtilities.rectTmp, GradientClip.RIGHT,  1f - expanded);
+                    if (giftPremiumTextMoreRtl) {
+                        AndroidUtilities.rectTmp.set(right, top, right + dp(16), giftPremiumTextCollapsedHeight);
+                    } else {
+                        AndroidUtilities.rectTmp.set(left - dp(16), top, left, giftPremiumTextCollapsedHeight);
+                    }
+                    giftPremiumTextClip.draw(canvas, AndroidUtilities.rectTmp,
+                            giftPremiumTextMoreRtl ? GradientClip.LEFT : GradientClip.RIGHT, 1f - expanded);
 
-                    AndroidUtilities.rectTmp.set(0, h - dp(12), getWidth(), h);
+                    AndroidUtilities.rectTmp.set(0, h - dp(12), giftPremiumText.layout.getWidth(), h);
                     float expX = 1f - expanded;
                     giftPremiumTextClip.draw(canvas, AndroidUtilities.rectTmp, GradientClip.BOTTOM,  4 * expX * (1 - expX));
 
@@ -3543,7 +3560,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 canvas.restore();
 
                 if (expanded < 1 && giftPremiumTextMore != null) {
-                    giftPremiumTextMore.draw(canvas, giftPremiumTextMoreX - giftPremiumTextMore.getCurrentWidth() + dp(5), giftPremiumTextMoreY - giftPremiumTextMoreH / 2f - dp(1), giftPremiumText.paint.getColor(), 1f - expanded);
+                    float offset = (giftRectSize - dp(16) - giftPremiumText.layout.getWidth()) / 2f;
+                    giftPremiumTextMore.draw(canvas, offset + giftPremiumTextMoreX, giftPremiumTextMoreCenterY, giftPremiumText.paint.getColor(), 1f - expanded);
                 }
             }
             canvas.restore();
@@ -3624,7 +3642,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 canvas.save();
                 float s = 1f - progressToProgress;
                 canvas.scale(s, s, giftButtonRect.centerX(), giftButtonRect.centerY());
-                canvas.translate(x, giftButtonRect.top + dp(7));
+                canvas.translate(x, giftButtonRect.centerY() - giftPremiumButtonLayout.getHeight() / 2f);
                 canvas.translate((giftRectSize - dp(16) - giftPremiumButtonLayout.getWidth()) / 2f, 0);
                 giftPremiumButtonLayout.draw(canvas);
                 canvas.restore();

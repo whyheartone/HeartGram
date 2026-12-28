@@ -42,7 +42,9 @@
     <string name="HGBubbleResetIn">Сбросить входящие</string>
     <string name="HGBubbleResetOut">Сбросить исходящие</string>
     <string name="HGVideoWallpaper">Живые обои</string>
-    <string name="HGRegularWallpaper">Обычные обои</string>
+    <string name="HGRegularWallpaper">Выбрать обои</string>
+    <string name="HGVideoSettings">Настроить видеообои</string>
+    <string name="HGWallpaperTypes">Фото, цвет или видео</string>
     <string name="HGVideoChoose">Выбрать видео</string>
     <string name="HGVideoReplace">Заменить видео</string>
     <string name="HGVideoRemove">Вернуть обычные обои</string>

@@ -145,6 +145,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 public class ThemeActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
+    private static final int PICK_WALLPAPER_VIDEO = 29426;
     public final static int THEME_TYPE_BASIC = 0;
     public final static int THEME_TYPE_NIGHT = 1;
     public final static int THEME_TYPE_OTHER = 2;
@@ -1383,10 +1384,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                 var menu = app.exteraless.appearance.GlassMenuHelper.newChoiceMenu(this, view);
                 menu.add(R.drawable.msg_background, getString(R.string.HGRegularWallpaper),
                         () -> presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL)));
-                if (!live) menu.putCheck();
-                menu.add(R.drawable.msg_video, getString(R.string.HGVideoWallpaper),
-                        () -> presentFragment(MessageBackgroundActivity.wallpaper()));
-                if (live) menu.putCheck();
+                menu.add(R.drawable.msg_video, getString(live ? R.string.HGVideoReplace : R.string.HGVideoChoose),
+                        () -> MessageBackgroundActivity.pickVideo(this, PICK_WALLPAPER_VIDEO));
+                if (live) {
+                    menu.add(R.drawable.msg_settings, getString(R.string.HGVideoSettings),
+                            () -> presentFragment(MessageBackgroundActivity.wallpaper()));
+                }
                 menu.show();
             } else if (position == changeUserColor) {
                 presentFragment(new PeerColorActivity(0).setOnApplied(this));
@@ -1801,6 +1804,14 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
         builder.setNegativeButton(getString("Cancel", R.string.Cancel), null);
         builder.setPositiveButton(getString("CreateTheme", R.string.CreateTheme), (dialog, which) -> AlertsCreator.createThemeCreateDialog(ThemeActivity.this, 0, null, null));
         showDialog(builder.create());
+    }
+
+    @Override
+    public void onActivityResultFragment(int request, int result, Intent data) {
+        super.onActivityResultFragment(request, result, data);
+        if (request != PICK_WALLPAPER_VIDEO || isFinishing() || getParentActivity() == null) return;
+        Uri video = MessageBackgroundActivity.videoResult(result, data);
+        if (video != null) presentFragment(MessageBackgroundActivity.wallpaper(video));
     }
 
     @Override
@@ -2955,7 +2966,8 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                                 + (outgoing == null ? "—" : outgoing.opacity() + "%");
                         cell.setTextAndValue(getString(R.string.HGMessageBackgrounds), value, false);
                     } else if (position == backgroundRow) {
-                        cell.setSubtitle(null);
+                        cell.heightDp = 60;
+                        cell.setSubtitle(getString(R.string.HGWallpaperTypes));
                         cell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
                         cell.setTextAndIcon(getString(R.string.ChangeChatBackground), R.drawable.msg_background, changeUserColor >= 0);
                     } else if (position == editThemeRow) {

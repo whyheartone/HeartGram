@@ -2,6 +2,7 @@ package org.telegram.ui.Gifts;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
+import static org.telegram.messenger.AndroidUtilities.regular;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -52,14 +53,12 @@ public class GiftMessageDrawable extends Drawable {
     private final int avatarRadius = dp(10.66f);
     private final int avatarSize = avatarRadius * 2;
     private final int avatarLeftPadding = dp(4);
-    private final float firstBaselineTop = dpf2(15.33f);
-    private final float lastBaselineBottom = dpf2(7.33f);
     private final int textPaddingH = dp(8);
     private final int minHeight = (int) dpf2(22.66f);
 
     private boolean hasAvatar;
     private CharSequence message;
-    private StaticLayout textLayout;
+    private StaticLayout textLayout, emojiLayout;
     private float textDrawX;
     private float textDrawY;
     private AnimatedEmojiSpan.EmojiGroupedSpans emojiGroupedSpans;
@@ -70,6 +69,7 @@ public class GiftMessageDrawable extends Drawable {
     private int measuredHeight;
 
     public GiftMessageDrawable() {
+        textPaint.setTypeface(regular());
         textPaint.setTextSize(dp(12));
         textPaint.setColor(0xFFFFFFFF);
         avatarReceiver.setRoundRadius(avatarRadius);
@@ -89,11 +89,13 @@ public class GiftMessageDrawable extends Drawable {
     }
 
     public void setParentView(View view) {
+        if (parentView != view) clearEmoji();
         this.parentView = view;
         avatarReceiver.setParentView(view);
     }
 
     public void setMessage(CharSequence text) {
+        if (emojiLayout != null) clearEmoji();
         this.message = text;
         lastMeasuredWidth = -1;
     }
@@ -123,8 +125,13 @@ public class GiftMessageDrawable extends Drawable {
 
     public void detach() {
         avatarReceiver.onDetachedFromWindow();
-        AnimatedEmojiSpan.release(null, emojiGroupedSpans);
+        clearEmoji();
+    }
+
+    private void clearEmoji() {
+        AnimatedEmojiSpan.release(parentView, emojiGroupedSpans);
         emojiGroupedSpans = null;
+        emojiLayout = null;
     }
 
     private int getTextLeftPadding() {
@@ -146,6 +153,7 @@ public class GiftMessageDrawable extends Drawable {
         final int textLeftPadding = getTextLeftPadding();
         final int textMaxWidth = maxWidth - textLeftPadding - textPaddingH;
         if (textMaxWidth <= 0 || TextUtils.isEmpty(message)) {
+            clearEmoji();
             textLayout = null;
             measuredWidth = minHeight;
             measuredHeight = minHeight;
@@ -157,16 +165,13 @@ public class GiftMessageDrawable extends Drawable {
                 Layout.Alignment.ALIGN_NORMAL, 1f, 0f, false);
 
         final int lineCount = firstLayout.getLineCount();
-
-        float maxLineWidth = 0;
-        for (int i = 0; i < lineCount; i++) {
-            maxLineWidth = Math.max(maxLineWidth, firstLayout.getLineWidth(i));
-        }
-
         StaticLayout balanced = firstLayout;
-
         if (lineCount > 1) {
-            final int balancedTextWidth = (int) Math.ceil(maxLineWidth);
+            float maxLineWidth = 0;
+            for (int i = 0; i < lineCount; i++) {
+                maxLineWidth = Math.max(maxLineWidth, firstLayout.getLineWidth(i));
+            }
+            final int balancedTextWidth = Math.max(1, (int) Math.ceil(maxLineWidth));
             if (balancedTextWidth < textMaxWidth) {
                 final StaticLayout secondLayout = new StaticLayout(
                         message, textPaint, balancedTextWidth,
@@ -174,28 +179,23 @@ public class GiftMessageDrawable extends Drawable {
 
                 if (secondLayout.getLineCount() == lineCount) {
                     balanced = secondLayout;
-                    maxLineWidth = 0;
-                    for (int i = 0; i < balanced.getLineCount(); i++) {
-                        maxLineWidth = Math.max(maxLineWidth, balanced.getLineWidth(i));
-                    }
                 }
             }
         }
 
         textLayout = balanced;
-        textDrawX = textLeftPadding;
-        measuredWidth = (int) Math.ceil(maxLineWidth) + textLeftPadding + textPaddingH;
+        // ALIGN_NORMAL can place a short RTL caption at the far end of the available width.
+        float left = textLayout.getLineLeft(0), right = textLayout.getLineRight(0);
+        for (int i = 1; i < lineCount; i++) {
+            left = Math.min(left, textLayout.getLineLeft(i));
+            right = Math.max(right, textLayout.getLineRight(i));
+        }
+        textDrawX = textLeftPadding - left;
+        measuredWidth = (int) Math.ceil(right - left) + textLeftPadding + textPaddingH;
 
-        final int lastLine = textLayout.getLineCount() - 1;
-        final float firstBaseline = textLayout.getLineBaseline(0);
-        final float lastBaseline = textLayout.getLineBaseline(lastLine);
-        measuredHeight = Math.max(minHeight,
-                (int) Math.ceil(firstBaselineTop
-                        + (lastBaseline - firstBaseline)
-                        + lastBaselineBottom));
-
-        textDrawY = firstBaselineTop - firstBaseline;
-
+        // Include the actual line heights of formatted text and emoji in the bubble.
+        measuredHeight = Math.max(minHeight, textLayout.getHeight() + dp(3) * 2);
+        textDrawY = (measuredHeight - textLayout.getHeight()) / 2f;
         return measuredHeight;
     }
 
@@ -218,6 +218,7 @@ public class GiftMessageDrawable extends Drawable {
 
 
     public void setUseAvatarAnimator(boolean alwaysUseAvatarAnimator) {
+        if (this.alwaysUseAvatarAnimator != alwaysUseAvatarAnimator) lastMeasuredWidth = -1;
         this.alwaysUseAvatarAnimator = alwaysUseAvatarAnimator;
     }
 
@@ -250,10 +251,13 @@ public class GiftMessageDrawable extends Drawable {
             canvas.translate(bounds.left + textDrawX, bounds.top + textDrawY);
             textLayout.draw(canvas);
 
-            if (parentView != null && message instanceof android.text.Spanned) {
+            if (emojiLayout != textLayout && parentView != null) {
                 emojiGroupedSpans = AnimatedEmojiSpan.update(
                         AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, parentView, false,
                         emojiGroupedSpans, textLayout);
+                emojiLayout = textLayout;
+            }
+            if (emojiGroupedSpans != null) {
                 AnimatedEmojiSpan.drawAnimatedEmojis(canvas, textLayout,
                         emojiGroupedSpans, 0, null, 0, 0, 0, 1f, null);
             }

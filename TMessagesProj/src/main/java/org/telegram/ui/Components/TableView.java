@@ -532,6 +532,22 @@ public class TableView extends TableLayout implements Theme.Colorable {
         }
 
         private boolean first, last;
+        private int baselineOffset;
+
+        // Values can contain avatars, prices and inline buttons with different line metrics.
+        // Match the actual first line after layout without moving the cell background or hit area.
+        private void alignWith(View content) {
+            int offset = 0;
+            if (content instanceof TableRowContent cell && cell.getChildAt(0) instanceof TextView value
+                    && value.getVisibility() == VISIBLE && value.getBaseline() >= 0 && getBaseline() >= 0) {
+                int target = cell.getTop() + value.getTop() + value.getBaseline();
+                offset = Math.max(-getPaddingTop(), Math.min(getPaddingBottom(), target - getTop() - getBaseline()));
+            }
+            if (offset != baselineOffset) {
+                baselineOffset = offset;
+                invalidate();
+            }
+        }
 
         public void setFirstLast(boolean first, boolean last) {
             if (this.first != first || this.last != last) {
@@ -558,7 +574,12 @@ public class TableView extends TableLayout implements Theme.Colorable {
                 canvas.drawRect(table.hw, table.hw, getWidth() + table.hw, getHeight() + table.hw, table.backgroundPaint);
                 canvas.drawRect(table.hw, table.hw, getWidth() + table.hw, getHeight() + table.hw, table.borderPaint);
             }
+            if (baselineOffset != 0) {
+                canvas.save();
+                canvas.translate(0, baselineOffset);
+            }
             super.onDraw(canvas);
+            if (baselineOffset != 0) canvas.restore();
         }
     }
 
@@ -746,7 +767,9 @@ public class TableView extends TableLayout implements Theme.Colorable {
             for (int x = 0; x < width; ++x) {
                 View child = row.getChildAt(x);
                 if (child instanceof TableRowTitle) {
-                    ((TableRowTitle) child).setFirstLast(y == 0, y == height - 1);
+                    TableRowTitle title = (TableRowTitle) child;
+                    title.setFirstLast(y == 0, y == height - 1);
+                    if (alignGiftLabels) title.alignWith(row.getChildAt(x + 1));
                 } else if (child instanceof TableRowContent) {
                     ((TableRowContent) child).setFirstLast(y == 0, y == height - 1);
                     ((TableRowContent) child).setLeftRight(x == 0, x == width - 1);

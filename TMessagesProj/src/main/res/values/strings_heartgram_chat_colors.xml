@@ -42,7 +42,9 @@
     <string name="HGBubbleResetIn">Reset incoming messages</string>
     <string name="HGBubbleResetOut">Reset outgoing messages</string>
     <string name="HGVideoWallpaper">Live wallpaper</string>
-    <string name="HGRegularWallpaper">Regular wallpapers</string>
+    <string name="HGRegularWallpaper">Choose wallpaper</string>
+    <string name="HGVideoSettings">Video wallpaper settings</string>
+    <string name="HGWallpaperTypes">Photo, color or video</string>
     <string name="HGVideoChoose">Choose video</string>
     <string name="HGVideoReplace">Replace video</string>
     <string name="HGVideoRemove">Restore regular wallpaper</string>

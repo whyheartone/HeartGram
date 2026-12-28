@@ -1874,7 +1874,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
         for (int i = 0; i < gifts.size(); ++i) {
             final TLRPC.Document sticker = gifts.get(i);
             final SpannableStringBuilder emoji = new SpannableStringBuilder(MessageObject.getEmoji(sticker));
-            final AnimatedEmojiSpan span = new AnimatedEmojiSpan(sticker, .9f, fontMetricsInt);
+            final AnimatedEmojiSpan span = new AnimatedEmojiSpan(sticker, .9f, fontMetricsInt).setPreserveFontMetrics(true);
             emoji.setSpan(span, 0, emoji.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             ssb.append(emoji);
         }

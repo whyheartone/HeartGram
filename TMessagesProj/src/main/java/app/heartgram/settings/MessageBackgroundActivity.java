@@ -76,8 +76,13 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     private TextView monetHint;
 
     public static MessageBackgroundActivity wallpaper() {
+        return wallpaper(null);
+    }
+
+    public static MessageBackgroundActivity wallpaper(Uri picked) {
         MessageBackgroundActivity fragment = new MessageBackgroundActivity();
         fragment.tab = WALLPAPER;
+        if (picked != null) fragment.setPickedVideo(picked);
         return fragment;
     }
 
@@ -514,11 +519,12 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         effectsHint.setText(getString(available ? R.string.HGWallpaperHint : R.string.HGWallpaperLocalEffects));
     }
 
-    private void pickVideo() {
+    public static void pickVideo(BaseFragment owner, int request) {
+        if (owner.getParentActivity() == null) return;
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             try {
-                startActivityForResult(new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES)
-                        .setType("video/*"), PICK_VIDEO);
+                owner.startActivityForResult(new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES)
+                        .setType("video/*"), request);
                 return;
             } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
                 // Some ROMs omit the platform photo picker. Use the document picker below.
@@ -528,18 +534,26 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
                 .setType("video/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
                         | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         try {
-            startActivityForResult(picker, PICK_VIDEO);
+            owner.startActivityForResult(picker, request);
         } catch (android.content.ActivityNotFoundException | SecurityException e) {
-            Toast.makeText(preview.getContext(), getString(R.string.HGVideoError), Toast.LENGTH_LONG).show();
+            Toast.makeText(owner.getParentActivity(), getString(R.string.HGVideoError), Toast.LENGTH_LONG).show();
         }
+    }
+
+    public static Uri videoResult(int result, Intent data) {
+        if (result != android.app.Activity.RESULT_OK || data == null) return null;
+        Uri uri = data.getData();
+        return uri != null && "content".equals(uri.getScheme()) ? uri : null;
     }
 
     @Override public void onActivityResultFragment(int request, int result, Intent data) {
         super.onActivityResultFragment(request, result, data);
-        if (request != PICK_VIDEO || result != android.app.Activity.RESULT_OK || data == null
-                || preview == null || isFinishing()) return;
-        Uri uri = data.getData();
-        if (uri == null || !"content".equals(uri.getScheme())) return;
+        if (request != PICK_VIDEO || isFinishing()) return;
+        Uri picked = videoResult(result, data);
+        if (picked != null) setPickedVideo(picked);
+    }
+
+    private void setPickedVideo(Uri uri) {
         WallpaperPoster.retry(uri);
         pickedVideo = true;
         video = uri;
@@ -562,7 +576,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
 
     private void buildWallpaper() {
         LinearLayout videoCard = card();
-        chooseVideo = videoButton(videoCard, R.string.HGVideoChoose, Theme.key_windowBackgroundWhiteBlueText4, this::pickVideo);
+        chooseVideo = videoButton(videoCard, R.string.HGVideoChoose, Theme.key_windowBackgroundWhiteBlueText4, () -> pickVideo(this, PICK_VIDEO));
         removeVideo = videoButton(videoCard, R.string.HGVideoRemove, Theme.key_text_RedRegular, () -> {
             WallpaperPoster.discardDraft(video);
             pickedVideo = false;

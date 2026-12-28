@@ -2549,6 +2549,14 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
         return sheet[0];
     }
 
+    // These controls have a fixed slot for one line. A second line would shift the icon too.
+    private static void centerActionLabel(TextView label) {
+        label.setGravity(Gravity.CENTER);
+        label.setIncludeFontPadding(false);
+        label.setMaxLines(1);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+    }
+
     public static void openCollectibleSheet(
         Context context,
         TL_wallet.nftItem collectible,
@@ -2643,13 +2651,13 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
             ThemeBind.textColor(text, Theme.key_windowBackgroundWhiteBlackText, resourceProvider);
             text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             text.setTypeface(AndroidUtilities.bold());
-            text.setGravity(Gravity.CENTER);
+            centerActionLabel(text);
             action.addView(text, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
             actions.addView(action, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1.0f, i == 0 ? 0 : 4, 0, i == 0 ? 4 : 0, 0));
         }
 
         if (collectible.attributes != null && !collectible.attributes.isEmpty()) {
-            final TableView table = new TableView(context, resourceProvider);
+            final TableView table = new TableView(context, resourceProvider, true);
             ThemeBind.fillBackground(table, Theme.createRoundRectDrawable(dp(10), Theme.getColor(Theme.key_windowBackgroundWhite, resourceProvider)), ThemeBind.of(Theme.key_windowBackgroundWhite), resourceProvider);
             for (TL_wallet.nftAttribute attr : collectible.attributes) {
                 table.addRow(attr.trait_type, attr.value);
@@ -3928,7 +3936,7 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
         text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         text.setTypeface(AndroidUtilities.bold());
         text.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-        row.addView(text, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT, 0, 0, 42, 0));
+        row.addView(text, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, 0, 0, 42, 0));
         final ImageView arrow = new ImageView(context);
         arrow.setImageResource(R.drawable.attach_arrow_right);
         ThemeBind.colorFilter(arrow, Theme.key_windowBackgroundWhiteGrayText2, getResourceProvider(), PorterDuff.Mode.SRC_IN);
@@ -4447,7 +4455,7 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
             copyButton.setText(LocaleController.getString(R.string.WalletCopyAddress));
             copyButton.setTextColor(WALLET_BLUE);
             copyButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            copyButton.setGravity(Gravity.CENTER);
+            centerActionLabel(copyButton);
             copyButton.setCompoundDrawablePadding(dp(4));
             copyButton.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
             copyButton.setPadding(dp(10), 0, dp(12), 0);
@@ -4497,7 +4505,7 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
             copiedView.setTextColor(WALLET_BLUE);
             copiedView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             copiedView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
-            copiedView.setGravity(Gravity.CENTER);
+            centerActionLabel(copiedView);
             copiedView.setCompoundDrawablePadding(dp(3));
             final Drawable checkIcon = context.getResources()
                     .getDrawable(R.drawable.msg_text_check)
@@ -4517,7 +4525,7 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
             showQrButton.setTextColor(WALLET_BLUE);
             showQrButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             showQrButton.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
-            showQrButton.setGravity(Gravity.CENTER);
+            centerActionLabel(showQrButton);
             showQrButton.setPadding(dp(12), 0, dp(12), 0);
             showQrButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
                     dp(18),

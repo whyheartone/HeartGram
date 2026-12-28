@@ -109,15 +109,20 @@ public class StarGiftUniqueActionLayout {
     private boolean widthExpanded;
 
     private static final class Row {
-        public final float y;
+        public final float nameY, valueY, height;
         public final Text name, value;
         public Row(float y, CharSequence name, CharSequence value) {
-            this.name = new Text(name, 12);
+            this.name = new Text(name, 12, AndroidUtilities.regular());
             this.value = new Text(value, 12, AndroidUtilities.bold());
-            this.y = y + getHeight() / 2.0f;
+            final int nameBaseline = this.name.getLayout().getLineBaseline(0);
+            final int valueBaseline = this.value.getLayout().getLineBaseline(0);
+            final int baseline = Math.max(nameBaseline, valueBaseline);
+            nameY = y + baseline - nameBaseline + this.name.getHeight() / 2f;
+            valueY = y + baseline - valueBaseline + this.value.getHeight() / 2f;
+            height = baseline + Math.max(this.name.getHeight() - nameBaseline, this.value.getHeight() - valueBaseline);
         }
         public float getHeight() {
-            return Math.max(name.getHeight(), value.getHeight());
+            return height;
         }
     }
 
@@ -250,7 +255,7 @@ public class StarGiftUniqueActionLayout {
         if (repost) {
             subtitle = new Text(formatPluralStringComma("Gift2CollectionNumber", gift.num), 12, AndroidUtilities.bold());
         } else {
-            subtitle = new Text(gift.title + " #" + LocaleController.formatNumber(gift.num, ','), 12);
+            subtitle = new Text(gift.title + " #" + LocaleController.formatNumber(gift.num, ','), 12, AndroidUtilities.regular());
         }
         subtitleY = h + subtitle.getHeight() / 2.0f;
         h += subtitle.getHeight();
@@ -418,7 +423,7 @@ public class StarGiftUniqueActionLayout {
         h += this.title.getHeight();
         h += dp(3);
 
-        subtitle = new Text(gift.title + " #" + LocaleController.formatNumber(gift.num, ','), 12);
+        subtitle = new Text(gift.title + " #" + LocaleController.formatNumber(gift.num, ','), 12, AndroidUtilities.regular());
         subtitleY = h + subtitle.getHeight() / 2.0f;
         h += subtitle.getHeight();
         h += dp(11);
@@ -566,8 +571,8 @@ public class StarGiftUniqueActionLayout {
         } else {
             final float tableWidth = nameWidth + dp(9) + valueWidth;
             for (Row row : table) {
-                row.name.draw(canvas, cx - tableWidth / 2.0f + nameWidth - row.name.getCurrentWidth(), row.y, text_color, 1.0f);
-                row.value.draw(canvas, cx - tableWidth / 2.0f + nameWidth + dp(9), row.y, 0xFFFFFFFF, 1.0f);
+                row.name.draw(canvas, cx - tableWidth / 2.0f + nameWidth - row.name.getCurrentWidth(), row.nameY, text_color, 1.0f);
+                row.value.draw(canvas, cx - tableWidth / 2.0f + nameWidth + dp(9), row.valueY, 0xFFFFFFFF, 1.0f);
             }
         }
 

@@ -1394,17 +1394,22 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             pinView.setVisibility(View.GONE);
 
             titleView = new TextView(context);
+            titleView.setSingleLine();
+            titleView.setEllipsize(TextUtils.TruncateAt.END);
             ThemeBind.textColor(titleView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
             titleView.setGravity(Gravity.CENTER);
             titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             titleView.setTypeface(AndroidUtilities.bold());
-            card.addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 93 - 4, 0, 0));
+            card.addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 18, Gravity.TOP, 0, 89, 0, 0));
 
             subtitleView = new TextView(context);
+            subtitleView.setSingleLine();
+            subtitleView.setTypeface(AndroidUtilities.regular());
+            subtitleView.setEllipsize(TextUtils.TruncateAt.END);
             ThemeBind.textColor(subtitleView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
             subtitleView.setGravity(Gravity.CENTER);
             subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            card.addView(subtitleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 111 - 4, 0, 0));
+            card.addView(subtitleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 18, Gravity.TOP, 0, 107, 0, 0));
 
             priceLayout = new FrameLayout(context) {
                 @Override
@@ -1417,6 +1422,8 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
                 }
             };
             priceView = new TextView(context);
+            priceView.setIncludeFontPadding(false);
+            priceView.setSingleLine();
             priceView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             priceView.setTypeface(AndroidUtilities.bold());
             priceView.setPadding(dp(10), 0, dp(10), 0);
@@ -1433,6 +1440,9 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             priceBackground.setBackground(new StarsBackground(Theme.isCurrentThemeDark() ? 0x1EEBA52D : 0x40E8AB02));
 
             starsPriceView = new TextView(context);
+            starsPriceView.setIncludeFontPadding(false);
+            starsPriceView.setSingleLine();
+            starsPriceView.setTypeface(AndroidUtilities.regular());
             starsPriceView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10.66f);
             starsPriceView.setGravity(Gravity.CENTER);
             starsPriceView.setTextColor(Theme.isCurrentThemeDark() ? 0xFFEBA52D : 0xFFD67722);
@@ -1468,6 +1478,8 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             card.addView(tonOnlySaleView, LayoutHelper.createFrame(20, 20, Gravity.TOP | Gravity.LEFT, 3, 3, 3, 3));
 
             chanceTextView = new TextView(context);
+            chanceTextView.setIncludeFontPadding(false);
+            chanceTextView.setSingleLine();
             chanceTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10);
             chanceTextView.setTypeface(AndroidUtilities.bold());
             chanceTextView.setPadding(dp(5), 0, dp(5), 0);
@@ -1858,8 +1870,8 @@ public class GiftSheet extends BottomSheetWithRecyclerListView implements Notifi
             cardBackground.setBackdrop(null);
             cardBackground.setPattern(null);
             cardBackground.setStrokeColors(null);
-            titleView.setText(LocaleController.formatPluralString("Gift2Months", months));
-            subtitleView.setText(getString(R.string.TelegramPremiumShort));
+            app.heartgram.settings.SettingsLabel.set(titleView, LocaleController.formatPluralString("Gift2Months", months));
+            app.heartgram.settings.SettingsLabel.set(subtitleView, getString(R.string.TelegramPremiumShort));
             titleView.setVisibility(View.VISIBLE);
             subtitleView.setVisibility(View.VISIBLE);
             imageView.setTranslationY(-dp(8));
