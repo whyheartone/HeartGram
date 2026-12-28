@@ -369,3 +369,35 @@ def test_haptic_layout_guard(tmp_path):
         }
         public static void main(String[] args) { new Fixture().check(); }
     }""")
+
+
+def test_spoiler_mask_bounds(tmp_path):
+    components = JAVA / "org/telegram/ui/Components"
+    source = (components / "spoilers/SpoilerEffect.java").read_text()
+    start = source.index("spoilerEffect.setBounds(", source.index("private static void addSpoilerRangeInternal"))
+    bounds = source[start:source.index(";", start) + 1]
+    editor = (components / "EditTextEffects.java").read_text()
+    mask = editor[editor.index("canvas.getClipBounds(rect)"):editor.index("eff.draw(canvas)")]
+    assert "Rect.intersects(rect, b)" in mask
+    assert "getScrollY()" not in mask
+    run_fixture(tmp_path, """class Fixture {
+        static void apply(float left, float top, float right, float bottom, int mostleft, int mostright) {
+            Fixture spoilerEffect = new Fixture();
+            """ + bounds + """
+        }
+        static int l, t, r, b;
+        void setBounds(int left, int top, int right, int bottom) {
+            l = left; t = top; r = right; b = bottom;
+        }
+        public static void main(String[] args) {
+            // Last Cyrillic glyph at a fractional advance must stay inside the mask.
+            apply(102.828125f, 4, 215.64453f, 38, 0, 550);
+            assert l == 102 && r == 216 && t == 4 && b == 38;
+            apply(0, 4, 216, 38, 0, 550);
+            assert l == 0 && r == 216;
+            apply(3.9f, 4, 260.5f, 38, 10, 250);
+            assert l == 10 && r == 250;
+            apply(-.1f, 4, 260.5f, 38, -2, -2);
+            assert l == -1 && r == 261;
+        }
+    }""")

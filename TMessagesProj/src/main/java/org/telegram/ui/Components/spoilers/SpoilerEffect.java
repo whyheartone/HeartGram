@@ -696,8 +696,8 @@ public class SpoilerEffect extends Drawable {
                     int linestart = textLayout.getLineForOffset(start);
                     int lineend = textLayout.getLineForOffset(end);
                     for (int l = linestart; l <= lineend; ++l) {
-                        left = Math.min(left, (int) textLayout.getLineLeft(l));
-                        right = Math.max(right, (int) textLayout.getLineRight(l));
+                        left = Math.min(left, (int) Math.floor(textLayout.getLineLeft(l)));
+                        right = Math.max(right, (int) Math.ceil(textLayout.getLineRight(l)));
                     }
                 }
                 addSpoilerRangesInternal(v, textLayout, left, right, start, end, spoilersPool, spoilers, quoteBlocks);
@@ -731,7 +731,10 @@ public class SpoilerEffect extends Drawable {
             }
         }
         spoilerEffect.setRippleProgress(-1);
-        spoilerEffect.setBounds((int) Math.max(left, mostleft), (int) top, (int) Math.min(right, mostright <= 0 ? Integer.MAX_VALUE : mostright), (int) bottom);
+        // Layout returns fractional glyph edges. Truncating the trailing edge can
+        // leave a column of the last glyph visible outside the spoiler clip.
+        spoilerEffect.setBounds((int) Math.floor(Math.max(left, mostleft)), (int) Math.floor(top),
+                (int) Math.ceil(Math.min(right, mostright <= 0 ? Integer.MAX_VALUE : mostright)), (int) Math.ceil(bottom));
         spoilerEffect.setColor(textLayout.getPaint().getColor());
         spoilerEffect.setRippleInterpolator(Easings.easeInQuad);
         spoilerEffect.updateMaxParticles();
