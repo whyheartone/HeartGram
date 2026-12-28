@@ -244,8 +244,27 @@ def test_emoji_pack_details_stay_inside_the_message_menu_background():
     assert "popupLayout.addView(button," in chat[hint:actions]
     assert "popupLayout.addView(" not in chat[actions:end]
     assert "button.setMinimumWidth(dp(MessageMenuStyle.MIN_ROW_WIDTH_DP))" in chat[hint:actions]
-    assert "button.checkWidth = false" in chat[hint:actions]
+    assert "MessageContainsEmojiButton.MESSAGE_MENU_TYPE" in chat[hint:actions]
     assert "popupLayout.precalculateHeight()" not in chat[hint:end]
+
+
+def test_message_pack_loading_cannot_push_the_action_row_below_the_popup():
+    source = (JAVA / "org/telegram/ui/Components/MessageContainsEmojiButton.java").read_text(encoding="utf-8")
+    # The first AT_MOST pass measures against the screen. LinearLayout may narrow
+    # a MATCH_PARENT child in a second pass without updating its total height.
+    measure = source.split("protected void onMeasure(", 1)[1].split("setPadding(", 1)[0]
+    assert "type == MESSAGE_MENU_TYPE" in measure
+    assert "resolveSize(getMinimumWidth(), widthMeasureSpec)" in measure
+    assert "menuName == null ? 48 : 52" in measure
+    assert "MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)" in measure
+    row = source.split("private void buildMenuPack(", 1)[1].split("private int lastLineMargin", 1)[0]
+    assert "line.setSingleLine(true)" in row and "TextUtils.TruncateAt.END" in row
+    assert 'formatPluralString("EmojiPackCount"' in row
+    assert "setContentDescription(menuLabel.getText() +" in row
+    assert "requestLayout()" not in row and "loadAnimator" not in row
+    assert "emojiDrawable.addView(this)" in row
+    assert "emojiDrawable.removeView(this)" in source
+    assert "loadingDrawableBoundsSet && loadT < 1f" in source
 
 
 def test_footer_gap_and_lazy_pages(tmp_path):

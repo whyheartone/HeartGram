@@ -36798,11 +36798,9 @@ public class ChatActivity extends BaseFragment implements
                                 popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
                             }
 
-                            MessageContainsEmojiButton button = new MessageContainsEmojiButton(currentAccount, contentView.getContext(), themeDelegate, stickerSets, MessageContainsEmojiButton.EMOJI_TYPE);
+                            MessageContainsEmojiButton button = new MessageContainsEmojiButton(currentAccount, contentView.getContext(), themeDelegate, stickerSets, MessageContainsEmojiButton.MESSAGE_MENU_TYPE);
                             // An all-icon menu has no text row to establish a readable width.
-                            // Use the final popup width even when a preliminary pass was narrower.
                             button.setMinimumWidth(dp(MessageMenuStyle.MIN_ROW_WIDTH_DP));
-                            button.checkWidth = false;
                             button.setOnClickListener(e -> {
                                 final EmojiPacksAlert alert = new EmojiPacksAlert(ChatActivity.this, getParentActivity(), themeDelegate, stickerSets) {
                                     @Override

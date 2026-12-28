@@ -83,4 +83,5 @@
     <string name="HGVideoNoDuration">Длительность видео недоступна</string>
     <string name="HGVideoFilterLimit">Для ASCII и других графических эффектов нужен Android 13 или новее.</string>
     <string name="HGVideoPreviewFailed">Не удалось воспроизвести этот фрагмент</string>
+    <string name="HGMessageEmojiPack">Набор эмодзи</string>
 </resources>

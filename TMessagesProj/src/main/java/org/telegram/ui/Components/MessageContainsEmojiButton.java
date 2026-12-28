@@ -7,6 +7,7 @@ import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.text.Layout;
 import android.text.Spannable;
 import android.text.SpannableString;
@@ -14,9 +15,13 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.StaticLayout;
 import android.text.TextPaint;
+import android.text.TextUtils;
 import android.text.style.MetricAffectingSpan;
 import android.text.style.ReplacementSpan;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.widget.FrameLayout;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -60,12 +65,21 @@ public class MessageContainsEmojiButton extends FrameLayout implements Notificat
     public final static int EMOJI_STICKER_TYPE = 2;
     public final static int SINGLE_REACTION_TYPE = 3;
     public final static int STICKERS_BOT_TYPE = 4;
+    public static final int MESSAGE_MENU_TYPE = 5;
     int type;
 
     @Override
     public void updateColors() {
         try {
-            if (textPaint != null) {
+            if (menuLabel != null) {
+                int foreground = Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider);
+                menuLabel.setTextColor(foreground);
+                menuIcon.setTint(foreground);
+                if (menuName != null) {
+                    menuName.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider));
+                }
+                invalidate();
+            } else if (textPaint != null) {
                 final int alpha = textPaint.getAlpha();
                 textPaint.setColor(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider));
                 textPaint.setAlpha(alpha);
@@ -107,6 +121,10 @@ public class MessageContainsEmojiButton extends FrameLayout implements Notificat
 
         ThemeBind.selectorBackground(this, Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), 0, 16), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
 
+        if (type == MESSAGE_MENU_TYPE) {
+            buildMenuPack(inputStickerSets);
+            return;
+        }
         textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         textPaint.setTypeface(AndroidUtilities.regular());
         textPaint.setTextSize(AndroidUtilities.dp(13));
@@ -202,6 +220,68 @@ public class MessageContainsEmojiButton extends FrameLayout implements Notificat
         }
     }
 
+    // PopupWindow measures a MATCH_PARENT child twice, first against the screen and
+    // then against the actual, often narrower, list. Keep the two lines independent
+    // of width, including when a sticker set arrives after the popup has opened.
+    private TextView menuLabel, menuName;
+    private Drawable menuIcon;
+
+    private void buildMenuPack(ArrayList<TLRPC.InputStickerSet> sets) {
+        boolean single = sets.size() == 1;
+        menuIcon = getContext().getDrawable(R.drawable.msg_emoji_smiles).mutate();
+        menuLabel = menuLine(14, single ? -9 : 0);
+        menuLabel.setText(single ? LocaleController.getString(R.string.HGMessageEmojiPack)
+                : LocaleController.formatPluralString("EmojiPackCount", sets.size()));
+        setContentDescription(menuLabel.getText());
+        if (single) {
+            menuName = menuLine(13, 9);
+            menuName.setTypeface(AndroidUtilities.bold());
+            menuName.setText(LocaleController.getString(R.string.Loading));
+            inputStickerSet = sets.get(0);
+            resolveMenuPack();
+        }
+        updateColors();
+    }
+
+    private TextView menuLine(int size, int offset) {
+        TextView line = new TextView(getContext());
+        line.setSingleLine(true);
+        line.setEllipsize(TextUtils.TruncateAt.END);
+        line.setIncludeFontPadding(false);
+        line.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
+        line.setTypeface(AndroidUtilities.regular());
+        line.setGravity(Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT));
+        line.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LayoutParams lp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL);
+        // Match ActionBarMenuSubItem's 18dp inset and 43dp icon column.
+        lp.leftMargin = AndroidUtilities.dp(LocaleController.isRTL ? 12 : 61);
+        lp.rightMargin = AndroidUtilities.dp(LocaleController.isRTL ? 61 : 12);
+        lp.topMargin = Integer.signum(offset) * AndroidUtilities.dp(Math.abs(offset));
+        addView(line, lp);
+        return line;
+    }
+
+    private void resolveMenuPack() {
+        if (inputStickerSet == null) return;
+        TLRPC.TL_messages_stickerSet pack = MediaDataController.getInstance(currentAccount).getStickerSet(inputStickerSet, false);
+        if (pack == null || pack.set == null || TextUtils.isEmpty(pack.set.title)) return;
+        inputStickerSet = null;
+        menuName.setText(org.telegram.messenger.Emoji.replaceEmoji(pack.set.title, menuName.getPaint().getFontMetricsInt(), false));
+        setContentDescription(menuLabel.getText() + ", " + pack.set.title);
+        if (pack.documents == null || pack.documents.isEmpty()) return;
+        TLRPC.Document thumb = pack.documents.get(0);
+        for (TLRPC.Document document : pack.documents) {
+            if (document.id == pack.set.thumb_document_id) {
+                thumb = document;
+                break;
+            }
+        }
+        emojiDrawable = AnimatedEmojiDrawable.make(currentAccount, AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, thumb);
+        ThemeBind.drawableColorFilter(this, emojiDrawable, Theme.key_windowBackgroundWhiteBlueText, resourcesProvider, PorterDuff.Mode.SRC_IN);
+        if (isAttachedToWindow()) emojiDrawable.addView(this);
+        invalidate();
+    }
+
     private int lastLineMargin;
     private int lastLineTop, lastLineHeight;
 
@@ -256,6 +336,13 @@ public class MessageContainsEmojiButton extends FrameLayout implements Notificat
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (type == MESSAGE_MENU_TYPE) {
+            int width = resolveSize(getMinimumWidth(), widthMeasureSpec);
+            int height = AndroidUtilities.dp(menuName == null ? 48 : 52);
+            super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+            return;
+        }
         setPadding(AndroidUtilities.dp(13), AndroidUtilities.dp(8), AndroidUtilities.dp(13), AndroidUtilities.dp(8));
         int width = MeasureSpec.getSize(widthMeasureSpec);
         if (checkWidth) {
@@ -276,12 +363,21 @@ public class MessageContainsEmojiButton extends FrameLayout implements Notificat
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        if (type == MESSAGE_MENU_TYPE) {
+            Drawable icon = emojiDrawable != null ? emojiDrawable : menuIcon;
+            int side = AndroidUtilities.dp(24);
+            int x = LocaleController.isRTL ? getWidth() - AndroidUtilities.dp(42) : AndroidUtilities.dp(18);
+            int y = (getHeight() - side) / 2;
+            icon.setBounds(x, y, x + side, y + side);
+            icon.draw(canvas);
+            return;
+        }
         if (mainTextLayout != null) {
             canvas.save();
             canvas.translate(getPaddingLeft(), getPaddingTop());
             textPaint.setAlpha(255);
             mainTextLayout.draw(canvas);
-            if (loadingDrawable != null && loadingDrawableBoundsSet) {
+            if (loadingDrawable != null && loadingDrawableBoundsSet && loadT < 1f) {
                 loadingDrawable.setAlpha((int) (255 * (1f - loadT)));
                 if (loadingBoundsFrom != null && loadingBoundsTo != null) {
                     AndroidUtilities.lerp(loadingBoundsFrom, loadingBoundsTo, loadT, AndroidUtilities.rectTmp2);
@@ -314,6 +410,10 @@ public class MessageContainsEmojiButton extends FrameLayout implements Notificat
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.groupStickersDidLoad) {
+            if (type == MESSAGE_MENU_TYPE) {
+                resolveMenuPack();
+                return;
+            }
             if (inputStickerSet != null) {
                 TLRPC.TL_messages_stickerSet stickerSet = MediaDataController.getInstance(currentAccount).getStickerSet(inputStickerSet, false);
                 if (stickerSet == null) {
@@ -415,6 +515,10 @@ public class MessageContainsEmojiButton extends FrameLayout implements Notificat
         if (emojiDrawable != null) {
             emojiDrawable.addView(this);
         }
-        NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.groupStickersDidLoad);
+        if (type != MESSAGE_MENU_TYPE || inputStickerSet != null) {
+            NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.groupStickersDidLoad);
+            // A response may have arrived between construction and attachment.
+            if (type == MESSAGE_MENU_TYPE) resolveMenuPack();
+        }
     }
 }
