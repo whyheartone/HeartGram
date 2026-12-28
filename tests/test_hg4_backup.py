@@ -135,6 +135,7 @@ def test_portable_preference_wire_formats(tmp_path):
                 from.putInt("haptic_boundary_strength",4).putInt("haptic_skip_strength",1);
                 for(int i=0;i<actions.length;i++) from.putInt("haptic_"+actions[i],i%12);
                 from.putInt("wallpaper_tint",40).putInt("wallpaper_dim",60);
+                from.putString("wallpaper_video_uri","content://gallery/private").putBoolean("wallpaper_video_grant",true);
                 from.putInt("message_menu_style",3).putInt("emoji_grid",-1).putInt("gif_grid",1).putInt("sticker_grid",0);
                 from.putBoolean("md3_menus",false).putBoolean("status_loop",false);
                 from.putBoolean("attachment_quick_grid", true).putString("attachment_grid_actions","camera,poll,location");
@@ -143,12 +144,22 @@ def test_portable_preference_wire_formats(tmp_path):
                 yes(exportedJson.equals(exportedEtg),"wire formats diverged");
                 JsonObject roundTrip=exportedJson.getAsJsonObject(PortablePreferences.SECTION);
                 for(String key: privateKeys) yes(!roundTrip.has(key),"private setting exported: "+key);
+                yes(!roundTrip.has("wallpaper_video_uri") && !roundTrip.has("wallpaper_video_grant"), "local document leaked");
                 int expected=42+9+actions.length+2;
                 yes(roundTrip.size()==expected,"known legacy and new values missing");
                 yes(!roundTrip.has("attachment_grid_actions") && !roundTrip.has("attachment_quick_grid"), "retired grid exported");
                 HeartGramPrefs.current = new Prefs();
                 yes(Etg.recognize(exportedJson)==expected && Etg.importHeartGram(exportedJson)==expected,"default JSON to ETG");
                 yes(Neko.export().equals(exportedJson),"ETG restore round trip");
+                var split = exportedJson.deepCopy();
+                var palette = split.getAsJsonObject(PortablePreferences.SECTION);
+                palette.addProperty("bubble_out_enabled", !palette.get("bubble_enabled").getAsBoolean());
+                palette.addProperty("bubble_out_other_themes", !palette.get("bubble_other_themes").getAsBoolean());
+                yes(Neko.restore(split)==expected+2 && Neko.export().equals(split), "independent bubble flags");
+                yes(Etg.importHeartGram(exportedJson)==expected, "old backup after split settings");
+                var old = Neko.export().getAsJsonObject(PortablePreferences.SECTION);
+                yes(old.get("bubble_out_enabled").equals(old.get("bubble_enabled")) &&
+                    old.get("bubble_out_other_themes").equals(old.get("bubble_other_themes")), "old backup must restore both sides");
                 Prefs restored=new Prefs(); HeartGramPrefs.current=restored;
                 yes(Neko.restore(exportedEtg)==expected,"ETG to default JSON");
                 yes(Boolean.FALSE.equals(restored.entries.get("player_sleep_timer_enabled")) &&

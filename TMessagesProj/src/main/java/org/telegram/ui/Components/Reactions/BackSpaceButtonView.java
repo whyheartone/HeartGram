@@ -69,7 +69,7 @@ public class BackSpaceButtonView extends FrameLayout {
                 return true;
             }
         };
-        backspaceButton.setHapticFeedbackEnabled(!NekoConfig.disableVibration.Bool());
+        if (NekoConfig.disableVibration.Bool()) app.heartgram.MutedHaptics.mute(backspaceButton);
         backspaceButton.setImageResource(R.drawable.smiles_tab_clear);
         ThemeBind.colorFilter(backspaceButton, Theme.key_chat_emojiPanelBackspace, resourcesProvider, PorterDuff.Mode.MULTIPLY);
         backspaceButton.setScaleType(ImageView.ScaleType.CENTER);

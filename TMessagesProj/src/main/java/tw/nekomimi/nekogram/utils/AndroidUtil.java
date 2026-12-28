@@ -131,7 +131,7 @@ public class AndroidUtil {
 
     public static void disableHapticFeedback(View view) {
         if (view != null) {
-            view.setHapticFeedbackEnabled(false);
+            app.heartgram.MutedHaptics.mute(view);
             if (view instanceof ViewGroup group) {
                 for (int i = 0; i < group.getChildCount(); i++) {
                     disableHapticFeedback(group.getChildAt(i));

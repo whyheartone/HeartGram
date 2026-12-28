@@ -20293,9 +20293,23 @@ public class ChatActivity extends BaseFragment implements
             };
         }
 
+        @Override protected void onVideoWallpaperFrameChanged() {
+            if (chatActivityFadeView != null) chatActivityFadeView.invalidate();
+        }
+
+        private final Runnable syncVideoWallpaper = () -> {
+            if (ChatActivity.this.isPaused() || contentView != this || themeDelegate == null) return;
+            boolean useDefault = !inPreviewMode && !isCompactMode()
+                    && parentThemeDelegate == null && themeDelegate.backgroundDrawable == null;
+            showVideoWallpaper(useDefault ? app.heartgram.settings.VideoWallpaper.saved() : null);
+        };
+
         @Override
         public void onUpdateBackgroundDrawable(Drawable drawable) {
             super.onUpdateBackgroundDrawable(drawable);
+            // Drawable changes can originate inside onDraw. Change the child tree after the frame.
+            removeCallbacks(syncVideoWallpaper);
+            post(syncVideoWallpaper);
             final GlassSource source = wallpaperBitmapProvider.updateSourceFromBackgroundViewDrawable(drawable);
             final int statusBarColor = wallpaperBitmapProvider.getStatusBarColor(source);
             final float statusBarBrightness = AndroidUtilities.computePerceivedBrightness(statusBarColor);
@@ -25381,6 +25395,7 @@ public class ChatActivity extends BaseFragment implements
         if (id == NotificationCenter.invalidateMotionBackground || id == NotificationCenter.chatAppearanceChanged) {
             if (id == NotificationCenter.chatAppearanceChanged && contentView != null) {
                 contentView.invalidateBackground();
+                contentView.syncVideoWallpaper.run();
             }
             if (chatListView != null) {
                 chatListView.invalidateViews();
@@ -34110,6 +34125,7 @@ public class ChatActivity extends BaseFragment implements
         }
         if (contentView != null) {
             contentView.onResume();
+            contentView.syncVideoWallpaper.run();
         }
         checkChecksHint();
 

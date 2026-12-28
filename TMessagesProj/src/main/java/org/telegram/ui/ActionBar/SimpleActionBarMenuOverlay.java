@@ -527,6 +527,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
     /** Seconds since the animation has started, following the system animation scale. */
     /** The animator duration scale of the system settings: ValueAnimator#getDurationScale is only on Android 13. */
     private float getAnimatorDurationScale() {
+        if (!org.telegram.messenger.SharedConfig.animationsEnabled()) return 0f;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             return ValueAnimator.getDurationScale();
         }

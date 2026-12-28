@@ -25,7 +25,7 @@ import androidx.core.view.GestureDetectorCompat;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AnimationNotificationsLocker;
-import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.ui.ActionBar.ActionBarMenuSlider;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.Theme;
@@ -40,7 +40,11 @@ public class PopupSwipeBackLayout extends FrameLayout {
     private float toProgress = -1;
     private GestureDetectorCompat detector;
     private boolean isProcessingSwipe;
-    private boolean isAnimationInProgress;
+    private ValueAnimator pageAnimator;
+
+    private boolean isAnimating() {
+        return pageAnimator != null || foregroundAnimator != null;
+    }
     private boolean isSwipeDisallowed;
     private Paint overlayPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private Paint foregroundPaint = new Paint();
@@ -101,7 +105,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
 
             @Override
             public boolean onFling(MotionEvent e1, MotionEvent e2, float velocityX, float velocityY) {
-                if (isAnimationInProgress || isSwipeDisallowed)
+                if (isAnimating() || isSwipeDisallowed)
                     return false;
 
                 if (velocityX >= 600) {
@@ -215,6 +219,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
         }
 
         View backgroundView = getChildAt(0);
+        if (backgroundView == null) return;
         View foregroundView = null;
         if (currentForegroundIndex >= 0 && currentForegroundIndex < getChildCount()) {
             foregroundView = getChildAt(currentForegroundIndex);
@@ -243,7 +248,8 @@ public class PopupSwipeBackLayout extends FrameLayout {
             return;
         }
 
-        ActionBarPopupWindow.ActionBarPopupWindowLayout p = (ActionBarPopupWindow.ActionBarPopupWindowLayout) getParent();
+        if (!(getParent() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout p)
+                || p.getMeasuredWidth() == 0 || p.getMeasuredHeight() == 0) return;
         float w = fW + (tW - fW) * transitionProgress;
         float h = fH + (tH - fH) * transitionProgress;
         w += p.getPaddingLeft() + p.getPaddingRight();
@@ -311,7 +317,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
      */
     private boolean processTouchEvent(MotionEvent ev) {
         int act = ev.getAction() & MotionEvent.ACTION_MASK;
-        if (isAnimationInProgress)
+        if (isAnimating())
             return true;
 
         if (!detector.onTouchEvent(ev)) {
@@ -341,7 +347,9 @@ public class PopupSwipeBackLayout extends FrameLayout {
     private void animateToState(float f, float flingVal) {
         ValueAnimator val = ValueAnimator.ofFloat(transitionProgress, f).setDuration((long) (DURATION * Math.max(0.5f, Math.abs(transitionProgress - f) - Math.min(0.2f, flingVal))));
         val.setInterpolator(CubicBezierInterpolator.DEFAULT);
-        int selectedAccount = UserConfig.selectedAccount;
+        if (!SharedConfig.animationsEnabled()) val.setDuration(0);
+        pageAnimator = val;
+        toProgress = f;
         notificationsLocker.lock();
         val.addUpdateListener(animation -> {
             transitionProgress = (float) animation.getAnimatedValue();
@@ -349,20 +357,15 @@ public class PopupSwipeBackLayout extends FrameLayout {
         });
         val.addListener(new AnimatorListenerAdapter() {
             @Override
-            public void onAnimationStart(Animator animation) {
-                isAnimationInProgress = true;
-                toProgress = f;
-            }
-
-            @Override
             public void onAnimationEnd(Animator animation) {
                 notificationsLocker.unlock();
+                if (pageAnimator != animation) return;
+                pageAnimator = null;
                 transitionProgress = f;
                 if (f <= 0) {
                     currentForegroundIndex = -1;
                 }
                 invalidateTransforms();
-                isAnimationInProgress = false;
 
                 if (onForegroundOpen != null && Math.abs(f - 1f) < .01f) {
                     onForegroundOpen.run();
@@ -389,9 +392,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
      * Opens up foreground
      */
     public void openForeground(int viewIndex) {
-        if (isAnimationInProgress) {
-            return;
-        }
+        if (isAnimating() || viewIndex < 0 || viewIndex >= getChildCount()) return;
         currentForegroundIndex = viewIndex;
         overrideForegroundHeight = overrideHeightIndex.get(viewIndex);
         animateToState(1, 0);
@@ -402,10 +403,10 @@ public class PopupSwipeBackLayout extends FrameLayout {
     }
 
     public void closeForeground(boolean animated) {
-        if (isAnimationInProgress) {
-            return;
-        }
-        if (!animated) {
+        if (animated && pageAnimator != null && toProgress == 0) return;
+        cancelAnimations();
+        if (!animated || !SharedConfig.animationsEnabled()) {
+            toProgress = 0;
             currentForegroundIndex = -1;
             transitionProgress = 0;
             invalidateTransforms();
@@ -413,6 +414,26 @@ public class PopupSwipeBackLayout extends FrameLayout {
         } else {
             animateToState(0, 0);
         }
+    }
+
+    private void cancelAnimations() {
+        ValueAnimator page = pageAnimator;
+        pageAnimator = null;
+        if (page != null) page.cancel();
+        if (foregroundAnimator != null) foregroundAnimator.cancel();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        cancelAnimations();
+        clearFlags();
+        transitionProgress = toProgress = overrideForegroundHeight = 0;
+        currentForegroundIndex = -1;
+        super.onDetachedFromWindow();
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        invalidateTransforms();
     }
 
     public boolean stickToRight;
@@ -572,7 +593,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
             foregroundAnimator.cancel();
             foregroundAnimator = null;
         }
-        if (animated) {
+        if (animated && SharedConfig.animationsEnabled()) {
             View fg = getChildAt(currentForegroundIndex);
             float fromH = overrideForegroundHeight != 0 ? overrideForegroundHeight : fg.getMeasuredHeight();
             float toH = height;
@@ -583,16 +604,14 @@ public class PopupSwipeBackLayout extends FrameLayout {
                 overrideForegroundHeight = (float) animation.getAnimatedValue();
                 invalidateTransforms();
             });
-            isAnimationInProgress = true;
+            foregroundAnimator = animator;
             animator.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
-                    isAnimationInProgress = false;
-                    foregroundAnimator = null;
+                    if (foregroundAnimator == animation) foregroundAnimator = null;
                 }
             });
             animator.start();
-            foregroundAnimator = animator;
         } else {
             overrideForegroundHeight = height;
             invalidateTransforms();

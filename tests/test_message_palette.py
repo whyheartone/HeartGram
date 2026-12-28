@@ -27,8 +27,17 @@ def test_theme_defaults_direction_opacity_contrast_and_overlay(tmp_path):
             public static void main(String[] args) {
                 var defaults = MessagePalette.DEFAULT;
                 check(defaults.bubble(true, true) == null && defaults.bubble(false, false) == null);
-                check(defaults.incoming().equals(new Bubble(0, 85, 0)) && defaults.overlay(-1) == 0);
+                check(defaults.incoming().equals(new Bubble(0, 100, 0)) && defaults.overlay(-1) == 0);
                 Bubble in = new Bubble(0, 65, 0), out = new Bubble(0x102030, 120, -5);
+                for (boolean editOut : new boolean[]{true, false}) {
+                    for (int opacity = 20; opacity <= 100; opacity += 5) {
+                        var changed = new MessagePalette(!editOut, !editOut, editOut, editOut,
+                                editOut ? in : in.withOpacity(opacity), editOut ? out.withOpacity(opacity) : out, 0, 0, false);
+                        check(changed.enabled() && changed.bubble(editOut, false).opacity() == opacity);
+                        check(changed.bubble(!editOut, false) == null && changed.bubble(!editOut, true) == null);
+                        check((editOut ? changed.incoming() : changed.outgoing()) == (editOut ? in : out));
+                    }
+                }
                 var monet = new MessagePalette(true, false, in, out, -20, 70, true);
                 check(monet.wallpaperDim() == 0 && monet.wallpaperTint() == 40);
                 check(monet.bubble(false, false) == null && monet.bubble(true, true) == out);
@@ -158,6 +167,14 @@ def test_save_and_backup_restore_refresh_the_cached_palette(tmp_path):
                 AndroidUtilities.flush();
                 if (NotificationCenter.events != 2) throw new AssertionError();
                 if (!ChatAppearance.get().equals(MessagePalette.DEFAULT)) throw new AssertionError();
+                var split = new MessagePalette(false, false, true, true, value.incoming(), value.outgoing(), 0, 0, false);
+                ChatAppearance.save(split);
+                AndroidUtilities.flush();
+                HeartGramPrefs.prefs().edit().putInt("wallpaper_tint", 9).apply();
+                AndroidUtilities.flush();
+                var reloaded = ChatAppearance.get();
+                if (reloaded.bubble(false, true) != null || !value.outgoing().equals(reloaded.bubble(true, false)))
+                    throw new AssertionError("independent directions lost after reload");
             }
         }
     """, "app.heartgram.settings.PrefsCheck")
@@ -202,3 +219,61 @@ def test_history_is_local_bounded_and_keeps_real_wallpaper_colors(tmp_path):
             }
         }
     """, "app.heartgram.settings.Recents")
+
+
+def test_local_video_grants_preserve_existing_access_and_last_good_choice(tmp_path):
+    source = (SETTINGS / "VideoWallpaper.java").read_text(encoding="utf-8")
+    storage = source[source.index("    private static final String KEY"):source.index("    private final Matrix")]
+    run_java(tmp_path, [], {}, """
+        import java.util.*;
+        class VideoCheck {
+            static class Intent { static int FLAG_GRANT_READ_URI_PERMISSION = 1; }
+            record Uri(String value) {
+                static Uri parse(String value) { return new Uri(value); }
+                String getScheme() { return value.split(":")[0]; }
+                public String toString() { return value; }
+                Uri getUri() { return this; }
+                boolean isReadPermission() { return true; }
+            }
+            static class ContentResolver {
+                static String SCHEME_CONTENT = "content";
+                Set<Uri> grants = new HashSet<>();
+                boolean deny;
+                Set<Uri> getPersistedUriPermissions() { return grants; }
+                void takePersistableUriPermission(Uri x, int flags) {
+                    if (deny) throw new SecurityException();
+                    if (flags != 1 || !grants.add(x)) throw new AssertionError();
+                }
+                void releasePersistableUriPermission(Uri x, int flags) {
+                    if (flags != 1 || !grants.remove(x)) throw new AssertionError();
+                }
+            }
+            record Context(ContentResolver resolver) {
+                ContentResolver getContentResolver() { return resolver; }
+            }
+            static class HeartGramPrefs {
+                static Map<String,Object> data = new HashMap<>();
+                static HeartGramPrefs prefs() { return new HeartGramPrefs(); }
+                String getString(String k, String d) { return (String)data.getOrDefault(k,d); }
+                boolean getBoolean(String k, boolean d) { return (boolean)data.getOrDefault(k,d); }
+                HeartGramPrefs edit(){return this;}
+                HeartGramPrefs putBoolean(String k,boolean v){data.put(k,v);return this;}
+                HeartGramPrefs putString(String k,String v){data.put(k,v);return this;}
+                void apply(){}
+            }
+        """ + storage + """
+            public static void main(String[] args) {
+                var r = new ContentResolver();
+                var c = new Context(r);
+                var existing = Uri.parse("content://gallery/old");
+                var next = Uri.parse("content://gallery/new");
+                r.grants.add(existing);
+                if (saved() != null || save(c,Uri.parse("file:///private"))) throw new AssertionError();
+                if (!save(c,existing) || !save(c,next) || !save(c,next)) throw new AssertionError();
+                r.deny = true;
+                if (save(c,Uri.parse("content://gallery/revoked")) || !next.equals(saved())) throw new AssertionError();
+                if (!r.grants.equals(Set.of(existing,next))) throw new AssertionError();
+                if (!save(c,null) || saved()!=null || !r.grants.equals(Set.of(existing))) throw new AssertionError();
+            }
+        }
+    """, "app.heartgram.settings.VideoCheck")

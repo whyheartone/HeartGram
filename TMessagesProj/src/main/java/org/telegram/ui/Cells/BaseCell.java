@@ -70,7 +70,7 @@ public abstract class BaseCell extends ViewGroup {
         super(context);
         setWillNotDraw(false);
         setFocusable(true);
-        setHapticFeedbackEnabled(!NekoConfig.disableVibration.Bool());
+        if (NekoConfig.disableVibration.Bool()) app.heartgram.MutedHaptics.mute(this);
     }
 
     public static void setDrawableBounds(Drawable drawable, int x, int y) {

@@ -2935,9 +2935,12 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon,
                                 Theme.key_windowBackgroundWhiteBlackText);
                         MessagePalette palette = ChatAppearance.get();
-                        String value = palette.bubble(false, Theme.isCurrentThemeMonet()) == null
-                                ? getString(R.string.Default)
-                                : palette.incoming().opacity() + "% · " + palette.outgoing().opacity() + "%";
+                        boolean monet = Theme.isCurrentThemeMonet();
+                        var incoming = palette.bubble(false, monet);
+                        var outgoing = palette.bubble(true, monet);
+                        String value = incoming == null && outgoing == null ? getString(R.string.Default)
+                                : (incoming == null ? "—" : incoming.opacity() + "%") + " · "
+                                + (outgoing == null ? "—" : outgoing.opacity() + "%");
                         cell.setTextAndValue(getString(R.string.HGMessageBackgrounds), value, false);
                     } else if (position == backgroundRow) {
                         cell.setSubtitle(null);

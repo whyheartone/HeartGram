@@ -8,6 +8,7 @@ import static org.telegram.ui.Components.LayoutHelper.createFrame;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.net.Uri;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
@@ -32,6 +33,10 @@ final class MessageBackgroundPreview extends FrameLayout {
     private MessagePalette draft;
     private final Theme.ResourcesProvider resources;
     private final ImageView wallpaper;
+    private final Uri originalVideo = VideoWallpaper.saved();
+    private VideoWallpaper video;
+    private Uri draftVideo;
+    private boolean resumed;
     private final View overlay;
     private final PreviewTheme theme;
     private final ThemePreviewMessagesCell messages;
@@ -95,7 +100,22 @@ final class MessageBackgroundPreview extends FrameLayout {
         });
     }
 
+    void updateVideo(Uri source, boolean active, Runnable failed) {
+        draftVideo = source;
+        resumed = active;
+        if (video == null && (source != null || originalVideo != null)) {
+            video = new VideoWallpaper(getContext(), failed);
+            addView(video, 1, createFrame(MATCH_PARENT, MATCH_PARENT));
+        }
+        if (video != null) video.show(comparing ? originalVideo : draftVideo, resumed);
+    }
+
+    boolean waitingForVideo() {
+        return video != null && !comparing && video.isShown() && !video.hasFrame() && VideoWallpaper.motionAllowed();
+    }
+
     void update(MessagePalette next) {
+        if (draft.equals(next)) return;
         draft = next;
         if (!comparing) show(next);
     }
@@ -139,6 +159,7 @@ final class MessageBackgroundPreview extends FrameLayout {
     private void compare(boolean on) {
         if (comparing == on) return;
         comparing = on;
+        if (video != null) video.show(on ? originalVideo : draftVideo, resumed);
         show(on ? original : draft);
     }
 
@@ -191,6 +212,7 @@ final class MessageBackgroundPreview extends FrameLayout {
         int width = MeasureSpec.getSize(widthSpec), heightLimit = MeasureSpec.getSize(heightSpec);
         setMeasuredDimension(width, heightLimit);
         wallpaper.measure(widthSpec, heightSpec);
+        if (video != null) video.measure(widthSpec, heightSpec);
         overlay.measure(widthSpec, heightSpec);
         measureChildWithMargins(label, widthSpec, 0, heightSpec, 0);
         int remaining = heightLimit - label.getMeasuredHeight() - dp(12);
@@ -215,6 +237,7 @@ final class MessageBackgroundPreview extends FrameLayout {
 
     @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         wallpaper.layout(0, 0, getWidth(), getHeight());
+        if (video != null) video.layout(0, 0, getWidth(), getHeight());
         overlay.layout(0, 0, getWidth(), getHeight());
         int labelLeft = (getWidth() - label.getMeasuredWidth()) / 2;
         int labelBottom = getHeight() - ((LayoutParams) label.getLayoutParams()).bottomMargin;

@@ -36,4 +36,17 @@
     <string name="HGColorLight">Светлый</string>
     <string name="HGColorDark">Тёмный</string>
     <string name="HGColorPicker">Выбор цвета</string>
+    <string name="HGBubbleUseIn">Настроить входящие</string>
+    <string name="HGBubbleUseOut">Настроить исходящие</string>
+    <string name="HGBubbleResetIn">Сбросить входящие</string>
+    <string name="HGBubbleResetOut">Сбросить исходящие</string>
+    <string name="HGVideoWallpaper">Живые обои</string>
+    <string name="HGVideoWallpaperInfo">Видео из галереи для фона чатов</string>
+    <string name="HGVideoChoose">Выбрать видео</string>
+    <string name="HGVideoReplace">Заменить видео</string>
+    <string name="HGVideoRemove">Вернуть обычные обои</string>
+    <string name="HGVideoHint">Видео повторяется без звука в чатах со стандартным фоном. Оригинал должен оставаться на устройстве.</string>
+    <string name="HGVideoPaused">Анимация фона приостановлена. Проверьте анимации и энергосбережение в настройках.</string>
+    <string name="HGVideoError">Не удалось открыть видео. Выберите доступный на устройстве видеофайл.</string>
+    <string name="HGVideoLoading">Подождите, пока появится видео</string>
 </resources>

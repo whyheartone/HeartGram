@@ -98,9 +98,37 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
         adjustPanLayoutHelper = createAdjustPanLayoutHelper();
     }
 
-    private class BackgroundView extends View {
+    private app.heartgram.settings.VideoWallpaper videoWallpaper;
+
+    protected void showVideoWallpaper(android.net.Uri video) {
+        if (!(backgroundView instanceof BackgroundView host)) return;
+        if (video == null) {
+            if (videoWallpaper == null) return;
+            videoWallpaper.show(null, false);
+            host.removeView(videoWallpaper);
+            videoWallpaper = null;
+        } else {
+            if (videoWallpaper == null) {
+                videoWallpaper = new app.heartgram.settings.VideoWallpaper(getContext(), this::invalidateBackground);
+                videoWallpaper.setOnFrameChanged(this::onVideoWallpaperFrameChanged);
+                host.addView(videoWallpaper, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
+            }
+            videoWallpaper.show(video, true);
+        }
+        checkLayerType();
+        invalidateBackground();
+    }
+
+    protected void onVideoWallpaperFrameChanged() {}
+
+    public boolean hasVideoWallpaper() {
+        return videoWallpaper != null && videoWallpaper.hasFrame();
+    }
+
+    private class BackgroundView extends FrameLayout {
         public BackgroundView(Context context) {
             super(context);
+            setWillNotDraw(false);
         }
 
         @Override
@@ -301,6 +329,16 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                     backgroundView.invalidate();
                     AndroidUtilities.runOnUIThread(staticChangedListener);
                 }
+            }
+        }
+
+        @Override protected void dispatchDraw(Canvas canvas) {
+            if (backgroundDrawable == null || skipBackgroundDrawing) return;
+            if (videoWallpaper != null) {
+                int save = canvas.save();
+                if (bottomClip != 0) canvas.clipRect(0, 0, getWidth(), getHeight() - bottomClip);
+                super.dispatchDraw(canvas);
+                canvas.restoreToCount(save);
             }
             int overlay = wallpaperOverlayColor();
             if (overlay != 0) {
@@ -528,7 +566,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
         if (backgroundView == null) {
             return;
         }
-        final boolean cache = backgroundDrawable instanceof MotionBackgroundDrawable
+        final boolean cache = videoWallpaper == null && backgroundDrawable instanceof MotionBackgroundDrawable
             && ((MotionBackgroundDrawable) backgroundDrawable).isStatic()
             && parallaxEffect == null
             && oldBackgroundDrawable == null
@@ -559,6 +597,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     }
 
     public void onPause() {
+        if (videoWallpaper != null) videoWallpaper.pause();
         if (parallaxEffect != null) {
             parallaxEffect.setEnabled(false);
         }

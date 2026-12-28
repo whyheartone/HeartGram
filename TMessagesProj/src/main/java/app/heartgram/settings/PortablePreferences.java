@@ -20,7 +20,7 @@ public final class PortablePreferences {
     private static final Set<String> BOOLEANS = Set.of(
             "haptic_enabled", "haptic_group_navigation", "haptic_group_chat",
             "haptic_group_media", "haptic_group_player", "haptic_group_controls",
-            "bubble_enabled", "bubble_other_themes", "wallpaper_blur",
+            "bubble_enabled", "bubble_other_themes", "bubble_out_enabled", "bubble_out_other_themes", "wallpaper_blur",
             "drawer_wallpaper", "player_sleep_timer_enabled", "voice_timestamp_bookmarks_enabled",
             "hg4_chat_search_smart", "folder_rich_previews", "monet_panels", "monet_bubbles",
             "monet_accents", "monet_expressive", "md3_expressive", "revision_diff", "jump_undo", "inline_highlights", "panel_pinch", "reply_thread_highlight",
@@ -160,6 +160,14 @@ public final class PortablePreferences {
             Object value = entry.getValue();
             if (value instanceof Boolean) editor.putBoolean(entry.getKey(), (Boolean) value);
             else if (value instanceof Integer) editor.putInt(entry.getKey(), (Integer) value);
+        }
+        // Importing an old backup over a split palette must replace both flags.
+        for (String flag : new String[]{"enabled", "other_themes"}) {
+            String out = "bubble_out_" + flag;
+            if (values.get("bubble_" + flag) instanceof Boolean v && !section.getAsJsonObject().has(out)
+                    && preferences.getAll().containsKey(out)) {
+                editor.putBoolean(out, v);
+            }
         }
         return editor.commit() ? values.size() : 0;
     }

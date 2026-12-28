@@ -197,7 +197,7 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
         if (Theme.isCompactMode(resourcesProvider)) {
             drawCompactFades(canvas);
         } else {
-            if (headerPhoto == null || !(getParent() instanceof SizeNotifierFrameLayout host)
+            if (headerPhoto == null || !(getParent() instanceof SizeNotifierFrameLayout host) || host.hasVideoWallpaper()
                     || !headerPhoto.draw(canvas, host.getBackgroundImage(), fadeDrawableTop.getBounds(),
                             fadeDrawableTop.getAlpha(), host.wallpaperOverlayColor(), lightStatusIcons)) {
                 fadeDrawableTop.draw(canvas);

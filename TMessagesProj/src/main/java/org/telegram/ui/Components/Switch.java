@@ -158,7 +158,7 @@ public class Switch extends View implements Theme.Colorable {
         checkDrawable = ContextCompat.getDrawable(context, R.drawable.floating_check).mutate();
         checkDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(trackCheckedColorKey, resourcesProvider), PorterDuff.Mode.MULTIPLY));
 
-        setHapticFeedbackEnabled(!NekoConfig.disableVibration.Bool());
+        if (NekoConfig.disableVibration.Bool()) app.heartgram.MutedHaptics.mute(this);
     }
 
     @Keep

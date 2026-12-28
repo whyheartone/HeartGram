@@ -512,3 +512,52 @@ class Fixture {
     }
 }
 '''.replace("EFFECTS_SOURCE",effects).replace("KIND_ENUM",kind))
+
+
+def test_muted_views_resume_without_recreating_screen(tmp_path):
+    source = (JAVA / "app/heartgram/MutedHaptics.java").read_text(encoding="utf8")
+    gate = source[source.index("public final class MutedHaptics"):].replace(
+        "public final class MutedHaptics", "static final class MutedHaptics")
+    run_fixture(tmp_path, """
+import java.util.WeakHashMap;
+class Fixture {
+    static class View {
+        boolean enabled = true;
+        boolean isHapticFeedbackEnabled() { return enabled; }
+        void setHapticFeedbackEnabled(boolean enabled) { this.enabled = enabled; }
+    }
+    static class SharedPreferences {
+        interface OnSharedPreferenceChangeListener { void changed(SharedPreferences p, String key); }
+        OnSharedPreferenceChangeListener listener;
+        boolean disabled = true;
+        void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) { listener = l; }
+        boolean getBoolean(String k, boolean def) { return disabled; }
+    }
+    static class NekoConfig {
+        static NekoConfig disableVibration = new NekoConfig();
+        String key = "DisableVibration";
+        static SharedPreferences p = new SharedPreferences();
+        static SharedPreferences getPreferences() { return p; }
+    }
+""" + gate + """
+    public static void main(String[] args) {
+        var p = NekoConfig.p;
+        View row = new View(), cached = new View(), silent = new View();
+        silent.enabled = false;
+        for(int i = 0; i < 10; ++i) {
+            p.disabled = true;
+            MutedHaptics.mute(row);
+            MutedHaptics.mute(cached);
+            MutedHaptics.mute(row);
+            MutedHaptics.mute(silent);
+            p.listener.changed(p, "DisableVibration");
+            assert !row.enabled && !cached.enabled;
+            p.disabled = false;
+            p.listener.changed(p, "DifferentSetting");
+            assert !row.enabled;
+            p.listener.changed(p, "DisableVibration");
+            assert row.enabled && cached.enabled && !silent.enabled;
+        }
+    }
+}
+""")

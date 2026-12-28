@@ -163,6 +163,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     private int emojiSetsRow;
     private int pillStackRow;
     private int playerStyleRow;
+    private int videoWallpaperRow;
     private int md3EditorRow;
     private int hidingRow;
     private int linksDividerRow;
@@ -239,6 +240,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         emojiSetsRow = addRow("emojiSets", "EmojiSets");
         fontsRow = addRow("fonts");
         pillStackRow = addRow("pillStack");
+        videoWallpaperRow = addRow("hgVideoWallpaper");
         playerStyleRow = addRow("playerStyle");
         md3EditorRow = addRow("hgMd3Editor");
         hidingRow = addRow("hiding");
@@ -690,6 +692,9 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             return;
         } else if (position == pillStackRow) {
             presentFragment(new PillStackSettingsActivity());
+            return;
+        } else if (position == videoWallpaperRow) {
+            presentFragment(app.heartgram.settings.MessageBackgroundActivity.wallpaper());
             return;
         } else if (position == playerStyleRow) {
             com.exteragram.messenger.player.PlayerLauncher.openSettings(this);
@@ -1258,6 +1263,9 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                         cell.setTextAndValueAndIcon(getString(R.string.OEAppearancePillStack), getString(R.string.OEAppearancePillStackInfo), R.drawable.hg_appearance_pills, true);
                     } else if (position == fontsRow) {
                         cell.setTextAndValueAndIcon(app.heartgram.HeartGramLabels.tr("Шрифты", "Fonts"), app.heartgram.settings.FontsActivity.activeFontName(), R.drawable.hg_fonts, true);
+                    } else if (position == videoWallpaperRow) {
+                        cell.setTextAndValueAndIcon(getString(R.string.HGVideoWallpaper),
+                                getString(R.string.HGVideoWallpaperInfo), R.drawable.msg_background, true);
                     } else if (position == playerStyleRow) {
                         cell.setTextAndValueAndIcon(getString(R.string.PlayerSettings), getString(R.string.OEPlayerStyleInfo), R.drawable.hg_appearance_headphones, true);
                     } else if (position == md3EditorRow) {
@@ -1336,7 +1344,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             } else if (position == fabShapeRow) {
                 return TYPE_FAB_SHAPE;
             } else if (position == appNavigationRow || position == iconPacksRow
-                    || position == fontsRow || position == emojiSetsRow || position == pillStackRow || position == playerStyleRow || position == md3EditorRow || position == hidingRow) {
+                    || position == fontsRow || position == emojiSetsRow || position == pillStackRow || position == videoWallpaperRow || position == playerStyleRow || position == md3EditorRow || position == hidingRow) {
                 return TYPE_DETAIL_SETTINGS;
             } else if (position == md3GroupRow || position == iosGroupRow) {
                 return TYPE_EXPANDABLE_SWITCH;

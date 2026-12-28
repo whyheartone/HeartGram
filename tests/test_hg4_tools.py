@@ -23,7 +23,8 @@ def test_tools_match_portable_schema_and_search():
     schema = PREFS.read_text().split("// Current and legacy")[0]
     assert len(keys) == len(rows) == 17
     switches = {"storyPrivacyAlways", "message_menu_elevated", "drawer_wallpaper",
-                "bubble_enabled", "bubble_other_themes", "wallpaper_blur", "haptic_enabled",
+                "bubble_enabled", "bubble_other_themes", "bubble_out_enabled", "bubble_out_other_themes",
+                "wallpaper_blur", "haptic_enabled",
                 "haptic_group_navigation", "haptic_group_chat", "haptic_group_media", "haptic_group_player", "haptic_group_controls"}
     assert keys | switches == set(re.findall(r'"(\w+)"', schema.split('BOOLEANS = Set.of(')[1]))
     for direction in ("in", "out"):

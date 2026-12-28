@@ -125,7 +125,7 @@ public class ActionBarPopupWindow extends PopupWindow {
         private int lastStartedChild = 0;
         public boolean shownFromBottom;
         private boolean animationEnabled = true;
-        private ArrayList<AnimatorSet> itemAnimators;
+        private final java.util.IdentityHashMap<View, AnimatorSet> itemAnimators = new java.util.IdentityHashMap<>();
         private HashMap<View, Integer> positions = new HashMap<>();
         private View sectionBreak;
         private boolean actionsOnly;
@@ -649,7 +649,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                 animatorSet.addListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationEnd(Animator animation) {
-                        itemAnimators.remove(animatorSet);
+                        itemAnimators.remove(child);
                         linearLayout.invalidate();
 
                         if (child instanceof ActionBarMenuSubItem) {
@@ -658,11 +658,12 @@ public class ActionBarPopupWindow extends PopupWindow {
                     }
                 });
                 animatorSet.setInterpolator(decelerateInterpolator);
-                animatorSet.start();
-                if (itemAnimators == null) {
-                    itemAnimators = new ArrayList<>();
+                AnimatorSet previous = itemAnimators.put(child, animatorSet);
+                if (previous != null) {
+                    previous.removeAllListeners();
+                    previous.cancel();
                 }
-                itemAnimators.add(animatorSet);
+                animatorSet.start();
             }
         }
 
@@ -1764,31 +1765,20 @@ public class ActionBarPopupWindow extends PopupWindow {
             windowAnimatorSet.playTogether(
                     ObjectAnimator.ofFloat(content, "backScaleY", 0.0f, finalScaleY),
                     ObjectAnimator.ofInt(content, "backAlpha", 0, 255));
-            windowAnimatorSet.setDuration(150 + 16 * visibleCount);
+            windowAnimatorSet.setDuration(150 + 16 * Math.min(visibleCount, 10));
+            final ActionBarPopupWindowLayout opening = content;
             windowAnimatorSet.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
                     windowAnimatorSet = null;
-                    ViewGroup viewGroup = (ViewGroup) getContentView();
-                    ActionBarPopupWindowLayout content = null;
-                    if (viewGroup instanceof ActionBarPopupWindowLayout) {
-                        content = (ActionBarPopupWindowLayout) viewGroup;
-                        content.startAnimationPending = false;
-                    } else {
-                        for (int i = 0; i < viewGroup.getChildCount(); i++) {
-                            if (viewGroup.getChildAt(i) instanceof ActionBarPopupWindowLayout) {
-                                content = (ActionBarPopupWindowLayout) viewGroup.getChildAt(i);
-                                content.startAnimationPending = false;
-                            }
-                        }
-                    }
-                    int count = content.getItemsCount();
-                    for (int a = 0; a < count; a++) {
-                        View child = content.getItemAt(a);
-                        if (child instanceof GapView) {
-                            continue;
-                        }
-                        child.setAlpha(child.isEnabled() ? 1f : 0.5f);
+                    opening.startAnimationPending = false;
+                    // Rows enter on their own clock. Forcing the last rows opaque for
+                    // one frame makes them blink when the next animation tick arrives.
+                    for (int i = 0; i < opening.getItemsCount(); i++) {
+                        View child = opening.getItemAt(i);
+                        if (child instanceof GapView || opening.itemAnimators.containsKey(child)) continue;
+                        child.setTranslationY(0);
+                        child.setAlpha(child.isEnabled() ? 1f : .5f);
                     }
                 }
             });
@@ -1834,26 +1824,26 @@ public class ActionBarPopupWindow extends PopupWindow {
             windowAnimatorSet = null;
         }
         isClosingAnimated = false;
-        if (animationEnabled && animated) {
-            isClosingAnimated = true;
-            ViewGroup viewGroup = (ViewGroup) getContentView();
-            ActionBarPopupWindowLayout content = null;
+        ViewGroup viewGroup = getContentView() instanceof ViewGroup group ? group : null;
+        ActionBarPopupWindowLayout content = viewGroup instanceof ActionBarPopupWindowLayout panel ? panel : null;
+        if (viewGroup != null && content == null) {
             for (int i = 0; i < viewGroup.getChildCount(); i++) {
-                if (viewGroup.getChildAt(i) instanceof ActionBarPopupWindowLayout) {
-                    content = (ActionBarPopupWindowLayout) viewGroup.getChildAt(i);
+                if (viewGroup.getChildAt(i) instanceof ActionBarPopupWindowLayout panel) {
+                    content = panel;
+                    break;
                 }
             }
-            if (content != null) {
-                content.stopMessageGroupEnter();
-                if (content.itemAnimators != null && !content.itemAnimators.isEmpty()) {
-                    for (int a = 0, N = content.itemAnimators.size(); a < N; a++) {
-                        AnimatorSet animatorSet = content.itemAnimators.get(a);
-                        animatorSet.removeAllListeners();
-                        animatorSet.cancel();
-                    }
-                    content.itemAnimators.clear();
-                }
+        }
+        if (content != null) {
+            content.stopMessageGroupEnter();
+            for (AnimatorSet row : content.itemAnimators.values()) {
+                row.removeAllListeners();
+                row.cancel();
             }
+            content.itemAnimators.clear();
+        }
+        if (viewGroup != null && animationEnabled && animated) {
+            isClosingAnimated = true;
             windowAnimatorSet = new AnimatorSet();
             if (outEmptyTime > 0) {
                 windowAnimatorSet.playTogether(ValueAnimator.ofFloat(0, 1f));

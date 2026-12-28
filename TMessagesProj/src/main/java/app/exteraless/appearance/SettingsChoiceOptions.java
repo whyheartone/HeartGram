@@ -191,6 +191,7 @@ public final class SettingsChoiceOptions extends ItemOptions {
     }
 
     private static boolean motionEnabled(View row) {
+        if (!org.telegram.messenger.SharedConfig.animationsEnabled()) return false;
         if (Build.VERSION.SDK_INT >= 26) return ValueAnimator.areAnimatorsEnabled();
         return Settings.Global.getFloat(row.getContext().getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f;
     }

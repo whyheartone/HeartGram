@@ -48,8 +48,11 @@ public final class ChatAppearance {
             observed.registerOnSharedPreferenceChangeListener(LISTENER);
         }
         SharedPreferences p = observed;
-        return current = new MessagePalette(
-                p.getBoolean("bubble_enabled", false), p.getBoolean("bubble_other_themes", false),
+        // Old backups and installations used the incoming flags for both sides.
+        boolean enabled = p.getBoolean("bubble_enabled", false);
+        boolean other = p.getBoolean("bubble_other_themes", false);
+        return current = new MessagePalette(enabled, other,
+                p.getBoolean("bubble_out_enabled", enabled), p.getBoolean("bubble_out_other_themes", other),
                 read(p, "bubble_in_"), read(p, "bubble_out_"),
                 p.getInt("wallpaper_dim", 0), p.getInt("wallpaper_tint", 0), p.getBoolean("wallpaper_blur", false));
     }
@@ -64,7 +67,8 @@ public final class ChatAppearance {
         SharedPreferences.Editor e = HeartGramPrefs.prefs().edit();
         write(e, "bubble_in_", value.incoming());
         write(e, "bubble_out_", value.outgoing());
-        e.putBoolean("bubble_enabled", value.enabled()).putBoolean("bubble_other_themes", value.otherThemes())
+        e.putBoolean("bubble_enabled", value.incomingEnabled()).putBoolean("bubble_other_themes", value.incomingOtherThemes())
+                .putBoolean("bubble_out_enabled", value.outgoingEnabled()).putBoolean("bubble_out_other_themes", value.outgoingOtherThemes())
                 .putInt("wallpaper_dim", value.wallpaperDim()).putInt("wallpaper_tint", value.wallpaperTint())
                 .putBoolean("wallpaper_blur", value.wallpaperBlur()).apply();
         // If the renderer has not started yet, load() will subscribe on first use.

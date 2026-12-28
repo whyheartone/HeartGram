@@ -218,6 +218,7 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
             runWhenListReady(() -> {
                 listAdapter.notifyItemChanged(power, PARTIAL);
                 listAdapter.notifyItemChanged(info, PARTIAL);
+                listAdapter.notifyItemRangeChanged(header + 1, GROUPS.length, PARTIAL);
             });
         });
     }
@@ -275,7 +276,9 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
                 Haptics.setGroupEnabled(section, on);
             }
             ((TextCheckCell) view).setChecked(on);
-            // RecyclerListView provides the toggle feedback once after a committed click.
+            // The first impulse must use the new profile even when the ordinary switch
+            // action is disabled. RecyclerListView deduplicates the same physical tap.
+            if (on && section == null) Haptics.sample(view, null);
             refreshRow(info);
             return;
         }

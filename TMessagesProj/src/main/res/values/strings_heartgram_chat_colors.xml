@@ -36,4 +36,17 @@
     <string name="HGColorLight">Light</string>
     <string name="HGColorDark">Dark</string>
     <string name="HGColorPicker">Color picker</string>
+    <string name="HGBubbleUseIn">Customize incoming messages</string>
+    <string name="HGBubbleUseOut">Customize outgoing messages</string>
+    <string name="HGBubbleResetIn">Reset incoming messages</string>
+    <string name="HGBubbleResetOut">Reset outgoing messages</string>
+    <string name="HGVideoWallpaper">Live wallpaper</string>
+    <string name="HGVideoWallpaperInfo">Use a video from your gallery in chats</string>
+    <string name="HGVideoChoose">Choose video</string>
+    <string name="HGVideoReplace">Replace video</string>
+    <string name="HGVideoRemove">Restore regular wallpaper</string>
+    <string name="HGVideoHint">The video loops silently in chats with the default wallpaper. Keep the original file on this device.</string>
+    <string name="HGVideoPaused">Background playback is paused. Check animations and power saving in settings.</string>
+    <string name="HGVideoError">Could not open this video. Choose a video available on this device.</string>
+    <string name="HGVideoLoading">Wait for the video preview to start</string>
 </resources>

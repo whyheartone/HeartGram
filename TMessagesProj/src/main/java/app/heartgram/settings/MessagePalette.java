@@ -1,11 +1,21 @@
 package app.heartgram.settings;
 
 /** Local paint values, independent of the installed theme and the server's chat theme. */
-public record MessagePalette(boolean enabled, boolean otherThemes, Bubble incoming, Bubble outgoing,
-                             int wallpaperDim, int wallpaperTint, boolean wallpaperBlur) {
-    public static final Bubble DEFAULT_BUBBLE = new Bubble(0, 85, 0);
+public record MessagePalette(boolean incomingEnabled, boolean incomingOtherThemes,
+                             boolean outgoingEnabled, boolean outgoingOtherThemes,
+                             Bubble incoming, Bubble outgoing, int wallpaperDim, int wallpaperTint, boolean wallpaperBlur) {
+    public static final Bubble DEFAULT_BUBBLE = new Bubble(0, 100, 0);
     public static final MessagePalette DEFAULT = new MessagePalette(
             false, false, DEFAULT_BUBBLE, DEFAULT_BUBBLE, 0, 0, false);
+
+    public MessagePalette(boolean enabled, boolean otherThemes, Bubble incoming, Bubble outgoing,
+                          int dim, int tint, boolean blur) {
+        this(enabled, otherThemes, enabled, otherThemes, incoming, outgoing, dim, tint, blur);
+    }
+
+    public boolean enabled() {
+        return incomingEnabled || outgoingEnabled;
+    }
 
     public MessagePalette {
         wallpaperDim = clamp(wallpaperDim, 0, 100);
@@ -13,7 +23,8 @@ public record MessagePalette(boolean enabled, boolean otherThemes, Bubble incomi
     }
 
     public Bubble bubble(boolean out, boolean monet) {
-        return enabled && (otherThemes || monet) ? (out ? outgoing : incoming) : null;
+        if (out) return outgoingEnabled && (outgoingOtherThemes || monet) ? outgoing : null;
+        return incomingEnabled && (incomingOtherThemes || monet) ? incoming : null;
     }
 
     public static final int TEXT_AUTO = 0, TEXT_THEME = 1, TEXT_LIGHT = 2, TEXT_DARK = 3;
