@@ -236,7 +236,9 @@ class Fixture {
     static class ChatsConfig { static void ensureLoaded() {} }
     static class MessageMenuPreview {}
     static class MessageMenuStyle {
-        static MessageMenuStyle current() {return new MessageMenuStyle();}
+        static final MessageMenuStyle GLASS=new MessageMenuStyle();
+        static MessageMenuStyle current() {return glassEnabled?GLASS:new MessageMenuStyle();}
+        static int opacity(){return 85;}
         boolean tiles(){return tilesEnabled;}
     }
     static class NaConfig {
@@ -244,10 +246,10 @@ class Fixture {
         NaConfig getGroupedMessageMenu(){return this;}
         boolean Bool(){return groupEnabled;}
     }
-    static boolean tilesEnabled, groupEnabled;
+    static boolean tilesEnabled, groupEnabled, glassEnabled;
     record Action(String key, int icon) {}
     Action[] ACTIONS = new Action[SIZE];
-    int rowCount, preview, appearance, style, elevated, grouped, roundBar, items, start, all;
+    int rowCount, preview, appearance, style, opacity, elevated, grouped, roundBar, items, start, all;
     int addRow(String... keys) { return rowCount++; }
     void updateRows() {
         rowCount = 0;
@@ -260,12 +262,14 @@ class Fixture {
     public static void main(String[] args) {
         Fixture f = new Fixture();
         java.util.Map<Integer, Object> pool = new java.util.HashMap<>();
-        for (int mask : new int[]{0, 1, 3, 2, 0}) {
+        for (int mask : new int[]{0, 1, 3, 4, 6, 3, 2, 0}) {
             tilesEnabled = (mask & 1) != 0;
             groupEnabled = (mask & 2) != 0;
+            glassEnabled = (mask & 4) != 0;
             f.updateRows();
             assert f.ACTIONS.length > 0;
-            assert f.rowCount == f.ACTIONS.length + (mask==3 ? 8 : 7);
+            assert f.rowCount == f.ACTIONS.length + (mask==3 || glassEnabled ? 8 : 7);
+            assert f.opacity == (glassEnabled ? f.style+1 : -1);
             assert f.roundBar == (mask==3 ? f.grouped+1 : -1);
             for (int p=0; p<f.rowCount; ++p) {
                 Object view = pool.computeIfAbsent(f.type(p), f::create);

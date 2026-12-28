@@ -25378,8 +25378,27 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public RectF inlineValueBounds(app.heartgram.chat.InlineValue span) {
-        if (currentMessageObject == null || currentMessageObject.textLayoutBlocks == null) return null;
+        if (currentMessageObject == null) return null;
         RectF closest = null;
+        if (currentMessageObject.type == MessageObject.TYPE_ARTICLE && currentMessageObject.richLayout != null) {
+            RichMessageLayout.FoundLink link = currentMessageObject.richLayout.findLink(span);
+            if (link != null) {
+                var hits = app.heartgram.chat.InlineValue.layout(link.layout);
+                if (hits != null) for (var hit : hits) {
+                    if (hit.span() != span) continue;
+                    RectF rect = new RectF(hit.bounds());
+                    rect.offset(textX + link.x, textY + link.y + getStarsPriceTopPadding()
+                            + suggestionOfferTopPadding + getTopicSeparatorTopPadding());
+                    if (closest == null || Math.abs(rect.centerY() - getLastTouchY()) < Math.abs(closest.centerY() - getLastTouchY())) {
+                        closest = rect;
+                    }
+                }
+            }
+            // Some embedded table and list blocks handle their own scrolling.
+            return closest != null ? closest : new RectF(getLastTouchX(), getLastTouchY() - dp(10),
+                    getLastTouchX(), getLastTouchY() + dp(10));
+        }
+        if (currentMessageObject.textLayoutBlocks == null) return null;
         for (MessageObject.TextLayoutBlock block : currentMessageObject.textLayoutBlocks) {
             if (block.inlineHighlights == null) continue;
             for (var highlight : block.inlineHighlights) {

@@ -100,4 +100,6 @@
     <string name="HGVideoFilterLimit">Для ASCII и других графических эффектов нужен Android 13 или новее.</string>
     <string name="HGVideoPreviewFailed">Не удалось воспроизвести этот фрагмент</string>
     <string name="HGMessageEmojiPack">Набор эмодзи</string>
+    <string name="HGVideoResume">Вернуть последнее видео</string>
+    <string name="HGVideoForget">Забыть последнее видео</string>
 </resources>

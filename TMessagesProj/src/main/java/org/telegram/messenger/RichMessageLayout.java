@@ -274,7 +274,10 @@ public class RichMessageLayout {
         );
     }
 
+    private final int inlineRevision = app.heartgram.chat.InlineValue.revision();
+
     public boolean needsUpdate(TL_iv.RichMessage newRichMessage, int maxWidth) {
+        if (inlineRevision != app.heartgram.chat.InlineValue.revision()) return true;
         boolean newTranslated = RichMessageTransHelper.isTranslated(messageObject);
         String newTranslatedLanguage = RichMessageTransHelper.getTranslatedLanguage(messageObject);
         return (
@@ -2640,6 +2643,7 @@ public class RichMessageLayout {
 
         public final RichMessageLayout root;
         public final StaticLayout layout;
+        private final app.heartgram.chat.InlineValue.Highlight[] inlineHighlights;
         public int blockX, blockY;
         public int x, y, row;
         public int left, right;
@@ -2743,7 +2747,29 @@ public class RichMessageLayout {
                     }
                 }
             }
+            boolean marked = false;
+            if (root.messageObject != null && !root.messageObject.preview && emojiOnlyCount == 0 && app.heartgram.chat.InlineValue.enabled()) {
+                for (int i = 0; i < text.length(); i++) {
+                    if (!Character.isDigit(text.charAt(i))) continue;
+                    SpannableStringBuilder copy = new SpannableStringBuilder(text);
+                    marked = app.heartgram.chat.InlineValue.mark(copy, root.currentAccount);
+                    if (marked) {
+                        for (var hit : copy.getSpans(0, copy.length(), app.heartgram.chat.InlineValue.class)) {
+                            for (StyleSpan style : copy.getSpans(copy.getSpanStart(hit), copy.getSpanEnd(hit), StyleSpan.class)) {
+                                if ((style.flags & (TEXT_FLAG_MONO | TEXT_FLAG_URL | TEXT_FLAG_WEBPAGE_URL)) != 0
+                                        || (style.flags & TEXT_FLAG_BLOCKS) == TEXT_FLAG_BLOCK_CODE) {
+                                    copy.removeSpan(hit);
+                                    break;
+                                }
+                            }
+                        }
+                        text = copy;
+                    }
+                    break;
+                }
+            }
             layout = MessageObject.makeStaticLayout(text, root.textPaint, width, lineSpacingMultiplier, 0, false, alignment);
+            inlineHighlights = marked ? app.heartgram.chat.InlineValue.layout(layout) : null;
 
             left = width; right = 0;
             for (int i = 0; i < layout.getLineCount(); ++i) {
@@ -3007,6 +3033,9 @@ public class RichMessageLayout {
             final View v = viewArg != null ? viewArg : view;
             if (linkCollector != null && linkCollector.draw(canvas) && v != null) {
                 v.invalidate();
+            }
+            if (inlineHighlights != null) {
+                for (var highlight : inlineHighlights) highlight.draw(canvas, color, 1f);
             }
             SpoilerEffect.renderWithRipple(v, false, color, 0, spoilersPatchedTextLayout, 0, layout, spoilers, canvas, false);
             SquigglyLinesSpan.drawOnText(canvas, layout);

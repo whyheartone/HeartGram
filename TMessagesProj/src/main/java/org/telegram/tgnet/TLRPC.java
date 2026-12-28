@@ -32026,6 +32026,14 @@ public class TLRPC {
                     return new TL_update.TL_updateEditEphemeralMessage();
                 case TL_update.TL_updateBotStopped.constructor:
                     return new TL_update.TL_updateBotStopped();
+                case TL_update.TL_updateBotInlineQuery.constructor:
+                    return new TL_update.TL_updateBotInlineQuery();
+                case TL_update.TL_updateBotInlineSend.constructor:
+                    return new TL_update.TL_updateBotInlineSend();
+                case TL_update.TL_updateBotChatInviteRequester.constructor:
+                    return new TL_update.TL_updateBotChatInviteRequester();
+                case TL_update.TL_updateChatParticipant.constructor:
+                    return new TL_update.TL_updateChatParticipant();
                 case TL_update.TL_updateBotCallbackQuery.constructor:
                     return new TL_update.TL_updateBotCallbackQuery();
                 case TL_update.TL_updateInlineBotCallbackQuery.constructor:

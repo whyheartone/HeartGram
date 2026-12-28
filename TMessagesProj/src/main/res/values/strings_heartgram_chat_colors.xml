@@ -100,4 +100,6 @@
     <string name="HGVideoFilterLimit">ASCII and other graphics effects require Android 13 or later.</string>
     <string name="HGVideoPreviewFailed">Could not play this clip</string>
     <string name="HGMessageEmojiPack">Emoji pack</string>
+    <string name="HGVideoResume">Restore last video</string>
+    <string name="HGVideoForget">Forget last video</string>
 </resources>

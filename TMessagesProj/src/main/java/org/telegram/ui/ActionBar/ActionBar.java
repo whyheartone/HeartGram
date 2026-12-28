@@ -2862,7 +2862,9 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         if ((supportsHolidayImage || parentFragment instanceof org.telegram.ui.ChatActivity)
                 && NekoConfig.actionBarDecoration.Int() == 1 && !titleOverlayShown && !isSearchFieldVisible) {
             if (snowflakesEffect == null) snowflakesEffect = new SnowflakesEffect(0);
-            snowflakesEffect.onDraw(this, canvas, true);
+            boolean overVideo = parentFragment instanceof org.telegram.ui.ChatActivity chat
+                    && chat.getContentView() != null && chat.getContentView().hasVideoWallpaper();
+            snowflakesEffect.onDraw(this, canvas, true, overVideo);
         }
     }
 

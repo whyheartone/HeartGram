@@ -7774,6 +7774,7 @@ public class AlertsCreator {
                     postponeText = LocaleController.formatPluralString("MessageScheduledRepeatDeletePostponeDays", schedule_repeat_period / 86400);
                 }
                 new AlertDialog.Builder(activity, resourcesProvider)
+                    .useMessageMenuStyle()
                     .setTitle(getString(R.string.MessageScheduledRepeatDeleteTitle))
                     .setMessage(getString(R.string.MessageScheduledRepeatDeleteText))
                     .setNegativeButton(postponeText, (di, w) -> {
@@ -8366,6 +8367,7 @@ public class AlertsCreator {
             }
         });
         AlertDialog dialog = builder.create();
+        dialog.useMessageMenuStyle();
         fragment.showDialog(dialog);
         TextView positiveButton = (TextView) dialog.getButton(DialogInterface.BUTTON_POSITIVE);
         if (positiveButton != null) {

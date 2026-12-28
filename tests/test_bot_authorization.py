@@ -150,6 +150,34 @@ def test_callback_update_packet(tmp_path):
                 }
                 public void serializeToStream(OutputSerializedData out){out.writeInt32(0x59511722);out.writeInt64(id);}
             }
+            static class GeoPoint extends TLObject {
+                static GeoPoint TLdeserialize(InputSerializedData in,int k,boolean e) {
+                    if(k!=800) throw new AssertionError(k);
+                    return new GeoPoint();
+                }
+                public void serializeToStream(OutputSerializedData out){out.writeInt32(800);}
+            }
+            static class InlineQueryPeerType extends TLObject {
+                static InlineQueryPeerType TLdeserialize(InputSerializedData in,int k,boolean e) {
+                    if(k!=801) throw new AssertionError(k);
+                    return new InlineQueryPeerType();
+                }
+                public void serializeToStream(OutputSerializedData out){out.writeInt32(801);}
+            }
+            static class ChatParticipant extends TLObject {
+                static ChatParticipant TLdeserialize(InputSerializedData in,int k,boolean e) {
+                    if(k!=802) throw new AssertionError(k);
+                    return new ChatParticipant();
+                }
+                public void serializeToStream(OutputSerializedData out){out.writeInt32(802);}
+            }
+            static class ExportedChatInvite extends TLObject {
+                static ExportedChatInvite TLdeserialize(InputSerializedData in,int k,boolean e) {
+                    if(k!=803) throw new AssertionError(k);
+                    return new ExportedChatInvite();
+                }
+                public void serializeToStream(OutputSerializedData out){out.writeInt32(803);}
+            }
             static class Message extends TLObject {
                 int id;
                 static Message TLdeserialize(InputSerializedData in,int k,boolean e){
@@ -201,6 +229,33 @@ def test_callback_update_packet(tmp_path):
             public static void main(String[] args) {
                 checkDifference(false);
                 checkDifference(true);
+                for (int mask=0; mask<8; mask++) {
+                    SerializedData wire=new SerializedData();
+                    wire.writeInt32(0x496f379c);wire.writeInt32(mask&3);
+                    wire.writeInt64(11);wire.writeInt64(12);wire.writeString("query");
+                    if ((mask&1)!=0) wire.writeInt32(800);
+                    if ((mask&2)!=0) wire.writeInt32(801);
+                    wire.writeString("next");
+                    wire.writeInt32(0x12f12a07);wire.writeInt32(mask&1);
+                    wire.writeInt64(12);wire.writeString("query");
+                    if ((mask&1)!=0) wire.writeInt32(800);
+                    wire.writeString("result");
+                    wire.writeInt32(0x11dfa986);wire.writeInt32(0x59511722);wire.writeInt64(123);
+                    wire.writeInt32(120);wire.writeInt64(12);wire.writeString("about");wire.writeInt32(803);wire.writeInt32(44);
+                    wire.writeInt32(0xd087663a);wire.writeInt32(mask);wire.writeInt64(123);wire.writeInt32(121);
+                    wire.writeInt64(10);wire.writeInt64(12);
+                    if ((mask&1)!=0) wire.writeInt32(802);
+                    if ((mask&2)!=0) wire.writeInt32(802);
+                    if ((mask&4)!=0) wire.writeInt32(803);
+                    wire.writeInt32(45);
+                    SerializedData in=new SerializedData(wire.toByteArray());
+                    SerializedData out=new SerializedData();
+                    for(int n=0;n<4;n++){
+                        var event=TLRPC.Update.fromConstructor(in.readInt32(true));
+                        event.readParams(in,true);event.serializeToStream(out);
+                    }
+                    if(in.remaining()!=0 || !Arrays.equals(wire.toByteArray(),out.toByteArray())) throw new AssertionError();
+                }
                 for(int kind=0;kind<4;kind++) for(int opt=0;opt<4;opt++) {
                     int flags=kind==3 ? (opt&1)|((opt&2)<<1) : opt;
                     SerializedData w=new SerializedData();

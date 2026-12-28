@@ -118,7 +118,7 @@ def test_bot_reconnect_is_scoped_and_reuses_the_session(tmp_path):
 def test_parse_failure_completes_bot_sync_without_applying_partial_updates():
     source = (JAVA / "org/telegram/tgnet/ConnectionsManager.java").read_text(encoding="utf-8")
     catch = source.split("resp = normalizedObject.deserializeResponse", 1)[1].split("FileLog.fatal(e2)", 1)[0]
-    assert "getUserConfig().isBotAccount()" in catch
+    assert "isBotAccount()" not in catch  # Any session must release its sync lock.
     assert "TLRPC.TL_updates_getDifference" in catch and "TLRPC.TL_updates_getState" in catch
     assert "LOCAL_UPDATE_PARSE_FAILED" in catch
     assert "Utilities.stageQueue.postRunnable(() -> onComplete.run(null, failure))" in catch

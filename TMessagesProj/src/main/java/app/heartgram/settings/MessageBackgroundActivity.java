@@ -234,8 +234,10 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     }
 
     private void save() {
-        if (videoChanged()) {
-            if (video != null && preview.waitingForVideo()) {
+        if (videoChanged() && video == null) {
+            VideoWallpaper.clear(preview.getContext());
+        } else if (videoChanged()) {
+            if (preview.waitingForVideo()) {
                 Toast.makeText(preview.getContext(), getString(R.string.HGVideoLoading), Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -609,7 +611,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         playing = false;
         if (!uri.equals(video)) {
             WallpaperPoster.discardDraft(video);
-            videoEdit = WallpaperVideoEdit.DEFAULT;
+            videoEdit = uri.equals(VideoWallpaper.lastVideo()) ? WallpaperVideoEdit.readEdit() : WallpaperVideoEdit.DEFAULT;
             handle = 0;
             lastDrawerFrame = -1;
             if (filters != null) filters.setFrame(null);

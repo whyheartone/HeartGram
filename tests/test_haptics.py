@@ -527,6 +527,12 @@ class Fixture {
             assert cache.size()==12*Haptics.Kind.values().length;
         }
         assert m.checks==2;
+        assert TouchEffects.play(v,Haptics.Kind.EDGE,2,1);
+        assert m.last.atoms.equals(List.of(5));
+        assert TouchEffects.play(v,Haptics.Kind.EDGE,2,2);
+        assert m.last.atoms.equals(List.of(5,4)) && m.last.scales.get(0)>m.last.scales.get(1);
+        assert TouchEffects.play(v,Haptics.Kind.CONFIRM,2,2);
+        assert m.last.atoms.equals(List.of(4,5)) && m.last.scales.get(0)<m.last.scales.get(1);
         assert TouchEffects.play(v,Haptics.Kind.TOGGLE,2,2);
         assert m.last.atoms.equals(List.of(4,5));
         assert TouchEffects.play(v,Haptics.Kind.RELEASE,2,2);

@@ -53,6 +53,10 @@ public final class InlineValue extends ClickableSpan {
         return InlineResults.options(decimal, null, false, account);
     }
 
+    public static boolean enabled() {
+        return HeartGramOption.INLINE_HIGHLIGHTS.checked();
+    }
+
     public static boolean mark(Spannable text, int account) {
         boolean enabled = HeartGramOption.INLINE_HIGHLIGHTS.checked();
         if (!enabled && revision == 0) return false;

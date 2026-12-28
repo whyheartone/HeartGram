@@ -166,6 +166,10 @@ public class SnowflakesEffect {
     }
 
     public void onDraw(View parent, Canvas canvas, boolean explicitlyEnabled) {
+        onDraw(parent, canvas, explicitlyEnabled, false);
+    }
+
+    public void onDraw(View parent, Canvas canvas, boolean explicitlyEnabled, boolean overVideo) {
         boolean full = LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND);
         if (parent == null || canvas == null || (!full && !explicitlyEnabled)) {
             return;
@@ -196,8 +200,8 @@ public class SnowflakesEffect {
         }
 
         // An explicit choice still works with background effects disabled, with fewer particles.
-        int limit = full ? maxCount : maxCount / 4;
-        int createPerFrame = viewType == 0 ? 1 : (full ? 10 : 2);
+        int limit = full ? (overVideo ? maxCount / 2 : maxCount) : maxCount / 4;
+        int createPerFrame = viewType == 0 ? 1 : (full ? (overVideo ? 5 : 10) : 2);
         if (particles.size() < limit) {
             for (int i = 0; i < createPerFrame; i++) {
                 if (particles.size() < limit && Utilities.random.nextFloat() > 0.7f) {
@@ -245,10 +249,10 @@ public class SnowflakesEffect {
         }
 
         long newTime = System.currentTimeMillis();
-        long dt = Math.max(0, Math.min(full ? 17 : 40, newTime - lastAnimationTime));
+        long dt = Math.max(0, Math.min(full && !overVideo ? 17 : 50, newTime - lastAnimationTime));
         updateParticles(dt);
         lastAnimationTime = newTime;
-        if (full) parent.postInvalidateOnAnimation();
+        if (full && !overVideo) parent.postInvalidateOnAnimation();
         else parent.postInvalidateDelayed(33);
     }
 

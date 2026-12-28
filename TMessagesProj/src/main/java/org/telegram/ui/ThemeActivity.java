@@ -1386,7 +1386,16 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                         () -> presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL)));
                 menu.add(R.drawable.msg_video, getString(live ? R.string.HGVideoReplace : R.string.HGVideoChoose),
                         () -> MessageBackgroundActivity.pickVideo(this, PICK_WALLPAPER_VIDEO));
+                android.net.Uri last = VideoWallpaper.lastVideo();
+                if (!live && last != null) {
+                    menu.add(R.drawable.msg_retry, getString(R.string.HGVideoResume),
+                            () -> presentFragment(MessageBackgroundActivity.wallpaper(last)));
+                    menu.add(R.drawable.msg_delete, getString(R.string.HGVideoForget),
+                            () -> VideoWallpaper.forgetInactive(ApplicationLoader.applicationContext));
+                }
                 if (live) {
+                    menu.add(R.drawable.msg_reset, getString(R.string.HGVideoRemove),
+                            () -> VideoWallpaper.clear(ApplicationLoader.applicationContext));
                     menu.add(R.drawable.msg_settings, getString(R.string.HGVideoSettings),
                             () -> presentFragment(MessageBackgroundActivity.wallpaper()));
                 }

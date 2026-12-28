@@ -15027,7 +15027,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     processUpdatesQueue(a, 2);
                 }
                 getMessagesStorage().saveDiffParams(getMessagesStorage().getLastSeqValue(), getMessagesStorage().getLastPtsValue(), getMessagesStorage().getLastDateValue(), getMessagesStorage().getLastQtsValue());
-            } else if (error != null && error.code != 401 && !getUserConfig().isBotAccount()) {
+            } else if (error != null && error.code != 401 && error.code != -1000 && !getUserConfig().isBotAccount()) {
                 loadCurrentState();
             }
         });
@@ -16669,6 +16669,10 @@ public class MessagesController extends BaseController implements NotificationCe
             return ((TL_update.TL_updateNewEncryptedMessage) update).qts;
         } else if (update instanceof TL_update.TL_updateBotStopped stopped) {
             return stopped.qts;
+        } else if (update instanceof TL_update.TL_updateChatParticipant member) {
+            return member.qts;
+        } else if (update instanceof TL_update.TL_updateBotChatInviteRequester request) {
+            return request.qts;
         } else if (update instanceof TL_update.TL_updateMessagePollVote vote) {
             return vote.qts;
         } else if (update instanceof TL_update.TL_updateChannelParticipant participant) {

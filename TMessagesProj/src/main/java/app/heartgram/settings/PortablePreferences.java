@@ -58,7 +58,7 @@ public final class PortablePreferences {
             integer("bubble_in_text", 0, 3), integer("bubble_out_text", 0, 3),
             integer("wallpaper_dim", 0, 100), integer("wallpaper_tint", 0, 40),
             integer("wallpaper_fps", 0, 60), integer("wallpaper_stop_minutes", 0, 60),
-            integer("message_menu_style", 0, 3),
+            integer("message_menu_style", 0, 3), integer("message_menu_opacity", 0, 100),
             integer("emoji_grid", -1, 1), integer("gif_grid", -1, 1), integer("sticker_grid", -1, 1),
             integer("ws_mode", 0, 2), integer("font_choice", 0, Integer.MAX_VALUE), integer("font_fallback", 0, Integer.MAX_VALUE), integer("font_weight", 100, 900),
             integer("anim_style", 0, 11), integer("anim_speed", 0, 3), integer("glow_size", 0, 4),

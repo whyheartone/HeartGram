@@ -79,6 +79,10 @@ public record WallpaperVideoEdit(long startMs, long endMs, long posterMs, int ef
 
     public static synchronized WallpaperVideoEdit saved(Uri uri) {
         if (uri == null || !uri.equals(VideoWallpaper.saved())) return DEFAULT;
+        return readEdit();
+    }
+
+    static synchronized WallpaperVideoEdit readEdit() {
         String value = HeartGramPrefs.prefs().getString(KEY, null);
         if (value == null) return DEFAULT;
         if (Objects.equals(value, cachedKey)) return cached;

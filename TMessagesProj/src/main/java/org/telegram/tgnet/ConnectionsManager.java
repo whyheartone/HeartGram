@@ -516,8 +516,8 @@ public class ConnectionsManager extends BaseController {
                             resp = normalizedObject.deserializeResponse(buff, magic, true);
                         } catch (Exception e2) {
                             if ((normalizedObject instanceof TLRPC.TL_updates_getDifference || normalizedObject instanceof TLRPC.TL_updates_getState)
-                                    && getUserConfig().isBotAccount() && onComplete != null) {
-                                // A missing callback leaves this bot permanently marked as updating.
+                                    && onComplete != null) {
+                                // A missing callback leaves the account permanently marked as updating.
                                 TLRPC.TL_error failure = new TLRPC.TL_error();
                                 failure.code = -1000;
                                 failure.text = "LOCAL_UPDATE_PARSE_FAILED";
@@ -991,8 +991,22 @@ public class ConnectionsManager extends BaseController {
             }
         } catch (Exception e) {
             FileLog.e(e);
+            KeepAliveJob.finishJob();
+            if (e instanceof TLParseException) {
+                Utilities.stageQueue.postRunnable(() -> {
+                    ConnectionsManager manager = getInstance(currentAccount);
+                    long now = android.os.SystemClock.elapsedRealtime();
+                    if (manager.getUserConfig().isClientActivated() && now >= manager.nextParseRecovery) {
+                        // Only request missing events once per window. Never skip an unknown TL object.
+                        manager.nextParseRecovery = now + 60_000L;
+                        AccountInstance.getInstance(currentAccount).getMessagesController().getDifference();
+                    }
+                });
+            }
         }
     }
+
+    private long nextParseRecovery; // stageQueue
 
     public static void onUpdate(final int currentAccount) {
         Utilities.stageQueue.postRunnable(() -> AccountInstance.getInstance(currentAccount).getMessagesController().updateTimerProc());

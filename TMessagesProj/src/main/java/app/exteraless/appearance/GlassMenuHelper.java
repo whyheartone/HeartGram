@@ -37,7 +37,7 @@ public abstract class GlassMenuHelper {
         var options = new SettingsChoiceOptions(fragment, row, anchor, style);
         if (style == app.heartgram.settings.MessageMenuStyle.GLASS && blurAvailable(fragment.getCurrentAccount(), fragment.getResourceProvider())) {
             // Keep the detached fallback styled too; the inline chooser draws its own live glass.
-            options.setMenuGlassLook(scrimMenuBackground(fragment.getResourceProvider()));
+            options.setMenuGlassLook(defaultMenuBackground(fragment.getResourceProvider()));
         }
         // ItemOptions.setMinWidth also makes every row exactly that wide; let long localized labels measure.
         // The value remains drawn in its row. Do not replay it at the old width/position when it changes.
@@ -80,7 +80,10 @@ public abstract class GlassMenuHelper {
     }
 
     public static int panelColor(Theme.ResourcesProvider resources, boolean dark) {
-        return Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resources), dark ? .80f : .76f);
+        int base = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resources);
+        int opacity = app.heartgram.settings.MessageMenuStyle.opacity();
+        return opacity == 0 ? Theme.multAlpha(base, dark ? .80f : .76f)
+                : androidx.core.graphics.ColorUtils.setAlphaComponent(base, Math.round(255f * opacity / 100f));
     }
 
     private static BlurredBackgroundProviderBuilder scrimMenuGlass(Theme.ResourcesProvider resourcesProvider) {
@@ -92,6 +95,14 @@ public abstract class GlassMenuHelper {
             .setStrokeColorBottom(0x14FFFFFF, 0x14FFFFFF)
             .setStrokeColorFull(0, 0)
             .setStrokeWidth(AndroidUtilities.dpf2(.55f), AndroidUtilities.dpf2(.55f));
+    }
+
+    public static BlurredBackgroundProvider defaultMenuBackground(Theme.ResourcesProvider resourcesProvider) {
+        return scrimMenuGlass(resourcesProvider)
+            .setBackgroundColor((r, dark) -> Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, r), dark ? .80f : .76f))
+            .setShadowColor(0x26000000, 0)
+            .setShadowLayer(AndroidUtilities.dpf2(4.0f), 0.0f, 0.0f)
+            .build();
     }
 
     public static BlurredBackgroundProvider scrimMenuBackground(Theme.ResourcesProvider resourcesProvider) {

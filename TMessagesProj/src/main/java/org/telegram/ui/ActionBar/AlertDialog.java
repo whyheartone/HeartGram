@@ -248,6 +248,27 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
     private Rect backgroundPaddings;
 
     private float blurOpacity;
+    private app.heartgram.settings.MessageMenuStyle messageStyle;
+
+    public void useMessageMenuStyle() {
+        messageStyle = app.heartgram.settings.MessageMenuStyle.current();
+        if (messageStyle == app.heartgram.settings.MessageMenuStyle.STANDARD) return;
+        blurredBackground = messageStyle == app.heartgram.settings.MessageMenuStyle.GLASS
+                && (!LiteMode.isBlurSupported() || LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR))
+                && SharedConfig.getDevicePerformanceClass() != SharedConfig.PERFORMANCE_CLASS_LOW;
+        blurOpacity = app.heartgram.settings.MessageMenuStyle.tint(AndroidUtilities.computePerceivedBrightness(backgroundColor) < .721f);
+        if (!blurredBackground) {
+            android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
+            surface.setColor(backgroundColor);
+            surface.setCornerRadius(dp(28));
+            shadowDrawable = new android.graphics.drawable.InsetDrawable(surface, backgroundPaddings.left,
+                    backgroundPaddings.top, backgroundPaddings.right, backgroundPaddings.bottom);
+        }
+    }
+
+    private int dialogRadius() {
+        return dp(messageStyle == null || messageStyle == app.heartgram.settings.MessageMenuStyle.STANDARD ? 20 : 28);
+    }
     /** A blurred snapshot of the screen under the dialog, taken once when the dialog is built. */
     private GlassSourceBitmap blurSource;
     private BlurredBackgroundDrawable blurDrawable;
@@ -302,9 +323,10 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
     }
 
     /** Основная кнопка диалога: в стиле MD3 это тональная плашка цвета кнопки, иначе обычная прозрачная с рябью. */
-    private static android.graphics.drawable.Drawable hgPositiveBackground(int color) {
+    private android.graphics.drawable.Drawable hgPositiveBackground(int color) {
         android.graphics.drawable.Drawable ripple = Theme.getRoundRectSelectorDrawable(dp(20), color);
-        if (!app.heartgram.tiles.ChatTiles.menus()) {
+        if (messageStyle != null && messageStyle != app.heartgram.settings.MessageMenuStyle.STANDARD
+                ? !messageStyle.tiles() : !app.heartgram.tiles.ChatTiles.menus()) {
             return ripple;
         }
         android.graphics.drawable.GradientDrawable fill = new android.graphics.drawable.GradientDrawable();
@@ -695,7 +717,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                             (getHeight() + h) / 2f
                     );
                 } else {
-                    r = dp(20);
+                    r = dialogRadius();
                     AndroidUtilities.rectTmp.set(getPaddingLeft(), getPaddingTop(), getMeasuredWidth() - getPaddingRight(), getMeasuredHeight() - getPaddingBottom());
                 }
 
@@ -869,7 +891,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 containerView.setPadding(0, 0, 0, 0);
                 containerView.setBackground(shadowDrawable);
 
-                containerView.setOutlineProvider(ViewOutlineProviderImpl.boundsWithPaddingRoundRect(dp(8), dp(20)));
+                containerView.setOutlineProvider(ViewOutlineProviderImpl.boundsWithPaddingRoundRect(dp(8), dialogRadius()));
                 containerView.setClipToOutline(true);
 
                 drawBackground = false;
@@ -1543,6 +1565,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
 
     /** The dialog's background at {@link #blurOpacity} over the dim, in one color over the blurred snapshot. */
     private int getBlurTint() {
+        if (messageStyle == app.heartgram.settings.MessageMenuStyle.GLASS) {
+            return ColorUtils.setAlphaComponent(backgroundColor, Math.round(blurOpacity * 255));
+        }
         final int dimColor = ColorUtils.setAlphaComponent(0xFF000000, (int) (0xFF * dimAlpha));
         return ColorUtils.compositeColors(Theme.multAlpha(backgroundColor, blurOpacity), dimColor);
     }
@@ -1570,7 +1595,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 new BlurredBackgroundProviderBuilder(resourcesProvider)
                     .setBackgroundColor((r, isDark) -> getBlurTint())
                     .setShadowColor(0, 0)
-                    .setStrokeColorTop(0, 0)
+                    .setStrokeColorTop(messageStyle == app.heartgram.settings.MessageMenuStyle.GLASS ? 0x28ffffff : 0,
+                            messageStyle == app.heartgram.settings.MessageMenuStyle.GLASS ? 0x28ffffff : 0)
                     .setStrokeColorBottom(0, 0));
             containerView.invalidate();
         }, downscale);
@@ -2518,6 +2544,11 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
 
         public Builder overrideDismissListener(Utilities.Callback<Runnable> overridenDissmissListener) {
             alertDialog.overridenDissmissListener = overridenDissmissListener;
+            return this;
+        }
+
+        public Builder useMessageMenuStyle() {
+            alertDialog.useMessageMenuStyle();
             return this;
         }
 

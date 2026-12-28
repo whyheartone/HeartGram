@@ -3089,6 +3089,153 @@ public class TL_update {
         }
     }
 
+    public static class TL_updateBotInlineQuery extends TLRPC.Update {
+        public static final int constructor = 0x496f379c;
+
+        public int flags;
+        public long query_id;
+        public long user_id;
+        public String query;
+        public TLRPC.GeoPoint geo;
+        public TLRPC.InlineQueryPeerType peer_type;
+        public String offset;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            query_id = stream.readInt64(exception);
+            user_id = stream.readInt64(exception);
+            query = stream.readString(exception);
+            if (hasFlag(flags, FLAG_0)) geo = TLRPC.GeoPoint.TLdeserialize(stream, stream.readInt32(exception), exception);
+            if (hasFlag(flags, FLAG_1)) peer_type = TLRPC.InlineQueryPeerType.TLdeserialize(stream, stream.readInt32(exception), exception);
+            offset = stream.readString(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, geo != null);
+            flags = setFlag(flags, FLAG_1, peer_type != null);
+            stream.writeInt32(flags);
+            stream.writeInt64(query_id);
+            stream.writeInt64(user_id);
+            stream.writeString(query);
+            if (hasFlag(flags, FLAG_0)) geo.serializeToStream(stream);
+            if (hasFlag(flags, FLAG_1)) peer_type.serializeToStream(stream);
+            stream.writeString(offset);
+        }
+    }
+
+    public static class TL_updateBotInlineSend extends TLRPC.Update {
+        public static final int constructor = 0x12f12a07;
+
+        public int flags;
+        public long user_id;
+        public String query;
+        public TLRPC.GeoPoint geo;
+        public String id;
+        public TLRPC.TL_inputBotInlineMessageID msg_id;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            user_id = stream.readInt64(exception);
+            query = stream.readString(exception);
+            if (hasFlag(flags, FLAG_0)) geo = TLRPC.GeoPoint.TLdeserialize(stream, stream.readInt32(exception), exception);
+            id = stream.readString(exception);
+            if (hasFlag(flags, FLAG_1)) msg_id = TLRPC.TL_inputBotInlineMessageID.TLdeserialize(stream, stream.readInt32(exception), exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, geo != null);
+            flags = setFlag(flags, FLAG_1, msg_id != null);
+            stream.writeInt32(flags);
+            stream.writeInt64(user_id);
+            stream.writeString(query);
+            if (hasFlag(flags, FLAG_0)) geo.serializeToStream(stream);
+            stream.writeString(id);
+            if (hasFlag(flags, FLAG_1)) msg_id.serializeToStream(stream);
+        }
+    }
+
+    public static class TL_updateBotChatInviteRequester extends TLRPC.Update {
+        public static final int constructor = 0x11dfa986;
+
+        public TLRPC.Peer peer;
+        public int date;
+        public long user_id;
+        public String about;
+        public TLRPC.ExportedChatInvite invite;
+        public int qts;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            peer = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            date = stream.readInt32(exception);
+            user_id = stream.readInt64(exception);
+            about = stream.readString(exception);
+            invite = TLRPC.ExportedChatInvite.TLdeserialize(stream, stream.readInt32(exception), exception);
+            qts = stream.readInt32(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            peer.serializeToStream(stream);
+            stream.writeInt32(date);
+            stream.writeInt64(user_id);
+            stream.writeString(about);
+            invite.serializeToStream(stream);
+            stream.writeInt32(qts);
+        }
+    }
+
+    public static class TL_updateChatParticipant extends TLRPC.Update {
+        public static final int constructor = 0xd087663a;
+
+        public int flags;
+        public long chat_id;
+        public int date;
+        public long actor_id;
+        public long user_id;
+        public TLRPC.ChatParticipant prev_participant;
+        public TLRPC.ChatParticipant new_participant;
+        public TLRPC.ExportedChatInvite invite;
+        public int qts;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            chat_id = stream.readInt64(exception);
+            date = stream.readInt32(exception);
+            actor_id = stream.readInt64(exception);
+            user_id = stream.readInt64(exception);
+            if (hasFlag(flags, FLAG_0)) prev_participant = TLRPC.ChatParticipant.TLdeserialize(stream, stream.readInt32(exception), exception);
+            if (hasFlag(flags, FLAG_1)) new_participant = TLRPC.ChatParticipant.TLdeserialize(stream, stream.readInt32(exception), exception);
+            if (hasFlag(flags, FLAG_2)) invite = TLRPC.ExportedChatInvite.TLdeserialize(stream, stream.readInt32(exception), exception);
+            qts = stream.readInt32(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, prev_participant != null);
+            flags = setFlag(flags, FLAG_1, new_participant != null);
+            flags = setFlag(flags, FLAG_2, invite != null);
+            stream.writeInt32(flags);
+            stream.writeInt64(chat_id);
+            stream.writeInt32(date);
+            stream.writeInt64(actor_id);
+            stream.writeInt64(user_id);
+            if (hasFlag(flags, FLAG_0)) prev_participant.serializeToStream(stream);
+            if (hasFlag(flags, FLAG_1)) new_participant.serializeToStream(stream);
+            if (hasFlag(flags, FLAG_2)) invite.serializeToStream(stream);
+            stream.writeInt32(qts);
+        }
+    }
+
     public static class TL_updateBotCallbackQuery extends TLRPC.Update {
         public static final int constructor = 0xb9cfc48d;
 

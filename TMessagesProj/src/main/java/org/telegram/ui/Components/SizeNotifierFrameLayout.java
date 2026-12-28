@@ -651,6 +651,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
 
     public void onResume() {
         paused = false;
+        if (backgroundView != null) backgroundView.invalidate();
         updateParallax();
     }
 
@@ -751,6 +752,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     }
 
     private void checkSnowflake(Canvas canvas) {
+        if (paused || !isShown() || getWindowVisibility() != VISIBLE) return;
         final int decoration = NaConfig.INSTANCE.getChatDecoration().Int();
         final boolean forced = decoration == 1;
         if (!forced && (decoration == 2 || !LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)
@@ -768,7 +770,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
         }
         int save = canvas.save();
         if (bottomClip != 0) canvas.clipRect(0, 0, backgroundView.getWidth(), backgroundView.getHeight() - bottomClip);
-        snowflakesEffect.onDraw(backgroundView, canvas, forced);
+        snowflakesEffect.onDraw(backgroundView, canvas, forced, hasVideoWallpaper());
         canvas.restoreToCount(save);
     }
 

@@ -189,6 +189,8 @@ def test_clip_updates_immediately_but_posts_one_settle_check(tmp_path):
         static class View {
             static int VISIBLE=0;
             int y,reads,writes,clip=-1;
+            boolean glass;
+            boolean hasFolderGlass(){return glass;}
             int getVisibility(){return VISIBLE;} float getAlpha(){return 1;}
             int getHeight(){return 60;} int getWidth(){return 100;}
             void getLocationOnScreen(int[] xy){reads++;xy[1]=y;}
@@ -210,6 +212,9 @@ def test_clip_updates_immediately_but_posts_one_settle_check(tmp_path):
             if(AndroidUtilities.at!=119*3+450)throw new AssertionError("lost last frame");
             a.y=60;AndroidUtilities.fire();
             if(a.clip!=0||AndroidUtilities.next!=null)throw new AssertionError();
+            filterTabsView.glass=true;hgClipListsUnderTabs();
+            if(a.clip!=-1 || b.clip!=-1)throw new AssertionError("glass samples an empty strip");
+            filterTabsView.glass=false;
             HeartGramPrefs.style=0;hgClipListsUnderTabs();
             if(a.clip!=-1 || b.clip!=-1)throw new AssertionError("stale clip");
         }

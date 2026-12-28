@@ -374,6 +374,15 @@ def test_local_video_grants_preserve_existing_access_and_last_good_choice(tmp_pa
                 if (!"3000".equals(HeartGramPrefs.data.get("clip"))) throw new AssertionError("failed edit changed clip");
                 if (!r.grants.equals(Set.of(existing,next)) || !next.equals(WallpaperPoster.current)) throw new AssertionError();
                 clear(c);
+                if (saved()!=null || !next.equals(lastVideo()) || WallpaperPoster.current!=null
+                        || !r.grants.contains(next) || !"3000".equals(HeartGramPrefs.data.get("clip")))
+                    throw new AssertionError("switching to static discarded the last video");
+                if (!save(c,lastVideo(),new WallpaperVideoEdit(3000)) || !next.equals(saved())) throw new AssertionError();
+                forgetInactive(c);
+                if (!next.equals(saved())) throw new AssertionError("active grant removed");
+                clear(c);
+                forgetInactive(c);
+                if (lastVideo()!=null) throw new AssertionError("forgotten video retained");
                 if (!"0".equals(HeartGramPrefs.data.get("clip"))) throw new AssertionError("clip not cleared");
                 if (saved()!=null || WallpaperPoster.current!=null || !r.grants.equals(Set.of(existing))) throw new AssertionError();
             }

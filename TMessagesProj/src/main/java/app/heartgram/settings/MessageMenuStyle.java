@@ -59,6 +59,19 @@ public enum MessageMenuStyle {
         HeartGramPrefs.prefs().edit().putInt("message_menu_style", id).apply();
     }
 
+    public static int opacity() {
+        return Math.max(0, Math.min(100, HeartGramPrefs.prefs().getInt("message_menu_opacity", 0)));
+    }
+
+    static void setOpacity(int value) {
+        HeartGramPrefs.prefs().edit().putInt("message_menu_opacity", value).apply();
+    }
+
+    public static float tint(boolean dark) {
+        int value = opacity();
+        return value == 0 ? (dark ? .80f : .76f) : value / 100f;
+    }
+
     public static boolean elevated() {
         return HeartGramPrefs.prefs().getBoolean("message_menu_elevated", false);
     }

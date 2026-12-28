@@ -46,7 +46,13 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
     private static Uri failedUri;
     private static long retryAt;
 
+    private static final String PAUSED = "wallpaper_video_paused";
+
     public static Uri saved() {
+        return HeartGramPrefs.prefs().getBoolean(PAUSED, false) ? null : lastVideo();
+    }
+
+    public static Uri lastVideo() {
         String stored = HeartGramPrefs.prefs().getString(KEY, null);
         if (stored == null) return cachedUri = null;
         Uri uri = cachedUri;
@@ -56,7 +62,14 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
     }
 
     public static void clear(Context context) {
-        save(context, null);
+        // The static wallpaper is still owned by Theme. Retain one local document and its edit.
+        if (saved() == null) return;
+        HeartGramPrefs.prefs().edit().putBoolean(PAUSED, true).apply();
+        WallpaperPoster.selected(null);
+    }
+
+    public static void forgetInactive(Context context) {
+        if (saved() == null) save(context, null);
     }
 
     static boolean save(Context context, Uri next) {
@@ -64,7 +77,7 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
     }
 
     static boolean save(Context context, Uri next, WallpaperVideoEdit edit) {
-        Uri old = saved();
+        Uri old = lastVideo();
         boolean same = Objects.equals(old, next);
         ContentResolver resolver = context.getContentResolver();
         boolean own = false;
@@ -90,7 +103,7 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
         boolean release = !same && owned;
         if (same && owned) own = true;
         failedUri = null;
-        WallpaperVideoEdit.store(prefs.edit().putString(KEY, next == null ? null : next.toString())
+        WallpaperVideoEdit.store(prefs.edit().putBoolean(PAUSED, false).putString(KEY, next == null ? null : next.toString())
                 .putBoolean(OWNED, own), next, next == null ? WallpaperVideoEdit.DEFAULT : edit).apply();
         WallpaperPoster.selected(next);
         if (release) {

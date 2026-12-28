@@ -2062,7 +2062,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         var menu = ItemOptions.makeStyledOptions(this, moreButtonView, false, false)
                 .setGravity(Gravity.RIGHT).setDrawScrim(false);
         if (app.exteraless.appearance.GlassMenuHelper.blurAvailable(currentAccount, getResourceProvider())) {
-            menu.setMenuGlassLook(app.exteraless.appearance.GlassMenuHelper.scrimMenuBackground(getResourceProvider()));
+            menu.setMenuGlassLook(app.exteraless.appearance.GlassMenuHelper.defaultMenuBackground(getResourceProvider()));
         }
         int keyboard = keyboardView.isShown() ? keyboardView.getHeight() : sizeNotifierFrameLayout.measureKeyboardHeight();
         int room = sizeNotifierFrameLayout.getHeight() - keyboard - moreButtonView.getBottom() - AndroidUtilities.dp(16);

@@ -2153,7 +2153,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                                             }
                                             if (!NekoConfig.showSpoilersDirectly.Bool())
                                                 MediaDataController.addTextStyleRuns(message.messageOwner.entities, message.caption, msgBuilder, TextStyleSpan.FLAG_STYLE_SPOILER | TextStyleSpan.FLAG_STYLE_STRIKE);
-                                            MediaDataController.addAnimatedEmojiSpans(message.messageOwner.entities, msgBuilder, currentMessagePaint == null ? null : currentMessagePaint.getFontMetricsInt());
+                                            applyCaptionEmoji(message, msgBuilder);
                                         }
                                         messageString = new SpannableStringBuilder(emoji).append(msgBuilder);
                                     }
@@ -6080,6 +6080,28 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         setContentDescription(sb);
     }
 
+    private void applyCaptionEmoji(MessageObject item, SpannableString target) {
+        Paint.FontMetricsInt metrics = currentMessagePaint == null
+                ? Theme.dialogs_messagePaint[paintIndex].getFontMetricsInt() : currentMessagePaint.getFontMetricsInt();
+        // Translated and formatted captions already carry the correct offsets. The wire entities
+        // refer to the unmodified message and may describe different text.
+        if (item.caption instanceof Spanned spans && target.length() <= spans.length()) {
+            AnimatedEmojiSpan[] icons = spans.getSpans(0, target.length(), AnimatedEmojiSpan.class);
+            if (icons.length > 0 && TextUtils.equals(target, target.length() == spans.length()
+                    ? spans : spans.subSequence(0, target.length()))) {
+                for (var old : target.getSpans(0, target.length(), AnimatedEmojiSpan.class)) target.removeSpan(old);
+                for (var icon : icons) {
+                    int start = spans.getSpanStart(icon), end = spans.getSpanEnd(icon);
+                    if (start >= 0 && start < end && end <= target.length()) {
+                        target.setSpan(AnimatedEmojiSpan.cloneSpan(icon, metrics), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    }
+                }
+                return;
+            }
+        }
+        MediaDataController.addAnimatedEmojiSpans(item.messageOwner.entities, target, metrics);
+    }
+
     private MessageObject getCaptionMessage() {
         if (groupMessages == null) {
             if (message != null && message.caption != null) {
@@ -6092,11 +6114,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         int hasCaption = 0;
         for (int i = 0; i < groupMessages.size(); ++i) {
             MessageObject msg = groupMessages.get(i);
-            if (msg != null && msg.caption != null) {
+            if (msg != null && !TextUtils.isEmpty(msg.caption)) {
                 captionMessage = msg;
-                if (!TextUtils.isEmpty(msg.caption)) {
-                    hasCaption++;
-                }
+                hasCaption++;
             }
         }
         if (hasCaption > 1) {
@@ -6424,7 +6444,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 if (!NekoConfig.showSpoilersDirectly.Bool())
                     MediaDataController.addTextStyleRuns(message.messageOwner.entities, mess, msgBuilder, TextStyleSpan.FLAG_STYLE_SPOILER | TextStyleSpan.FLAG_STYLE_STRIKE);
                 if (message != null && message.messageOwner != null) {
-                    MediaDataController.addAnimatedEmojiSpans(message.messageOwner.entities, msgBuilder, currentMessagePaint == null ? null : currentMessagePaint.getFontMetricsInt());
+                    applyCaptionEmoji(message, msgBuilder);
                 }
                 CharSequence charSequence = new SpannableStringBuilder(emoji).append(AndroidUtilities.replaceNewLines(msgBuilder));
                 if (applyThumbs) {

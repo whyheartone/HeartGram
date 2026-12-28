@@ -69,7 +69,7 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
             new Action("menuDetails", R.string.OEChatsMenuDetails, R.drawable.msg_info, NekoConfig.showMessageDetails)
     };
 
-    private int preview, appearance, style, elevated, grouped, roundBar, items, start, all;
+    private int preview, appearance, style, opacity, elevated, grouped, roundBar, items, start, all;
 
     public static String title() {
         return tr("Меню сообщения", "Message Menu");
@@ -103,6 +103,12 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
     @Override public int getSearchGuid() { return 29400; }
     @Override public int getSearchIcon() { return R.drawable.msg_list; }
 
+    private static final int[] OPACITY = {0, 55, 65, 75, 85, 95, 100};
+
+    private static String[] opacityLabels() {
+        return new String[]{tr("Авто", "Auto"), "55%", "65%", "75%", "85%", "95%", "100%"};
+    }
+
     @Override
     protected void updateRows() {
         super.updateRows();
@@ -110,6 +116,7 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
         preview = addRow();
         appearance = addRow();
         style = addRow("messageMenuStyle", "glassMessageMenu", "messageMenu");
+        opacity = MessageMenuStyle.current() == MessageMenuStyle.GLASS ? addRow() : -1;
         elevated = addRow("elevatedMessageMenu");
         grouped = addRow("groupedMessageMenu");
         roundBar = MessageMenuStyle.current().tiles() && NaConfig.INSTANCE.getGroupedMessageMenu().Bool()
@@ -132,6 +139,18 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
 
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
+        if (position == opacity) {
+            var choices = opacityLabels();
+            int selected = 0;
+            for (int i = 0; i < OPACITY.length; i++) if (OPACITY[i] == MessageMenuStyle.opacity()) selected = i;
+            app.exteraless.appearance.GlassMenuHelper.showChoices(this, view, getBaseSimpleGlass().menuFactory,
+                    choices, selected, index -> {
+                MessageMenuStyle.setOpacity(OPACITY[index]);
+                listAdapter.notifyItemChanged(opacity, PARTIAL);
+                listAdapter.notifyItemChanged(preview, PARTIAL);
+            });
+            return;
+        }
         if (position == style) {
             MessageMenuStyle[] styles = MessageMenuStyle.values();
             CharSequence[] labels = new CharSequence[styles.length];
@@ -140,9 +159,9 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
                     labels, MessageMenuStyle.current().ordinal(), index -> {
                 MessageMenuStyle option = styles[index];
                 option.select();
-                updateGroupRows(grouped);
-                listAdapter.notifyItemChanged(style, PARTIAL);
-                listAdapter.notifyItemChanged(preview, PARTIAL);
+                // Opacity and the Material action bar occupy different positions even when counts match.
+                updateRows();
+                listAdapter.notifyDataSetChanged();
                 if (option == MessageMenuStyle.GLASS) offerBlur();
             });
             return;
@@ -182,7 +201,7 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
             public int getItemViewType(int position) {
                 if (position == preview) return TYPE_PREVIEW;
                 if (position == appearance || position == items) return TYPE_HEADER;
-                if (position == style || position == all) return TYPE_SETTINGS;
+                if (position == style || position == opacity || position == all) return TYPE_SETTINGS;
                 return TYPE_CHECK;
             }
 
@@ -204,6 +223,10 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
                     ((MessageMenuPreview) view).refresh(currentAccount);
                 } else if (position == appearance || position == items) {
                     ((HeaderCell) view).setText(position == appearance ? tr("Внешний вид", "Appearance") : tr("Пункты меню", "Menu items"));
+                } else if (position == opacity) {
+                    int value = MessageMenuStyle.opacity();
+                    ((TextSettingsCell) view).setTextAndValue(tr("Непрозрачность стекла", "Glass opacity"),
+                            value == 0 ? opacityLabels()[0] : value + "%", false, true, true);
                 } else if (position == style) {
                     ((TextSettingsCell) view).setTextAndValue(rowTitle("messageMenuStyle"), MessageMenuStyle.current().shortLabel(), false, true, true);
                 } else if (position == elevated) {

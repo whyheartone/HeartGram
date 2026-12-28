@@ -1124,7 +1124,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         Blur3Utils.checkBitmapSourceMatrixScale(source, container);
         final SimpleActionBarMenuOverlay overlay = new SimpleActionBarMenuOverlay(getContext());
         final SimpleButtonMenuHost host = new SimpleButtonMenuHost(overlay, new BlurredBackgroundDrawableViewFactory(source),
-                GlassMenuHelper.scrimMenuBackground(getThemedResourcesProvider()), getThemedResourcesProvider());
+                GlassMenuHelper.defaultMenuBackground(getThemedResourcesProvider()), getThemedResourcesProvider());
         host.setButton(anchor);
         options.setupSelectors();
         playerMenu = overlay;

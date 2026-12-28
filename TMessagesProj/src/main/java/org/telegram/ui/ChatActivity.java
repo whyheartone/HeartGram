@@ -12394,7 +12394,12 @@ public class ChatActivity extends BaseFragment implements
                     return;
                 }
 
-                var filterPopup = ItemOptions.makeOptions(contentView, themeDelegate, searchFilterButton);
+                MessageMenuStyle filterStyle = MessageMenuStyle.current();
+                var filterPopup = ItemOptions.makeStyledOptions(contentView, themeDelegate, searchFilterButton,
+                        false, false, true, filterStyle.tiles(), filterStyle == MessageMenuStyle.SEPARATE);
+                if (filterStyle == MessageMenuStyle.GLASS) {
+                    filterPopup.setMenuGlassLook(GlassMenuHelper.scrimMenuBackground(themeDelegate)).setMenuGlassRadius(dp(24));
+                }
                 filterPopup.setDimAlpha(0);
                 for (var filter : searchFilters) {
                     filterPopup.add(0, filter.first, () -> {

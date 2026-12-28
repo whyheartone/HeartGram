@@ -114,6 +114,14 @@ final class TouchEffects {
         int duration = (profile == Haptics.SOFT ? 3 : profile == Haptics.DISTINCT ? 6 : 4)
                 + level * (profile == Haptics.DISTINCT ? 4 : 2);
         if (tick) duration = Math.max(2, duration / 2);
+        if (profile == Haptics.EXPRESSIVE && level > 0) {
+            duration += switch (kind) {
+                case TOUCH -> -1;
+                case HOLD, EDGE -> 3;
+                case REJECT -> 5;
+                default -> 0;
+            };
+        }
         int peak = level == 0 ? 32 : level == 1 ? 76 : level == 2 ? 152 : 240;
         if (profile == Haptics.SOFT || tick) peak /= 2;
         if (!amplitude) peak = VibrationEffect.DEFAULT_AMPLITUDE;
@@ -142,7 +150,14 @@ final class TouchEffects {
             return builder.addPrimitive(tick, scale).compose();
         }
         if (profile == Haptics.SOFT) {
-            return builder.addPrimitive(tick, (kind == Haptics.Kind.TICK ? .15f : .42f) * strength).compose();
+            float scale = switch (kind) {
+                case TICK -> .15f;
+                case RELEASE, TOUCH -> .28f;
+                case STEP, TOGGLE -> .42f;
+                case EDGE, HOLD, REJECT -> .62f;
+                case CONFIRM -> .50f;
+            };
+            return builder.addPrimitive(tick, scale * strength).compose();
         }
         if (profile == Haptics.DISTINCT) {
             return (kind == Haptics.Kind.TICK ? builder.addPrimitive(tick, strength * .60f)
@@ -152,7 +167,12 @@ final class TouchEffects {
             case TICK -> builder.addPrimitive(tick, strength * .24f);
             case TOUCH -> builder.addPrimitive(tick, strength * .55f);
             case STEP -> builder.addPrimitive(supports(Haptics.DEEP_TICK) ? LOW : tick, strength * .83f);
-            case EDGE -> builder.addPrimitive(click, strength * .62f);
+            case EDGE -> {
+                // Short stop and a much lighter rebound, without a long buzz during scrolling.
+                int stop = supports(Haptics.THUD) ? THUD : click;
+                builder.addPrimitive(stop, strength * .86f);
+                if (power >= 2) builder.addPrimitive(tick, strength * .21f, 13);
+            }
             case HOLD -> {
                 if (supports(Haptics.THUD)) builder.addPrimitive(THUD, strength * .82f);
                 else builder.addPrimitive(click, strength).addPrimitive(tick, strength * .42f, 19);
@@ -165,8 +185,12 @@ final class TouchEffects {
                 if (supports(Haptics.FALL)) builder.addPrimitive(FALL, strength * .46f);
                 else builder.addPrimitive(click, strength * .44f).addPrimitive(tick, strength * .26f, 9);
             }
-            case CONFIRM -> builder.addPrimitive(tick, strength * .5f).addPrimitive(click, strength * .88f, 16);
-            case REJECT -> builder.addPrimitive(click, strength * .9f).addPrimitive(click, strength * .65f, 42);
+            case CONFIRM -> {
+                // A rising accent for send/reaction, distinct from the falling edge and toggle.
+                int lead = supports(Haptics.DEEP_TICK) ? LOW : tick;
+                builder.addPrimitive(lead, strength * .38f).addPrimitive(click, strength, 18);
+            }
+            case REJECT -> builder.addPrimitive(click, strength * .9f).addPrimitive(click, strength * .65f, 54);
         }
         return builder.compose();
     }
