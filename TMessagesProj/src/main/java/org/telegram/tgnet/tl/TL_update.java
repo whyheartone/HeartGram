@@ -3063,6 +3063,125 @@ public class TL_update {
         }
     }
 
+    public static class TL_updateBotCallbackQuery extends TLRPC.Update {
+        public static final int constructor = 0xb9cfc48d;
+
+        public int flags;
+        public long query_id;
+        public long user_id;
+        public TLRPC.Peer peer;
+        public int msg_id;
+        public long chat_instance;
+        public byte[] data;
+        public String game_short_name;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            query_id = stream.readInt64(exception);
+            user_id = stream.readInt64(exception);
+            peer = TLRPC.Peer.TLdeserialize(stream, stream.readInt32(exception), exception);
+            msg_id = stream.readInt32(exception);
+            chat_instance = stream.readInt64(exception);
+            if (hasFlag(flags, FLAG_0)) data = stream.readByteArray(exception);
+            if (hasFlag(flags, FLAG_1)) game_short_name = stream.readString(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, data != null);
+            flags = setFlag(flags, FLAG_1, game_short_name != null);
+            stream.writeInt32(flags);
+            stream.writeInt64(query_id);
+            stream.writeInt64(user_id);
+            peer.serializeToStream(stream);
+            stream.writeInt32(msg_id);
+            stream.writeInt64(chat_instance);
+            if (hasFlag(flags, FLAG_0)) stream.writeByteArray(data);
+            if (hasFlag(flags, FLAG_1)) stream.writeString(game_short_name);
+        }
+    }
+
+    public static class TL_updateInlineBotCallbackQuery extends TLRPC.Update {
+        public static final int constructor = 0x691e9052;
+
+        public int flags;
+        public long query_id;
+        public long user_id;
+        public TLRPC.TL_inputBotInlineMessageID msg_id;
+        public long chat_instance;
+        public byte[] data;
+        public String game_short_name;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            query_id = stream.readInt64(exception);
+            user_id = stream.readInt64(exception);
+            msg_id = TLRPC.TL_inputBotInlineMessageID.TLdeserialize(stream, stream.readInt32(exception), exception);
+            chat_instance = stream.readInt64(exception);
+            if (hasFlag(flags, FLAG_0)) data = stream.readByteArray(exception);
+            if (hasFlag(flags, FLAG_1)) game_short_name = stream.readString(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, data != null);
+            flags = setFlag(flags, FLAG_1, game_short_name != null);
+            stream.writeInt32(flags);
+            stream.writeInt64(query_id);
+            stream.writeInt64(user_id);
+            msg_id.serializeToStream(stream);
+            stream.writeInt64(chat_instance);
+            if (hasFlag(flags, FLAG_0)) stream.writeByteArray(data);
+            if (hasFlag(flags, FLAG_1)) stream.writeString(game_short_name);
+        }
+    }
+
+    public static class TL_updateBusinessBotCallbackQuery extends TLRPC.Update {
+        public static final int constructor = 0x1ea2fda7;
+
+        public int flags;
+        public long query_id;
+        public long user_id;
+        public String connection_id;
+        public TLRPC.Message message;
+        public TLRPC.Message reply_to_message;
+        public long chat_instance;
+        public byte[] data;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            flags = stream.readInt32(exception);
+            query_id = stream.readInt64(exception);
+            user_id = stream.readInt64(exception);
+            connection_id = stream.readString(exception);
+            message = TLRPC.Message.TLdeserialize(stream, stream.readInt32(exception), exception);
+            if (hasFlag(flags, FLAG_2)) {
+                reply_to_message = TLRPC.Message.TLdeserialize(stream, stream.readInt32(exception), exception);
+            }
+            chat_instance = stream.readInt64(exception);
+            if (hasFlag(flags, FLAG_0)) data = stream.readByteArray(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            flags = setFlag(flags, FLAG_0, data != null);
+            flags = setFlag(flags, FLAG_2, reply_to_message != null);
+            stream.writeInt32(flags);
+            stream.writeInt64(query_id);
+            stream.writeInt64(user_id);
+            stream.writeString(connection_id);
+            message.serializeToStream(stream);
+            if (hasFlag(flags, FLAG_2)) reply_to_message.serializeToStream(stream);
+            stream.writeInt64(chat_instance);
+            if (hasFlag(flags, FLAG_0)) stream.writeByteArray(data);
+        }
+    }
+
     public static class TL_updateEphemeralBotCallbackQuery extends TLRPC.Update {
         public static final int constructor = 0x7C1079D6;
 

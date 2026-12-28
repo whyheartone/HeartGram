@@ -32024,6 +32024,12 @@ public class TLRPC {
                     return new TL_update.TL_updateDeleteEphemeralMessages();
                 case TL_update.TL_updateEditEphemeralMessage.constructor:
                     return new TL_update.TL_updateEditEphemeralMessage();
+                case TL_update.TL_updateBotCallbackQuery.constructor:
+                    return new TL_update.TL_updateBotCallbackQuery();
+                case TL_update.TL_updateInlineBotCallbackQuery.constructor:
+                    return new TL_update.TL_updateInlineBotCallbackQuery();
+                case TL_update.TL_updateBusinessBotCallbackQuery.constructor:
+                    return new TL_update.TL_updateBusinessBotCallbackQuery();
                 case TL_update.TL_updateEphemeralBotCallbackQuery.constructor:
                     return new TL_update.TL_updateEphemeralBotCallbackQuery();
                 case TL_update.TL_updateBotWidgetQuery.constructor:
@@ -35255,7 +35261,12 @@ public class TLRPC {
         public long access_hash;
 
         public static TL_inputBotInlineMessageID TLdeserialize(InputSerializedData stream, int constructor, boolean exception) {
-            final TL_inputBotInlineMessageID result = TL_inputBotInlineMessageID.constructor != constructor ? null : new TL_inputBotInlineMessageID();
+            TL_inputBotInlineMessageID result = null;
+            if (constructor == TL_inputBotInlineMessageID.constructor) {
+                result = new TL_inputBotInlineMessageID();
+            } else if (constructor == TL_inputBotInlineMessageID64.constructor) {
+                result = new TL_inputBotInlineMessageID64();
+            }
             return TLdeserialize(TL_inputBotInlineMessageID.class, result, stream, constructor, exception);
         }
 
@@ -35269,6 +35280,29 @@ public class TLRPC {
             stream.writeInt32(constructor);
             stream.writeInt32(dc_id);
             stream.writeInt64(id);
+            stream.writeInt64(access_hash);
+        }
+    }
+
+    public static class TL_inputBotInlineMessageID64 extends TL_inputBotInlineMessageID {
+        public static final int constructor = 0xb6d915d7;
+
+        public long owner_id;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            dc_id = stream.readInt32(exception);
+            owner_id = stream.readInt64(exception);
+            id = stream.readInt32(exception);
+            access_hash = stream.readInt64(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeInt32(dc_id);
+            stream.writeInt64(owner_id);
+            stream.writeInt32((int) id);
             stream.writeInt64(access_hash);
         }
     }

@@ -181,7 +181,8 @@ public final class ChatScreenshotExportBridge {
     private static final class Api34 {
 
         static void register(Activity activity) {
-            if (callbacks.containsKey(activity)) {
+            if (callbacks.containsKey(activity) || activity.checkSelfPermission(android.Manifest.permission.DETECT_SCREEN_CAPTURE)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 return;
             }
             Activity.ScreenCaptureCallback callback = ChatScreenshotExportBridge::onScreenCaptured;
