@@ -219,6 +219,11 @@ public class ChatBackgroundDrawable extends Drawable {
     }
 
     @Override
+    public int getAlpha() {
+        return alpha;
+    }
+
+    @Override
     public void setAlpha(int alpha) {
         if (this.alpha != alpha) {
             this.alpha = alpha;

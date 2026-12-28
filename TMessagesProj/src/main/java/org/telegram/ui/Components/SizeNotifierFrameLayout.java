@@ -715,7 +715,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
         }
     }
 
-    protected int wallpaperOverlayColor() {
+    public int wallpaperOverlayColor() {
         return 0;
     }
 

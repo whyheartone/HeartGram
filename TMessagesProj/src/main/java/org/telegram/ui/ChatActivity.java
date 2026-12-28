@@ -7957,6 +7957,7 @@ public class ChatActivity extends BaseFragment implements
         chatActivityFadeView = new ChatActivityFadeView(context);
         chatActivityFadeView.setResourcesProvider(themeDelegate);
         chatActivityFadeView.setup(navbarContentDrawableFactory);
+        chatActivityFadeView.setLightStatusIcons(shouldHaveLightStatusBarIcons);
         chatActivityFadeView.setFadeHeightTop(dp(48));
         chatActivityFadeView.setFadeHeightBottom(dp(48));
         contentView.addView(chatActivityFadeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -20307,6 +20308,7 @@ public class ChatActivity extends BaseFragment implements
             navbarContentSourceWallpaper.setSource(source);
             invalidateGlassSources();
             if (chatActivityFadeView != null) {
+                chatActivityFadeView.setLightStatusIcons(shouldHaveLightStatusBarIcons);
                 chatActivityFadeView.setOverlayColor(isCompactMode() ? getThemedColor(Theme.key_chat_compact_backgroundGradient) : 0);
                 chatActivityFadeView.invalidate();
             }
@@ -21784,7 +21786,7 @@ public class ChatActivity extends BaseFragment implements
         private final app.heartgram.settings.WallpaperPhoto wallpaperPhoto = new app.heartgram.settings.WallpaperPhoto();
 
         @Override
-        protected int wallpaperOverlayColor() {
+        public int wallpaperOverlayColor() {
             if (isCompactMode()) return 0;
             var palette = app.heartgram.settings.ChatAppearance.get();
             if (palette.wallpaperDim() == 0 && palette.wallpaperTint() == 0) return 0;

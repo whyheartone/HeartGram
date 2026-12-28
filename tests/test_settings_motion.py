@@ -336,11 +336,11 @@ class Fixture {
         int alpha, zone, height, color;
         void setFadeTopAlpha(int a){alpha=a;}
         void setFadeZoneTop(int z){zone=z;}
-        boolean translucent;
-        void setFadeHeightTop(int h, boolean transparent){height=h;translucent=transparent;}
+        boolean classic;
+        void setClassicChatHeader(boolean enabled){classic=enabled;}
         void clearTopFadeColor(){color=0;}
         void setTopFadeColor(int c){color=c;}
-        void setFadeHeightTop(int h){height=h;translucent=true;}
+        void setFadeHeightTop(int h){height=h;}
     }
 """ + fade + """
     public static void main(String[] args) {
@@ -354,14 +354,14 @@ class Fixture {
                 md3=false;
                 bar.visibility=ActionBar.VISIBLE;
                 setupChatTopFade(f,bar,99,visible);
-                assert f.zone==visible && f.height==AndroidUtilities.dp(48) && f.alpha==255;
+                assert f.classic && f.zone==visible && f.height==AndroidUtilities.dp(48) && f.alpha==255;
                 md3=true;
                 setupChatTopFade(f,bar,99,visible);
                 assert f.zone==bar.height+AndroidUtilities.dp(42)+Math.round(.5f*(visible-bar.height));
-                assert f.color==99 && f.height==AndroidUtilities.dp(78) && f.translucent;
+                assert f.color==99 && f.height==AndroidUtilities.dp(78) && !f.classic;
                 md3=false;
                 setupChatTopFade(f,bar,99,visible);
-                assert f.color==0 && !f.translucent && f.height==AndroidUtilities.dp(48);
+                assert f.color==0 && f.classic && f.height==AndroidUtilities.dp(48);
                 assert f.zone==visible;
                 bar.visibility=8;
                 setupChatTopFade(f,bar,99,visible);
