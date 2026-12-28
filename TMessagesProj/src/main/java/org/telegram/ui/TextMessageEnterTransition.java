@@ -9,7 +9,6 @@ import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
@@ -21,10 +20,10 @@ import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
-import android.os.Build;
 import android.text.Layout;
 import android.text.Spannable;
 import android.text.SpannableString;
+import android.text.SpannableStringBuilder;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
@@ -65,6 +64,7 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
     Bitmap crossfadeTextBitmap;
 
     boolean hasReply;
+    private boolean sendButtonReleased;
     private ValueAnimator animator;
     boolean initBitmaps = false;
 
@@ -88,7 +88,6 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
     // [AI-ALWAYS] an Always-rewritten send: the field-wrapped and bubble-wrapped copies of the text never show together
     // (old copy out by 14 % of the flight, bubble copy in over 8..24 %, both faint in the short overlap) - no doubled text
     boolean aiHandoff;
-    boolean changeColor;
 
     StaticLayout layout;
     StaticLayout rtlLayout;
@@ -159,8 +158,10 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
 
         crossfade = false;
         aiHandoff = chatActivityEnterView.isAiSendRecent(); // [AI-ALWAYS]
-        int linesOffset = 0;
-        int layoutH = chatActivityEnterView.getEditField().getLayout().getHeight();
+        final var field = chatActivityEnterView.getEditField();
+        final Layout inputLayout = field.getLayout();
+        int firstLine = 0;
+        int layoutH = inputLayout.getHeight();
         TextPaint textPaint = Theme.chat_msgTextPaint;
         int emojiSize = dp(20);
         if (messageView.getMessageObject().getEmojiOnlyCount() != 0) {
@@ -205,33 +206,34 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
             int[] newStart = new int[1];
             CharSequence trimmedStr = AndroidUtilities.trim(editText, newStart);
             if (newStart[0] > 0) {
-                linesOffset = chatActivityEnterView.getEditField().getLayout().getLineTop(chatActivityEnterView.getEditField().getLayout().getLineForOffset(newStart[0]));
-                layoutH = chatActivityEnterView.getEditField().getLayout().getLineBottom(chatActivityEnterView.getEditField().getLayout().getLineForOffset(newStart[0] + trimmedStr.length())) - linesOffset;
+                firstLine = inputLayout.getLineForOffset(newStart[0]);
+                layoutH = inputLayout.getLineBottom(inputLayout.getLineForOffset(newStart[0] + trimmedStr.length()))
+                        - inputLayout.getLineTop(firstLine);
             }
-            text = AnimatedEmojiSpan.cloneSpans(text);
-            text = Emoji.replaceEmoji(editText, textPaint.getFontMetricsInt(), false);
+            // Freeze the source before the editor clears it. The builder drops temporary
+            // NoCopySpans (typing effects and editor watchers) but keeps user formatting.
+            text = AnimatedEmojiSpan.cloneSpans(new SpannableStringBuilder(trimmedStr));
+            text = Emoji.replaceEmoji(text, textPaint.getFontMetricsInt(), false);
         }
 
-        scaleFrom = chatActivityEnterView.getEditField().getTextSize() / textPaint.getTextSize();
-
-        int n = chatActivityEnterView.getEditField().getLayout().getLineCount();
-        int width = (int) (chatActivityEnterView.getEditField().getLayout().getWidth() / scaleFrom);
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            layout = StaticLayout.Builder.obtain(text, 0, text.length(), textPaint, width)
-                    .setBreakStrategy(StaticLayout.BREAK_STRATEGY_HIGH_QUALITY)
-                    .setHyphenationFrequency(StaticLayout.HYPHENATION_FREQUENCY_NONE)
-                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                    .build();
-        } else {
-            layout = new StaticLayout(text, textPaint, width, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
-        }
+        scaleFrom = field.getTextSize() / textPaint.getTextSize();
+        int n = inputLayout.getLineCount();
+        int width = (int) (inputLayout.getWidth() / scaleFrom);
+        textLayoutBlock = messageView.getMessageObject().textLayoutBlocks.get(0);
+        StaticLayout messageTextLayout = textLayoutBlock.textLayout;
+        // Match the destination's font metrics, including downloaded fonts with large padding.
+        final boolean trimPad = messageTextLayout.getTopPadding() == 0 && messageTextLayout.getBottomPadding() == 0;
+        final float spacing = messageTextLayout.getSpacingAdd();
+        TextPaint transitionPaint = new TextPaint();
+        transitionPaint.set(textPaint);
+        layout = MessageObject.makeStaticLayout(text, transitionPaint, width, 1f, spacing, trimPad);
         animatedEmojiStack = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_KEYBOARD, null, animatedEmojiStack, layout);
 
-        ViewPositionWatcher.computeCoordinatesInParent(chatActivityEnterView.getEditField(), chatActivity.contentView, tmpPointF);
+        ViewPositionWatcher.computeCoordinatesInParent(field, chatActivity.contentView, tmpPointF);
         float textViewY = tmpPointF.y;
-        fromStartX = tmpPointF.x;
-        fromStartY = textViewY + dp(10) - chatActivityEnterView.getEditField().getScrollY() + linesOffset;
+        fromStartX = tmpPointF.x + field.getTotalPaddingLeft() - field.getScrollX();
+        fromStartY = textViewY + field.getTotalPaddingTop() + field.getOffsetY() - field.getScrollY()
+                + inputLayout.getLineBaseline(firstLine) - layout.getLineBaseline(0) * scaleFrom;
         toXOffset = 0;
         float minX = Float.MAX_VALUE;
         for (int i = 0; i < layout.getLineCount(); i++) {
@@ -250,18 +252,11 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
         if (enterView.isTopViewVisible()) {
             drawableFromTop -= dp(12);
         }
-        drawableFromBottom = textViewY + chatActivityEnterView.getEditField().getMeasuredHeight();
-        textLayoutBlock = messageView.getMessageObject().textLayoutBlocks.get(0);
-        StaticLayout messageTextLayout = textLayoutBlock.textLayout;
+        drawableFromBottom = textViewY + field.getMeasuredHeight();
         int normalLinesCount = 0;
         int rtlLinesCount = 0;
 
-        if (Math.abs(ColorUtils.calculateLuminance(getThemedColor(Theme.key_chat_messageTextOut)) - ColorUtils.calculateLuminance(getThemedColor(Theme.key_chat_messagePanelText))) > 0.2f) {
-            crossfade = true;
-            changeColor = true;
-        }
-
-        fromColor = getThemedColor(Theme.key_chat_messagePanelText);
+        fromColor = field.getCurrentTextColor();
         toColor = getThemedColor(Theme.key_chat_messageTextOut);
 
         if (messageTextLayout.getLineCount() == layout.getLineCount()) {
@@ -297,22 +292,8 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
                 }
             }
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                layout = StaticLayout.Builder.obtain(normalText, 0, normalText.length(), textPaint, width)
-                        .setBreakStrategy(StaticLayout.BREAK_STRATEGY_HIGH_QUALITY)
-                        .setHyphenationFrequency(StaticLayout.HYPHENATION_FREQUENCY_NONE)
-                        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                        .build();
-
-                rtlLayout = StaticLayout.Builder.obtain(rtlText, 0, rtlText.length(), textPaint, width)
-                        .setBreakStrategy(StaticLayout.BREAK_STRATEGY_HIGH_QUALITY)
-                        .setHyphenationFrequency(StaticLayout.HYPHENATION_FREQUENCY_NONE)
-                        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                        .build();
-            } else {
-                layout = new StaticLayout(normalText, textPaint, width, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0, false);
-                rtlLayout = new StaticLayout(rtlText, textPaint, width, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0, false);
-            }
+            layout = MessageObject.makeStaticLayout(normalText, transitionPaint, width, 1f, spacing, trimPad);
+            rtlLayout = MessageObject.makeStaticLayout(rtlText, transitionPaint, width, 1f, spacing, trimPad);
         }
 
         toXOffsetRtl = layout.getWidth() - messageView.getMessageObject().textLayoutBlocks.get(0).textLayout.getWidth();
@@ -386,7 +367,9 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
         animator = ValueAnimator.ofFloat(0f, 1f);
         animator.addUpdateListener(valueAnimator -> {
             progress = (float) valueAnimator.getAnimatedValue();
-            chatActivityEnterView.getEditField().setAlpha(progress);
+            if (container.ownsEditor(this)) {
+                field.setAlpha(progress > 0f && field.length() > 0 ? 1f : progress);
+            }
             container.invalidate();
         });
 
@@ -394,18 +377,20 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
         animator.setInterpolator(new LinearInterpolator());
         animator.setDuration(ChatListItemAnimator.DEFAULT_DURATION);
 
-        container.addTransition(this);
+        container.addTextTransition(this);
         notificationsLocker.lock();
 
         animator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
                 notificationsLocker.unlock();
+                if (container.ownsEditor(TextMessageEnterTransition.this)) {
+                    if (!sendButtonReleased) chatActivityEnterView.setTextTransitionIsRunning(false);
+                    field.setAlpha(1f);
+                }
                 container.removeTransition(TextMessageEnterTransition.this);
                 messageView.setEnterTransitionInProgress(false);
                 messageView.getTransitionParams().lastDrawingBackgroundRect.set(messageView.getBackgroundDrawableLeft(), messageView.getBackgroundDrawableTop(), messageView.getBackgroundDrawableRight(), messageView.getBackgroundDrawableBottom());
-                chatActivityEnterView.setTextTransitionIsRunning(false);
-                chatActivityEnterView.getEditField().setAlpha(1f);
                 chatActivity.getReplyNameTextView().setAlpha(1f);
                 chatActivity.getReplyObjectTextView().setAlpha(1f);
                 AnimatedEmojiSpan.release(null, animatedEmojiStack);
@@ -790,22 +775,13 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
             }
             canvas.drawBitmap(textLayoutBitmap, 0, 0, bitmapPaint);
         } else {
-            if (crossfade && changeColor) {
-                int oldColor = layout.getPaint().getColor();
-                layout.getPaint().setColor(ColorUtils.blendARGB(fromColor, toColor, alphaProgress));
-                canvas.saveLayerAlpha(0,0,layout.getWidth(),layout.getHeight(),(int) (255 * outA),Canvas.ALL_SAVE_FLAG);
-                layout.draw(canvas);
-                AnimatedEmojiSpan.drawAnimatedEmojis(canvas, layout, animatedEmojiStack, 0, null, 0, 0, 0, outA);
-                layout.getPaint().setColor(oldColor);
-                canvas.restore();
-            } else if (crossfade) {
-                canvas.saveLayerAlpha(0,0,layout.getWidth(),layout.getHeight(),(int) (255 * outA),Canvas.ALL_SAVE_FLAG);
-                layout.draw(canvas);
-                AnimatedEmojiSpan.drawAnimatedEmojis(canvas, layout, animatedEmojiStack, 0, null, 0, 0, 0, outA);
-                canvas.restore();
-            } else {
+            // A color change alone needs one opaque glyph run. Crossfade only different layouts.
+            layout.getPaint().setColor(ColorUtils.blendARGB(fromColor, toColor, alphaProgress));
+            if (!crossfade || outA > 0f) {
+                if (crossfade) canvas.saveLayerAlpha(0, 0, layout.getWidth(), layout.getHeight(), (int) (255 * outA), Canvas.ALL_SAVE_FLAG);
                 layout.draw(canvas);
                 AnimatedEmojiSpan.drawAnimatedEmojis(canvas, layout, animatedEmojiStack, 0, null, 0, 0, 0, 1f);
+                if (crossfade) canvas.restore();
             }
         }
         canvas.restore();
@@ -820,25 +796,14 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
                 }
                 canvas.drawBitmap(textLayoutBitmapRtl, 0, 0, bitmapPaint);
             } else {
-                if (crossfade && changeColor) {
-                    int oldColor = rtlLayout.getPaint().getColor();
-                    int oldAlpha = Color.alpha(oldColor);
-                    rtlLayout.getPaint().setColor(ColorUtils.setAlphaComponent(ColorUtils.blendARGB(fromColor, toColor, alphaProgress), (int) (oldAlpha * outA)));
-                    rtlLayout.draw(canvas);
-                    rtlLayout.getPaint().setColor(oldColor);
-                } else if (crossfade) {
-                    int oldAlpha = rtlLayout.getPaint().getAlpha();
-                    rtlLayout.getPaint().setAlpha((int) (oldAlpha * outA));
-                    rtlLayout.draw(canvas);
-                    rtlLayout.getPaint().setAlpha(oldAlpha);
-                } else {
-                    rtlLayout.draw(canvas);
-                }
+                // Split RTL/LTR runs are created only when the line breaks match.
+                rtlLayout.getPaint().setColor(layout.getPaint().getColor());
+                rtlLayout.draw(canvas);
             }
             canvas.restore();
         }
 
-        if (crossfade) {
+        if (crossfade && inA > 0f) {
             canvas.save();
             canvas.translate(messageView.getLeft() + listView.getX() - container.getX() + (fromX - toX) * (1f - progressX), messageViewY + (fromY - toY) * (1f - progress));
             canvas.scale(scale, scale * scale2, messageView.getTextX(), messageView.getTextY());
@@ -859,8 +824,8 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
             canvas.restore();
         }
 
-        canvas.restore();
-
+        canvas.restore(); // bubble text
+        canvas.restore(); // list clip, even after the send button has faded
         if (clipBottomWithAlpha) {
             gradientMatrix.setTranslate(0, clipBottom);
             gradientShader.setLocalMatrix(gradientMatrix);
@@ -868,24 +833,25 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
             canvas.restore();
         }
 
-        float sendProgress = this.progress > 0.4f ? 1f : this.progress / 0.4f;
+        if (sendButtonReleased || !container.ownsEditor(this)) return;
+        float sendProgress = alphaProgress;
         if (sendProgress == 1f) {
+            sendButtonReleased = true;
             enterView.setTextTransitionIsRunning(false);
+            return;
         }
-        if (enterView.getSendButton().getVisibility() == View.VISIBLE && sendProgress < 1f) {
-            ViewPositionWatcher.computeCoordinatesInParent(enterView.getSendButton(), chatActivity.contentView, tmpPointF);
+        View sendButton = enterView.getSendButtonInternal();
+        if (sendButton.getVisibility() == View.VISIBLE) {
+            ViewPositionWatcher.computeCoordinatesInParent(sendButton, chatActivity.contentView, tmpPointF);
             canvas.save();
             canvas.translate(
                 tmpPointF.x - container.getX() /*+ dp(52) * sendProgress*/,
                 tmpPointF.y - container.getY());
 
-            View sendButton = enterView.getSendButton();
-
             canvas.saveLayerAlpha(0, 0, sendButton.getWidth(), sendButton.getHeight(), (int) ((1f - sendProgress) * 255));
             sendButton.draw(canvas);
             canvas.restore();
 
-            canvas.restore();
             canvas.restore();
         }
     }

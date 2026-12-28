@@ -32024,6 +32024,8 @@ public class TLRPC {
                     return new TL_update.TL_updateDeleteEphemeralMessages();
                 case TL_update.TL_updateEditEphemeralMessage.constructor:
                     return new TL_update.TL_updateEditEphemeralMessage();
+                case TL_update.TL_updateBotStopped.constructor:
+                    return new TL_update.TL_updateBotStopped();
                 case TL_update.TL_updateBotCallbackQuery.constructor:
                     return new TL_update.TL_updateBotCallbackQuery();
                 case TL_update.TL_updateInlineBotCallbackQuery.constructor:

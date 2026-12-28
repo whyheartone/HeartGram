@@ -27,6 +27,9 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 
+import java.util.Collections;
+import java.util.List;
+
 import app.heartgram.HeartGramLabels;
 
 /**
@@ -61,6 +64,11 @@ public final class HeartGramSupportSheet {
     }
 
     public static void show(final BaseFragment fragment, boolean startCool, long previewDocument, boolean canEdit, int badgeNumber) {
+        show(fragment, startCool, previewDocument, canEdit, badgeNumber, Collections.emptyList());
+    }
+
+    static void show(final BaseFragment fragment, boolean startCool, long previewDocument, boolean canEdit, int badgeNumber,
+                     List<String[]> badgeButtons) {
         Activity activity = fragment == null ? null : fragment.getParentActivity();
         if (activity == null) {
             return;
@@ -231,9 +239,11 @@ public final class HeartGramSupportSheet {
             }
         });
 
-        TextView close = text(context, tr("Поддержать", "Support"), 16, true, Theme.getColor(Theme.key_featuredStickers_buttonText), Gravity.CENTER);
-        close.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12), Theme.getColor(Theme.key_featuredStickers_addButton),
-                Theme.blendOver(Theme.getColor(Theme.key_featuredStickers_addButton), 0x33FFFFFF)));
+        int buttonHeight = dp(50);
+        TextView close = text(context, tr("Поддержать", "Support"), 16, true,
+                Theme.getColor(Theme.key_featuredStickers_buttonText, fragment.getResourceProvider()), Gravity.CENTER);
+        close.setBackground(Theme.createSimpleSelectorRoundRectDrawable((buttonHeight + 1) / 2, accentColor,
+                Theme.blendOver(accentColor, 0x33FFFFFF)));
         close.setOnClickListener(v -> {
             sheet.dismiss();
             // способы поддержки лежат в «Другом»: открываем этот экран (если мы уже на нём, просто закрываем окно)
@@ -241,9 +251,10 @@ public final class HeartGramSupportSheet {
                 fragment.presentFragment(new app.exteraless.settings.OpenExteraOtherActivity());
             }
         });
-        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(-1, dp(50));
+        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(-1, buttonHeight);
         closeLp.topMargin = dp(12);
         root.addView(close, closeLp);
+        HeartGramBadgeSheet.addButtons(root, sheet, badgeButtons);
 
         org.telegram.tgnet.TLRPC.User selfUser = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
         HeartGramBadges.Info selfInfo = HeartGramBadges.infoFor(selfUser);

@@ -12,7 +12,14 @@ import java.util.Objects;
 
 class Fixture {
     record Uri(int id) {}
-    record WallpaperVideoEdit(long startMs, long endMs, int effect) {
+    static class WallpaperPlayback { static WallpaperPlayback saved() { return new WallpaperPlayback(); } }
+    void configure(WallpaperPlayback limits) {}
+    void resetTimer() {}
+    int crops;
+    void crop() { crops++; }
+    record WallpaperVideoEdit(long startMs, long endMs, int effect, Integer crop) {
+        WallpaperVideoEdit(long startMs, long endMs, int effect) { this(startMs, endMs, effect, 100); }
+        int intensity() { return 100; }
         static final WallpaperVideoEdit DEFAULT = new WallpaperVideoEdit(0,0,0);
         static WallpaperVideoEdit current = DEFAULT;
         static WallpaperVideoEdit saved(Uri uri) { return current; }
@@ -61,6 +68,8 @@ class Fixture {
         assert view.playing.clip().start()==1250 && view.playing.clip().end()==8400;
         for(int i=0;i<60;i++) view.show(uri,true,new WallpaperVideoEdit(1250,8400,3));
         assert view.calls==3 && view.applied==3 && view.starts==2;
+        view.show(uri,true,new WallpaperVideoEdit(1250,8400,3,200));
+        assert view.crops==1 && view.calls==3 && view.starts==2;
         WallpaperVideoEdit.current = new WallpaperVideoEdit(1250,0,4);
         view.show(uri,true);
         assert view.starts==3 && !view.preview && view.applied==4;

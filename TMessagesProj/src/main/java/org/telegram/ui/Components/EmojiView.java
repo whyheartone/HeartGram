@@ -328,9 +328,10 @@ public class EmojiView extends FrameLayout implements
         }
     }
 
-    public void allowLocalPremiumEmojis(boolean allow) {
-        localPremiumEmojis = allow;
-        allowEmojisForNonPremium(allow);
+    void configureMessageEmojis(int account) {
+        localPremiumEmojis = app.exteraless.chats.LinkedCustomEmoji.canSend(account);
+        // Bot sessions can compose custom emoji inline even though bots have no Premium flag.
+        allowEmojisForNonPremium(localPremiumEmojis || UserConfig.getInstance(account).isBotAccount());
     }
 
     private void showLocalPremiumEmojiHint(TLRPC.Document document) {

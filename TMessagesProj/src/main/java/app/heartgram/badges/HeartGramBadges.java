@@ -444,6 +444,10 @@ public final class HeartGramBadges {
         if (badge == null || info == null || fragment == null || fragment.getParentActivity() == null) {
             return false;
         }
+        // Plain supporter badges open the same instructions on a warm or cold emoji cache.
+        if (HeartGramBadgeSheet.opensSupport(fragment, object, info)) {
+            return HeartGramBadgeSheet.show(fragment, object);
+        }
         TLRPC.Document document = AnimatedEmojiDrawable.findDocument(UserConfig.selectedAccount, badge.getDocumentId());
         if (document == null) {
             HeartGramBadgeSheet.show(fragment, object);

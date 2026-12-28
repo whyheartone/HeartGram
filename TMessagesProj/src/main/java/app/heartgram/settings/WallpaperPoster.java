@@ -47,6 +47,8 @@ public final class WallpaperPoster {
     private static final class Entry implements Runnable {
         final Uri uri;
         final WallpaperVideoEdit edit;
+        // UI-only framing can change without extracting a new bitmap.
+        WallpaperVideoEdit displayEdit;
         final WeakHashMap<View, Boolean> waiting = new WeakHashMap<>();
         volatile boolean ready;
         Bitmap raw;
@@ -56,7 +58,7 @@ public final class WallpaperPoster {
 
         Entry(Uri uri, WallpaperVideoEdit edit, Entry previous) {
             this.uri = uri;
-            this.edit = edit;
+            this.edit = displayEdit = edit;
             if (previous != null && uri.equals(previous.uri)) {
                 duration = previous.duration;
                 if (previous.edit.posterMs() == edit.posterMs()) {
@@ -246,6 +248,7 @@ public final class WallpaperPoster {
         if (saved != null && saved != next) saved.cancel();
         if (draft != null && draft != next) draft.cancel();
         saved = next;
+        if (next != null) next.displayEdit = edit;
         draft = null;
         if (next != null && !reuse) next.load();
         selectDrawer(uri, edit);
@@ -306,19 +309,42 @@ public final class WallpaperPoster {
         if (image == null) {
             canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundGray));
         } else {
-            drawCover(canvas, image, w, h);
+            drawCover(canvas, image, w, h, entry.displayEdit.crop(), FILTER);
         }
         return true;
     }
 
     static void drawCover(Canvas canvas, Bitmap image, int w, int h) {
-        float scale = Math.max((float) w / image.getWidth(), (float) h / image.getHeight());
+        drawCover(canvas, image, w, h, WallpaperCrop.DEFAULT, FILTER);
+    }
+
+    static void drawCover(Canvas canvas, Bitmap image, int w, int h, WallpaperCrop crop, Paint paint) {
+        if (w <= 0 || h <= 0) return;
+        float scale = crop.scale(image.getWidth(), image.getHeight(), w, h);
         int save = canvas.save();
         canvas.clipRect(0, 0, w, h);
-        canvas.translate((w - scale * image.getWidth()) / 2f, (h - scale * image.getHeight()) / 2f);
+        if (crop.mirror()) canvas.scale(-1f, 1f, w * .5f, 0f);
+        canvas.translate(WallpaperCrop.offset(w, scale * image.getWidth(), crop.x()),
+                WallpaperCrop.offset(h, scale * image.getHeight(), crop.y()));
+        // Draw in source pixels even if a provider attached a different bitmap density.
+        if (image.getDensity() != 0 && canvas.getDensity() != 0) scale *= (float) image.getDensity() / canvas.getDensity();
         canvas.scale(scale, scale);
-        canvas.drawBitmap(image, 0, 0, FILTER);
+        canvas.drawBitmap(image, 0, 0, paint);
         canvas.restoreToCount(save);
+    }
+
+    /** The chat poster occupies exactly the same viewport as its TextureView. */
+    public static final class VideoCover extends BitmapDrawable {
+        private WallpaperCrop crop;
+
+        private VideoCover(View view, Bitmap bitmap) {
+            super(view.getResources(), bitmap);
+            setFilterBitmap(true);
+        }
+
+        public void drawIn(Canvas canvas, int width, int height) {
+            drawCover(canvas, getBitmap(), width, height, crop, getPaint());
+        }
     }
 
     // Drawable bounds and alpha belong to a single chat. Only the bitmap is shared between views.
@@ -331,7 +357,13 @@ public final class WallpaperPoster {
     }
 
     public Drawable resolve(View target, Uri uri, int pendingColor) {
-        return resolve(target, request(target, uri), pendingColor, false);
+        Entry entry = request(target, uri);
+        Drawable result = resolve(target, entry, pendingColor, false);
+        if (result instanceof BitmapDrawable bitmap) {
+            if (!(result instanceof VideoCover)) drawable = new VideoCover(target, bitmap.getBitmap());
+            ((VideoCover) drawable).crop = entry.displayEdit.crop();
+        }
+        return drawable;
     }
 
     public Drawable resolveDrawer(View target, Uri uri, WallpaperVideoEdit edit, int pendingColor, boolean preview) {

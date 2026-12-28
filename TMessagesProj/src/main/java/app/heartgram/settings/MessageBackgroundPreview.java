@@ -42,7 +42,14 @@ final class MessageBackgroundPreview extends FrameLayout implements WallpaperPos
     private Runnable videoFailed, posterReady, playbackFailed;
     private FrameLayout videoLayer;
     private VideoWallpaper player;
+    private WallpaperPlayback limits = WallpaperPlayback.DEFAULT;
+
+    void setPlaybackLimits(WallpaperPlayback next) {
+        limits = next;
+    }
+
     private boolean playing;
+    private boolean videoCover;
     private final WallpaperPoster poster = new WallpaperPoster();
     private final View overlay;
     private final PreviewTheme theme;
@@ -65,7 +72,16 @@ final class MessageBackgroundPreview extends FrameLayout implements WallpaperPos
         setContentDescription(getString(R.string.HGBubbleCompare));
         setClickable(true);
         setFocusable(true);
-        wallpaper = new ImageView(context);
+        wallpaper = new ImageView(context) {
+            @Override protected void onDraw(Canvas canvas) {
+                if (videoCover && getDrawable() instanceof BitmapDrawable bitmap) {
+                    WallpaperPoster.drawCover(canvas, bitmap.getBitmap(), getWidth(), getHeight(),
+                            (comparing ? originalEdit : draftEdit).crop(), bitmap.getPaint());
+                } else {
+                    super.onDraw(canvas);
+                }
+            }
+        };
         wallpaper.setScaleType(ImageView.ScaleType.CENTER_CROP);
         addView(wallpaper, createFrame(MATCH_PARENT, MATCH_PARENT));
         addView(overlay = new View(context), createFrame(MATCH_PARENT, MATCH_PARENT));
@@ -128,7 +144,10 @@ final class MessageBackgroundPreview extends FrameLayout implements WallpaperPos
                 && WallpaperPoster.raw(this, source, edit) == null) {
             post(() -> onPosterReady(source, false));
         }
-        if (!comparing && changed) WallpaperVideoEffects.apply(wallpaper, edit);
+        if (!comparing && changed) {
+            WallpaperVideoEffects.apply(wallpaper, edit);
+            wallpaper.invalidate();
+        }
         updatePlayback();
         invalidate();
     }
@@ -146,6 +165,7 @@ final class MessageBackgroundPreview extends FrameLayout implements WallpaperPos
         if (player != null) {
             if (visible) {
                 videoLayer.setVisibility(VISIBLE);
+                player.configure(limits);
                 player.show(draftVideo, true, draftEdit);
             } else {
                 player.show(null, false);
@@ -187,6 +207,7 @@ final class MessageBackgroundPreview extends FrameLayout implements WallpaperPos
     private void updateWallpaper() {
         Drawable next = poster.resolveRaw(this, comparing ? originalVideo : draftVideo,
                 color(Theme.key_windowBackgroundGray), comparing ? originalEdit : draftEdit);
+        videoCover = next != null;
         if (next == null) {
             next = photo.resolve(this, Theme.getCachedWallpaperNonBlocking(), (comparing ? original : draft).wallpaperBlur());
         }
@@ -220,6 +241,7 @@ final class MessageBackgroundPreview extends FrameLayout implements WallpaperPos
     private void compare(boolean on) {
         if (comparing == on) return;
         comparing = on;
+        wallpaper.invalidate();
         WallpaperVideoEffects.apply(wallpaper, on ? originalEdit : draftEdit);
         updatePlayback();
         show(on ? original : draft);

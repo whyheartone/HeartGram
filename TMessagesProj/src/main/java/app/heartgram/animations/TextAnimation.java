@@ -404,21 +404,23 @@ public final class TextAnimation {
             float shift;
             switch (character) {
                 case 1:
-                    shift = -size * 0.45f * (1f - eased); // снизу вверх
+                    shift = -size * 0.25f * (1f - eased); // снизу вверх
                     break;
                 case 2:
-                    shift = size * 0.45f * (1f - eased); // сверху вниз
+                    shift = size * 0.25f * (1f - eased); // сверху вниз
                     break;
                 case 3: {
                     float t = p - 1f;
                     float over = t * t * (2.6f * t + 1.6f) + 1f; // перелёт
-                    shift = -size * 0.55f * (1f - over);
+                    shift = -size * 0.25f * (1f - over);
                     break;
                 }
                 default:
                     shift = 0;
             }
-            tp.baselineShift -= (int) shift;
+            // This effect only runs on plain text. Repeated shaping passes must not add
+            // the same displacement again when they reuse a TextPaint.
+            tp.baselineShift = -Math.round(shift);
             if (filters != null && p < 1f) {
                 BlurMaskFilter filter = filters.get(size * 0.18f * (1f - eased));
                 if (filter != null) tp.setMaskFilter(filter);

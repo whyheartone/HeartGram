@@ -8802,7 +8802,7 @@ public class ChatActivity extends BaseFragment implements
         chatActivityEnterView = new ChatActivityEnterView(getParentActivity(), contentView, this, chatMode != MODE_EDIT_BUSINESS_LINK, themeDelegate) {
 
             int lastContentViewHeight;
-            int messageEditTextPredrawHeigth;
+            int messageEditTextPredrawHeight;
             int messageEditTextPredrawScrollY;
 
             @Override
@@ -8856,12 +8856,39 @@ public class ChatActivity extends BaseFragment implements
                 bottomViewsVisibilityController.setViewVisible(MESSAGE_INPUT_CONTAINER, visibility == VISIBLE, getMeasuredWidth() > 0 && !restoringFirstViewPageVisibility);
             }
 
+            private void stopTextOffset() {
+                if (messageEditTextAnimator != null) {
+                    messageEditTextAnimator.cancel();
+                    messageEditTextAnimator = null;
+                }
+                if (messageEditText != null && messageEditText.getOffsetY() != 0f) messageEditText.setOffsetY(0f);
+            }
+
+            private void animateTextOffset() {
+                // Only an adjacent wrap has a continuous baseline. A paste, a scroll reset
+                // or clearing a long draft can move the origin by more than the field height.
+                int delta = messageEditText.getMeasuredHeight() - messageEditTextPredrawHeight
+                        + messageEditText.getScrollY() - messageEditTextPredrawScrollY;
+                float previous = messageEditText.getOffsetY();
+                stopTextOffset();
+                int line = messageEditText.getLineHeight();
+                if (line <= 0 || Math.abs(delta) > line + 1) return;
+                float from = Math.max(-line, Math.min(line, previous + delta));
+                if (from == 0f) return;
+                messageEditText.setOffsetY(from);
+                ValueAnimator a = ValueAnimator.ofFloat(from, 0f);
+                messageEditTextAnimator = a;
+                a.addUpdateListener(animation -> messageEditText.setOffsetY((float) animation.getAnimatedValue()));
+                a.setDuration(getLineAnimationDuration(ChatListItemAnimator.DEFAULT_DURATION));
+                a.setInterpolator(getLineAnimationInterpolator(ChatListItemAnimator.DEFAULT_INTERPOLATOR));
+                a.setStartDelay(getLineAnimationDelay());
+                a.start();
+            }
+
             @Override
             public void checkAnimation() {
                 if (actionBar.isActionModeShowed() || isReport()) {
-                    if (messageEditTextAnimator != null) {
-                        messageEditTextAnimator.cancel();
-                    }
+                    stopTextOffset();
                     if (changeBoundAnimator != null) {
                         changeBoundAnimator.cancel();
                     }
@@ -8919,22 +8946,12 @@ public class ChatActivity extends BaseFragment implements
                     } else if (lastContentViewHeight != contentView.getMeasuredHeight()) {
                         chatActivityEnterViewAnimateFromTop = 0;
                     }
-                    if (shouldAnimateEditTextWithBounds) {
-                        float dy = (messageEditTextPredrawHeigth - messageEditText.getMeasuredHeight()) + (messageEditTextPredrawScrollY - messageEditText.getScrollY());
-                        messageEditText.setOffsetY(messageEditText.getOffsetY() - dy);
-                        ValueAnimator a = ValueAnimator.ofFloat(messageEditText.getOffsetY(), 0);
-                        a.addUpdateListener(animation -> messageEditText.setOffsetY((float) animation.getAnimatedValue()));
-                        if (messageEditTextAnimator != null) {
-                            messageEditTextAnimator.cancel();
-                        }
-                        messageEditTextAnimator = a;
-                        a.setDuration(getLineAnimationDuration(ChatListItemAnimator.DEFAULT_DURATION)); // [DICTATION]
-                        // a.setStartDelay(chatActivityEnterViewAnimateBeforeSending ? 20 : 0);
-                        a.setInterpolator(getLineAnimationInterpolator(ChatListItemAnimator.DEFAULT_INTERPOLATOR));
-                        a.setStartDelay(getLineAnimationDelay());
-                        a.start();
-                        shouldAnimateEditTextWithBounds = false;
+                    if (chatActivityEnterViewAnimateBeforeSending || messageEditText == null || messageEditText.length() == 0) {
+                        stopTextOffset();
+                    } else if (shouldAnimateEditTextWithBounds) {
+                        animateTextOffset();
                     }
+                    shouldAnimateEditTextWithBounds = false;
                     lastContentViewHeight = contentView.getMeasuredHeight();
 
                     chatActivityEnterViewAnimateBeforeSending = false;
@@ -8947,9 +8964,11 @@ public class ChatActivity extends BaseFragment implements
                     if (chatListView != null && (searchExpandProgress > 0 || actionBar != null && actionBar.isActionModeShowed())) {
                         return;
                     }
-                    shouldAnimateEditTextWithBounds = true;
-                    messageEditTextPredrawHeigth = messageEditText.getMeasuredHeight();
-                    messageEditTextPredrawScrollY = messageEditText.getScrollY();
+                    if (!shouldAnimateEditTextWithBounds) {
+                        messageEditTextPredrawHeight = messageEditText.getMeasuredHeight();
+                        messageEditTextPredrawScrollY = messageEditText.getScrollY();
+                        shouldAnimateEditTextWithBounds = true;
+                    }
                     contentView.invalidate();
                     chatActivityEnterViewAnimateFromTop = chatActivityEnterView.getBackgroundTop();
                 }

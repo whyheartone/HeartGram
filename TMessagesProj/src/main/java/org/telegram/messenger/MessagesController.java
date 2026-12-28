@@ -16438,7 +16438,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 update instanceof TL_update.TL_updateEditMessage || update instanceof TL_update.TL_updateFolderPeers || update instanceof TL_update.TL_updatePinnedMessages ||
                 update instanceof TL_update.TL_updateMessageWidgetData) {
             return 0;
-        } else if (update instanceof TL_update.TL_updateNewEncryptedMessage) {
+        } else if (update instanceof TL_update.TL_updateNewEncryptedMessage || update instanceof TL_update.TL_updateBotStopped) {
             return 1;
         } else if (update instanceof TL_update.TL_updateNewChannelMessage || update instanceof TL_update.TL_updateDeleteChannelMessages || update instanceof TL_update.TL_updateEditChannelMessage ||
                 update instanceof TL_update.TL_updateChannelWebPage || update instanceof TL_update.TL_updatePinnedChannelMessages) {
@@ -16525,6 +16525,8 @@ public class MessagesController extends BaseController implements NotificationCe
     private static int getUpdateQts(TLRPC.Update update) {
         if (update instanceof TL_update.TL_updateNewEncryptedMessage) {
             return ((TL_update.TL_updateNewEncryptedMessage) update).qts;
+        } else if (update instanceof TL_update.TL_updateBotStopped stopped) {
+            return stopped.qts;
         } else {
             return 0;
         }
@@ -16637,6 +16639,14 @@ public class MessagesController extends BaseController implements NotificationCe
         boolean needReceivedQueue = false;
         boolean updateStatus = false;
         if (updates instanceof TLRPC.TL_updateShort) {
+            if (updates.update instanceof TL_update.TL_updateBotStopped) {
+                // A short envelope still needs the same qts ordering and gap recovery.
+                TLRPC.TL_updates batch = new TLRPC.TL_updates();
+                batch.date = updates.date;
+                batch.updates.add(updates.update);
+                processUpdatesInternal(batch, fromQueue);
+                return;
+            }
             ArrayList<TLRPC.Update> arr = new ArrayList<>();
             arr.add(updates.update);
             processUpdateArray(arr, null, null, false, updates.date);
@@ -16933,9 +16943,16 @@ public class MessagesController extends BaseController implements NotificationCe
                             }
                         }
                     } else if (getUpdateType(update) == 1) {
+                        int lastQts = getMessagesStorage().getLastQtsValue();
+                        int qts = getUpdateQts(update);
+                        if (lastQts != 0 && qts <= lastQts) {
+                            // Drop an old prefix before grouping the consecutive new events.
+                            updates.updates.remove(a--);
+                            continue;
+                        }
                         TLRPC.TL_updates updatesNew = new TLRPC.TL_updates();
                         updatesNew.updates.add(update);
-                        updatesNew.pts = getUpdateQts(update);
+                        updatesNew.pts = qts;
                         for (int b = a + 1; b < updates.updates.size(); b++) {
                             TLRPC.Update update2 = updates.updates.get(b);
                             int qts2 = getUpdateQts(update2);
@@ -16948,11 +16965,12 @@ public class MessagesController extends BaseController implements NotificationCe
                                 break;
                             }
                         }
-                        if (getMessagesStorage().getLastQtsValue() == 0 || getMessagesStorage().getLastQtsValue() + updatesNew.updates.size() == updatesNew.pts) {
+                        if (lastQts == 0 || lastQts + updatesNew.updates.size() == updatesNew.pts) {
                             processUpdateArray(updatesNew.updates, updates.users, updates.chats, false, updates.date);
                             getMessagesStorage().setLastQtsValue(updatesNew.pts);
-                            needReceivedQueue = true;
-                        } else if (getMessagesStorage().getLastPtsValue() != updatesNew.pts) {
+                            // messages.receivedQueue is for user sessions only.
+                            needReceivedQueue |= update instanceof TL_update.TL_updateNewEncryptedMessage;
+                        } else {
                             if (BuildVars.LOGS_ENABLED) {
                                 FileLog.d(update + " need get diff, qts: " + getMessagesStorage().getLastQtsValue() + " " + updatesNew.pts);
                             }

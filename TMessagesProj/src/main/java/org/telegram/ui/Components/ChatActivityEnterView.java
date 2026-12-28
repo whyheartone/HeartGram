@@ -13318,6 +13318,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (message == null || parentFragment == null) {
             return false;
         }
+        if (UserConfig.getInstance(currentAccount).isBotAccount()) return false;
         final boolean isPremium = UserConfig.getInstance(currentAccount).isPremium() || LinkedCustomEmoji.canSend(currentAccount);
         if (!isPremium && UserConfig.getInstance(currentAccount).getClientUserId() != dialogId && message instanceof Spanned) {
             AnimatedEmojiSpan[] animatedEmojis = ((Spanned) message).getSpans(0, message.length(), AnimatedEmojiSpan.class);
@@ -18148,7 +18149,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             emojiView.updateColors();
         }
         emojiView.setAllow(allowStickers, allowGifs, true);
-        emojiView.allowLocalPremiumEmojis(LinkedCustomEmoji.canSend(currentAccount));
+        emojiView.configureMessageEmojis(currentAccount);
         emojiView.setVisibility(GONE);
         emojiView.setShowing(false);
         if (windowInsetsInAppController != null) {
@@ -18203,7 +18204,8 @@ public class ChatActivityEnterView extends FrameLayout implements
 
             @Override
             public boolean allowNonPremiumCustomEmoji() {
-                return !UserConfig.getInstance(currentAccount).isPremium()
+                return !UserConfig.getInstance(currentAccount).isBotAccount()
+                    && !UserConfig.getInstance(currentAccount).isPremium()
                     && NaConfig.INSTANCE.getSendLockedCustomEmojiAsSticker().Bool()
                     && dialog_id != UserConfig.getInstance(currentAccount).getClientUserId();
             }

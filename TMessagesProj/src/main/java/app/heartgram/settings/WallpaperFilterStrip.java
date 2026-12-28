@@ -8,7 +8,8 @@ import static org.telegram.messenger.LocaleController.getString;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.drawable.GradientDrawable;
-import android.media.ThumbnailUtils;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -32,6 +33,7 @@ final class WallpaperFilterStrip extends HorizontalScrollView {
     private final int accent, foreground;
     private int selected = -1;
     private volatile Bitmap frame;
+    private volatile WallpaperCrop crop = WallpaperCrop.DEFAULT;
 
     WallpaperFilterStrip(Context context, Theme.ResourcesProvider resources, IntConsumer pick) {
         super(context);
@@ -98,24 +100,30 @@ final class WallpaperFilterStrip extends HorizontalScrollView {
     }
 
     void setFrame(Bitmap source) {
-        if (source == frame) return;
+        setFrame(source, WallpaperCrop.DEFAULT);
+    }
+
+    void setFrame(Bitmap source, WallpaperCrop next) {
+        if (source == frame && next.equals(crop)) return;
         frame = source;
+        crop = next;
         if (source == null) {
             for (ImageView sample : samples) sample.setImageDrawable(null);
             return;
         }
         WallpaperPoster.runOnWorker(() -> {
-            if (source != frame) return;
+            if (source != frame || !next.equals(crop)) return;
             Bitmap tiny;
             try {
-                tiny = ThumbnailUtils.extractThumbnail(source, 180, 145);
+                tiny = Bitmap.createBitmap(180, 145, Bitmap.Config.ARGB_8888);
+                WallpaperPoster.drawCover(new Canvas(tiny), source, 180, 145, next, new Paint(Paint.FILTER_BITMAP_FLAG));
             } catch (RuntimeException | OutOfMemoryError unavailable) {
                 return;
             }
             if (tiny == null) return;
             Bitmap[] results = WallpaperVideoEffects.samples(tiny);
             AndroidUtilities.runOnUIThread(() -> {
-                if (source != frame) return;
+                if (source != frame || !next.equals(crop)) return;
                 for (int i = 0; i < samples.length; ++i) {
                     boolean fallback = results[i] == null;
                     samples[i].setImageBitmap(fallback ? tiny : results[i]);

@@ -1,4 +1,6 @@
-"""Offline checks for the bot TL request and credentials lifetime."""
+"""Offline checks for the bot TL request, credentials lifetime and incoming updates."""
+import re
+
 from test_hg4_websupport import JAVA, run_java
 
 
@@ -82,22 +84,41 @@ def test_bot_does_not_use_plugin_request_hooks_or_persist_credentials():
 
 
 def test_callback_update_packet(tmp_path):
-    """A bot callback must not desynchronise the next entry in TL_updates."""
+    """Parse bot updates in live packets and in both updates.getDifference variants."""
     tl = JAVA / "org/telegram/tgnet"
     rpc = (tl / "TLRPC.java").read_text(encoding="utf-8")
     updates = (tl / "tl/TL_update.java").read_text(encoding="utf-8")
-    handlers = updates[updates.index("public static class TL_updateBotCallbackQuery "):
+    handlers = updates[updates.index("public static class TL_updateBotStopped "):
                        updates.index("public static class TL_updateEphemeralBotCallbackQuery ")]
-    cases = rpc[rpc.index("case TL_update.TL_updateBotCallbackQuery.constructor:"):
+    cases = rpc[rpc.index("case TL_update.TL_updateBotStopped.constructor:"):
                 rpc.index("case TL_update.TL_updateEphemeralBotCallbackQuery.constructor:")]
     ids = rpc[rpc.index("public static class TL_inputBotInlineMessageID "):
               rpc.index("public static abstract class SecurePlainData ")]
+    deserialize = rpc[rpc.index("public static Update TLdeserialize("):
+                      rpc.index("public static class TL_receivedNotifyMessage ")]
+    difference = rpc[rpc.index("public static abstract class updates_Difference "):
+                     rpc.index("public static abstract class PrivacyKey ")]
+    state = rpc[rpc.index("public static class TL_updates_state "):
+                rpc.index("public static abstract class ReactionCount ")]
+    # Unrelated vectors are empty. If a parsed update overruns its boundary, fail.
+    empty_types = "".join("""
+        static class TYPE extends TLObject {
+            static TYPE TLdeserialize(InputSerializedData in,int k,boolean e){throw new AssertionError();}
+        }
+    """.replace("TYPE", name) for name in ("ForumTopic", "EncryptedMessage", "Chat", "User"))
     classes = ("AbstractSerializedData", "SerializedData", "InputSerializedData",
-               "OutputSerializedData", "TLDataSourceType")
+               "OutputSerializedData", "TLDataSourceType", "Vector")
     run_java(tmp_path, [tl / (s + ".java") for s in classes], {
         "org.telegram.tgnet.NativeByteBuffer": "public class NativeByteBuffer {}",
         "org.telegram.messenger.BuildVars": "public class BuildVars {public static boolean LOGS_ENABLED=true;}",
         "org.telegram.messenger.FileLog": "public class FileLog {public static void e(Object v){throw new AssertionError(v);}}",
+        "org.telegram.messenger.Utilities": """public class Utilities {
+            public interface Callback<T> { void run(T t); }
+            public interface CallbackReturn<T,R> { R run(T t); }
+        }""",
+        "org.telegram.tgnet.TLParseException": """class TLParseException {
+            static void doThrowOrLog(InputSerializedData s,String t,int k,boolean e){throw new AssertionError(t);}
+        }""",
         "org.telegram.tgnet.TLObject": """public class TLObject {
             public static final int FLAG_0=1, FLAG_1=2, FLAG_2=4;
             static boolean hasFlag(int f,int b){return (f&b)!=0;}
@@ -110,12 +131,17 @@ def test_callback_update_packet(tmp_path):
                 return value;
             }
         }""",
-        "org.telegram.tgnet.TLRPC": """public class TLRPC {
+        "org.telegram.tgnet.TLRPC": """import java.util.ArrayList;
+        public class TLRPC {
+            static class ApplicationLoader {
+                static ApplicationLoader applicationLoaderInstance = new ApplicationLoader();
+                Update parseTLUpdate(int constructor){throw new AssertionError(constructor);}
+            }
             static class Update extends TLObject {
                 static Update fromConstructor(int constructor){
                     switch(constructor){""" + cases + """default: throw new AssertionError(constructor);}
                 }
-            }
+            """ + deserialize + empty_types + difference + state + """
             static class Peer extends TLObject {
                 long id;
                 static Peer TLdeserialize(InputSerializedData in,int k,boolean e){
@@ -142,10 +168,44 @@ def test_callback_update_packet(tmp_path):
             static void empty(SerializedData w,int id){
                 w.writeInt32(0x90a6ca84); w.writeInt32(0); w.writeInt32(id);
             }
+            static void stopped(SerializedData w,int bool) {
+                w.writeInt32(0xc4870a49);
+                w.writeInt64(8_987_654_321L);
+                w.writeInt32(1_790_000_000);
+                w.writeInt32(bool);
+                w.writeInt32(312);
+            }
+            static void vector(SerializedData w,int count){
+                w.writeInt32(0x1cb5c415); w.writeInt32(count);
+            }
+            static void checkDifference(boolean slice){
+                SerializedData w=new SerializedData();
+                w.writeInt32(slice ? 0x07c52f53 : 0xb78fca40);
+                w.writeInt32(0);
+                vector(w,0); vector(w,0); // new messages, encrypted messages
+                vector(w,1); stopped(w,0x997275b5); // other_updates
+                vector(w,0); vector(w,0); // chats, users
+                w.writeInt32(0xa56c2a3e); // state or intermediate_state
+                w.writeInt32(10); w.writeInt32(313); w.writeInt32(1_790_000_001);
+                w.writeInt32(7); w.writeInt32(2);
+                var in=new SerializedData(w.toByteArray());
+                var diff=TLRPC.updates_Difference.TLdeserialize(in,in.readInt32(true),true);
+                var state=slice ? diff.intermediate_state : diff.state;
+                var stop=(TL_update.TL_updateBotStopped) diff.other_updates.get(0);
+                if(diff.other_updates.size()!=1 || !stop.stopped || stop.qts!=312 || stop.user_id!=8_987_654_321L
+                        || state.qts!=313 || state.unread_count!=2 || in.remaining()!=0) throw new AssertionError();
+                SerializedData out=new SerializedData();
+                diff.serializeToStream(out);
+                if(!Arrays.equals(w.toByteArray(),out.toByteArray())) throw new AssertionError();
+            }
             public static void main(String[] args) {
+                checkDifference(false);
+                checkDifference(true);
                 for(int kind=0;kind<4;kind++) for(int opt=0;opt<4;opt++) {
                     int flags=kind==3 ? (opt&1)|((opt&2)<<1) : opt;
                     SerializedData w=new SerializedData();
+                    boolean blocked=(opt&1)!=0;
+                    stopped(w,blocked ? 0x997275b5 : 0xbc799737);
                     w.writeInt32(kind==0 ? 0xb9cfc48d : kind==3 ? 0x1ea2fda7 : 0x691e9052);
                     w.writeInt32(flags); w.writeInt64(Long.MIN_VALUE+4); w.writeInt64(9000000000L);
                     if(kind==0){
@@ -161,12 +221,98 @@ def test_callback_update_packet(tmp_path):
                     if((flags&2)!=0) w.writeString("game");
                     w.writeInt32(0x12345678);
                     SerializedData in=new SerializedData(w.toByteArray());
+                    var stop=(TL_update.TL_updateBotStopped) TLRPC.Update.fromConstructor(in.readInt32(true));
+                    stop.readParams(in,true);
+                    if(stop.user_id!=8_987_654_321L || stop.date!=1_790_000_000 ||
+                            stop.stopped!=blocked || stop.qts!=312) throw new AssertionError();
                     TLRPC.Update item=TLRPC.Update.fromConstructor(in.readInt32(true));
                     item.readParams(in,true);
                     if(in.readInt32(true)!=0x12345678 || in.remaining()!=0) throw new AssertionError();
                     SerializedData out=new SerializedData();
+                    stop.serializeToStream(out);
                     item.serializeToStream(out); out.writeInt32(0x12345678);
                     if(!Arrays.equals(w.toByteArray(),out.toByteArray())) throw new AssertionError();
                 }
+                SerializedData bad=new SerializedData();
+                stopped(bad,1); // TL Bool must carry an actual Bool constructor.
+                SerializedData in=new SerializedData(bad.toByteArray());
+                TLRPC.Update stop=TLRPC.Update.fromConstructor(in.readInt32(true));
+                try {
+                    stop.readParams(in,true);
+                    throw new AssertionError("invalid Bool accepted");
+                } catch(RuntimeException expected) {}
             }
         }""", "org.telegram.tgnet.CallbackPacket")
+
+
+def test_bot_stop_qts_sequence(tmp_path):
+    """Run the actual routing and batching branches with in-memory queue/storage."""
+    code = (JAVA / "org/telegram/messenger/MessagesController.java").read_text("utf-8")
+    classify = code[code.index("private int getUpdateType("):code.index("private static int getUpdatePts(")]
+    qts = code[code.index("private static int getUpdateQts("):code.index("public static long getUpdateChannelId(")]
+    route = code.split("if (updates instanceof TLRPC.TL_updateShort) {", 1)[1].split(
+        "ArrayList<TLRPC.Update> arr =", 1)[0]
+    batch = code.split("else if (getUpdateType(update) == 1) {", 1)[1].split(
+        "} else if (getUpdateType(update) == 2)", 1)[0]
+    kinds = sorted(set(re.findall(r"TL_update\.(\w+)", classify)))
+    types = "".join(f"static class {name} extends TLRPC.Update {{int qts;}}" for name in kinds)
+    run_java(tmp_path, [], {}, """
+        import java.util.ArrayList;
+        public class QueueProbe {
+            static class TLRPC {
+                static class Update {}
+                static class TL_updates {
+                    int pts,date;
+                    Object users,chats;
+                    Update update;
+                    ArrayList<Update> updates=new ArrayList<>();
+                }
+                static class TL_updateShort extends TL_updates {}
+            }
+            static class TL_update {""" + types + """}
+            static class BuildVars {static final boolean LOGS_ENABLED=false;}
+            static class FileLog {static void d(String s){}}
+            int last=10;
+            QueueProbe getMessagesStorage(){return this;}
+            int getLastQtsValue(){return last;}
+            void setLastQtsValue(int value){last=value;}
+            boolean gettingDifference,needGetDiff,needReceivedQueue;
+            long updatesStartWaitTimeQts;
+            ArrayList<TLRPC.TL_updates> updatesQueueQts=new ArrayList<>();
+            ArrayList<TLRPC.Update> delivered=new ArrayList<>();
+            void processUpdateArray(ArrayList<TLRPC.Update> list,Object u,Object c,boolean diff,int date){
+                delivered.addAll(list);
+            }
+            """ + classify + qts + """
+            void processUpdatesInternal(TLRPC.TL_updates updates,boolean fromQueue){
+                if(updates instanceof TLRPC.TL_updateShort){""" + route + """}
+                for(int a=0;a<updates.updates.size();a++){
+                    TLRPC.Update update=updates.updates.get(a);
+                    if(getUpdateType(update)!=1) throw new AssertionError();
+                    """ + batch + """
+                }
+            }
+            static TLRPC.Update stop(int qts) {
+                var s=new TL_update.TL_updateBotStopped(); s.qts=qts; return s;
+            }
+            static void check(boolean ok){if(!ok)throw new AssertionError();}
+            public static void main(String[] args){
+                QueueProbe probe=new QueueProbe();
+                var shortForm=new TLRPC.TL_updateShort();
+                shortForm.update=stop(11);
+                probe.processUpdatesInternal(shortForm,false);
+                check(probe.last==11 && probe.delivered.size()==1);
+                var batch=new TLRPC.TL_updates();
+                batch.updates.add(stop(11)); batch.updates.add(stop(12)); batch.updates.add(stop(13));
+                probe.processUpdatesInternal(batch,false);
+                check(probe.last==13 && probe.delivered.size()==3 && probe.updatesQueueQts.isEmpty());
+                shortForm.update=stop(15);
+                probe.processUpdatesInternal(shortForm,false);
+                check(probe.last==13 && probe.updatesQueueQts.size()==1 && !probe.needReceivedQueue);
+                var encrypted=new TL_update.TL_updateNewEncryptedMessage();
+                encrypted.qts=14;
+                var user=new TLRPC.TL_updates(); user.updates.add(encrypted);
+                probe.processUpdatesInternal(user,false);
+                check(probe.last==14 && probe.needReceivedQueue);
+            }
+        }""", "sample.QueueProbe")

@@ -27,7 +27,10 @@ public final class LinkedCustomEmoji {
     }
 
     public static boolean canSend(int account) {
-        return NekoConfig.localPremium.Bool() && !UserConfig.getInstance(account).isPremium();
+        // The server checks a bot's owner / collectible username. Always preserve
+        // native messageEntityCustomEmoji for bot-authored text, captions and edits.
+        UserConfig user = UserConfig.getInstance(account);
+        return NekoConfig.localPremium.Bool() && !user.isBotAccount() && !user.isPremium();
     }
 
     public static boolean isLink(TLRPC.MessageEntity entity) {

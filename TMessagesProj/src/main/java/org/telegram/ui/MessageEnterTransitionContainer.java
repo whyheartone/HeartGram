@@ -13,10 +13,13 @@ import java.util.ArrayList;
 public class MessageEnterTransitionContainer extends View {
 
     private ArrayList<Transition> transitions = new ArrayList<>();
+    private Transition editorOwner;
     private final int currentAccount;
     private final ViewGroup parent;
 
-    Runnable hideRunnable = () -> setVisibility(View.GONE);
+    private final Runnable hideRunnable = () -> {
+        if (transitions.isEmpty()) setVisibility(View.GONE);
+    };
 
     public MessageEnterTransitionContainer(ViewGroup parent, int currentAccount) {
         super(parent.getContext());
@@ -28,6 +31,16 @@ public class MessageEnterTransitionContainer extends View {
         void onDraw(Canvas canvas);
     }
 
+    // Outgoing bubbles can overlap. Only the newest text send drives the shared input field.
+    void addTextTransition(Transition transition) {
+        editorOwner = transition;
+        addTransition(transition);
+    }
+
+    boolean ownsEditor(Transition transition) {
+        return editorOwner == transition;
+    }
+
     void addTransition(Transition transition) {
         transitions.add(transition);
         checkVisibility();
@@ -35,6 +48,7 @@ public class MessageEnterTransitionContainer extends View {
     }
 
     void removeTransition(Transition transition) {
+        if (editorOwner == transition) editorOwner = null;
         transitions.remove(transition);
         checkVisibility();
         parent.invalidate();
@@ -51,11 +65,11 @@ public class MessageEnterTransitionContainer extends View {
     }
 
     private void checkVisibility() {
-        if (transitions.isEmpty() && getVisibility() != View.GONE) {
-            NotificationCenter.getInstance(currentAccount).removeDelayed(hideRunnable);
-            NotificationCenter.getInstance(currentAccount).doOnIdle(hideRunnable);
-        } else if (!transitions.isEmpty() && getVisibility() != View.VISIBLE) {
-            NotificationCenter.getInstance(currentAccount).removeDelayed(hideRunnable);
+        NotificationCenter notifications = NotificationCenter.getInstance(currentAccount);
+        notifications.removeDelayed(hideRunnable);
+        if (transitions.isEmpty()) {
+            if (getVisibility() != View.GONE) notifications.doOnIdle(hideRunnable);
+        } else if (getVisibility() != View.VISIBLE) {
             setVisibility(View.VISIBLE);
         }
     }

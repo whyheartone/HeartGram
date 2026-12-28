@@ -241,7 +241,12 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                     translationX = 0;
                     translationY = 0;
                 }
-                if (drawable instanceof MotionBackgroundDrawable) {
+                if (drawable instanceof app.heartgram.settings.WallpaperPoster.VideoCover cover) {
+                    int state = canvas.save();
+                    if (bottomClip != 0) canvas.clipRect(0, 0, getWidth(), getHeight() - bottomClip);
+                    cover.drawIn(canvas, getWidth(), getHeight());
+                    canvas.restoreToCount(state);
+                } else if (drawable instanceof MotionBackgroundDrawable) {
                     MotionBackgroundDrawable motionBackgroundDrawable = (MotionBackgroundDrawable) drawable;
                     if (motionBackgroundDrawable.hasPattern()) {
                         int actionBarHeight = (isActionBarVisible() ? ActionBar.getCurrentActionBarHeight() : 0) + (isStatusBarVisible() && occupyStatusBar ? AndroidUtilities.statusBarHeight : 0);

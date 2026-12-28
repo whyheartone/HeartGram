@@ -55,7 +55,6 @@ object RulesHolder {
                 "updateBotNewBusinessMessage",
                 "updateBotPrecheckoutQuery",
                 "updateBotShippingQuery",
-                "updateBotStopped",
                 "updateBotWebhookJSON",
                 "updateBotWebhookJSONQuery",
                 "updateBusinessBotCallbackQuery",

@@ -52,9 +52,11 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     private Uri video = originalVideo;
     private final WallpaperVideoEdit originalEdit = WallpaperVideoEdit.saved(originalVideo);
     private WallpaperVideoEdit videoEdit = originalEdit;
+    private final WallpaperPlayback originalPlayback = WallpaperPlayback.saved();
+    private WallpaperPlayback playback = originalPlayback;
     private WallpaperFilterStrip filters;
     private LinearLayout editHost, filterCard, loopCard, strengthControl;
-    private TextView playVideo, resetEdit, loopHint;
+    private TextView playVideo, cropVideo, resetEdit, loopHint;
     private IntConsumer bindStrength;
     private boolean playing;
     private final TextView[] handles = new TextView[3];
@@ -224,7 +226,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     }
 
     private boolean changed() {
-        return videoChanged() || !draft().equals(original);
+        return videoChanged() || !playback.equals(originalPlayback) || !draft().equals(original);
     }
 
     private boolean videoChanged() {
@@ -243,6 +245,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
                 return;
             }
         }
+        if (!originalPlayback.equals(playback)) playback.save();
         MessagePalette value = draft();
         if (!value.equals(original)) {
             ChatAppearance.save(value);
@@ -550,6 +553,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     private void updateVideo() {
         if (preview == null) return;
         if (video == null || tab != WALLPAPER || !VideoWallpaper.motionAllowed()) playing = false;
+        preview.setPlaybackLimits(playback);
         preview.updateVideo(video, videoEdit, !isPaused(), playing, this::videoError, this::bindVideoControls, this::playbackFailed);
         if (tab != WALLPAPER && paletteOptions != null) paletteOptions.setVideo(video, videoEdit);
         if (wallpaperPage == null) return;
@@ -645,6 +649,18 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
             playing = !playing;
             updateVideo();
         });
+        cropVideo = videoButton(videoCard, R.string.HGVideoCrop, Theme.key_windowBackgroundWhiteBlackText, () -> {
+            android.graphics.Bitmap frame = WallpaperPoster.raw(preview, video, videoEdit);
+            if (frame == null) return;
+            Uri source = video;
+            int overlay = draft().overlay(getThemedColor(Theme.key_windowBackgroundWhiteBlueText4));
+            presentFragment(new WallpaperCropActivity(frame, videoEdit, overlay, crop -> {
+                if (isFinishing() || !Objects.equals(video, source)) return;
+                videoEdit = videoEdit.withCrop(crop);
+                updateVideo();
+            }));
+        });
+        videoIcon(cropVideo, R.drawable.msg_photo_crop);
         chooseVideo = videoButton(videoCard, R.string.HGVideoChoose, Theme.key_windowBackgroundWhiteBlueText4, () -> pickVideo(this, PICK_VIDEO));
         removeVideo = videoButton(videoCard, R.string.HGVideoRemove, Theme.key_text_RedRegular, () -> {
             WallpaperPoster.discardDraft(video);
@@ -755,6 +771,10 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         loopCard.addView(timeline, MATCH_PARENT, dp(48));
         dragControls.add(timeline);
         loopHint = hint(editHost, R.string.HGVideoTimeHint);
+        LinearLayout motion = card(editHost);
+        playbackChoice(motion, R.string.HGVideoRate, true);
+        playbackChoice(motion, R.string.HGVideoTimer, false);
+        hint(editHost, R.string.HGVideoTimerHint);
         buildDrawerControls(context);
         resetEdit = videoButton(editHost, R.string.HGVideoResetEdit, Theme.key_windowBackgroundWhiteBlueText4, () -> {
             videoEdit = WallpaperVideoEdit.DEFAULT;
@@ -762,6 +782,26 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
             lastDrawerFrame = -1;
             updateVideo();
         });
+    }
+
+    private void playbackChoice(LinearLayout card, int label, boolean rate) {
+        int[] options = rate ? WallpaperPlayback.RATES : WallpaperPlayback.TIMERS;
+        String[] names = new String[options.length];
+        names[0] = getString(rate ? R.string.HGVideoOriginalRate : R.string.HGVideoNever);
+        for (int i = 1; i < options.length; i++) {
+            names[i] = rate ? options[i] + " FPS" : options[i] + " " + getString(R.string.HGVideoMinutes);
+        }
+        TextView value = valueRow(card, label);
+        value.setText(names[WallpaperPlayback.index(options, rate ? playback.fps() : playback.minutes())]);
+        View button = (View) value.getParent();
+        button.setBackground(Theme.createRadSelectorDrawable(getThemedColor(Theme.key_listSelector), 14, 14));
+        button.setOnClickListener(v -> GlassMenuHelper.showChoices(this, v, getBaseSimpleGlass().menuFactory,
+                names, WallpaperPlayback.index(options, rate ? playback.fps() : playback.minutes()), i -> {
+                    value.setText(names[i]);
+                    playback = rate ? new WallpaperPlayback(options[i], playback.minutes())
+                            : new WallpaperPlayback(playback.fps(), options[i]);
+                    updateVideo();
+                }));
     }
 
     private void buildDrawerControls(Context context) {
@@ -870,7 +910,11 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         duration = WallpaperPoster.duration(preview, video, videoEdit);
         boolean available = frame != null || pending && duration > 0;
         if (filters == null && available) buildVideoControls();
-        if (filters != null && !pending) filters.setFrame(frame);
+        if (filters != null && !pending) filters.setFrame(frame, videoEdit.crop());
+        cropVideo.setVisibility(available ? View.VISIBLE : View.GONE);
+        cropVideo.setEnabled(frame != null);
+        cropVideo.setAlpha(frame == null ? .5f : 1f);
+        cropVideo.setText(getString(R.string.HGVideoCrop) + "  ·  " + videoEdit.crop().zoom() + "%");
         playVideo.setVisibility(available && VideoWallpaper.motionAllowed() ? View.VISIBLE : View.GONE);
         if (!available) {
             editHost.setVisibility(View.GONE);

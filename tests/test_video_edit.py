@@ -5,7 +5,8 @@ from test_hg4_websupport import JAVA, run_java
 
 def run_edit_case(tmp_path, class_name, main):
     package = "app.heartgram.settings."
-    run_java(tmp_path, [JAVA / "app/heartgram/settings/WallpaperVideoEdit.java"], {
+    run_java(tmp_path, [JAVA / "app/heartgram/settings/WallpaperVideoEdit.java",
+                       JAVA / "app/heartgram/settings/WallpaperCrop.java"], {
         "android.net.Uri": "public record Uri(String value) {}",
         "android.content.SharedPreferences": """
             public class SharedPreferences {
@@ -170,3 +171,92 @@ def test_drawer_persistence_legacy_settings_and_damaged_suffix(tmp_path):
             }
         }
     """)
+
+
+def test_crop_round_trip_focus_and_mirror(tmp_path):
+    run_edit_case(tmp_path, "CropTest", """
+        import app.heartgram.HeartGramPrefs;
+        import static app.heartgram.settings.WallpaperVideoEdit.*;
+        public class CropTest {
+            static void check(boolean b) {if(!b) throw new AssertionError();}
+            public static void main(String[] args) {
+                var clip=DEFAULT.withDrawer(345).move(1,1111,5000).withEffect(5,70);
+                var uri=VideoWallpaper.saved();
+                var prefs=HeartGramPrefs.prefs();
+                var crop=new WallpaperCrop(235,3142,7267,true);
+                var draft=clip.withCrop(crop);
+                store(prefs.new Editor(),uri,draft);
+                check(saved(uri).equals(draft));
+                check(draft.withEffect(9,65).move(0,123,5000).withDrawer(-1).crop().equals(crop));
+                check(draft.withCrop(WallpaperCrop.DEFAULT).equals(clip));
+                prefs.value="0:0:1111:5:70:345:235:3142:none:1";
+                check(saved(uri).equals(clip));
+                store(prefs.new Editor(),uri,DEFAULT.withCrop(crop));
+                check(saved(uri).crop().equals(crop) && saved(uri).drawerMs()==DRAWER_COVER);
+                store(prefs.new Editor(),uri,DEFAULT);
+                check(prefs.value==null);
+                var empty=WallpaperCrop.DEFAULT;
+                check(empty.transform(0,0,320,480,260,5,5,7,8)==empty);
+                var zoom=empty.transform(500,500,500,500,200,100,150,100,150);
+                check(zoom.x()==3500 && zoom.y()==4000);
+                var pan=zoom.transform(500,500,500,500,200,250,250,300,200);
+                check(pan.x()==3000 && pan.y()==4500);
+                var flip=new WallpaperCrop(200,3500,4000,true);
+                check(flip.transform(500,500,500,500,200,250,250,300,200).x()==4000);
+                var random=new java.util.Random(721);
+                for (int i=0;i<20000;i++) {
+                    int w=100+random.nextInt(3000), h=100+random.nextInt(3000);
+                    int iw=200+random.nextInt(4000), ih=200+random.nextInt(4000);
+                    var moved=crop.transform(iw,ih,w,h,random.nextInt(500),300,400,
+                            random.nextInt(30000)-15000, random.nextInt(30000)-15000);
+                    float scale=moved.scale(iw,ih,w,h);
+                    float x=WallpaperCrop.offset(w,iw*scale,moved.x()), y=WallpaperCrop.offset(h,ih*scale,moved.y());
+                    check(x<=0 && y<=0 && x+iw*scale>=w-.01f && y+ih*scale>=h-.01f);
+                    check(moved.zoom()>=100 && moved.zoom()<=300 && moved.mirror());
+                }
+            }
+        }
+    """)
+
+
+def test_playback_caps_and_preferences(tmp_path):
+    run_java(tmp_path, [JAVA / "app/heartgram/settings/WallpaperPlayback.java"], {
+        "app.heartgram.HeartGramPrefs": """
+            public class HeartGramPrefs extends java.util.HashMap<String,Integer> {
+                static final HeartGramPrefs store=new HeartGramPrefs();
+                public static HeartGramPrefs prefs() { return store; }
+                public int getInt(String k,int d) { return getOrDefault(k,d); }
+                public HeartGramPrefs edit() { return this; }
+                public HeartGramPrefs putInt(String k,int v) { put(k,v); return this; }
+                public void apply() {}
+            }
+        """
+    }, """
+        import static app.heartgram.settings.WallpaperPlayback.*;
+        public class PlaybackTest {
+            static void check(boolean b) {if(!b) throw new AssertionError();}
+            public static void main(String[] args) {
+                check(saved().equals(DEFAULT));
+                check(new WallpaperPlayback(-1,500).equals(DEFAULT));
+                for(int limit:RATES) {
+                    for(int minutes:TIMERS) {
+                        var settings=new WallpaperPlayback(limit,minutes);
+                        settings.save();
+                        check(saved().equals(settings) && saved().minutes()==minutes && saved().fps()==limit);
+                    }
+                    for(int rate:new int[]{8,10,15,20,24,25,30,45,50,60,90,120}) {
+                        var gate=new FrameGate(limit);
+                        for (int loop=0;loop<3;loop++) {
+                            int count=0;
+                            for (int i=0;i<rate*20;i++) {
+                                boolean keep=gate.render(3543210L+i*1000000L/rate);
+                                if(i==0) check(keep);
+                                if(keep) count++;
+                            }
+                            check(count==20*(limit==0?rate:Math.min(limit,rate)));
+                        }
+                    }
+                }
+            }
+        }
+    """, "app.heartgram.settings.PlaybackTest")

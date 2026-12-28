@@ -155,7 +155,34 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
         if (onFrameChanged != null) onFrameChanged.run();
     }
 
+    private WallpaperPlayback limits = WallpaperPlayback.DEFAULT;
+    private boolean timerStarted, expired;
+    private final Runnable autoStop = () -> {
+        if (!timerStarted || !active) return;
+        expired = true;
+        releasePlayer();
+        // Keep the selected cover underneath the last frame for a short crossfade.
+        animate().cancel();
+        animate().alpha(0f).setDuration(180).withEndAction(() -> {
+            if (expired) setFrame(false);
+        }).start();
+    };
+
+    private void resetTimer() {
+        removeCallbacks(autoStop);
+        if (expired) clearFrameAndRelease();
+        timerStarted = expired = false;
+    }
+
+    void configure(WallpaperPlayback next) {
+        if (limits.equals(next)) return;
+        resetTimer();
+        clearFrameAndRelease();
+        limits = next;
+    }
+
     public void show(Uri video, boolean resumed) {
+        if (video != null && resumed) configure(WallpaperPlayback.saved());
         show(video, resumed, video == null ? WallpaperVideoEdit.DEFAULT : WallpaperVideoEdit.saved(video), false);
     }
 
@@ -168,11 +195,15 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
         boolean changed = !Objects.equals(source, video);
         if (changed || !edit.equals(next)) {
             if (changed || edit.startMs() != next.startMs() || edit.endMs() != next.endMs()) {
+                resetTimer();
                 clearFrameAndRelease();
             }
+            boolean filterChanged = changed || edit.effect() != next.effect() || edit.intensity() != next.intensity();
+            boolean cropChanged = !edit.crop().equals(next.crop());
             source = video;
             edit = next;
-            WallpaperVideoEffects.apply(effectsTarget, edit);
+            if (filterChanged) WallpaperVideoEffects.apply(effectsTarget, edit);
+            if (cropChanged) crop();
         }
         this.preview = preview;
         active = resumed;
@@ -185,6 +216,7 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
     }
 
     private void updatePlayback() {
+        if (expired) return;
         if (!active || !interactive || !isShown() || getWindowVisibility() != VISIBLE) {
             // Keep the last texture through the navigation transition, without a running decoder.
             releasePlayer();
@@ -205,6 +237,7 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
 
     public void pause() {
         active = false;
+        resetTimer();
         releasePlayer();
     }
 
@@ -249,6 +282,7 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
             observingPower = false;
         }
         LiteMode.removeOnPowerSaverAppliedListener(powerChanged);
+        resetTimer();
         clearFrameAndRelease();
         super.onDetachedFromWindow();
     }
@@ -281,8 +315,12 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
     private void crop() {
         int w = getWidth(), h = getHeight();
         if (videoWidth <= 0 || videoHeight <= 0 || w <= 0 || h <= 0) return;
-        float ratio = (float) videoWidth * h / ((float) videoHeight * w);
-        transform.setScale(Math.max(1f, ratio), Math.max(1f, 1f / ratio), w / 2f, h / 2f);
+        WallpaperCrop crop = edit.crop();
+        float scale = crop.scale(videoWidth, videoHeight, w, h);
+        float width = videoWidth * scale, height = videoHeight * scale;
+        float left = WallpaperCrop.offset(w, width, crop.x());
+        transform.setScale((crop.mirror() ? -width : width) / w, height / h);
+        transform.postTranslate(crop.mirror() ? w - left : left, WallpaperCrop.offset(h, height, crop.y()));
         setTransform(transform);
     }
 
@@ -300,6 +338,7 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
         private final Context context = getContext().getApplicationContext();
         private final Uri uri = source;
         private final WallpaperVideoEdit clip = edit;
+        private final int fps = limits.fps();
         private final Surface surface = new Surface(getSurfaceTexture());
         private volatile Handler worker;
         private volatile boolean closed;
@@ -323,8 +362,9 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
                         .setTargetBufferBytes(6 * 1024 * 1024)
                         .setPrioritizeTimeOverSizeThresholds(false)
                         .build();
-                player = new ExoPlayer.Builder(context)
-                        .setLooper(Looper.myLooper())
+                var builder = fps == 0 ? new ExoPlayer.Builder(context)
+                        : new ExoPlayer.Builder(context, new WallpaperRenderers(context, fps));
+                player = builder.setLooper(Looper.myLooper())
                         .setLoadControl(buffers)
                         .setUsePlatformDiagnostics(false)
                         .build();
@@ -371,6 +411,10 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
                 videoWidth = Math.max(1, Math.round(size.width * size.pixelWidthHeightRatio));
                 videoHeight = size.height;
                 crop();
+                if (!timerStarted && !preview && limits.minutes() != 0) {
+                    timerStarted = true;
+                    postDelayed(autoStop, limits.minutes() * 60_000L);
+                }
                 if (!hasFrame) {
                     animate().alpha(1f).setDuration(110).withEndAction(() -> {
                         if (onFrameChanged != null) onFrameChanged.run();

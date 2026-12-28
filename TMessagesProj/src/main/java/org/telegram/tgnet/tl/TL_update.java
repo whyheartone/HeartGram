@@ -3063,6 +3063,32 @@ public class TL_update {
         }
     }
 
+    public static class TL_updateBotStopped extends TLRPC.Update {
+        public static final int constructor = 0xc4870a49;
+
+        public long user_id;
+        public int date;
+        public boolean stopped;
+        public int qts;
+
+        @Override
+        public void readParams(InputSerializedData stream, boolean exception) {
+            user_id = stream.readInt64(exception);
+            date = stream.readInt32(exception);
+            stopped = stream.readBool(exception);
+            qts = stream.readInt32(exception);
+        }
+
+        @Override
+        public void serializeToStream(OutputSerializedData stream) {
+            stream.writeInt32(constructor);
+            stream.writeInt64(user_id);
+            stream.writeInt32(date);
+            stream.writeBool(stopped);
+            stream.writeInt32(qts);
+        }
+    }
+
     public static class TL_updateBotCallbackQuery extends TLRPC.Update {
         public static final int constructor = 0xb9cfc48d;
 

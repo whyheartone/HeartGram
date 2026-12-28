@@ -39,6 +39,7 @@ import org.telegram.ui.Components.Premium.GLIcon.GLIconTextureView;
 import org.telegram.ui.Components.Premium.GLIcon.Icon3D;
 import org.telegram.ui.Components.Premium.StarParticlesView;
 
+import java.util.List;
 
 /**
  * Окно значка: сердце на фоне мерцающих звёзд, номер, кто это, подпись владельца значка и кнопка.
@@ -46,6 +47,11 @@ import org.telegram.ui.Components.Premium.StarParticlesView;
 public final class HeartGramBadgeSheet {
 
     private HeartGramBadgeSheet() {
+    }
+
+    static boolean opensSupport(BaseFragment fragment, TLObject peer, HeartGramBadges.Info info) {
+        return "supporter".equals(info.kind) && TextUtils.isEmpty(info.text)
+                && !(peer instanceof TLRPC.User user && user.id == fragment.getUserConfig().getClientUserId());
     }
 
     public static boolean show(final BaseFragment fragment, TLObject peer) {
@@ -57,6 +63,11 @@ public final class HeartGramBadgeSheet {
         }
         boolean isSelf = peer instanceof TLRPC.User user && user.id == fragment.getUserConfig().getClientUserId();
         boolean supporter = "supporter".equals(info.kind);
+        List<String[]> buttons = HeartGramBadges.buttonsFor(peer, info);
+        if (opensSupport(fragment, peer, info)) {
+            HeartGramSupportSheet.show(fragment, false, document, false, info.number, buttons);
+            return true;
+        }
         Theme.ResourcesProvider provider = fragment.getResourceProvider();
         int background = Theme.getColor(Theme.key_dialogBackground, provider);
         int accent = Theme.getColor(Theme.key_featuredStickers_addButton, provider);
@@ -114,27 +125,12 @@ public final class HeartGramBadgeSheet {
             root.addView(caption, params);
         }
 
-        for (final String[] extra : HeartGramBadges.buttonsFor(peer, info)) {
-            TextView eb = text(context, extra[0], 16, true, Theme.getColor(Theme.key_featuredStickers_buttonText));
-            eb.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(10), Theme.getColor(Theme.key_featuredStickers_addButton),
-                    Theme.blendOver(Theme.getColor(Theme.key_featuredStickers_addButton), 0x33FFFFFF)));
-            eb.setOnClickListener(v -> {
-                sheet.dismiss();
-                org.telegram.messenger.browser.Browser.openUrl(context, extra[1]);
-            });
-            LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
-            el.topMargin = dp(12);
-            root.addView(eb, el);
-        }
-        boolean offerSupport = supporter && TextUtils.isEmpty(info.text) && !isSelf;
-        TextView button = text(context, offerSupport ? tr("Поддержать", "Support") : LocaleController.getString(R.string.HGBadgeOk),
+        addButtons(root, sheet, buttons);
+        TextView button = text(context, LocaleController.getString(R.string.HGBadgeOk),
                 16, true, Theme.getColor(Theme.key_featuredStickers_buttonText, provider));
         button.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24), accent,
                 Theme.blendOver(accent, 0x33FFFFFF)));
-        button.setOnClickListener(v -> {
-            sheet.dismiss();
-            if (offerSupport) HeartGramSupportSheet.show(fragment, false, document, false, info.number);
-        });
+        button.setOnClickListener(v -> sheet.dismiss());
         LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-1, dp(48));
         ll.topMargin = dp(16);
         root.addView(button, ll);
@@ -155,6 +151,22 @@ public final class HeartGramBadgeSheet {
         sheet.setCustomView(scroll);
         fragment.showDialog(sheet);
         return true;
+    }
+
+    static void addButtons(LinearLayout root, BottomSheet sheet, List<String[]> buttons) {
+        Context context = root.getContext();
+        for (final String[] extra : buttons) {
+            TextView eb = text(context, extra[0], 16, true, Theme.getColor(Theme.key_featuredStickers_buttonText));
+            eb.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(10), Theme.getColor(Theme.key_featuredStickers_addButton),
+                    Theme.blendOver(Theme.getColor(Theme.key_featuredStickers_addButton), 0x33FFFFFF)));
+            eb.setOnClickListener(v -> {
+                sheet.dismiss();
+                org.telegram.messenger.browser.Browser.openUrl(context, extra[1]);
+            });
+            LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
+            el.topMargin = dp(12);
+            root.addView(eb, el);
+        }
     }
 
     static void addNumber(LinearLayout root, int number, Theme.ResourcesProvider provider) {

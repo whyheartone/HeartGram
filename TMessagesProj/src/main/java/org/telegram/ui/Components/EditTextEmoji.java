@@ -54,7 +54,6 @@ import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import org.telegram.ui.PremiumPreviewFragment;
 
-import app.exteraless.chats.LinkedCustomEmoji;
 
 public class EditTextEmoji extends FrameLayout implements NotificationCenter.NotificationCenterDelegate, SizeNotifierFrameLayout.SizeNotifierFrameLayoutDelegate {
 
@@ -974,7 +973,7 @@ public class EditTextEmoji extends FrameLayout implements NotificationCenter.Not
 
     private void applyLocalPremiumEmojis() {
         if (emojiView != null && !allowEmojisForNonPremium && allowAnimatedEmoji && (currentStyle == STYLE_DIALOG || currentStyle == STYLE_PHOTOVIEWER)) {
-            emojiView.allowLocalPremiumEmojis(LinkedCustomEmoji.canSend(UserConfig.selectedAccount));
+            emojiView.configureMessageEmojis(emojiView.currentAccount);
         }
     }
 

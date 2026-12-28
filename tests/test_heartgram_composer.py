@@ -3,6 +3,8 @@ from pathlib import Path
 import re
 import subprocess
 
+from test_hg4_visuals import JAVA, run_fixture
+
 
 def test_composer_animation_lifecycle(tmp_path):
     path = Path("TMessagesProj/src/main/java/app/heartgram/animations/TextAnimation.java")
@@ -160,6 +162,20 @@ class ComposerTest {
         var paint=new TextPaint(null);
         for (int i=0;i<20;i++) span.updateDrawState(paint);
         assert BlurMaskFilter.constructed==1;
+        for (int style=0;style<4;style++) {
+            var letter=new TextAnimation.AppearSpan(style,null,20f,false);
+            var shared=new TextPaint(null);
+            letter.updateDrawState(shared);
+            int initial=shared.baselineShift;
+            assert Math.abs(initial)<=5;
+            if (style==1) assert initial>0;
+            if (style==2) assert initial<0;
+            for(int i=0;i<10;i++)letter.updateDrawState(shared);
+            assert shared.baselineShift==initial;
+            letter.progress=1f;
+            letter.updateDrawState(shared);
+            assert shared.baselineShift==0;
+        }
         v.window=false;ValueAnimator.frame();v.idle();
         v.window=true;v.type("е");v.type("\u0301");v.idle();
         v.type("👩‍💻");v.idle();v.edit("👩‍💻".length(),"",false);v.idle();
@@ -197,3 +213,130 @@ class ComposerTest {
 """.replace("PRODUCTION", source))
     subprocess.run(["javac", "-encoding", "UTF-8", str(test)], check=True)
     subprocess.run(["java", "-ea", "-cp", str(tmp_path), "ComposerTest"], check=True)
+
+
+def test_draft_wrap_offsets_and_send_baseline(tmp_path):
+    chat = (JAVA / "org/telegram/ui/ChatActivity.java").read_text(encoding="utf8")
+    send = (JAVA / "org/telegram/ui/TextMessageEnterTransition.java").read_text(encoding="utf8")
+    start = chat.index("private void stopTextOffset()")
+    methods = chat[start:chat.index("@Override", start)]
+    start = chat.index("if (chatActivityEnterViewAnimateBeforeSending ||", start)
+    decision = chat[start:chat.index("lastContentViewHeight = contentView", start)]
+    start = send.index("fromStartY = textViewY")
+    baseline = send[start:send.index(";", start) + 1]
+    run_fixture(tmp_path, """
+class Fixture {
+    static class Field {
+        float offset;
+        int height, scroll, length = 1;
+        int getMeasuredHeight(){return height;}
+        int getScrollY(){return scroll;}
+        int getTotalPaddingTop(){return 18;}
+        int getLineHeight(){return 42;}
+        int length(){return length;}
+        float getOffsetY(){return offset;}
+        void setOffsetY(float f){offset=f;}
+    }
+    record Layout(int baseline) {
+        int getLineBaseline(int line){return baseline+42*line;}
+    }
+    static class ChatListItemAnimator {static int DEFAULT_DURATION=250, DEFAULT_INTERPOLATOR=1;}
+    int getLineAnimationDelay(){return 0;}
+    int getLineAnimationDuration(int i){return i;}
+    int getLineAnimationInterpolator(int i){return i;}
+    static class ValueAnimator {
+        boolean canceled;
+        static ValueAnimator ofFloat(float a,float b){return new ValueAnimator();}
+        void cancel(){canceled=true;}
+        void addUpdateListener(java.util.function.Consumer<ValueAnimator> c){}
+        float getAnimatedValue(){return 0;}
+        void setDuration(int i){} void setInterpolator(int i){} void setStartDelay(int i){} void start(){}
+    }
+    ValueAnimator messageEditTextAnimator;
+    Field messageEditText=new Field();
+    int messageEditTextPredrawHeight, messageEditTextPredrawScrollY;
+    boolean shouldAnimateEditTextWithBounds, chatActivityEnterViewAnimateBeforeSending;
+    METHODS
+    void resize(int height, int scroll, boolean sending){
+        messageEditTextPredrawHeight=messageEditText.height;
+        messageEditTextPredrawScrollY=messageEditText.scroll;
+        messageEditText.height=height;
+        messageEditText.scroll=scroll;
+        shouldAnimateEditTextWithBounds=true;
+        chatActivityEnterViewAnimateBeforeSending=sending;
+        DECISION
+    }
+    public static void main(String[] args) {
+        Fixture f=new Fixture();
+        Field field=f.messageEditText;
+        field.height=80;
+        f.resize(122,0,false);
+        assert field.offset==42;
+        var old=f.messageEditTextAnimator;
+        f.resize(164,0,false);
+        assert old.canceled && field.offset==42 : "rapid wraps accumulated";
+        f.resize(290,84,false);
+        assert field.offset==0 : "large paste";
+        f.resize(290,126,false);
+        assert field.offset==42 : "normal scroll by one line";
+        int firstLine=1;
+        Layout inputLayout=new Layout(36), layout=new Layout(32);
+        float textViewY=400f, fromStartY, scaleFrom=18f/16f;
+        BASELINE
+        assert fromStartY+layout.getLineBaseline(0)*scaleFrom==400+18+42-126+36+42;
+        f.resize(80,0,true);
+        assert field.offset==0 && f.messageEditTextAnimator==null : "next draft inherits sent scroll";
+        f.resize(122,0,false);
+        field.length=0;
+        f.resize(80,0,false);
+        assert field.offset==0 && f.messageEditTextAnimator==null : "empty composer hint jumped";
+    }
+}
+""".replace("METHODS", methods).replace("DECISION", decision).replace("BASELINE", baseline))
+
+
+def test_consecutive_send_does_not_hide_the_new_transition(tmp_path):
+    source = (JAVA / "org/telegram/ui/MessageEnterTransitionContainer.java").read_text(encoding="utf8")
+    container = source[source.index("public class MessageEnterTransitionContainer"):]
+    run_fixture(tmp_path, """
+import java.util.ArrayList;
+class Fixture {
+    static class Canvas {}
+    static class ViewGroup { Object getContext(){return this;} void invalidate(){} }
+    static class View {
+        static final int VISIBLE=0, GONE=8;
+        int visible=GONE;
+        View(Object context){}
+        void setVisibility(int value){visible=value;}
+        int getVisibility(){return visible;}
+        protected void onDraw(Canvas c){}
+    }
+    static class NotificationCenter {
+        static final NotificationCenter instance=new NotificationCenter();
+        static NotificationCenter getInstance(int account){return instance;}
+        Runnable pending;
+        void removeDelayed(Runnable r){if(pending==r)pending=null;}
+        void doOnIdle(Runnable r){pending=r;}
+    }
+    static CONTAINER
+    public static void main(String[] args) {
+        var c=new MessageEnterTransitionContainer(new ViewGroup(),0);
+        MessageEnterTransitionContainer.Transition a=v->{}, b=v->{};
+        c.addTextTransition(a);
+        assert c.ownsEditor(a);
+        c.removeTransition(a);
+        var hide=NotificationCenter.instance.pending;
+        c.addTextTransition(b);
+        assert NotificationCenter.instance.pending==null;
+        hide.run(); // Already dispatched on the UI thread.
+        assert c.getVisibility()==View.VISIBLE && c.isRunning();
+        c.addTextTransition(a);
+        assert c.ownsEditor(a) && !c.ownsEditor(b);
+        c.removeTransition(b);
+        assert c.ownsEditor(a) && c.getVisibility()==View.VISIBLE;
+        c.removeTransition(a);
+        NotificationCenter.instance.pending.run();
+        assert c.getVisibility()==View.GONE;
+    }
+}
+""".replace("CONTAINER", container))
