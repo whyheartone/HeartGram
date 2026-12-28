@@ -1964,6 +1964,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     public void onResume() {
         resumed = true;
         updateAttachState();
+        if (snowflakesEffect != null) invalidate();
     }
 
     protected void onPause() {
@@ -2860,6 +2861,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         super.dispatchDraw(canvas);
         // Custom titles and stories do not draw either legacy titleTextView.
         if ((supportsHolidayImage || parentFragment instanceof org.telegram.ui.ChatActivity)
+                && (parentFragment == null || !parentFragment.isPaused())
                 && NekoConfig.actionBarDecoration.Int() == 1 && !titleOverlayShown && !isSearchFieldVisible) {
             if (snowflakesEffect == null) snowflakesEffect = new SnowflakesEffect(0);
             boolean overVideo = parentFragment instanceof org.telegram.ui.ChatActivity chat

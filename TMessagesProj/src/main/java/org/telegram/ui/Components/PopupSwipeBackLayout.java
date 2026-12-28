@@ -133,6 +133,10 @@ public class PopupSwipeBackLayout extends FrameLayout {
         onSwipeBackProgressListeners.add(onSwipeBackProgressListener);
     }
 
+    public void removeOnSwipeBackProgressListener(OnSwipeBackProgressListener listener) {
+        onSwipeBackProgressListeners.remove(listener);
+    }
+
     /**
      * On glass (a menu bubble) the pages have no background: the main page fades out and the nested one fades
      * in instead of covering it with the menu's color.

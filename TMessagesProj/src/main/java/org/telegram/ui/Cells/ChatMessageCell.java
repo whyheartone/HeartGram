@@ -6743,6 +6743,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         mediaSpoilerRevealProgress = 0f;
         TLRPC.Message newReply = messageObject.hasValidReplyMessageObject() ? messageObject.replyMessageObject.messageOwner : null;
         boolean messageIdChanged = currentMessageObject == null || currentMessageObject.getId() != messageObject.getId();
+        if (currentMessageObject != null && currentMessageObject != messageObject
+                && (messageIdChanged || currentMessageObject.currentAccount != messageObject.currentAccount
+                || currentMessageObject.getDialogId() != messageObject.getDialogId())) {
+            // RecyclerView can rebind an attached cell without invoking onDetachedFromWindow.
+            app.heartgram.animations.MessageAnimations.onDetach(this);
+        }
         boolean messageChanged = currentMessageObject != messageObject || messageObject.forceUpdate || (isRoundVideo && isPlayingRound != (MediaController.getInstance().isPlayingMessage(currentMessageObject) && delegate != null && !delegate.keyboardIsOpened()));
         boolean dataChanged = currentMessageObject != null && currentMessageObject.getId() == messageObject.getId() && lastSendState == MessageObject.MESSAGE_SEND_STATE_EDITING && messageObject.isSent() ||
                 currentMessageObject == messageObject && (isUserDataChanged() || photoNotSet) ||

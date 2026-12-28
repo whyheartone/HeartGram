@@ -87,10 +87,11 @@ public final class ChatTiles {
 
     /** Окраска и яркость из настроек MD3: так же красятся и другие плитки (пункты меню). */
     public static int adjust(int color) {
-        if (tint() == 1) {
-            color = ColorUtils.blendARGB(color, Theme.getColor(Theme.key_featuredStickers_addButton), 0.12f);
-        }
-        int b = brightness();
+        return adjust(color, tint() == 1 ? Theme.getColor(Theme.key_featuredStickers_addButton) : 0, brightness());
+    }
+
+    private static int adjust(int color, int accent, int b) {
+        if (accent != 0) color = ColorUtils.blendARGB(color, accent, .12f);
         if (b > 0) {
             color = ColorUtils.blendARGB(color, 0xFFFFFFFF, b / 100f * 0.5f);
         } else if (b < 0) {
@@ -403,24 +404,55 @@ public final class ChatTiles {
         return Math.max(0, Math.min(50, HeartGramPrefs.prefs().getInt("md3_menu_darkness", 0)));
     }
 
-    /** Shared by the popup rows and the standalone reaction surface above them. */
+    // Cache only resolved colours. A theme transition can change them without
+    // changing the identity of the provider, and chat palettes can differ.
+    private record MenuTone(int bg, int fg, int accent, int brightness, int depth, boolean separate, int color) {}
+    private static MenuTone lastTone;
+
     public static int menuTileColor(Theme.ResourcesProvider rp, boolean noBacking) {
-        final int bg = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, rp);
-        final int fg = Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, rp);
-        final boolean dark = rp != null ? rp.isDark() : Theme.isCurrentThemeDark();
-        int tile = adjust(ColorUtils.blendARGB(bg, fg, noBacking ? (dark ? .11f : .04f) : (dark ? .14f : .09f)));
-        // Light themes use dark labels, so preserve a light surface at the strongest setting.
-        float shade = menuDarkness() * (dark ? .01f : .004f);
-        return ColorUtils.setAlphaComponent(ColorUtils.blendARGB(tile, 0xff000000, shade), 255);
+        int bg = ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, rp), 255);
+        int fg = Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, rp);
+        int accent = tint() == 1 ? Theme.getColor(Theme.key_featuredStickers_addButton, rp) : 0;
+        int brightness = brightness(), depth = menuDarkness();
+        MenuTone old = lastTone;
+        if (old != null && old.bg == bg && old.fg == fg && old.accent == accent && old.brightness == brightness
+                && old.depth == depth && old.separate == noBacking) return old.color;
+
+        boolean dark = ColorUtils.calculateLuminance(bg) < ColorUtils.calculateLuminance(fg);
+        float lift = noBacking ? (dark ? .11f : .04f) : (dark ? .14f : .09f);
+        // Dark palettes approach their own surface. Light ones pick up more of
+        // their themed ink. Keep a little separation even on pure black.
+        float amount = depth / 50f;
+        lift = dark ? lift * (1f - .85f * amount) : lift + .18f * amount;
+        int tile = adjust(ColorUtils.blendARGB(bg, fg, lift), accent, brightness);
+        tile = ColorUtils.setAlphaComponent(tile, 255);
+        // Recover contrast on low-contrast custom palettes without recolouring labels.
+        double contrast = ColorUtils.calculateContrast(fg, tile);
+        if (contrast < 4.5 && ColorUtils.calculateContrast(fg, bg) > contrast) {
+            int original = tile;
+            for (int step = 1; step <= 8; step++) {
+                tile = ColorUtils.blendARGB(original, bg, step / 8f);
+                if (ColorUtils.calculateContrast(fg, tile) >= 4.5) break;
+            }
+        }
+        lastTone = new MenuTone(bg, fg, accent, brightness, depth, noBacking, tile);
+        return tile;
     }
 
-    public static void drawMenuTile(Canvas canvas, View child, float left, float top, float right, float bottom, boolean first, boolean last, Paint paint, RectF rect, Path p, Theme.ResourcesProvider rp, boolean noBacking) {
+    /** Resolve once per drawing pass, including nested pages and animated rows. */
+    public static int menuPaintColor(Theme.ResourcesProvider rp, boolean noBacking) {
+        int color = menuTileColor(rp, noBacking);
+        if (noBacking) return color;
+        boolean dark = rp != null ? rp.isDark() : Theme.isCurrentThemeDark();
+        return ColorUtils.setAlphaComponent(color, dark ? 225 : 245);
+    }
+
+    public static void drawMenuTile(Canvas canvas, View child, float left, float top, float right, float bottom, boolean first, boolean last, Paint paint, RectF rect, Path p, int color, boolean noBacking) {
         if (child == null || child.getVisibility() != View.VISIBLE || child.getAlpha() <= 0f) {
             return;
         }
-        boolean isDark = rp != null ? rp.isDark() : Theme.isCurrentThemeDark();
-        paint.setColor(menuTileColor(rp, noBacking));
-        paint.setAlpha((int) ((noBacking ? 255 : (isDark ? 225 : 245)) * child.getAlpha()));
+        paint.setColor(color);
+        paint.setAlpha(Math.round(Color.alpha(color) * child.getAlpha()));
         if (noBacking) {
             paint.setShadowLayer(AndroidUtilities.dp(2), 0, AndroidUtilities.dp(1), Color.argb(Math.round(40 * child.getAlpha()), 0, 0, 0));
         } else {
@@ -434,25 +466,26 @@ public final class ChatTiles {
         canvas.drawPath(p, paint);
     }
 
-    public static void drawMenuGroupTiles(Canvas canvas, ViewGroup group, int offsetX, int offsetY, int hInset, Paint paint, RectF rect, Path p, Theme.ResourcesProvider rp, boolean noBacking) {
+    private static void drawMenuGroupTiles(Canvas canvas, ViewGroup group, int offsetX, int offsetY, int hInset, Paint paint, RectF rect, Path p, int color, boolean noBacking) {
         if (group == null) {
             return;
         }
         for (int i = 0, n = group.getChildCount(); i < n; i++) {
             View child = group.getChildAt(i);
-            if (child instanceof ScrollView && ((ScrollView) child).getVisibility() == View.VISIBLE) {
+            if (child.getVisibility() != View.VISIBLE || child.getAlpha() <= 0f) continue;
+            if (child instanceof ScrollView) {
                 ScrollView sv = (ScrollView) child;
                 if (sv.getChildCount() > 0 && sv.getChildAt(0) instanceof ViewGroup) {
                     canvas.save();
                     canvas.clipRect(offsetX + sv.getLeft(), offsetY + sv.getTop(), offsetX + sv.getRight(), offsetY + sv.getBottom());
                     ViewGroup inner = (ViewGroup) sv.getChildAt(0);
-                    drawMenuGroupTiles(canvas, inner, offsetX + sv.getLeft() + inner.getLeft(), offsetY + sv.getTop() + inner.getTop() - sv.getScrollY(), hInset, paint, rect, p, rp, noBacking);
+                    drawMenuGroupTiles(canvas, inner, offsetX + sv.getLeft() + inner.getLeft(), offsetY + sv.getTop() + inner.getTop() - sv.getScrollY(), hInset, paint, rect, p, color, noBacking);
                     canvas.restore();
                 }
                 continue;
             }
             if (containsSubItemChildren(child)) {
-                drawMenuGroupTiles(canvas, (ViewGroup) child, offsetX + child.getLeft(), offsetY + child.getTop() + Math.round(child.getTranslationY()), hInset, paint, rect, p, rp, noBacking);
+                drawMenuGroupTiles(canvas, (ViewGroup) child, offsetX + child.getLeft(), offsetY + child.getTop() + Math.round(child.getTranslationY()), hInset, paint, rect, p, color, noBacking);
                 continue;
             }
             if (!isMenuTileChild(child)) {
@@ -460,7 +493,7 @@ public final class ChatTiles {
             }
             final boolean first = menuFirst(group, i), last = menuLast(group, i);
             float ty = child.getTranslationY();
-            drawMenuTile(canvas, child, offsetX + child.getLeft() + hInset, offsetY + child.getTop() + ty, offsetX + child.getRight() - hInset, offsetY + child.getBottom() + ty, first, last, paint, rect, p, rp, noBacking);
+            drawMenuTile(canvas, child, offsetX + child.getLeft() + hInset, offsetY + child.getTop() + ty, offsetX + child.getRight() - hInset, offsetY + child.getBottom() + ty, first, last, paint, rect, p, color, noBacking);
         }
     }
 
@@ -485,21 +518,26 @@ public final class ChatTiles {
             private final RectF tileRect = new RectF();
             private final Path tilePath = new Path();
             private int rowInset;
+            private boolean separate = noBacking;
 
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 final boolean enabled = tiles.getAsBoolean();
                 // The same submenu can reopen in a popup or in the padded header overlay.
                 // In the latter, inset only the tile and its ripple, just like the main page.
-                rowInset = enabled && !parentPadded && getParent() instanceof View swipe
+                var owner = getParent() instanceof View swipe
                         && swipe.getParent() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout popup
-                        ? popup.headerTileRowInset() : 0;
+                        ? popup : null;
+                separate = enabled && (owner == null ? noBacking : owner.hasSeparateTiles());
+                setClipChildren(!separate);
+                setClipToPadding(!separate);
+                rowInset = enabled && !parentPadded && owner != null ? owner.headerTileRowInset() : 0;
                 final boolean padPage = enabled && !parentPadded && rowInset == 0;
-                final int dx = padPage ? AndroidUtilities.dp(noBacking ? 2 : 6) : 0;
-                final int dy = padPage ? AndroidUtilities.dp(noBacking ? 4 : 6) : 0;
+                final int dx = padPage ? AndroidUtilities.dp(separate ? 2 : 6) : 0;
+                final int dy = padPage ? AndroidUtilities.dp(separate ? 4 : 6) : 0;
                 if (getPaddingLeft() != dx || getPaddingTop() != dy) setPadding(dx, dy, dx, dy);
                 if (enabled && page instanceof ViewGroup) {
-                    styleMenuGroup((ViewGroup) page, rowInset, rp, noBacking);
+                    styleMenuGroup((ViewGroup) page, rowInset, rp, separate);
                 }
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
             }
@@ -507,7 +545,7 @@ public final class ChatTiles {
             @Override
             protected void dispatchDraw(Canvas canvas) {
                 if (tiles.getAsBoolean() && page instanceof ViewGroup) {
-                    drawMenuGroupTiles(canvas, (ViewGroup) page, page.getLeft(), page.getTop(), rowInset, tilePaint, tileRect, tilePath, rp, noBacking);
+                    drawMenuGroupTiles(canvas, (ViewGroup) page, page.getLeft(), page.getTop(), rowInset, tilePaint, tileRect, tilePath, menuPaintColor(rp, separate), separate);
                 }
                 super.dispatchDraw(canvas);
             }

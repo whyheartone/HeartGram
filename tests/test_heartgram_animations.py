@@ -102,7 +102,8 @@ class Regression {
         void addListener(AnimatorListenerAdapter l) { listener = l; }
         void start() { last = this; }
         void end() { ended = true; listener.onAnimationEnd(this); }
-        void setInterpolator(TimeInterpolator t) {}
+        TimeInterpolator interpolator;
+        void setInterpolator(TimeInterpolator t) { interpolator = t; }
         void setDuration(int d) {}
     }
     static class ObjectAnimator extends Animator {
@@ -115,9 +116,19 @@ class Regression {
         void addUpdateListener(java.util.function.Consumer<Animator> cb) {}
     }
     static class AnimatorSet extends Animator {
-        void playTogether(List<Animator> anims) {}
-        void playTogether(Animator... anims) {}
-        void playSequentially(Animator... anims) {}
+        List<Animator> nodes;
+        void playTogether(List<Animator> anims) { nodes = anims; }
+        void playTogether(Animator... anims) { nodes = Arrays.asList(anims); }
+        void playSequentially(Animator... anims) { nodes = Arrays.asList(anims); }
+        void verifyAlpha(boolean spring) {
+            spring |= interpolator instanceof OvershootInterpolator;
+            for (Animator node : nodes) {
+                if (node instanceof AnimatorSet group) group.verifyAlpha(spring);
+                else if (((ObjectAnimator)node).property.equals("alpha")) {
+                    assert !spring && !(node.interpolator instanceof OvershootInterpolator);
+                }
+            }
+        }
     }
     BODY
     public static void main(String[] args) {
@@ -188,6 +199,7 @@ class Regression {
         msg.width = 100;
         msg.tick();
         assert msg.alpha == .05f && Animator.last instanceof AnimatorSet : "Opaque first frame";
+        ((AnimatorSet) Animator.last).verifyAlpha(false);
         MessageAnimations.onDetach(msg);
         View service = new View();
         MessageObject pin = new MessageObject();
@@ -205,6 +217,7 @@ class Regression {
         MessageAnimations.onAttachDate(date);
         date.tick();
         assert date.alpha < 1 && Animator.last instanceof AnimatorSet && !Animator.last.ended;
+        ((AnimatorSet) Animator.last).verifyAlpha(false);
         MessageAnimations.onDetach(date);
         assert Animator.last.ended : "Detached service cell kept animating";
     }
@@ -376,3 +389,61 @@ class Regression {
     }
 }
 """.replace("RIPPLE\n", ripple + "\n").replace("UPDATE", update.replace("app.heartgram.tiles.ChatTiles.", "")))
+
+
+def test_snow_reuses_one_batch_and_one_wakeup_for_duplicate_draws(tmp_path):
+    source=(JAVA / "org/telegram/ui/Components/SnowflakesEffect.java").read_text()
+    draw=source[source.index("    public void onDraw(View parent, Canvas canvas, boolean explicitlyEnabled, boolean overVideo)"):
+                source.index("    private void updateBatch()")]
+    run_java(tmp_path, """
+class Regression {
+    static long now;
+    static class LiteMode {
+        static int FLAG_CHAT_BACKGROUND;
+        static boolean full=true;
+        static boolean isEnabled(int key) {return full;}
+    }
+    static class View {
+        int wakeups;
+        void postInvalidateOnAnimation(){wakeups++;}
+        void postInvalidateDelayed(long delay){assert delay==33 || delay==50; wakeups++;}
+    }
+    static class Canvas {}
+    static class BatchParticlesDrawHelper {
+        static int draws;
+        static void draw(Canvas c, Object b, int n, Object p) {draws++;}
+    }
+    static class Particle {void draw(Canvas c){}}
+    java.util.List<Particle> particles = new java.util.ArrayList<>();
+    Object batchParticlesBuffer=new Object(),batchParticlesPaint;
+    long nextTick,lastAnimationTime;
+    int batchColor,color=1,batchCount=1,updates,packed;
+    void updateParticles(long dt){assert dt>=0 && dt<=50; updates++;}
+    void emit(View v,boolean full,boolean video){}
+    void updateColors(){}
+    void updateBatch(){batchColor=color; packed++;}
+    DRAW
+    public static void main(String[] args) {
+        var snow=new Regression();
+        View parent=new View();
+        Canvas canvas=new Canvas();
+        for (int i=0;i<1200;i++) {
+            now=i*1000L/120;
+            snow.onDraw(parent,canvas,true,true);
+            snow.onDraw(parent,canvas,true,true);
+        }
+        assert BatchParticlesDrawHelper.draws==2400;
+        assert snow.packed==300 && snow.updates==300 && parent.wakeups==300;
+        snow.color++;
+        snow.onDraw(parent,canvas,true,true);
+        assert snow.packed==301 && parent.wakeups==300;
+        LiteMode.full=false;
+        for (now=10000;now<11000;now++) snow.onDraw(parent,canvas,true,true);
+        assert snow.updates==320 && parent.wakeups==320;
+        now=12000;
+        snow.onDraw(parent,canvas,false,false);
+        assert snow.updates==320;
+    }
+}
+""".replace("DRAW",draw.replace("android.os.SystemClock.uptimeMillis()", "nowTime()")
+           + "long nowTime(){return now;}"))

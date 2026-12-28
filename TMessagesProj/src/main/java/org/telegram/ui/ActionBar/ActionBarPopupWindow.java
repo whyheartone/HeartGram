@@ -299,6 +299,17 @@ public class ActionBarPopupWindow extends PopupWindow {
                 private final android.graphics.RectF hgTileRect = new android.graphics.RectF();
                 private final android.graphics.Path hgTilePath = new android.graphics.Path();
 
+                private int hgPaintColor;
+
+                @Override
+                protected void dispatchDraw(Canvas canvas) {
+                    if (hgMd3()) {
+                        hgPaintColor = app.heartgram.tiles.ChatTiles.menuPaintColor(
+                                ActionBarPopupWindowLayout.this.resourcesProvider, noBacking);
+                    }
+                    super.dispatchDraw(canvas);
+                }
+
                 private boolean hgMd3() {
                     return md3Menus;
                 }
@@ -392,7 +403,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                         app.heartgram.tiles.ChatTiles.drawMenuTile(canvas, child,
                                 child.getLeft() + hInset, child.getTop() + ty,
                                 child.getRight() - hInset, child.getBottom() + ty,
-                                first, last, hgTilePaint, hgTileRect, hgTilePath, ActionBarPopupWindowLayout.this.resourcesProvider, noBacking);
+                                first, last, hgTilePaint, hgTileRect, hgTilePath, hgPaintColor, noBacking);
                     }
                     return super.drawChild(canvas, child, drawingTime);
                 }
@@ -1597,7 +1608,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                         : CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(iconMs / 150f);
                 View icon = bar.getChildAt(i);
                 icon.setTranslationY((progress - 1f) * dp(5));
-                icon.setAlpha(progress);
+                icon.setAlpha(progress * (icon.isEnabled() ? 1f : .5f));
             }
         }
     }
@@ -1669,13 +1680,14 @@ public class ActionBarPopupWindow extends PopupWindow {
         ValueAnimator childtranslations = ValueAnimator.ofFloat(0, 1);
         childtranslations.addUpdateListener(anm -> {
             final int count2 = content.getItemsCount();
+            final int steps = Math.min(10, content.positions.size());
             final float t = (float) anm.getAnimatedValue();
             for (int a = 0; a < count2; a++) {
                 View child = content.getItemAt(a);
-                if (child instanceof GapView) {
-                    continue;
-                }
-                float at = AndroidUtilities.cascade(t, content.shownFromBottom ? count2 - 1 - a : a, count2, 4);
+                Integer index = content.positions.get(child);
+                if (index == null || child.getVisibility() != View.VISIBLE) continue;
+                int order = content.shownFromBottom ? content.positions.size() - 1 - index : index;
+                float at = AndroidUtilities.cascade(t, Math.min(steps - 1, order), steps, 4);
                 child.setTranslationY((1f - at) * dp(-6));
                 child.setAlpha(at * (child.isEnabled() ? 1f : 0.5f));
             }
@@ -1688,7 +1700,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                 ObjectAnimator.ofInt(content, "backAlpha", 0, 255),
                 childtranslations
         );
-        windowAnimatorSet.setDuration(150 + 16 * visibleCount);
+        windowAnimatorSet.setDuration(150 + 16 * Math.min(visibleCount, 10));
         windowAnimatorSet.addListener(new AnimatorListenerAdapter() {
             private boolean cancelled;
 

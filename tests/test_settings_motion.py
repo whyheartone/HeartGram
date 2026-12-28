@@ -896,7 +896,7 @@ def test_tiled_header_submenus_share_the_outer_inset(tmp_path):
     padding = overlay[overlay.index("final int padding = layout.usesMenuTiles()"):overlay.index("layout.setPadding(padding,")]
     geometry = popup[popup.index("private int tileRowInset()"):popup.index("public boolean hasSeparateTiles()")]
     geometry = geometry.replace("app.exteraless.appearance.GlassMenuHelper.PANEL_RADIUS_DP", "24")
-    wrapper = tiles[tiles.index("rowInset = enabled &&"):tiles.index("if (getPaddingLeft() != dx")]
+    wrapper = tiles[tiles.index("var owner = getParent() instanceof View swipe"):tiles.index("if (getPaddingLeft() != dx")]
     run_fixture(tmp_path, """
 class Fixture {
     static int dp(int d) {return d;}
@@ -920,11 +920,15 @@ class Fixture {
     boolean hasSeparateTiles(){return noBacking;}
     GEOMETRY
     static class Page extends View {
+        boolean separate, clipChildren, clipPadding;
+        void setClipChildren(boolean clip) { clipChildren=clip; }
+        void setClipToPadding(boolean clip) { clipPadding=clip; }
         void check(boolean enabled,boolean parentPadded,int rows,int x,int y) {
             int rowInset;
             boolean noBacking=false;
             WRAPPER
             assert rowInset==rows && dx==x && dy==y;
+            assert clipChildren==clipPadding && clipChildren!=separate;
         }
     }
     public static void main(String[] args) {
@@ -940,6 +944,12 @@ class Fixture {
         root.parent=null; root.pad=8; // same menu in a standalone popup
         assert root.pageCornerRadius()==22;
         page.check(true,false,0,6,6);
+        root.noBacking=true; // reuse a nested page after changing the parent preference
+        page.check(true,false,0,2,4);
+        assert !page.clipChildren;
+        page.check(false,false,0,0,0);
+        assert page.clipChildren;
+        root.noBacking=false;
         root.message=true;
         page.check(true,true,0,0,0);
         root.md3Menus=false;

@@ -40,6 +40,9 @@ public class SnowflakesEffect {
     Bitmap particleBitmap;
 
     private long lastAnimationTime;
+    private long nextTick;
+    private int batchColor;
+    private int batchCount;
 
     private class Particle {
         float x;
@@ -134,12 +137,11 @@ public class SnowflakesEffect {
         for (int a = 0; a < count; a++) {
             Particle particle = particles.get(a);
             if (particle.currentTime >= particle.lifeTime) {
-                if (freeParticles.size() < 40) {
-                    freeParticles.add(particle);
-                }
-                particles.remove(a);
+                // Snowflakes are unordered. Reuse the tail instead of shifting the array.
+                freeParticles.add(particle);
+                Particle tail = particles.remove(--count);
+                if (a < count) particles.set(a, tail);
                 a--;
-                count--;
                 continue;
             }
             if (viewType == 0) {
@@ -174,31 +176,49 @@ public class SnowflakesEffect {
         if (parent == null || canvas == null || (!full && !explicitlyEnabled)) {
             return;
         }
-        updateColors(); // cheap (cached), follows theme switches: owners never call it
-
-        if (batchParticlesBuffer != null) {
-            final int count = Math.min(maxCount, particles.size());
-            final int texSize = dp(TEXTURE_SIZE_DP);
-
-            for (int a = 0; a < count; a++) {
-                Particle particle = particles.get(a);
-                final float x = particle.x, y = particle.y;
-                final float h = particle.type == 0 ? (texSize / 2f) : (texSize / 2f * particle.scale);
-                final float tx = particle.type == 0 ? texSize : 0;
-
-                batchParticlesBuffer.setParticleColor(a, ColorUtils.setAlphaComponent(color, (int) (255 * Utilities.clamp01(particle.alpha))));
-                batchParticlesBuffer.setParticleVertexCords(a, x - h, y - h, x + h, y + h);
-                batchParticlesBuffer.setParticleTextureCords(a, tx, 0, tx + texSize, texSize);
-            }
-            BatchParticlesDrawHelper.draw(canvas, batchParticlesBuffer, count, batchParticlesPaint);
-        } else {
-            final int count = particles.size();
-            for (int a = 0; a < count; a++) {
-                Particle particle = particles.get(a);
-                particle.draw(canvas);
-            }
+        // Video, scrolling and blur passes may all redraw the same frame. Advance
+        // once per tick and reuse the packed vertices for the other draws.
+        long now = android.os.SystemClock.uptimeMillis();
+        int interval = !full ? 50 : overVideo ? 33 : 0;
+        boolean advance = now >= nextTick;
+        if (advance) {
+            long dt = Math.min(50L, now - lastAnimationTime);
+            lastAnimationTime = now;
+            nextTick = now + Math.max(1, interval);
+            updateParticles(dt);
+            emit(parent, full, overVideo);
+            if (interval == 0) parent.postInvalidateOnAnimation();
+            else parent.postInvalidateDelayed(interval);
         }
 
+        updateColors();
+        if (batchParticlesBuffer != null) {
+            if (advance || batchColor != color) updateBatch();
+            if (batchCount > 0) BatchParticlesDrawHelper.draw(canvas, batchParticlesBuffer, batchCount, batchParticlesPaint);
+        } else {
+            for (int a = 0, count = particles.size(); a < count; a++) particles.get(a).draw(canvas);
+        }
+    }
+
+    private void updateBatch() {
+        batchColor = color;
+        final int count = Math.min(maxCount, particles.size());
+        final int texSize = dp(TEXTURE_SIZE_DP);
+
+        for (int a = 0; a < count; a++) {
+            Particle particle = particles.get(a);
+            final float x = particle.x, y = particle.y;
+            final float h = particle.type == 0 ? (texSize / 2f) : (texSize / 2f * particle.scale);
+            final float tx = particle.type == 0 ? texSize : 0;
+
+            batchParticlesBuffer.setParticleColor(a, ColorUtils.setAlphaComponent(color, (int) (255 * Utilities.clamp01(particle.alpha))));
+            batchParticlesBuffer.setParticleVertexCords(a, x - h, y - h, x + h, y + h);
+            batchParticlesBuffer.setParticleTextureCords(a, tx, 0, tx + texSize, texSize);
+        }
+        batchCount = count;
+    }
+
+    private void emit(View parent, boolean full, boolean overVideo) {
         // An explicit choice still works with background effects disabled, with fewer particles.
         int limit = full ? (overVideo ? maxCount / 2 : maxCount) : maxCount / 4;
         int createPerFrame = viewType == 0 ? 1 : (full ? (overVideo ? 5 : 10) : 2);
@@ -220,8 +240,7 @@ public class SnowflakesEffect {
 
                     Particle newParticle;
                     if (!freeParticles.isEmpty()) {
-                        newParticle = freeParticles.get(0);
-                        freeParticles.remove(0);
+                        newParticle = freeParticles.remove(freeParticles.size() - 1);
                     } else {
                         newParticle = new Particle();
                     }
@@ -247,15 +266,7 @@ public class SnowflakesEffect {
                 }
             }
         }
-
-        long newTime = System.currentTimeMillis();
-        long dt = Math.max(0, Math.min(full && !overVideo ? 17 : 50, newTime - lastAnimationTime));
-        updateParticles(dt);
-        lastAnimationTime = newTime;
-        if (full && !overVideo) parent.postInvalidateOnAnimation();
-        else parent.postInvalidateDelayed(33);
     }
-
 
     private static final int TEXTURE_SIZE_DP = 10;
     private static Bitmap createParticlesBitmap(boolean useFull) {

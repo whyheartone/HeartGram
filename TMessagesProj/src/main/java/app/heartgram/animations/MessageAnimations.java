@@ -357,7 +357,9 @@ public final class MessageAnimations {
                 startTracked(v, slide);
                 return;
             }
-            float w = v.getWidth() > 0 ? v.getWidth() : 540, h = v.getHeight() > 0 ? v.getHeight() : 220;
+            float w = v.getWidth();
+            // A long rich message may be several screens tall.
+            float h = Math.min(v.getHeight(), org.telegram.messenger.AndroidUtilities.dp(160));
             float sign = e.out && mir ? -1f : 1f;
             float a0 = dsafe ? 0.05f : 0f;
             v.setAlpha(a0);
@@ -488,7 +490,12 @@ public final class MessageAnimations {
             AnimatorSet s = new AnimatorSet();
             s.playTogether(anims);
             s.setDuration(dur);
-            s.setInterpolator(interp);
+            // Springs may overshoot geometry, but alpha must stay in [0, 1].
+            // ChatMessageCell switches draw paths when its alpha reaches 1.
+            for (int i = 0; i < anims.size(); i++) {
+                anims.get(i).setInterpolator(i == 0 && interp instanceof OvershootInterpolator
+                        ? new DecelerateInterpolator() : interp);
+            }
             startTracked(v, s);
         } catch (Throwable t) {
             android.util.Log.w("HeartGramAnim", "анимация сообщения: " + t);
@@ -522,11 +529,15 @@ public final class MessageAnimations {
                 v.setScaleY(startS);
                 v.setTranslationY(startY);
                 AnimatorSet popSet = new AnimatorSet();
-                popSet.playTogether(of(v, "translationY", startY, 0f), of(v, "scaleX", startS, pop),
-                        of(v, "scaleY", startS, pop), of(v, "alpha", a0, 1f));
-                popSet.setDuration(dur);
                 float ov = DATE_TENSIONS[e.dsz] * (0.90f + 0.18f * e.it) * (pOv / 1.7f);
-                popSet.setInterpolator(new OvershootInterpolator(rm || dsafe ? 1.05f : ov));
+                AnimatorSet motion = new AnimatorSet();
+                motion.playTogether(of(v, "translationY", startY, 0f), of(v, "scaleX", startS, pop),
+                        of(v, "scaleY", startS, pop));
+                motion.setInterpolator(new OvershootInterpolator(rm || dsafe ? 1.05f : ov));
+                ObjectAnimator fade = of(v, "alpha", a0, 1f);
+                fade.setInterpolator(new DecelerateInterpolator());
+                popSet.playTogether(motion, fade);
+                popSet.setDuration(dur);
                 AnimatorSet settle = new AnimatorSet();
                 settle.playTogether(of(v, "scaleX", pop, 1f), of(v, "scaleY", pop, 1f));
                 settle.setDuration(rm ? 120 : 160);

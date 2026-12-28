@@ -57,6 +57,16 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
 
     private float glassColorsFactor = 1f;
     private PopupSwipeBackLayout swipeBackListening;
+    private final PopupSwipeBackLayout.OnSwipeBackProgressListener swipeProgress =
+            (layout, toProgress, progress) -> invalidate();
+
+    private void listenToSwipe(PopupSwipeBackLayout page) {
+        if (swipeBackListening == page) return;
+        if (swipeBackListening != null) swipeBackListening.removeOnSwipeBackProgressListener(swipeProgress);
+        swipeBackListening = page;
+        if (page != null) page.addOnSwipeBackProgressListener(swipeProgress);
+    }
+
     private final BlurredBackgroundColorProvider glassColors = new BlurredBackgroundColorProvider() {
         @Nullable
         private BlurredBackgroundColorProvider base() {
@@ -439,6 +449,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
     }
 
     private void restorePopupLook() {
+        listenToSwipe(null);
         for (int i = 0; i < popupStates.size(); i++) {
             popupStates.get(i).restore();
         }
@@ -464,14 +475,10 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         ItemOptions.setGapBackgroundColor(content, Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, bar.getMenuResourcesProvider()), 0.06f));
         content.updateRadialSelectors();
         final PopupSwipeBackLayout swipeBack = content.getSwipeBack();
+        listenToSwipe(swipeBack);
         if (swipeBack != null) {
             swipeBack.closeForeground(false);
             swipeBack.setForegroundOnGlass(true);
-            if (swipeBackListening != swipeBack) {
-                // a nested page changes the size of the glass: the page's own redraws do not reach this view's drawing
-                swipeBackListening = swipeBack;
-                swipeBack.addOnSwipeBackProgressListener((layout, toProgress, progress) -> invalidate());
-            }
             // the nested pages are popups of their own: their background would be a card inside the glass
             for (int i = 1; i < swipeBack.getChildCount(); i++) {
                 if (swipeBack.getChildAt(i) instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout) {
