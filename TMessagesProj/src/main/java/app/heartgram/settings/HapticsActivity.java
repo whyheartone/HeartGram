@@ -42,6 +42,7 @@ import app.heartgram.Haptics.Action;
 import app.heartgram.Haptics.Group;
 
 import java.util.HashMap;
+import java.util.function.IntConsumer;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 
@@ -205,6 +206,20 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
         };
     }
 
+    private void showPreviewChoices(View anchor, CharSequence[] labels, int checked, IntConsumer select) {
+        var options = GlassMenuHelper.newChoiceMenu(this, anchor);
+        for (int i = 0; i < labels.length; i++) {
+            int index = i;
+            options.add(labels[i], () -> select.accept(index));
+            if (i == checked) options.putCheck();
+            // The callback plays the selected sample on the anchor. A generic menu tap
+            // first would obscure faint samples and even vibrate when choosing Off.
+            var item = options.getLast();
+            if (item != null) item.setHapticFeedbackEnabled(false);
+        }
+        options.show();
+    }
+
     private void choosePower(View view) {
         CharSequence[] titles = new CharSequence[POWERS.length];
         int current = Haptics.power(), checked = 0;
@@ -212,7 +227,7 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
             titles[i] = strengthTitle(POWERS[i], false);
             if (POWERS[i] == current) checked = i;
         }
-        GlassMenuHelper.showChoices(this, view, getBaseSimpleGlass().menuFactory, titles, checked, index -> {
+        showPreviewChoices(view, titles, checked, index -> {
             Haptics.setPower(POWERS[index]);
             Haptics.sample(view, null);
             runWhenListReady(() -> {
@@ -331,7 +346,7 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
         CharSequence[] choices = new CharSequence[Haptics.OFF + 1];
         for (int i = Haptics.FOLLOW; i <= Haptics.OFF; i++) choices[i] = style(i);
         choices[Haptics.FOLLOW] = style(Haptics.FOLLOW) + " · " + style(Haptics.profile());
-        GlassMenuHelper.showChoices(this, view, getBaseSimpleGlass().menuFactory, choices, current, index -> {
+        showPreviewChoices(view, choices, current, index -> {
             Haptics.select(action, index);
             Haptics.sample(view, action);
             refreshRow(position);

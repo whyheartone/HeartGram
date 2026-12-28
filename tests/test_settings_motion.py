@@ -522,3 +522,90 @@ def test_spoiler_mask_bounds(tmp_path):
             assert l == -1 && r == 261;
         }
     }""")
+
+
+def test_video_wallpaper_visibility_and_parallax(tmp_path):
+    chat = (JAVA / "org/telegram/ui/ChatActivity.java").read_text(encoding="utf-8")
+    frame = (JAVA / "org/telegram/ui/Components/SizeNotifierFrameLayout.java").read_text(encoding="utf-8")
+    start = chat.index("private final Runnable syncVideoWallpaper =")
+    sync = chat[start:chat.index("};", start)+2].replace("app.heartgram.settings.VideoWallpaper.saved()", "saved()")
+    lifecycle = frame[frame.index("    private void updateParallax()"):frame.index("    @Override", frame.index("    private void updateParallax()"))]
+    run_fixture(tmp_path, """
+class Fixture {
+    static class ChatActivity {
+        boolean isFullyVisible, inPreviewMode, isInsideContainer, paused;
+        Object parentThemeDelegate, backgroundDrawable;
+        ChatActivity themeDelegate = this;
+        boolean isPaused() {return paused;}
+        Host contentView = new Host();
+
+        class Host {
+            static final int VISIBLE = 0;
+            boolean compact, dim, skipBackgroundDrawing, paused = true, attached = true, shown = true;
+            boolean playing, frame, sensor;
+            int starts, visibility;
+            Host backgroundView = this, parallaxEffect = this, videoWallpaper;
+            boolean isCompactMode() {return compact;}
+            boolean isWallpaperFullyDimmed() {return dim;}
+            boolean hasVideoWallpaper() {return frame;}
+            boolean isShown() {return shown;}
+            int getWindowVisibility() {return visibility;}
+            void setEnabled(boolean on) {sensor = on;}
+            void pause() {playing = false;}
+            String saved() {return "clip";}
+            void showVideoWallpaper(String uri) {
+                if (uri != null && !playing) starts++;
+                playing = uri != null;
+                videoWallpaper = playing ? this : null;
+                if (!playing) frame = false;
+                updateParallax();
+            }
+""" + sync + lifecycle + """
+        }
+    }
+    public static void main(String[] args) {
+        var chat = new ChatActivity();
+        var v = chat.contentView;
+        v.onResume();
+        v.syncVideoWallpaper.run(); // resumed behind a partial swipe
+        assert v.sensor && v.starts == 0;
+        chat.isFullyVisible = true;
+        for (int i = 0; i < 6; i++) {
+            chat.inPreviewMode = i == 0;
+            chat.isInsideContainer = i == 1;
+            chat.parentThemeDelegate = i == 2 ? chat : null;
+            chat.backgroundDrawable = i == 3 ? chat : null;
+            v.compact = i == 4;
+            v.dim = i == 5;
+            v.syncVideoWallpaper.run();
+            assert v.starts == 0;
+        }
+        assert !v.sensor;
+        v.dim = false;
+        v.syncVideoWallpaper.run();
+        assert v.playing && v.starts == 1;
+        v.frame = true;
+        v.updateParallax();
+        assert !v.sensor;
+        chat.paused = true;
+        v.onPause();
+        v.syncVideoWallpaper.run(); // callback queued during the last draw
+        assert !v.playing && !v.sensor && v.starts == 1;
+        chat.paused = false;
+        v.onResume();
+        v.syncVideoWallpaper.run();
+        assert v.playing && !v.sensor && v.starts == 2;
+        v.frame = false;
+        v.updateParallax();
+        assert v.sensor;
+        for (int i = 0; i < 4; i++) {
+            v.attached = i != 0;
+            v.shown = i != 1;
+            v.visibility = i == 2 ? 8 : 0;
+            v.skipBackgroundDrawing = i == 3;
+            v.updateParallax();
+            assert !v.sensor;
+        }
+    }
+}
+""")

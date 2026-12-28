@@ -70,8 +70,11 @@ def test_profiles_and_touch_only_feedback(tmp_path):
     haptics = (JAVA / "app/heartgram/Haptics.java").read_text(encoding="utf-8")
     body = haptics[haptics.index("public final class Haptics"):].replace("public final class", "static final class", 1)
     body = body.replace("org.telegram.messenger.AndroidUtilities.", "AndroidUtilities.")
+    activity = (JAVA / "app/heartgram/settings/HapticsActivity.java").read_text(encoding="utf-8")
+    picker = activity[activity.index("    private void showPreviewChoices("):activity.index("    private void choosePower(")]
     run_fixture(tmp_path, '''
 import java.util.*;
+import java.util.function.IntConsumer;
 
 class Fixture {
     static class Build { static class VERSION { static int SDK_INT; } }
@@ -88,6 +91,7 @@ class Fixture {
         boolean canScrollHorizontally(int direction){return direction<0?left:right;}
         List<Integer> events=new ArrayList<>();
         boolean isHapticFeedbackEnabled(){return allowed;}
+        void setHapticFeedbackEnabled(boolean enabled){allowed=enabled;}
         boolean performHapticFeedback(int type,int flags){assert flags==0;return performHapticFeedback(type);}
         boolean performHapticFeedback(int type){
             int sdk=Build.VERSION.SDK_INT;
@@ -99,8 +103,9 @@ class Fixture {
     }
     static class SharedPreferences {
         Map<String,Object> values=new HashMap<>();
-        boolean getBoolean(String k,boolean fallback){return (Boolean)values.getOrDefault(k,fallback);}
-        int getInt(String k,int fallback){return (Integer)values.getOrDefault(k,fallback);}
+        int reads;
+        boolean getBoolean(String k,boolean fallback){reads++;return (Boolean)values.getOrDefault(k,fallback);}
+        int getInt(String k,int fallback){reads++;return (Integer)values.getOrDefault(k,fallback);}
         Editor edit(){return new Editor();}
         class Editor {
             Editor remove(String key){values.remove(key); return this;}
@@ -121,12 +126,35 @@ class Fixture {
     static class AndroidUtilities { static void vibrateCursor(View view){throw new AssertionError();} }
     static class TouchEffects {
         static boolean hardware;
+        static int lastProfile, lastPower;
         static boolean hasAmplitudeControl(){return false;}
         static boolean available(){return hardware;}
         static boolean supports(int pattern){return hardware;}
-        static boolean play(View view, Haptics.Kind kind, int profile, int power){return false;}
+        static boolean play(View view, Haptics.Kind kind, int profile, int power){
+            lastProfile=profile;
+            lastPower=power;
+            return false;
+        }
     }
     HAPTICS_SOURCE
+    static class GlassMenuHelper {
+        static GlassMenuHelper menu;
+        List<View> rows=new ArrayList<>();
+        List<Runnable> listeners=new ArrayList<>();
+        static GlassMenuHelper newChoiceMenu(Fixture screen,View anchor){return menu=new GlassMenuHelper();}
+        void add(CharSequence label,Runnable listener){rows.add(new View()); listeners.add(listener);}
+        View getLast(){return rows.get(rows.size()-1);}
+        void putCheck(){}
+        void show(){}
+        void click(int index) {
+            View row=rows.get(index);
+            // ActionBarMenuSubItem.performClick sends this tap *before* the selection callback.
+            Haptics.tap(row,Haptics.Action.MENU_ITEM);
+            listeners.get(index).run();
+            assert row.events.isEmpty() : "generic menu pulse leaked into the preview";
+        }
+    }
+    PICKER_SOURCE
     public static void main(String[] args) {
         for(int sdk : new int[]{21,23,26,27,29,30,31,33,34,35,36,37}) {
             SystemClock.now+=1000;
@@ -144,6 +172,16 @@ class Fixture {
             assert view.events.equals(List.of(3));
             Haptics.setEnabled(true);
             assert Haptics.profile()==Haptics.EXPRESSIVE;
+            View anchor=new View();
+            new Fixture().showPreviewChoices(anchor,new String[]{"Soft","Off"},0,index->{
+                Haptics.select(seek,index==0?Haptics.SOFT:Haptics.OFF);
+                Haptics.sample(anchor,seek);
+            });
+            GlassMenuHelper.menu.click(0);
+            SystemClock.now+=100;
+            GlassMenuHelper.menu.click(1);
+            assert anchor.allowed && anchor.events.size()==1;
+            Haptics.select(seek,Haptics.FOLLOW);
             TouchEffects.hardware=true;
             var edge=new Haptics.ScrollEdges();
             var list=new View();
@@ -291,6 +329,21 @@ class Fixture {
             assert view.events.size()==2;
             SystemClock.now+=100; drag.start(.25f,0); drag.end(view,.25f);
             assert view.events.size()==3;
+            drag.start(0f,4);
+            SystemClock.now+=100;
+            Haptics.select(seek,Haptics.OFF);
+            drag.move(view,.25f);
+            assert view.events.size()==3 : "muted gesture used stale profile";
+            Haptics.setAction(seek,Haptics.DISTINCT,Haptics.FAINT);
+            SystemClock.now+=100;
+            drag.move(view,.5f);
+            assert view.events.size()==4;
+            if (sdk>=26) assert TouchEffects.lastProfile==Haptics.DISTINCT && TouchEffects.lastPower==Haptics.FAINT;
+            int before=prefs.reads;
+            for(int i=0;i<1000;i++) drag.move(view, .5f+i/10000f);
+            assert prefs.reads==before : "motion inside one step should not query preferences";
+            drag.end(view,.5f);
+            Haptics.setAction(seek,Haptics.FOLLOW,0);
             for(int profile=1;profile<=3;profile++) {
                 Haptics.select(seek,profile);
                 Haptics.setDensity(profile);
@@ -306,7 +359,7 @@ class Fixture {
         }
     }
 }
-'''.replace("HAPTICS_SOURCE",body))
+'''.replace("HAPTICS_SOURCE",body).replace("PICKER_SOURCE",picker))
 
 
 def test_compositions_support_power_and_system_policy(tmp_path):

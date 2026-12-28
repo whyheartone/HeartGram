@@ -103,14 +103,22 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     protected void showVideoWallpaper(android.net.Uri video) {
         if (!(backgroundView instanceof BackgroundView host)) return;
         if (video == null) {
-            if (videoWallpaper == null) return;
+            if (videoWallpaper == null) {
+                updateParallax();
+                return;
+            }
             videoWallpaper.show(null, false);
             host.removeView(videoWallpaper);
             videoWallpaper = null;
         } else {
             if (videoWallpaper == null) {
                 videoWallpaper = new app.heartgram.settings.VideoWallpaper(getContext(), this::invalidateBackground);
-                videoWallpaper.setOnFrameChanged(this::onVideoWallpaperFrameChanged);
+                videoWallpaper.setOnFrameChanged(() -> {
+                    updateParallax();
+                    host.invalidate();
+                    onVideoWallpaperFrameChanged();
+                });
+                if (skipBackgroundDrawing) videoWallpaper.setVisibility(INVISIBLE);
                 host.addView(videoWallpaper, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
             }
             videoWallpaper.show(video, true);
@@ -137,6 +145,16 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
             if (giftContainer != null) {
                 giftContainer.updateVisibility();
             }
+        }
+
+        @Override protected void onVisibilityChanged(View changed, int visibility) {
+            super.onVisibilityChanged(changed, visibility);
+            updateParallax();
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            updateParallax();
         }
 
         @Override
@@ -183,6 +201,13 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                 checkMotion();
             }
             themeAnimationValue = Utilities.clamp(themeAnimationValue + AndroidUtilities.screenRefreshTime / 200, 1f, 0);
+            // Once the first frame has faded in, do not composite a second full-screen
+            // wallpaper or a moving gift behind it. Finish any theme transition first.
+            if (oldBackgroundDrawable == null && (isWallpaperFullyDimmed()
+                    || hasVideoWallpaper() && videoWallpaper.getAlpha() == 1f && canvas.isHardwareAccelerated())) {
+                if (giftContainer != null) giftContainer.hide();
+                return;
+            }
             for (int a = 0; a < 2; a++) {
                 Drawable drawable = a == 0 ? oldBackgroundDrawable : backgroundDrawable;
                 if (drawable == null) {
@@ -542,9 +567,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                     parallaxScale = parallaxEffect.getScale(getMeasuredWidth(), getMeasuredHeight());
                 }
             }
-            if (!paused) {
-                parallaxEffect.setEnabled(true);
-            }
+            updateParallax();
         } else if (parallaxEffect != null) {
             parallaxEffect.setEnabled(false);
             parallaxEffect = null;
@@ -596,19 +619,23 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
         occupyStatusBar = value;
     }
 
-    public void onPause() {
-        if (videoWallpaper != null) videoWallpaper.pause();
+    private void updateParallax() {
         if (parallaxEffect != null) {
-            parallaxEffect.setEnabled(false);
+            parallaxEffect.setEnabled(attached && !paused && !skipBackgroundDrawing && !hasVideoWallpaper()
+                    && backgroundView != null && backgroundView.isShown() && getWindowVisibility() == VISIBLE
+                    && !isWallpaperFullyDimmed());
         }
+    }
+
+    public void onPause() {
         paused = true;
+        if (videoWallpaper != null) videoWallpaper.pause();
+        updateParallax();
     }
 
     public void onResume() {
-        if (parallaxEffect != null) {
-            parallaxEffect.setEnabled(true);
-        }
         paused = false;
+        updateParallax();
     }
 
     @Override
@@ -748,10 +775,16 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     public void setSkipBackgroundDrawing(boolean skipBackgroundDrawing) {
         if (this.skipBackgroundDrawing != skipBackgroundDrawing) {
             this.skipBackgroundDrawing = skipBackgroundDrawing;
+            if (videoWallpaper != null) videoWallpaper.setVisibility(skipBackgroundDrawing ? INVISIBLE : VISIBLE);
+            updateParallax();
             if (backgroundView != null) {
                 backgroundView.invalidate();
             }
         }
+    }
+
+    protected boolean isWallpaperFullyDimmed() {
+        return false;
     }
 
     public int wallpaperOverlayColor() {
@@ -775,6 +808,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         attached = true;
+        updateParallax();
         if (backgroundDrawable instanceof MotionBackgroundDrawable) {
             ((MotionBackgroundDrawable) backgroundDrawable).setOnStaticChangedListener(staticChangedListener);
             checkLayerType();
@@ -797,6 +831,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         attached = false;
+        updateParallax();
         if (backgroundDrawable instanceof MotionBackgroundDrawable) {
             ((MotionBackgroundDrawable) backgroundDrawable).setOnStaticChangedListener(null);
         }

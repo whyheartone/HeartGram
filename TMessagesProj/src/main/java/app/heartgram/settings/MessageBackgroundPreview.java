@@ -27,6 +27,8 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ThemePreviewMessagesCell;
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 
+import java.util.Objects;
+
 /** Render real chat cells against a private palette. The conversation behind this editor keeps its own paints. */
 final class MessageBackgroundPreview extends FrameLayout {
     private final MessagePalette original;
@@ -35,7 +37,7 @@ final class MessageBackgroundPreview extends FrameLayout {
     private final ImageView wallpaper;
     private final Uri originalVideo = VideoWallpaper.saved();
     private VideoWallpaper video;
-    private Uri draftVideo;
+    private Uri draftVideo, validatedVideo;
     private boolean resumed;
     private final View overlay;
     private final PreviewTheme theme;
@@ -101,22 +103,51 @@ final class MessageBackgroundPreview extends FrameLayout {
     }
 
     void updateVideo(Uri source, boolean active, Runnable failed) {
+        if (!Objects.equals(source, draftVideo)) validatedVideo = null;
         draftVideo = source;
         resumed = active;
+        if (!active && comparing) {
+            removeCallbacks(restore);
+            comparing = false;
+            show(draft);
+        }
         if (video == null && (source != null || originalVideo != null)) {
-            video = new VideoWallpaper(getContext(), failed);
+            video = new VideoWallpaper(getContext(), () -> {
+                // A deleted original can fail during hold-to-compare. Keep the replacement.
+                if (!comparing || Objects.equals(originalVideo, draftVideo)) failed.run();
+            });
+            video.setOnFrameChanged(() -> {
+                invalidate();
+                if (!comparing && video.hasFrame()) {
+                    validatedVideo = draftVideo;
+                    if (draft.wallpaperDim() == 100) video.pause();
+                }
+            });
             addView(video, 1, createFrame(MATCH_PARENT, MATCH_PARENT));
         }
-        if (video != null) video.show(comparing ? originalVideo : draftVideo, resumed);
+        syncVideo();
+    }
+
+    private void syncVideo() {
+        if (video == null) return;
+        // A fully black overlay needs no decoding. A new pick still gets one
+        // frame for validation before it can replace the saved wallpaper.
+        boolean covered = (comparing ? original : draft).wallpaperDim() == 100;
+        boolean validate = !comparing && !Objects.equals(draftVideo, originalVideo)
+                && !Objects.equals(draftVideo, validatedVideo);
+        video.show(comparing ? originalVideo : draftVideo, resumed && (!covered || validate));
     }
 
     boolean waitingForVideo() {
-        return video != null && !comparing && video.isShown() && !video.hasFrame() && VideoWallpaper.motionAllowed();
+        return video != null && !Objects.equals(draftVideo, validatedVideo)
+                && video.isShown() && VideoWallpaper.motionAllowed();
     }
 
     void update(MessagePalette next) {
         if (draft.equals(next)) return;
+        boolean coverageChanged = (draft.wallpaperDim() == 100) != (next.wallpaperDim() == 100);
         draft = next;
+        if (!comparing && coverageChanged) syncVideo();
         if (!comparing) show(next);
     }
 
@@ -151,15 +182,19 @@ final class MessageBackgroundPreview extends FrameLayout {
         }
     }
 
-    @Override protected void dispatchDraw(Canvas canvas) {
-        updateWallpaper();
-        super.dispatchDraw(canvas);
+    @Override protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+        if (child == wallpaper) {
+            if ((comparing ? original : draft).wallpaperDim() == 100
+                    || video != null && video.hasFrame() && video.getAlpha() == 1f) return false;
+            updateWallpaper();
+        }
+        return super.drawChild(canvas, child, drawingTime);
     }
 
     private void compare(boolean on) {
         if (comparing == on) return;
         comparing = on;
-        if (video != null) video.show(on ? originalVideo : draftVideo, resumed);
+        syncVideo();
         show(on ? original : draft);
     }
 

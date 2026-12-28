@@ -353,16 +353,15 @@ public final class Haptics {
     /** Owned by the touched view, never fed from playback or a programmatic setProgress. */
     public static final class Drag {
         private final Action action;
-        private int profile, steps, last, frequency, power;
+        private int steps, last, frequency;
         private long lastTime;
         private boolean ticked;
 
         public Drag(Action action) { this.action = action; }
 
         public void start(float progress, int intervals) {
-            profile = enabled() ? style(action) : OFF;
-            if (profile == OFF) return;
-            power = effectivePower(action);
+            steps = 0;
+            if (!enabled() || NekoConfig.disableVibration.Bool() || !groupEnabled(action.group) || choice(action) == OFF) return;
             frequency = density();
             int limit = frequency == 1 ? 16 : frequency == 3 ? 48 : 32;
             steps = intervals <= 0 ? limit : Math.min(intervals, limit);
@@ -377,7 +376,7 @@ public final class Haptics {
         }
 
         public void move(View view, float progress) {
-            if (profile == OFF || steps == 0 || !enabled() || !groupEnabled(action.group)) return;
+            if (steps == 0) return;
             int next = position(progress);
             if (next == last) return;
             last = next;
@@ -385,14 +384,21 @@ public final class Haptics {
             boolean edge = next == 0 || next == steps;
             long interval = edge ? 30 : frequency == 1 ? 85 : frequency == 3 ? 42 : 55;
             if (ticked && now - lastTime < interval) return;
-            emit(view, edge ? Kind.EDGE : Kind.TICK, profile, true, false, power);
+            pulse(view, edge ? Kind.EDGE : Kind.TICK);
             ticked = true;
             lastTime = now;
         }
 
+        // Keep the step grid stable, but resolve the current profile only for actual ticks.
+        private void pulse(View view, Kind kind) {
+            if (!enabled()) return;
+            int profile = style(action);
+            if (profile != OFF) emit(view, kind, profile, true, false, effectivePower(action));
+        }
+
         public void end(View view, float progress) {
-            if (profile != OFF && steps != 0 && enabled() && groupEnabled(action.group)) {
-                if (!ticked) emit(view, Kind.EDGE, profile, true, false, power);
+            if (steps != 0) {
+                if (!ticked) pulse(view, Kind.EDGE);
                 else move(view, progress);
             }
             cancel();

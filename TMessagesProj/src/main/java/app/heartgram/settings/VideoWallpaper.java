@@ -1,25 +1,37 @@
 package app.heartgram.settings;
 
+import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.res.AssetFileDescriptor;
+import android.content.IntentFilter;
 import android.graphics.Matrix;
 import android.graphics.SurfaceTexture;
-import android.media.MediaPlayer;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Looper;
+import android.os.PowerManager;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
+
+import androidx.media3.common.C;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.common.VideoSize;
+import androidx.media3.datasource.ContentDataSource;
+import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.ProgressiveMediaSource;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
 
-import java.io.IOException;
 import java.util.Objects;
 
 import app.heartgram.HeartGramPrefs;
@@ -32,7 +44,8 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
 
     public static Uri saved() {
         String stored = HeartGramPrefs.prefs().getString(KEY, null);
-        return stored == null ? null : Uri.parse(stored);
+        Uri uri = stored == null ? null : Uri.parse(stored);
+        return uri != null && ContentResolver.SCHEME_CONTENT.equals(uri.getScheme()) ? uri : null;
     }
 
     static boolean save(Context context, Uri next) {
@@ -77,12 +90,22 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
     private boolean active;
     private Playback playback;
     private int videoWidth, videoHeight;
+    private boolean observingPower;
+    private boolean interactive;
+    private final BroadcastReceiver powerReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) interactive = false;
+            else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) interactive = true;
+            updatePlayback();
+        }
+    };
 
     public VideoWallpaper(Context context, Runnable failed) {
         super(context);
         this.failed = failed;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        setOpaque(false);
+        // The cropped frame always covers the entire surface.
+        setOpaque(true);
         setAlpha(0f);
         setSurfaceTextureListener(this);
     }
@@ -103,7 +126,7 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
 
     public void show(Uri video, boolean resumed) {
         if (!Objects.equals(source, video)) {
-            stop();
+            clearFrameAndRelease();
             source = video;
         }
         active = resumed;
@@ -116,14 +139,18 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
     }
 
     private void updatePlayback() {
-        if (!active || !isShown() || getWindowVisibility() != VISIBLE) {
+        if (!active || !interactive || !isShown() || getWindowVisibility() != VISIBLE) {
             // Keep the last texture through the navigation transition, without a running decoder.
             releasePlayer();
-        } else if (source == null || !isAvailable() || !motionAllowed()) {
-            stop();
+        } else if (source == null || !motionAllowed()) {
+            clearFrameAndRelease();
+        } else if (!isAvailable()) {
+            // Some hardware renderers skip building a TextureView layer at zero alpha.
+            setAlpha(1f / 255f);
         } else if (playback == null) {
             playback = new Playback();
-            playback.start(source, new Surface(getSurfaceTexture()));
+            postDelayed(playback.timeout, 15000);
+            playback.start();
         }
     }
 
@@ -139,7 +166,7 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
         old.release();
     }
 
-    private void stop() {
+    private void clearFrameAndRelease() {
         releasePlayer();
         animate().cancel();
         setAlpha(0f);
@@ -149,13 +176,31 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        PowerManager power = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        interactive = power == null || power.isInteractive();
+        IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(Intent.ACTION_SCREEN_ON);
+        filter.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
+        try {
+            if (Build.VERSION.SDK_INT >= 33) getContext().registerReceiver(powerReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            else getContext().registerReceiver(powerReceiver, filter);
+            observingPower = true;
+        } catch (SecurityException ignored) {
+            // Restricted profiles still have window visibility and fragment pause notifications.
+            interactive = true;
+        }
         LiteMode.addOnPowerSaverAppliedListener(powerChanged);
         updatePlayback();
     }
 
     @Override protected void onDetachedFromWindow() {
+        interactive = false;
+        if (observingPower) {
+            getContext().unregisterReceiver(powerReceiver);
+            observingPower = false;
+        }
         LiteMode.removeOnPowerSaverAppliedListener(powerChanged);
-        stop();
+        clearFrameAndRelease();
         super.onDetachedFromWindow();
     }
 
@@ -178,7 +223,7 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
     }
 
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
-        stop();
+        clearFrameAndRelease();
         return true;
     }
 
@@ -192,73 +237,95 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
         setTransform(transform);
     }
 
-    // File providers can block. Open, prepare, start and release on a single non-UI looper.
-    private final class Playback {
+    // The local source can only open a gallery/document URI. No playlists, HTTP,
+    // audio track decoding, audio focus, wake locks or Telegram player side effects.
+    private final class Playback extends HandlerThread implements Player.Listener {
         private final Runnable timeout = this::error;
-        private final HandlerThread thread = new HandlerThread("HG-wallpaper");
-        private Handler worker;
-        private MediaPlayer player;
+        private final Context context = getContext().getApplicationContext();
+        private final Uri uri = source;
+        private final Surface surface = new Surface(getSurfaceTexture());
+        private volatile Handler worker;
         private volatile boolean closed;
+        private ExoPlayer player;
 
-        void start(Uri uri, Surface surface) {
-            ContentResolver resolver = getContext().getApplicationContext().getContentResolver();
-            postDelayed(timeout, 15000);
-            thread.start();
-            worker = new Handler(thread.getLooper());
-            worker.post(() -> {
-                try (AssetFileDescriptor fd = resolver.openAssetFileDescriptor(uri, "r")) {
-                    if (closed) return;
-                    if (fd == null) throw new IOException();
-                    player = new MediaPlayer();
-                    player.setOnErrorListener((mp, what, extra) -> {
-                        error();
-                        return true;
-                    });
-                    player.setOnPreparedListener(mp -> {
-                        if (closed) return;
-                        try {
-                            if (mp.getVideoWidth() <= 0 || mp.getVideoHeight() <= 0) {
-                                error();
-                                return;
-                            }
-                            mp.setVolume(0f, 0f);
-                            mp.setLooping(true);
-                            mp.start();
-                        } catch (RuntimeException invalid) {
-                            error();
-                        }
-                    });
-                    player.setOnInfoListener((mp, what, extra) -> {
-                        if (!closed && what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
-                            int w = mp.getVideoWidth(), h = mp.getVideoHeight();
-                            AndroidUtilities.runOnUIThread(() -> {
-                                if (playback != this) return;
-                                removeCallbacks(timeout);
-                                videoWidth = w;
-                                videoHeight = h;
-                                crop();
-                                setFrame(true);
-                                animate().alpha(1f).setDuration(180).start();
-                            });
-                        }
-                        return false;
-                    });
-                    player.setSurface(surface);
-                    if (fd.getDeclaredLength() < 0) player.setDataSource(fd.getFileDescriptor());
-                    else player.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getDeclaredLength());
-                    if (!closed) player.prepareAsync();
-                } catch (IOException | RuntimeException invalid) {
-                    error();
-                } finally {
-                    surface.release();
+        Playback() {
+            super("HG-wallpaper");
+        }
+
+        @Override protected void onLooperPrepared() {
+            // Publish the handler before checking closed. A fast Back can arrive
+            // before the thread has a looper, without blocking the UI on getLooper().
+            worker = new Handler(Looper.myLooper());
+            if (closed) {
+                finish();
+                return;
+            }
+            try {
+                DefaultLoadControl buffers = new DefaultLoadControl.Builder()
+                        .setBufferDurationsMs(1000, 3000, 100, 300)
+                        .setTargetBufferBytes(6 * 1024 * 1024)
+                        .setPrioritizeTimeOverSizeThresholds(false)
+                        .build();
+                player = new ExoPlayer.Builder(context)
+                        .setLooper(Looper.myLooper())
+                        .setLoadControl(buffers)
+                        .setUsePlatformDiagnostics(false)
+                        .build();
+                if (closed) return;
+                player.setVolume(0f);
+                player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                        .build());
+                player.setRepeatMode(Player.REPEAT_MODE_ONE);
+                player.setVideoSurface(surface);
+                player.addListener(this);
+                player.setMediaSource(new ProgressiveMediaSource.Factory(() -> new ContentDataSource(context))
+                        .createMediaSource(MediaItem.fromUri(uri)));
+                player.prepare();
+                if (!closed) player.play();
+            } catch (RuntimeException invalid) {
+                error();
+            }
+        }
+
+        @Override public void onPlayerError(PlaybackException exception) {
+            error();
+        }
+
+        @Override public void onPlaybackStateChanged(int state) {
+            if (!closed && state == Player.STATE_READY && !player.getCurrentTracks().isTypeSelected(C.TRACK_TYPE_VIDEO)) {
+                error();
+            }
+        }
+
+        @Override public void onRenderedFirstFrame() {
+            if (closed) return;
+            VideoSize size = player.getVideoSize();
+            if (size.width <= 0 || size.height <= 0) {
+                error();
+                return;
+            }
+            AndroidUtilities.runOnUIThread(() -> {
+                if (playback != this) return;
+                removeCallbacks(timeout);
+                videoWidth = Math.max(1, Math.round(size.width * size.pixelWidthHeightRatio));
+                videoHeight = size.height;
+                crop();
+                if (!hasFrame) {
+                    animate().alpha(1f).setDuration(180).withEndAction(() -> {
+                        if (onFrameChanged != null) onFrameChanged.run();
+                    }).start();
+                    setFrame(true);
                 }
             });
         }
 
         private void error() {
+            if (closed) return;
             AndroidUtilities.runOnUIThread(() -> {
                 if (playback != this) return;
-                stop();
+                clearFrameAndRelease();
                 active = false;
                 if (failed != null) failed.run();
             });
@@ -267,13 +334,19 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
         void release() {
             removeCallbacks(timeout);
             closed = true;
-            worker.post(() -> {
-                try {
-                    if (player != null) player.release();
-                } finally {
-                    thread.quitSafely();
-                }
-            });
+            Handler handler = worker;
+            if (handler != null) handler.post(this::finish);
+        }
+
+        private void finish() {
+            if (worker == null) return;
+            worker = null;
+            try {
+                if (player != null) player.release();
+            } finally {
+                surface.release();
+                quitSafely();
+            }
         }
     }
 }

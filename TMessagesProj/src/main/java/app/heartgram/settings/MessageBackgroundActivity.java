@@ -58,7 +58,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     private final boolean[] allThemes = {original.incomingOtherThemes(), original.outgoingOtherThemes()};
     private Runnable bindBubbles;
     private LinearLayout pages, bubblePage, wallpaperPage;
-    private int bubbleScroll;
+    private int bubbleScroll, wallpaperScroll;
     private final android.animation.ObjectAnimator[] tabFades = new android.animation.ObjectAnimator[LABELS.length];
     private int dim = original.wallpaperDim(), tint = original.wallpaperTint();
     private boolean blur = original.wallpaperBlur();
@@ -145,6 +145,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
                 if (tab == index) return;
                 Haptics.tap(v, Haptics.Action.TAB);
                 if (tab != WALLPAPER) bubbleScroll = scroll.getScrollY();
+                else wallpaperScroll = scroll.getScrollY();
                 AndroidUtilities.hideKeyboard(v);
                 tab = index;
                 showTab(true);
@@ -190,7 +191,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         root.addView(viewport, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
         root.addView(panel, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
         showTab(false);
-        updateVideo();
+        if (tab != WALLPAPER) updateVideo();
         return fragmentView = root;
     }
 
@@ -296,7 +297,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         int expected = tab;
         SectionsScrollView current = scroll;
         pages.post(() -> {
-            if (scroll == current && expected == tab) scroll.scrollTo(0, tab == WALLPAPER ? 0 : bubbleScroll);
+            if (scroll == current && expected == tab) scroll.scrollTo(0, tab == WALLPAPER ? wallpaperScroll : bubbleScroll);
         });
         refresh();
     }
@@ -477,6 +478,10 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         removeVideo.setVisibility(video == null ? View.GONE : View.VISIBLE);
         videoHint.setText(getString(video != null && !VideoWallpaper.motionAllowed()
                 ? R.string.HGVideoPaused : R.string.HGVideoHint));
+        updateBlurAvailability();
+    }
+
+    private void updateBlurAvailability() {
         boolean available = video == null && (blur || WallpaperPhoto.canBlur(Theme.getCachedWallpaperNonBlocking()));
         blurPhoto.setEnabled(available);
         blurPhoto.setAlpha(available ? 1f : .55f);
@@ -535,16 +540,23 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         });
         videoHint = hint(R.string.HGVideoHint);
         LinearLayout effects = card();
-        slider(effects, R.string.HGWallpaperDim, dim, 0, 100, value -> dim = value);
-        slider(effects, R.string.HGWallpaperTint, tint, 0, 40, value -> tint = value);
-        blurPhoto = check(effects, R.string.HGWallpaperBlur, blur, false, value -> blur = value);
+        IntConsumer dimControl = slider(effects, R.string.HGWallpaperDim, dim, 0, 100, value -> dim = value);
+        IntConsumer tintControl = slider(effects, R.string.HGWallpaperTint, tint, 0, 40, value -> tint = value);
+        blurPhoto = check(effects, R.string.HGWallpaperBlur, blur, false, value -> {
+            blur = value;
+            updateBlurAvailability();
+        });
         updateVideo();
         hint(R.string.HGWallpaperHint);
         if (Theme.isCompactMode(getResourceProvider())) hint(R.string.HGBubbleCompact);
         reset(R.string.HGWallpaperReset, () -> {
+            // Only "Return to regular wallpaper" should remove the selected video.
             dim = tint = 0;
             blur = false;
-            video = null;
+            dimControl.accept(dim);
+            tintControl.accept(tint);
+            blurPhoto.setChecked(false);
+            updateBlurAvailability();
         });
     }
 
@@ -599,6 +611,11 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         Binding binding = new Binding();
         slider.setDelegate(binding);
         binding.accept(current);
+        // SeekBarView stores pixels. Reproject the current value when the
+        // editor moves between stacked and side-by-side layouts.
+        slider.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            if (r - l != oldR - oldL) slider.setProgress((float) (binding.last - min) / (max - min));
+        });
         parent.addView(slider, MATCH_PARENT, dp(48));
         dragControls.add(slider);
         return binding;
@@ -610,12 +627,8 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         button.setPadding(dp(12), dp(14), dp(12), dp(14));
         button.setOnClickListener(v -> {
             action.run();
-            if (tab == WALLPAPER) {
-                dragControls.removeIf(view -> view.getParent() != null && view.getParent().getParent() == wallpaperPage);
-                pages.removeView(wallpaperPage);
-                wallpaperPage = null;
-            }
-            showTab(false);
+            if (tab != WALLPAPER) bindBubbles.run();
+            refresh();
         });
         card().addView(button, MATCH_PARENT, WRAP_CONTENT);
         return button;

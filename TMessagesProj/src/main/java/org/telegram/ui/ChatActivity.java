@@ -20298,9 +20298,13 @@ public class ChatActivity extends BaseFragment implements
         }
 
         private final Runnable syncVideoWallpaper = () -> {
-            if (ChatActivity.this.isPaused() || contentView != this || themeDelegate == null) return;
-            boolean useDefault = !inPreviewMode && !isCompactMode()
-                    && parentThemeDelegate == null && themeDelegate.backgroundDrawable == null;
+            // The chat under a swipe is resumed even if the user later cancels it.
+            // Only start a decoder once navigation has committed.
+            if (!ChatActivity.this.isFullyVisible || ChatActivity.this.isPaused()
+                    || contentView != this || themeDelegate == null) return;
+            boolean useDefault = !inPreviewMode && !isCompactMode() && !isInsideContainer
+                    && parentThemeDelegate == null && themeDelegate.backgroundDrawable == null
+                    && !isWallpaperFullyDimmed();
             showVideoWallpaper(useDefault ? app.heartgram.settings.VideoWallpaper.saved() : null);
         };
 
@@ -21799,6 +21803,10 @@ public class ChatActivity extends BaseFragment implements
 
         private final app.heartgram.settings.WallpaperPhoto wallpaperPhoto = new app.heartgram.settings.WallpaperPhoto();
 
+        @Override protected boolean isWallpaperFullyDimmed() {
+            return !isCompactMode() && app.heartgram.settings.ChatAppearance.get().wallpaperDim() == 100;
+        }
+
         @Override
         public int wallpaperOverlayColor() {
             if (isCompactMode()) return 0;
@@ -21813,7 +21821,9 @@ public class ChatActivity extends BaseFragment implements
                 return getCompactBackground();
             }
             Drawable drawable = themeDelegate.getWallpaperDrawable();
-            return wallpaperPhoto.resolve(backgroundView, drawable != null ? drawable : super.getNewDrawable(),
+            Drawable wallpaper = drawable != null ? drawable : super.getNewDrawable();
+            if (isWallpaperFullyDimmed() || hasVideoWallpaper() && drawable == null) return wallpaper;
+            return wallpaperPhoto.resolve(backgroundView, wallpaper,
                     app.heartgram.settings.ChatAppearance.get().wallpaperBlur());
         }
 
@@ -31129,6 +31139,7 @@ public class ChatActivity extends BaseFragment implements
     public void onBecomeFullyVisible() {
         isFullyVisible = true;
         super.onBecomeFullyVisible();
+        if (contentView != null) contentView.syncVideoWallpaper.run();
         if (showCloseChatDialogLater) {
             showDialog(closeChatDialog);
         }
@@ -34081,6 +34092,7 @@ public class ChatActivity extends BaseFragment implements
         }
         if (contentView != null) {
             contentView.setOccupyStatusBar(!inBubbleMode && !isInsideContainer && !inPreviewMode);
+            contentView.syncVideoWallpaper.run();
         }
     }
 
