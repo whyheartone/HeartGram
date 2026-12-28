@@ -25,7 +25,7 @@ import androidx.media3.common.VideoSize;
 import androidx.media3.datasource.ContentDataSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
-import androidx.media3.exoplayer.source.ProgressiveMediaSource;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LiteMode;
@@ -60,9 +60,12 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
     }
 
     static boolean save(Context context, Uri next) {
+        return save(context, next, WallpaperVideoEdit.DEFAULT);
+    }
+
+    static boolean save(Context context, Uri next, WallpaperVideoEdit edit) {
         Uri old = saved();
         boolean same = Objects.equals(old, next);
-        if (same && next == null) return true;
         ContentResolver resolver = context.getContentResolver();
         boolean own = false;
         if (next != null) {
@@ -87,7 +90,8 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
         boolean release = !same && owned;
         if (same && owned) own = true;
         failedUri = null;
-        prefs.edit().putString(KEY, next == null ? null : next.toString()).putBoolean(OWNED, own).apply();
+        WallpaperVideoEdit.store(prefs.edit().putString(KEY, next == null ? null : next.toString())
+                .putBoolean(OWNED, own), next, next == null ? WallpaperVideoEdit.DEFAULT : edit).apply();
         WallpaperPoster.selected(next);
         if (release) {
             try {
@@ -102,9 +106,12 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
     private final Matrix transform = new Matrix();
     private final Utilities.Callback<Boolean> powerChanged = ignored -> updatePlayback();
     private final Runnable failed;
+    private final View effectsTarget;
     private Runnable onFrameChanged;
     private boolean hasFrame;
     private Uri source;
+    private WallpaperVideoEdit edit = WallpaperVideoEdit.DEFAULT;
+    private boolean preview;
     private boolean active;
     private Playback playback;
     private boolean releasing;
@@ -120,8 +127,13 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
     };
 
     public VideoWallpaper(Context context, Runnable failed) {
+        this(context, failed, null);
+    }
+
+    public VideoWallpaper(Context context, Runnable failed, View effectsTarget) {
         super(context);
         this.failed = failed;
+        this.effectsTarget = effectsTarget == null ? this : effectsTarget;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         // The cropped frame always covers the entire surface.
         setOpaque(true);
@@ -144,10 +156,25 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
     }
 
     public void show(Uri video, boolean resumed) {
-        if (!Objects.equals(source, video)) {
-            clearFrameAndRelease();
+        show(video, resumed, video == null ? WallpaperVideoEdit.DEFAULT : WallpaperVideoEdit.saved(video), false);
+    }
+
+    /** A draft preview can retry a repaired clip without changing the saved wallpaper's error state. */
+    public void show(Uri video, boolean resumed, WallpaperVideoEdit draft) {
+        show(video, resumed, video == null ? WallpaperVideoEdit.DEFAULT : draft, true);
+    }
+
+    private void show(Uri video, boolean resumed, WallpaperVideoEdit next, boolean preview) {
+        boolean changed = !Objects.equals(source, video);
+        if (changed || !edit.equals(next)) {
+            if (changed || edit.startMs() != next.startMs() || edit.endMs() != next.endMs()) {
+                clearFrameAndRelease();
+            }
             source = video;
+            edit = next;
+            WallpaperVideoEffects.apply(effectsTarget, edit);
         }
+        this.preview = preview;
         active = resumed;
         updatePlayback();
     }
@@ -163,7 +190,7 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
             releasePlayer();
         } else if (source == null || !motionAllowed()) {
             clearFrameAndRelease();
-        } else if (source.equals(failedUri) && android.os.SystemClock.elapsedRealtime() < retryAt) {
+        } else if (!preview && source.equals(failedUri) && android.os.SystemClock.elapsedRealtime() < retryAt) {
             // Avoid re-opening an unreadable document on every chat transition.
             clearFrameAndRelease();
         } else if (!isAvailable()) {
@@ -209,8 +236,7 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
             else getContext().registerReceiver(powerReceiver, filter);
             observingPower = true;
         } catch (SecurityException ignored) {
-            // Restricted profiles still have window visibility and fragment pause notifications.
-            interactive = true;
+            // Keep the current interactive state. Never wake a decoder on a locked screen.
         }
         LiteMode.addOnPowerSaverAppliedListener(powerChanged);
         updatePlayback();
@@ -260,12 +286,20 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
         setTransform(transform);
     }
 
-    // The local source can only open a gallery/document URI. No playlists, HTTP,
+    private static MediaItem mediaItem(Uri uri, WallpaperVideoEdit clip) {
+        MediaItem.ClippingConfiguration.Builder range = new MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs(clip.startMs());
+        if (clip.endMs() > 0) range.setEndPositionMs(clip.endMs());
+        return new MediaItem.Builder().setUri(uri).setClippingConfiguration(range.build()).build();
+    }
+
+    // The local source can only open a gallery/document URI. No HTTP,
     // audio track decoding, audio focus, wake locks or Telegram player side effects.
     private final class Playback extends HandlerThread implements Player.Listener {
         private final Runnable timeout = this::error;
         private final Context context = getContext().getApplicationContext();
         private final Uri uri = source;
+        private final WallpaperVideoEdit clip = edit;
         private final Surface surface = new Surface(getSurfaceTexture());
         private volatile Handler worker;
         private volatile boolean closed;
@@ -285,7 +319,7 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
             }
             try {
                 DefaultLoadControl buffers = new DefaultLoadControl.Builder()
-                        .setBufferDurationsMs(1000, 3000, 100, 300)
+                        .setBufferDurationsMs(1000, 3000, 0, 300)
                         .setTargetBufferBytes(6 * 1024 * 1024)
                         .setPrioritizeTimeOverSizeThresholds(false)
                         .build();
@@ -303,8 +337,10 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
                 player.setRepeatMode(Player.REPEAT_MODE_ONE);
                 player.setVideoSurface(surface);
                 player.addListener(this);
-                player.setMediaSource(new ProgressiveMediaSource.Factory(() -> new ContentDataSource(context))
-                        .createMediaSource(MediaItem.fromUri(uri)));
+                // ProgressiveMediaSource.Factory alone does not wrap the source in a clip.
+                player.setMediaSource(new DefaultMediaSourceFactory(() -> new ContentDataSource(context))
+                        .createMediaSource(mediaItem(uri, clip)));
+                if (closed) return;
                 player.prepare();
                 if (!closed) player.play();
             } catch (RuntimeException invalid) {
@@ -336,7 +372,7 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
                 videoHeight = size.height;
                 crop();
                 if (!hasFrame) {
-                    animate().alpha(1f).setDuration(180).withEndAction(() -> {
+                    animate().alpha(1f).setDuration(110).withEndAction(() -> {
                         if (onFrameChanged != null) onFrameChanged.run();
                     }).start();
                     setFrame(true);
@@ -348,8 +384,10 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
             if (closed) return;
             AndroidUtilities.runOnUIThread(() -> {
                 if (playback != this) return;
-                failedUri = uri;
-                retryAt = android.os.SystemClock.elapsedRealtime() + 30000;
+                if (!preview) {
+                    failedUri = uri;
+                    retryAt = android.os.SystemClock.elapsedRealtime() + 30000;
+                }
                 clearFrameAndRelease();
                 active = false;
                 if (failed != null) failed.run();

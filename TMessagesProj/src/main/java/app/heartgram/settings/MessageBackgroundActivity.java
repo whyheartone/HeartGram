@@ -49,6 +49,17 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     private static final int PICK_VIDEO = 29425;
     private final Uri originalVideo = VideoWallpaper.saved();
     private Uri video = originalVideo;
+    private final WallpaperVideoEdit originalEdit = WallpaperVideoEdit.saved(originalVideo);
+    private WallpaperVideoEdit videoEdit = originalEdit;
+    private WallpaperFilterStrip filters;
+    private LinearLayout editHost, filterCard, loopCard, strengthControl;
+    private TextView playVideo, resetEdit, loopHint;
+    private IntConsumer bindStrength;
+    private boolean playing;
+    private final TextView[] handles = new TextView[3];
+    private int handle;
+    private long duration;
+    private SeekBarView timeline;
     private boolean pickedVideo;
     private TextView chooseVideo, removeVideo, videoHint, effectsHint;
     private ChatColorOptions paletteOptions;
@@ -111,6 +122,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
             }
         });
 
+        playing = false;
         pages = column(context);
         pages.setTag(org.telegram.ui.Components.RecyclerListView.TAG_NOT_SECTION);
         bubblePage = wallpaperPage = null;
@@ -205,17 +217,21 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     }
 
     private boolean changed() {
-        return pickedVideo || !Objects.equals(video, originalVideo) || !draft().equals(original);
+        return videoChanged() || !draft().equals(original);
+    }
+
+    private boolean videoChanged() {
+        return pickedVideo || !Objects.equals(video, originalVideo) || !videoEdit.equals(originalEdit);
     }
 
     private void save() {
-        if (pickedVideo || !Objects.equals(video, originalVideo)) {
+        if (videoChanged()) {
             if (video != null && preview.waitingForVideo()) {
                 Toast.makeText(preview.getContext(), getString(R.string.HGVideoLoading), Toast.LENGTH_SHORT).show();
                 return;
             }
-            if ((video != null && WallpaperPoster.get(preview, video) == null)
-                    || !VideoWallpaper.save(preview.getContext(), video)) {
+            if ((video != null && WallpaperPoster.raw(preview, video, videoEdit) == null)
+                    || !VideoWallpaper.save(preview.getContext(), video, videoEdit)) {
                 videoError();
                 return;
             }
@@ -297,12 +313,19 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
             }
             wallpaperPage.setVisibility(View.VISIBLE);
         } else {
-            if (wallpaperPage != null) wallpaperPage.setVisibility(View.GONE);
+            if (wallpaperPage != null) {
+                wallpaperPage.setVisibility(View.GONE);
+                if (playing) {
+                    playing = false;
+                    updateVideo();
+                }
+            }
             if (bubblePage == null) {
                 body = bubblePage = column(pages.getContext());
                 pages.addView(body, MATCH_PARENT, WRAP_CONTENT);
                 buildBubbles();
             }
+            paletteOptions.setVideo(video, videoEdit);
             bubblePage.setVisibility(View.VISIBLE);
             bindBubbles.run();
         }
@@ -381,7 +404,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
             change(tab, bubbles[tab].withColor(color));
         });
         paletteOptions = swatches;
-        swatches.setVideo(video);
+        swatches.setVideo(video, videoEdit);
         colors.addView(swatches, MATCH_PARENT, WRAP_CONTENT);
         ((View) useTheme.getParent()).setOnClickListener(v -> {
             Haptics.tap(v, Haptics.Action.PICKER);
@@ -481,36 +504,52 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     @Override public void onPause() {
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didSetNewWallpapper);
         super.onPause();
-        if (preview != null) preview.updateVideo(video, false, this::videoError);
+        stopVideo();
     }
 
     @Override public void onFragmentDestroy() {
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didSetNewWallpapper);
+        stopVideo();
+        if (filters != null) filters.setFrame(null);
         WallpaperPoster.discardDraft(video);
         super.onFragmentDestroy();
+    }
+
+    private void stopVideo() {
+        playing = false;
+        if (preview != null) preview.updateVideo(video, videoEdit, false, false, null, null, null);
     }
 
     private void videoError() {
         if (preview == null || isFinishing()) return;
         Toast.makeText(preview.getContext(), getString(R.string.HGVideoError), Toast.LENGTH_LONG).show();
-        if (pickedVideo || !Objects.equals(video, originalVideo)) {
+        if (videoChanged()) {
             WallpaperPoster.discardDraft(video);
             pickedVideo = false;
+            playing = false;
             video = originalVideo;
+            videoEdit = originalEdit;
             updateVideo();
         }
     }
 
+    private void playbackFailed() {
+        playing = false;
+        updateVideo();
+        Toast.makeText(preview.getContext(), getString(R.string.HGVideoPreviewFailed), Toast.LENGTH_SHORT).show();
+    }
+
     private void updateVideo() {
         if (preview == null) return;
-        preview.updateVideo(video, !isPaused(), this::videoError);
-        if (paletteOptions != null) paletteOptions.setVideo(video);
+        if (video == null || tab != WALLPAPER || !VideoWallpaper.motionAllowed()) playing = false;
+        preview.updateVideo(video, videoEdit, !isPaused(), playing, this::videoError, this::bindVideoControls, this::playbackFailed);
+        if (tab != WALLPAPER && paletteOptions != null) paletteOptions.setVideo(video, videoEdit);
         if (wallpaperPage == null) return;
         chooseVideo.setText(getString(video == null ? R.string.HGVideoChoose : R.string.HGVideoReplace));
         removeVideo.setVisibility(video == null ? View.GONE : View.VISIBLE);
-        videoHint.setText(getString(video != null && !VideoWallpaper.motionAllowed()
-                ? R.string.HGVideoPaused : R.string.HGVideoHint));
+        if (video == null) videoHint.setText(getString(R.string.HGVideoHint));
         updateBlurAvailability();
+        bindVideoControls();
     }
 
     private void updateBlurAvailability() {
@@ -555,6 +594,13 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
 
     private void setPickedVideo(Uri uri) {
         WallpaperPoster.retry(uri);
+        playing = false;
+        if (!uri.equals(video)) {
+            WallpaperPoster.discardDraft(video);
+            videoEdit = WallpaperVideoEdit.DEFAULT;
+            handle = 0;
+            if (filters != null) filters.setFrame(null);
+        }
         pickedVideo = true;
         video = uri;
         updateVideo();
@@ -564,6 +610,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         TextView button = text(label, 16, key);
         button.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         button.setMinimumHeight(dp(50));
+        button.setCompoundDrawablePadding(dp(16));
         button.setPadding(dp(16), dp(8), dp(16), dp(8));
         button.setBackground(Theme.createRadSelectorDrawable(getThemedColor(Theme.key_listSelector), 14, 14));
         button.setOnClickListener(v -> {
@@ -574,16 +621,36 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         return button;
     }
 
+    private void videoIcon(TextView button, int id) {
+        if (Objects.equals(button.getTag(), id)) return;
+        android.graphics.drawable.Drawable icon = button.getContext().getDrawable(id).mutate();
+        icon.setBounds(0, 0, dp(24), dp(24));
+        icon.setTint(button.getCurrentTextColor());
+        button.setCompoundDrawablesRelative(icon, null, null, null);
+        button.setTag(id);
+    }
+
     private void buildWallpaper() {
         LinearLayout videoCard = card();
+        playVideo = videoButton(videoCard, R.string.HGVideoPlay, Theme.key_windowBackgroundWhiteBlueText4, () -> {
+            playing = !playing;
+            updateVideo();
+        });
         chooseVideo = videoButton(videoCard, R.string.HGVideoChoose, Theme.key_windowBackgroundWhiteBlueText4, () -> pickVideo(this, PICK_VIDEO));
         removeVideo = videoButton(videoCard, R.string.HGVideoRemove, Theme.key_text_RedRegular, () -> {
             WallpaperPoster.discardDraft(video);
             pickedVideo = false;
             video = null;
+            videoEdit = WallpaperVideoEdit.DEFAULT;
             updateVideo();
         });
+        videoIcon(chooseVideo, R.drawable.msg_gallery);
+        videoIcon(removeVideo, R.drawable.msg_reset);
         videoHint = hint(R.string.HGVideoHint);
+        filters = null;
+        duration = 0;
+        editHost = column(body.getContext());
+        body.addView(editHost, MATCH_PARENT, WRAP_CONTENT);
         LinearLayout effects = card();
         IntConsumer dimControl = slider(effects, R.string.HGWallpaperDim, dim, 0, 100, value -> dim = value);
         IntConsumer tintControl = slider(effects, R.string.HGWallpaperTint, tint, 0, 40, value -> tint = value);
@@ -603,6 +670,147 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
             blurPhoto.setChecked(false);
             updateBlurAvailability();
         });
+    }
+
+    private void buildVideoControls() {
+        Context context = editHost.getContext();
+        filterCard = card(editHost);
+        videoHeading(filterCard, R.string.HGVideoFilters);
+        filters = new WallpaperFilterStrip(context, getResourceProvider(), effect -> {
+            videoEdit = videoEdit.withEffect(effect, videoEdit.intensity() == 0 ? 100 : videoEdit.intensity());
+            updateVideo();
+        });
+        filterCard.addView(filters, MATCH_PARENT, WRAP_CONTENT);
+        dragControls.add(filters);
+        strengthControl = column(context);
+        filterCard.addView(strengthControl, MATCH_PARENT, WRAP_CONTENT);
+        bindStrength = slider(strengthControl, R.string.HGVideoStrength, videoEdit.intensity(), 0, 100, strength -> {
+            videoEdit = videoEdit.withEffect(videoEdit.effect(), strength);
+            preview.updateVideo(video, videoEdit, !isPaused(), playing, this::videoError,
+                    this::bindVideoControls, this::playbackFailed);
+        });
+        if (WallpaperVideoEffects.count() < WallpaperVideoEffects.COUNT) {
+            TextView note = text(R.string.HGVideoFilterLimit, 13, Theme.key_windowBackgroundWhiteGrayText);
+            note.setPadding(dp(16), 0, dp(16), dp(12));
+            filterCard.addView(note, MATCH_PARENT, WRAP_CONTENT);
+        }
+        loopCard = card(editHost);
+        videoHeading(loopCard, R.string.HGVideoRange);
+        LinearLayout row = row(loopCard);
+        row.setPadding(dp(8), dp(8), dp(8), 0);
+        int[] labels = {R.string.HGVideoStart, R.string.HGVideoCover, R.string.HGVideoEnd};
+        for (int i = 0; i < handles.length; i++) {
+            int id = i;
+            TextView button = handles[i] = text(labels[i], 14, Theme.key_windowBackgroundWhiteBlackText);
+            button.setGravity(Gravity.CENTER);
+            button.setPadding(dp(2), dp(8), dp(2), dp(8));
+            button.setMinimumHeight(dp(52));
+            button.setOnClickListener(v -> {
+                if (handle == id) return;
+                handle = id;
+                Haptics.tap(v, Haptics.Action.TAB);
+                if (handle == 1 && playing) {
+                    playing = false;
+                    updateVideo();
+                } else {
+                    bindHandles();
+                }
+            });
+            row.addView(button, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
+        }
+        timeline = new SeekBarView(context, false, getResourceProvider());
+        timeline.setReportChanges(true);
+        timeline.setDelegate(new SeekBarView.SeekBarViewDelegate() {
+            @Override public CharSequence getContentDescription() { return handles[handle].getText(); }
+            @Override public int getStepsCount() { return (int) Math.min(1000, duration / 100) + 1; }
+            @Override public void onSeekBarDrag(boolean stop, float progress) {
+                if (tab != WALLPAPER || video == null || duration <= 0) return;
+                WallpaperVideoEdit next = videoEdit.move(handle, Math.round(progress * (double) duration), duration);
+                // Only commit on release. Seeking or restarting the decoder on every touch stalls scrolling.
+                if (stop) {
+                    videoEdit = next;
+                    if (handle == 1) playing = false;
+                    updateVideo();
+                } else {
+                    showTimes(next);
+                }
+            }
+            @Override public void onSeekBarPressed(boolean pressed) {
+                if (!pressed && duration > 0) showTimes(videoEdit);
+            }
+        });
+        timeline.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            if (r - l != oldR - oldL && duration > 0) showTimes(videoEdit);
+        });
+        loopCard.addView(timeline, MATCH_PARENT, dp(48));
+        dragControls.add(timeline);
+        loopHint = hint(editHost, R.string.HGVideoTimeHint);
+        resetEdit = videoButton(editHost, R.string.HGVideoResetEdit, Theme.key_windowBackgroundWhiteBlueText4, () -> {
+            videoEdit = WallpaperVideoEdit.DEFAULT;
+            handle = 0;
+            updateVideo();
+        });
+    }
+
+    private void videoHeading(LinearLayout card, int label) {
+        TextView heading = text(label, 16, Theme.key_windowBackgroundWhiteBlackText);
+        heading.setPadding(dp(16), dp(14), dp(16), dp(4));
+        card.addView(heading, MATCH_PARENT, WRAP_CONTENT);
+    }
+
+    private void bindVideoControls() {
+        if (wallpaperPage == null || preview == null) return;
+        boolean pending = preview.waitingForVideo();
+        android.graphics.Bitmap frame = WallpaperPoster.raw(preview, video, videoEdit);
+        duration = WallpaperPoster.duration(preview, video, videoEdit);
+        boolean available = frame != null || pending && duration > 0;
+        if (filters == null && available) buildVideoControls();
+        if (filters != null && !pending) filters.setFrame(frame);
+        playVideo.setVisibility(available && VideoWallpaper.motionAllowed() ? View.VISIBLE : View.GONE);
+        if (!available) {
+            editHost.setVisibility(View.GONE);
+            if (video != null) videoHint.setText(getString(pending ? R.string.HGVideoLoading : R.string.HGVideoError));
+            return;
+        }
+        editHost.setVisibility(View.VISIBLE);
+        videoHint.setText(getString(VideoWallpaper.motionAllowed() ? R.string.HGVideoHint : R.string.HGVideoPaused));
+        videoIcon(playVideo, playing ? R.drawable.ic_action_pause : R.drawable.ic_action_play);
+        playVideo.setText(getString(playing ? R.string.HGVideoStop : R.string.HGVideoPlay));
+        loopCard.setVisibility(duration > 0 ? View.VISIBLE : View.GONE);
+        loopHint.setText(getString(duration > 0 ? R.string.HGVideoTimeHint : R.string.HGVideoNoDuration));
+        filters.select(videoEdit.effect());
+        strengthControl.setVisibility(videoEdit.effect() == 0 ? View.GONE : View.VISIBLE);
+        bindStrength.accept(videoEdit.intensity());
+        boolean changed = !WallpaperVideoEdit.DEFAULT.equals(videoEdit);
+        resetEdit.setEnabled(changed);
+        resetEdit.setAlpha(changed ? 1f : .5f);
+        if (duration > 0) bindHandles();
+    }
+
+    private void bindHandles() {
+        int accent = getThemedColor(Theme.key_windowBackgroundWhiteBlueText4);
+        for (int i = 0; i < handles.length; ++i) {
+            boolean chosen = i == handle;
+            TextView button = handles[i];
+            button.setSelected(chosen);
+            button.setBackground(chosen ? Theme.createRoundRectDrawable(dp(16),
+                    androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 38)) : null);
+            button.setTextColor(chosen ? accent : getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+        }
+        showTimes(videoEdit);
+    }
+
+    private void showTimes(WallpaperVideoEdit edit) {
+        long end = edit.end(duration);
+        handles[0].setText(getString(R.string.HGVideoStart) + "\n" + time(edit.startMs()));
+        handles[1].setText(getString(R.string.HGVideoCover) + "\n" + time(edit.posterMs()));
+        handles[2].setText(getString(R.string.HGVideoEnd) + "\n" + time(end));
+        timeline.setProgress((float) (handle == 0 ? edit.startMs() : handle == 1 ? edit.posterMs() : end) / duration);
+    }
+
+    private static String time(long millis) {
+        long seconds = millis / 1000;
+        return seconds / 60 + (seconds % 60 < 10 ? ":0" : ":") + seconds % 60 + "." + millis / 100 % 10;
     }
 
     private TextCheckCell check(LinearLayout parent, int label, boolean value, boolean divider, Consumer<Boolean> change) {
@@ -680,9 +888,13 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     }
 
     private TextView hint(int label) {
+        return hint(body, label);
+    }
+
+    private TextView hint(LinearLayout parent, int label) {
         TextView text = text(label, 14, Theme.key_windowBackgroundWhiteGrayText);
         text.setPadding(dp(12), dp(8), dp(12), dp(4));
-        body.addView(text, MATCH_PARENT, WRAP_CONTENT);
+        parent.addView(text, MATCH_PARENT, WRAP_CONTENT);
         return text;
     }
 
@@ -697,13 +909,17 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     }
 
     private LinearLayout card() {
-        LinearLayout card = column(body.getContext());
+        return card(body);
+    }
+
+    private LinearLayout card(LinearLayout parent) {
+        LinearLayout card = column(parent.getContext());
         card.setClipToOutline(true);
         card.setBackground(Theme.createRoundRectDrawable(dp(app.exteraless.appearance.AppearanceConfig.sectionRadius()),
                 getThemedColor(Theme.key_windowBackgroundWhite)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
-        if (body.getChildCount() != 0) lp.topMargin = dp(10);
-        body.addView(card, lp);
+        if (parent.getChildCount() != 0 || parent == editHost) lp.topMargin = dp(10);
+        parent.addView(card, lp);
         return card;
     }
 

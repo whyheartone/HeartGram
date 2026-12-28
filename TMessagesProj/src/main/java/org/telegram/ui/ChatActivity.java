@@ -20303,23 +20303,32 @@ public class ChatActivity extends BaseFragment implements
         }
 
         private Uri defaultVideo = app.heartgram.settings.VideoWallpaper.saved();
+        private app.heartgram.settings.WallpaperVideoEdit videoEdit = defaultVideo == null ? null
+                : app.heartgram.settings.WallpaperVideoEdit.saved(defaultVideo);
         private final app.heartgram.settings.WallpaperPoster poster = new app.heartgram.settings.WallpaperPoster();
 
         private void refreshVideoSource() {
             Uri next = app.heartgram.settings.VideoWallpaper.saved();
-            if (java.util.Objects.equals(defaultVideo, next)) return;
+            var nextEdit = next == null ? null : app.heartgram.settings.WallpaperVideoEdit.saved(next);
+            if (java.util.Objects.equals(defaultVideo, next) && java.util.Objects.equals(videoEdit, nextEdit)) return;
             defaultVideo = next;
+            videoEdit = nextEdit;
             poster.clear();
-            // Drop the previous surface even behind the settings stack or a partial back swipe.
-            showVideoWallpaper(null);
+            // Hidden chats must not reveal an old frame during a partial back swipe. A visible
+            // chat updates its existing layer in syncVideoWallpaper, including effect-only edits.
+            if (ChatActivity.this.isPaused() || !ChatActivity.this.isLastFragment()) showVideoWallpaper(null);
             invalidateBackground();
         }
 
         private final Runnable syncVideoWallpaper = () -> {
-            // The chat under a swipe is resumed even if the user later cancels it.
-            // Only start a decoder once navigation has committed.
-            if (!ChatActivity.this.isFullyVisible || ChatActivity.this.isPaused()
-                    || contentView != this || themeDelegate == null) return;
+            // A new chat is already on top at onResume. Start with its first visible surface,
+            // without waiting for the end of the animation. A chat under a swipe is not on top.
+            if (contentView != this || themeDelegate == null || ChatActivity.this.isPaused()
+                    || !ChatActivity.this.isLastFragment() || ChatActivity.this.isFinishing()
+                    || ChatActivity.this.isRemovingFromStack()) {
+                pauseVideoWallpaper();
+                return;
+            }
             boolean useDefault = !inPreviewMode && !isCompactMode() && !isInsideContainer
                     && parentThemeDelegate == null && themeDelegate.backgroundDrawable == null
                     && !isWallpaperFullyDimmed();
@@ -31360,6 +31369,7 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onTransitionAnimationStart(boolean isOpen, boolean backward) {
         super.onTransitionAnimationStart(isOpen, backward);
+        if (!isOpen && contentView != null) contentView.pauseVideoWallpaper();
         if (isOpen && avatarContainer != null) {
             avatarContainer.restartTitleScroll();
         }

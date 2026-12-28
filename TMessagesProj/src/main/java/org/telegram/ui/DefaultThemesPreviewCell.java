@@ -423,7 +423,7 @@ public class DefaultThemesPreviewCell extends LinearLayout implements Theme.Colo
             }
             if (dayNightCell != null) {
                 Theme.setSelectorDrawableColor(dayNightCell.getBackground(), Theme.getColor(Theme.key_listSelector), true);
-                dayNightCell.setColors(-1, Theme.key_windowBackgroundWhiteBlueText4);
+                dayNightCell.setColors(-1, Theme.key_windowBackgroundWhiteBlackText);
             }
             if (browseThemesCell != null) {
                 final int backgroundColor = Theme.getColor(Theme.key_windowBackgroundWhite);
@@ -442,7 +442,7 @@ public class DefaultThemesPreviewCell extends LinearLayout implements Theme.Colo
                     browseThemesCell.setBackground(browseThemesBackground = Theme.createSelectorWithBackgroundDrawable(backgroundColor, selectorColor));
                     browseThemesSelectorColor = selectorColor;
                 }
-                browseThemesCell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlueText4);
+                browseThemesCell.setColors(Theme.key_windowBackgroundWhiteBlueText4, Theme.key_windowBackgroundWhiteBlackText);
             }
         }
     }

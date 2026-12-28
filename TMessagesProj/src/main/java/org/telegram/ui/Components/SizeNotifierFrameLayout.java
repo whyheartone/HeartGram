@@ -99,6 +99,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     }
 
     private app.heartgram.settings.VideoWallpaper videoWallpaper;
+    private FrameLayout videoWallpaperLayer;
 
     protected void showVideoWallpaper(android.net.Uri video) {
         if (!(backgroundView instanceof BackgroundView host)) return;
@@ -108,18 +109,23 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                 return;
             }
             videoWallpaper.show(null, false);
-            host.removeView(videoWallpaper);
+            host.removeView(videoWallpaperLayer);
             videoWallpaper = null;
+            videoWallpaperLayer = null;
         } else {
             if (videoWallpaper == null) {
-                videoWallpaper = new app.heartgram.settings.VideoWallpaper(getContext(), this::invalidateBackground);
+                // Apply the effect to a normal render node, separate from the TextureView
+                // hardware layer and from the still frame behind it.
+                videoWallpaperLayer = new FrameLayout(getContext());
+                videoWallpaper = new app.heartgram.settings.VideoWallpaper(getContext(), this::invalidateBackground, videoWallpaperLayer);
                 videoWallpaper.setOnFrameChanged(() -> {
                     updateParallax();
                     host.invalidate();
                     onVideoWallpaperFrameChanged();
                 });
-                if (skipBackgroundDrawing) videoWallpaper.setVisibility(INVISIBLE);
-                host.addView(videoWallpaper, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
+                if (skipBackgroundDrawing) videoWallpaperLayer.setVisibility(INVISIBLE);
+                videoWallpaperLayer.addView(videoWallpaper, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
+                host.addView(videoWallpaperLayer, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
             }
             videoWallpaper.show(video, true);
         }
@@ -128,6 +134,10 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     }
 
     protected void onVideoWallpaperFrameChanged() {}
+
+    public void pauseVideoWallpaper() {
+        if (videoWallpaper != null) videoWallpaper.pause();
+    }
 
     public boolean hasVideoWallpaper() {
         return videoWallpaper != null && videoWallpaper.hasFrame();
@@ -630,7 +640,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
 
     public void onPause() {
         paused = true;
-        if (videoWallpaper != null) videoWallpaper.pause();
+        pauseVideoWallpaper();
         updateParallax();
     }
 
@@ -776,7 +786,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     public void setSkipBackgroundDrawing(boolean skipBackgroundDrawing) {
         if (this.skipBackgroundDrawing != skipBackgroundDrawing) {
             this.skipBackgroundDrawing = skipBackgroundDrawing;
-            if (videoWallpaper != null) videoWallpaper.setVisibility(skipBackgroundDrawing ? INVISIBLE : VISIBLE);
+            if (videoWallpaperLayer != null) videoWallpaperLayer.setVisibility(skipBackgroundDrawing ? INVISIBLE : VISIBLE);
             updateParallax();
             if (backgroundView != null) {
                 backgroundView.invalidate();

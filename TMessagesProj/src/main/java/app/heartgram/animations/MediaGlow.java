@@ -79,7 +79,7 @@ public final class MediaGlow {
     private static int[] dynShown, dynTarget;
     private static Bitmap dynBmp;
     private static int dynW, dynH, dynPad;
-    private static long dynStepAt, dynLastSample;
+    private static long dynStepAt, dynLastSample, dynInvalidateAt;
     private static boolean dynBusy, dynSettled = true, pausedSampled;
     private static WeakReference<Object> dynOwner = new WeakReference<>(null);
     private static WeakReference<Object> motionContent = new WeakReference<>(null);
@@ -418,6 +418,10 @@ public final class MediaGlow {
             host.postInvalidateOnAnimation();
             return;
         }
+        requestViewerFrame(16L);
+    }
+
+    private static void requestViewerFrame(long delay) {
         if (!fadeFramePosted) {
             fadeFramePosted = true;
             main.postDelayed(() -> {
@@ -426,7 +430,7 @@ public final class MediaGlow {
                 if (v != null) {
                     v.hgInvalidate();
                 }
-            }, 16L);
+            }, delay);
         }
     }
 
@@ -580,6 +584,9 @@ public final class MediaGlow {
                     accept(owner, px, dims[0], dims[1], pad);
                     if (toInvalidate != null) {
                         toInvalidate.invalidate();
+                    } else {
+                        // The GIF may have paused while its last sample was processed.
+                        requestViewerFrame(FRAME_MS);
                     }
                 }
             });
@@ -588,6 +595,11 @@ public final class MediaGlow {
 
     private static void accept(Object owner, int[] px, int w, int h, int pad) {
         boolean same = dynOwner.get() == owner && dynBmp != null && dynW == w && dynH == h && dynPad == pad;
+        // A newer target must not restart an in-flight interpolation clock.
+        if (!same || dynSettled) {
+            dynStepAt = SystemClock.uptimeMillis();
+            dynInvalidateAt = 0;
+        }
         dynTarget = px;
         if (!same) {
             if (dynOwner.get() != owner) {
@@ -607,7 +619,6 @@ public final class MediaGlow {
         } else {
             dynSettled = false;
         }
-        dynStepAt = SystemClock.uptimeMillis();
     }
 
     /** Шаг перетекания: показанные цвета идут к цели по экспоненте. true — ещё не дошли. */
@@ -616,15 +627,20 @@ public final class MediaGlow {
             return false;
         }
         long now = SystemClock.uptimeMillis();
-        float dt = Math.max(1, Math.min(100, now - dynStepAt));
+        // The player can redraw at 120 Hz or more. Reuse the bitmap between glow
+        // frames, keeping the full elapsed time for the next interpolation step.
+        long elapsed = now - dynStepAt;
+        if (elapsed < FRAME_MS) return true;
+        float dt = Math.min(100, elapsed);
         dynStepAt = now;
         int k = Math.max(1, Math.min(256, Math.round(256f * (1f - (float) Math.exp(-dt / FLOW_MS)))));
-        boolean moving = false;
+        boolean moving = false, changed = false;
         for (int i = 0; i < dynShown.length; i++) {
             int s = dynShown[i], t = dynTarget[i];
             if (s == t) {
                 continue;
             }
+            changed = true;
             int sa = s >>> 24, sr = (s >> 16) & 255, sg = (s >> 8) & 255, sb = s & 255;
             int ta = t >>> 24, tr = (t >> 16) & 255, tg = (t >> 8) & 255, tb = t & 255;
             int da = ta - sa, dr = tr - sr, dg = tg - sg, db = tb - sb;
@@ -640,7 +656,7 @@ public final class MediaGlow {
             dynShown[i] = next;
             moving |= next != t;
         }
-        dynBmp.setPixels(dynShown, 0, dynW, 0, 0, dynW, dynH);
+        if (changed) dynBmp.setPixels(dynShown, 0, dynW, 0, 0, dynW, dynH);
         dynSettled = !moving;
         return !dynSettled;
     }
@@ -670,11 +686,14 @@ public final class MediaGlow {
         }
         boolean more = step();
         blit(canvas, dynBmp, dynPad, r, alpha * fade);
-        if (more) {
-            if (host != null) {
-                host.postInvalidateDelayed(FRAME_MS);
-            } else {
-                requestFadeFrame(null);
+        if (more && fade >= 1f) { // A running fade already requested the next display frame.
+            long now = SystemClock.uptimeMillis();
+            long due = dynStepAt + FRAME_MS;
+            if (host == null) {
+                requestViewerFrame(Math.max(0, due - now));
+            } else if (now >= dynInvalidateAt) {
+                dynInvalidateAt = due;
+                host.postInvalidateDelayed(Math.max(0, due - now));
             }
         }
     }

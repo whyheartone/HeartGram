@@ -310,6 +310,13 @@ def test_local_video_grants_preserve_existing_access_and_last_good_choice(tmp_pa
     run_java(tmp_path, [], {}, """
         import java.util.*;
         class VideoCheck {
+            record WallpaperVideoEdit(int startMs) {
+                static final WallpaperVideoEdit DEFAULT = new WallpaperVideoEdit(0);
+                static HeartGramPrefs store(HeartGramPrefs editor, Uri uri, WallpaperVideoEdit edit) {
+                    if (!Objects.equals(editor.getString(KEY, null), uri == null ? null : uri.toString())) throw new AssertionError();
+                    return editor.putString("clip", Integer.toString(edit.startMs()));
+                }
+            }
             static class WallpaperPoster {
                 static Uri current;
                 static void selected(Uri value) { current = value; }
@@ -356,13 +363,18 @@ def test_local_video_grants_preserve_existing_access_and_last_good_choice(tmp_pa
                 var next = Uri.parse("content://gallery/new");
                 r.grants.add(existing);
                 if (saved() != null || save(c,Uri.parse("file:///private"))) throw new AssertionError();
-                if (!save(c,existing) || !save(c,next) || !save(c,next)) throw new AssertionError();
+                if (!save(c,existing,new WallpaperVideoEdit(500)) || !save(c,next)) throw new AssertionError();
+                if (!"0".equals(HeartGramPrefs.data.get("clip"))) throw new AssertionError("previous clip leaked");
+                if (!save(c,next,new WallpaperVideoEdit(2000))) throw new AssertionError();
+                if (!"2000".equals(HeartGramPrefs.data.get("clip"))) throw new AssertionError("same URI edit lost");
                 r.grants.remove(next);
-                if (!save(c,next) || !r.grants.contains(next)) throw new AssertionError("grant not repaired");
+                if (!save(c,next,new WallpaperVideoEdit(3000)) || !r.grants.contains(next)) throw new AssertionError("grant not repaired");
                 r.deny = true;
                 if (save(c,Uri.parse("content://gallery/revoked")) || !next.equals(saved())) throw new AssertionError();
+                if (!"3000".equals(HeartGramPrefs.data.get("clip"))) throw new AssertionError("failed edit changed clip");
                 if (!r.grants.equals(Set.of(existing,next)) || !next.equals(WallpaperPoster.current)) throw new AssertionError();
                 clear(c);
+                if (!"0".equals(HeartGramPrefs.data.get("clip"))) throw new AssertionError("clip not cleared");
                 if (saved()!=null || WallpaperPoster.current!=null || !r.grants.equals(Set.of(existing))) throw new AssertionError();
             }
         }

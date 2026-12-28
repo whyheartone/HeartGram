@@ -37,7 +37,12 @@ final class MessageBackgroundPreview extends FrameLayout implements WallpaperPos
     private final ImageView wallpaper;
     private final Uri originalVideo = VideoWallpaper.saved();
     private Uri draftVideo = originalVideo;
-    private Runnable videoFailed;
+    private final WallpaperVideoEdit originalEdit = WallpaperVideoEdit.saved(originalVideo);
+    private WallpaperVideoEdit draftEdit = originalEdit;
+    private Runnable videoFailed, posterReady, playbackFailed;
+    private FrameLayout videoLayer;
+    private VideoWallpaper player;
+    private boolean playing;
     private final WallpaperPoster poster = new WallpaperPoster();
     private final View overlay;
     private final PreviewTheme theme;
@@ -82,6 +87,7 @@ final class MessageBackgroundPreview extends FrameLayout implements WallpaperPos
         label.setBackground(Theme.createRoundRectDrawable(dp(12), 0x88000000));
         label.setPadding(dp(10), 0, dp(10), 0);
         addView(label, createFrame(WRAP_CONTENT, 23, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM, 8, 0, 8, 5));
+        WallpaperVideoEffects.apply(wallpaper, originalEdit);
         show(original);
     }
 
@@ -104,34 +110,68 @@ final class MessageBackgroundPreview extends FrameLayout implements WallpaperPos
         });
     }
 
-    void updateVideo(Uri source, boolean active, Runnable failed) {
+    void updateVideo(Uri source, WallpaperVideoEdit edit, boolean active, boolean play,
+                     Runnable failed, Runnable ready, Runnable playFailed) {
+        boolean changed = !Objects.equals(draftVideo, source) || !draftEdit.equals(edit);
         draftVideo = source;
+        draftEdit = edit;
         videoFailed = active ? failed : null;
+        posterReady = active ? ready : null;
+        playbackFailed = active ? playFailed : null;
+        playing = active && play && source != null;
         if (!active && comparing) {
             removeCallbacks(restore);
             compare(false);
         }
-        // Validate even if the keyboard or a small window has hidden the preview.
-        if (active && source != null && !Objects.equals(source, originalVideo)
-                && !WallpaperPoster.pending(this, source) && WallpaperPoster.get(this, source) == null) {
+        // Validate even when a small window has hidden the preview.
+        if (active && source != null && !waitingForVideo()
+                && WallpaperPoster.raw(this, source, edit) == null) {
             post(() -> onPosterReady(source, false));
         }
+        if (!comparing && changed) WallpaperVideoEffects.apply(wallpaper, edit);
+        updatePlayback();
         invalidate();
     }
 
+    private void updatePlayback() {
+        boolean visible = playing && !comparing && draft.wallpaperDim() < 100;
+        if (visible && player == null) {
+            videoLayer = new FrameLayout(getContext());
+            player = new VideoWallpaper(getContext(), () -> {
+                if (playing && playbackFailed != null) playbackFailed.run();
+            }, videoLayer);
+            videoLayer.addView(player, createFrame(MATCH_PARENT, MATCH_PARENT));
+            addView(videoLayer, 1, createFrame(MATCH_PARENT, MATCH_PARENT));
+        }
+        if (player != null) {
+            if (visible) {
+                videoLayer.setVisibility(VISIBLE);
+                player.show(draftVideo, true, draftEdit);
+            } else {
+                player.show(null, false);
+                videoLayer.setVisibility(GONE);
+            }
+        }
+    }
+
     @Override public void onPosterReady(Uri uri, boolean available) {
-        if (!available && uri.equals(draftVideo) && !uri.equals(originalVideo) && videoFailed != null) {
-            videoFailed.run();
+        if (!uri.equals(draftVideo) || waitingForVideo()) return;
+        if (WallpaperPoster.raw(this, uri, draftEdit) == null) {
+            if (videoFailed != null && (!uri.equals(originalVideo) || !draftEdit.equals(originalEdit))) videoFailed.run();
+        } else if (posterReady != null) {
+            posterReady.run();
         }
     }
 
     boolean waitingForVideo() {
-        return WallpaperPoster.pending(this, draftVideo);
+        return WallpaperPoster.pending(this, draftVideo, draftEdit);
     }
 
     void update(MessagePalette next) {
         if (draft.equals(next)) return;
+        boolean visibilityChanged = (draft.wallpaperDim() == 100) != (next.wallpaperDim() == 100);
         draft = next;
+        if (visibilityChanged) updatePlayback();
         if (!comparing) show(next);
     }
 
@@ -145,7 +185,8 @@ final class MessageBackgroundPreview extends FrameLayout implements WallpaperPos
     }
 
     private void updateWallpaper() {
-        Drawable next = poster.resolve(this, comparing ? originalVideo : draftVideo, color(Theme.key_windowBackgroundGray));
+        Drawable next = poster.resolveRaw(this, comparing ? originalVideo : draftVideo,
+                color(Theme.key_windowBackgroundGray), comparing ? originalEdit : draftEdit);
         if (next == null) {
             next = photo.resolve(this, Theme.getCachedWallpaperNonBlocking(), (comparing ? original : draft).wallpaperBlur());
         }
@@ -179,6 +220,8 @@ final class MessageBackgroundPreview extends FrameLayout implements WallpaperPos
     private void compare(boolean on) {
         if (comparing == on) return;
         comparing = on;
+        WallpaperVideoEffects.apply(wallpaper, on ? originalEdit : draftEdit);
+        updatePlayback();
         show(on ? original : draft);
     }
 
@@ -210,6 +253,8 @@ final class MessageBackgroundPreview extends FrameLayout implements WallpaperPos
 
     @Override protected void onDetachedFromWindow() {
         removeCallbacks(restore);
+        playing = false;
+        updatePlayback();
         compare(false);
         super.onDetachedFromWindow();
     }
@@ -231,6 +276,7 @@ final class MessageBackgroundPreview extends FrameLayout implements WallpaperPos
         int width = MeasureSpec.getSize(widthSpec), heightLimit = MeasureSpec.getSize(heightSpec);
         setMeasuredDimension(width, heightLimit);
         wallpaper.measure(widthSpec, heightSpec);
+        if (videoLayer != null) videoLayer.measure(widthSpec, heightSpec);
         overlay.measure(widthSpec, heightSpec);
         measureChildWithMargins(label, widthSpec, 0, heightSpec, 0);
         int remaining = heightLimit - label.getMeasuredHeight() - dp(12);
@@ -255,6 +301,7 @@ final class MessageBackgroundPreview extends FrameLayout implements WallpaperPos
 
     @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         wallpaper.layout(0, 0, getWidth(), getHeight());
+        if (videoLayer != null) videoLayer.layout(0, 0, getWidth(), getHeight());
         overlay.layout(0, 0, getWidth(), getHeight());
         int labelLeft = (getWidth() - label.getMeasuredWidth()) / 2;
         int labelBottom = getHeight() - ((LayoutParams) label.getLayoutParams()).bottomMargin;

@@ -56,9 +56,12 @@ public final class ChatColorOptions extends LinearLayout implements Notification
     private int selected, generation;
     private android.net.Uri video = VideoWallpaper.saved();
 
-    void setVideo(android.net.Uri source) {
-        if (java.util.Objects.equals(video, source)) return;
+    private WallpaperVideoEdit videoEdit = WallpaperVideoEdit.saved(video);
+
+    void setVideo(android.net.Uri source, WallpaperVideoEdit edit) {
+        if (java.util.Objects.equals(video, source) && videoEdit.equals(edit)) return;
         video = source;
+        videoEdit = edit;
         if (isAttachedToWindow()) readWallpaper();
     }
 
@@ -143,11 +146,11 @@ public final class ChatColorOptions extends LinearLayout implements Notification
     private void readWallpaper() {
         int version = ++generation;
         int fallback = Theme.getColor(Theme.key_chat_wallpaper, resources);
-        if (WallpaperPoster.pending(this, video)) {
+        if (WallpaperPoster.pending(this, video, videoEdit)) {
             setWallpaperColors(null, fallback);
             return;
         }
-        Bitmap still = WallpaperPoster.get(this, video);
+        Bitmap still = WallpaperPoster.raw(this, video, videoEdit);
         Drawable source = still != null ? new BitmapDrawable(getResources(), still) : Theme.getCachedWallpaperNonBlocking();
         if (source instanceof MotionBackgroundDrawable motion) {
             setWallpaperColors(motion.getColors(), fallback);
@@ -159,12 +162,15 @@ public final class ChatColorOptions extends LinearLayout implements Notification
             setWallpaperColors(gradient.getColors(), fallback);
         } else if (source instanceof BitmapDrawable photo && photo.getBitmap() != null) {
             Bitmap bitmap = photo.getBitmap();
-            Utilities.themeQueue.postRunnable(() -> {
-                int[] rgb = extract(bitmap);
+            WallpaperVideoEdit edit = still == null ? WallpaperVideoEdit.DEFAULT : videoEdit;
+            Runnable sample = () -> {
+                int[] rgb = extract(bitmap, edit);
                 AndroidUtilities.runOnUIThread(() -> {
                     if (generation == version && isAttachedToWindow()) setWallpaperColors(rgb, fallback);
                 });
-            });
+            };
+            if (still != null) WallpaperPoster.runOnWorker(sample);
+            else Utilities.themeQueue.postRunnable(sample);
         } else {
             setWallpaperColors(null, fallback);
         }
@@ -172,6 +178,10 @@ public final class ChatColorOptions extends LinearLayout implements Notification
 
     // Sample a small image on the theme queue. Never recycle, change or persist the user's wallpaper.
     static int[] extract(Bitmap source) {
+        return extract(source, WallpaperVideoEdit.DEFAULT);
+    }
+
+    private static int[] extract(Bitmap source, WallpaperVideoEdit edit) {
         if (source == null || source.isRecycled()) return null;
         Bitmap tiny = null;
         try {
@@ -182,6 +192,9 @@ public final class ChatColorOptions extends LinearLayout implements Notification
                 tiny = copy;
             }
             if (tiny == null) return null;
+            Bitmap styled = WallpaperVideoEffects.still(tiny, edit);
+            if (styled != tiny && tiny != source) tiny.recycle();
+            tiny = styled;
             Palette p = Palette.from(tiny).maximumColorCount(12).clearFilters().generate();
             return new int[] {p.getDominantColor(0), p.getVibrantColor(0), p.getMutedColor(0),
                     p.getLightVibrantColor(0), p.getDarkVibrantColor(0), p.getLightMutedColor(0),

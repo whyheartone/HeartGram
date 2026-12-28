@@ -22,7 +22,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-/** One still for the saved clip and, while editing, one for the candidate. UI-thread access only. */
+/** Saved still (original + rendered) and one draft frame. UI-thread access except the loader. */
 public final class WallpaperPoster {
     private static final int MAX_SIDE = 1080;
     private static final Paint FILTER = new Paint(Paint.FILTER_BITMAP_FLAG);
@@ -30,46 +30,94 @@ public final class WallpaperPoster {
     // provider must never block that queue. Serialize extraction and retire the idle worker.
     private static final ThreadPoolExecutor LOADER = new ThreadPoolExecutor(0, 1, 10, TimeUnit.SECONDS,
             new LinkedBlockingQueue<>(), task -> new Thread(task, "HG-wallpaper-still"));
-    private static volatile Entry saved, draft;
+    private static Entry saved, draft;
+
+    static void runOnWorker(Runnable task) {
+        LOADER.execute(task);
+    }
 
     interface Listener {
         void onPosterReady(Uri uri, boolean available);
     }
 
-    private static final class Entry {
+    private record Frame(Bitmap bitmap, long durationMs) {}
+
+    private static final class Entry implements Runnable {
         final Uri uri;
+        final WallpaperVideoEdit edit;
         final WeakHashMap<View, Boolean> waiting = new WeakHashMap<>();
         volatile boolean ready;
+        Bitmap raw;
         Bitmap frame;
-        final Runnable timeout = () -> complete(null);
+        long duration;
+        final Runnable timeout = () -> complete(null, null);
 
-        Entry(Uri uri) {
+        Entry(Uri uri, WallpaperVideoEdit edit, Entry previous) {
             this.uri = uri;
+            this.edit = edit;
+            if (previous != null && uri.equals(previous.uri)) {
+                duration = previous.duration;
+                if (previous.edit.posterMs() == edit.posterMs()) {
+                    // A change of effect does not require opening the gallery again.
+                    raw = previous.raw;
+                    waiting.putAll(previous.waiting);
+                }
+            }
+        }
+
+        boolean matches(Uri uri, WallpaperVideoEdit edit) {
+            return this.uri.equals(uri) && this.edit.posterMs() == edit.posterMs();
+        }
+
+        Entry watch(View target) {
+            if (!ready && target != null) waiting.put(target, true);
+            return this;
         }
 
         void load() {
+            if (raw != null && (edit.effect() == 0 || edit.intensity() == 0)) {
+                complete(null, raw);
+                return;
+            }
             AndroidUtilities.runOnUIThread(timeout, 15000);
-            LOADER.execute(() -> {
-                if (ready || this != saved && this != draft) return;
-                Bitmap result = extract(uri);
-                AndroidUtilities.runOnUIThread(() -> complete(result));
-            });
+            LOADER.execute(this);
         }
 
-        void complete(Bitmap result) {
+        void cancel() {
+            if (ready) return;
+            ready = true;
+            LOADER.remove(this);
             AndroidUtilities.cancelRunOnUIThread(timeout);
-            if (ready || this != saved && this != draft) return;
-            frame = result;
+            waiting.clear();
+        }
+
+        @Override public void run() {
+            if (ready) return;
+            Frame result = raw == null ? extract(uri, edit.posterMs()) : null;
+            if (ready) return; // A seek can supersede an in-flight native extraction.
+            Bitmap original = result == null ? raw : result.bitmap();
+            Bitmap processed = original == null ? null : WallpaperVideoEffects.still(original, edit);
+            AndroidUtilities.runOnUIThread(() -> complete(result, processed));
+        }
+
+        void complete(Frame result, Bitmap processed) {
+            if (ready) return;
+            AndroidUtilities.cancelRunOnUIThread(timeout);
+            if (result != null) {
+                raw = result.bitmap();
+                duration = result.durationMs();
+            }
+            frame = processed == null ? raw : processed;
             ready = true;
             for (View target : waiting.keySet()) {
                 target.invalidate();
-                if (target instanceof Listener listener) listener.onPosterReady(uri, result != null);
+                if (target instanceof Listener listener) listener.onPosterReady(uri, frame != null);
             }
             waiting.clear();
         }
     }
 
-    private static Bitmap extract(Uri uri) {
+    private static Frame extract(Uri uri, long posterMs) {
         try (AssetFileDescriptor file = ApplicationLoader.applicationContext.getContentResolver()
                 .openAssetFileDescriptor(uri, "r")) {
             if (file == null) return null;
@@ -78,17 +126,26 @@ public final class WallpaperPoster {
                 // Use a local descriptor only, including providers returning a range in a file.
                 if (file.getDeclaredLength() < 0) reader.setDataSource(file.getFileDescriptor());
                 else reader.setDataSource(file.getFileDescriptor(), file.getStartOffset(), file.getDeclaredLength());
+                long duration = 0;
+                try {
+                    String value = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                    if (value != null) duration = Math.max(0, Long.parseLong(value));
+                } catch (RuntimeException ignored) {
+                    // Some providers omit duration even for otherwise readable videos.
+                }
+                long timeUs = (duration > 0 ? Math.min(duration - 1, posterMs) : posterMs) * 1000L;
+                int option = timeUs == 0 ? MediaMetadataRetriever.OPTION_CLOSEST_SYNC : MediaMetadataRetriever.OPTION_CLOSEST;
                 Bitmap frame = Build.VERSION.SDK_INT >= 27
-                        ? reader.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, MAX_SIDE, MAX_SIDE)
-                        : reader.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                        ? reader.getScaledFrameAtTime(timeUs, option, MAX_SIDE, MAX_SIDE)
+                        : reader.getFrameAtTime(timeUs, option);
                 if (frame == null) return null;
                 int side = Math.max(frame.getWidth(), frame.getHeight());
-                if (side <= MAX_SIDE) return frame;
+                if (side <= MAX_SIDE) return new Frame(frame, duration);
                 float scale = (float) MAX_SIDE / side;
                 Bitmap small = Bitmap.createScaledBitmap(frame, Math.max(1, Math.round(frame.getWidth() * scale)),
                         Math.max(1, Math.round(frame.getHeight() * scale)), true);
                 if (small != frame) frame.recycle();
-                return small;
+                return new Frame(small, duration);
             } finally {
                 reader.release();
             }
@@ -100,27 +157,52 @@ public final class WallpaperPoster {
 
     private static Entry request(View target, Uri uri) {
         if (uri == null) return null;
+        if (saved != null && uri.equals(saved.uri)) return saved.watch(target);
+        return request(target, uri, WallpaperVideoEdit.saved(uri));
+    }
+
+    private static Entry request(View target, Uri uri, WallpaperVideoEdit edit) {
+        if (uri == null) return null;
+        if (saved != null && saved.matches(uri, edit)) return saved.watch(target);
+        if (draft != null && draft.matches(uri, edit)) return draft.watch(target);
+
+        // Only a new frame needs a preference lookup. Drawing a cached frame does not.
+        WallpaperVideoEdit current = uri.equals(VideoWallpaper.saved()) ? WallpaperVideoEdit.saved(uri) : null;
         Entry entry;
-        if (saved != null && uri.equals(saved.uri)) entry = saved;
-        else if (draft != null && uri.equals(draft.uri)) entry = draft;
-        else {
-            entry = new Entry(uri);
-            if (uri.equals(VideoWallpaper.saved())) saved = entry;
-            else draft = entry;
-            entry.load();
+        if (current != null && current.posterMs() == edit.posterMs()) {
+            if (saved != null) saved.cancel();
+            entry = new Entry(uri, current, null);
+            saved = entry;
+        } else {
+            // The editor previews effects on its own layer. Do not re-render a bitmap per slider tick.
+            entry = new Entry(uri, edit.withEffect(0, 100), draft);
+            if (draft != null) draft.cancel();
+            draft = entry;
+            if (entry.duration == 0 && saved != null && saved.uri.equals(uri)) entry.duration = saved.duration;
         }
-        if (!entry.ready && target != null) entry.waiting.put(target, true);
-        return entry;
+        entry.load();
+        return entry.watch(target);
     }
 
     static void selected(Uri uri) {
-        // Promote the exact frame the user saw. Dropping stale entries also ignores late results.
-        saved = uri == null ? null : request(null, uri);
+        WallpaperVideoEdit edit = WallpaperVideoEdit.saved(uri);
+        Entry match = saved != null && saved.matches(uri, edit) ? saved
+                : draft != null && draft.matches(uri, edit) ? draft : null;
+        boolean reuse = match != null && (!match.ready || match.raw != null)
+                && match.edit.effect() == edit.effect() && match.edit.intensity() == edit.intensity();
+        Entry next = uri == null || reuse ? match : new Entry(uri, edit, match);
+        if (saved != null && saved != next) saved.cancel();
+        if (draft != null && draft != next) draft.cancel();
+        saved = next;
         draft = null;
+        if (next != null && !reuse) next.load();
     }
 
     static void discardDraft(Uri uri) {
-        if (draft != null && draft.uri.equals(uri)) draft = null;
+        if (draft != null && draft.uri.equals(uri)) {
+            draft.cancel();
+            draft = null;
+        }
     }
 
     static void retry(Uri uri) {
@@ -133,6 +215,21 @@ public final class WallpaperPoster {
         return entry != null && !entry.ready;
     }
 
+    static boolean pending(View target, Uri uri, WallpaperVideoEdit edit) {
+        Entry entry = request(target, uri, edit);
+        return entry != null && !entry.ready && entry.raw == null;
+    }
+
+    static Bitmap raw(View target, Uri uri, WallpaperVideoEdit edit) {
+        Entry entry = request(target, uri, edit);
+        return entry == null ? null : entry.raw;
+    }
+
+    static long duration(View target, Uri uri, WallpaperVideoEdit edit) {
+        Entry entry = request(target, uri, edit);
+        return entry == null ? 0 : entry.duration;
+    }
+
     static Bitmap get(View target, Uri uri) {
         Entry entry = request(target, uri);
         return entry == null ? null : entry.frame;
@@ -143,13 +240,14 @@ public final class WallpaperPoster {
     }
 
     static boolean draw(Canvas canvas, View target) {
-        Entry entry = request(target, VideoWallpaper.saved());
+        Entry entry = saved == null ? request(target, VideoWallpaper.saved()) : saved.watch(target);
         if (entry == null || entry.ready && entry.frame == null) return false;
         int w = target.getWidth(), h = target.getHeight();
-        if (entry.frame == null) {
+        Bitmap image = entry.frame == null ? entry.raw : entry.frame;
+        if (image == null) {
             canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundGray));
         } else {
-            drawCover(canvas, entry.frame, w, h);
+            drawCover(canvas, image, w, h);
         }
         return true;
     }
@@ -166,20 +264,35 @@ public final class WallpaperPoster {
 
     // Drawable bounds and alpha belong to a single chat. Only the bitmap is shared between views.
     private Drawable drawable;
+    private Uri rawSource;
 
     public void clear() {
         drawable = null;
+        rawSource = null;
     }
 
     public Drawable resolve(View target, Uri uri, int pendingColor) {
-        Entry entry = request(target, uri);
+        return resolve(target, request(target, uri), pendingColor, false);
+    }
+
+    Drawable resolveRaw(View target, Uri uri, int pendingColor, WallpaperVideoEdit edit) {
+        return resolve(target, request(target, uri, edit), pendingColor, true);
+    }
+
+    private Drawable resolve(View target, Entry entry, int pendingColor, boolean raw) {
         if (entry == null || entry.ready && entry.frame == null) return drawable = null;
-        if (entry.frame == null) {
+        Bitmap image = raw || entry.frame == null ? entry.raw : entry.frame;
+        if (image == null && raw && entry.uri.equals(rawSource) && drawable instanceof BitmapDrawable) {
+            // Retain the previous frame of the same clip while the cover handle is moving.
+            return drawable;
+        }
+        rawSource = raw ? entry.uri : null;
+        if (image == null) {
             if (!(drawable instanceof ColorDrawable solid) || solid.getColor() != pendingColor) {
                 drawable = new ColorDrawable(pendingColor);
             }
-        } else if (!(drawable instanceof BitmapDrawable bitmap) || bitmap.getBitmap() != entry.frame) {
-            drawable = new BitmapDrawable(target.getResources(), entry.frame);
+        } else if (!(drawable instanceof BitmapDrawable bitmap) || bitmap.getBitmap() != image) {
+            drawable = new BitmapDrawable(target.getResources(), image);
         }
         return drawable;
     }

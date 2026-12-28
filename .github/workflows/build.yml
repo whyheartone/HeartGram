@@ -63,6 +63,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        # JVM sources (including WebRTC) live outside jni. Keep media, jlatexmath
+        # and Chaquopy pinned, but don't clone the native trees a second time.
+        env:
+          GIT_CONFIG_COUNT: "2"
+          GIT_CONFIG_KEY_0: submodule.fetchJobs
+          GIT_CONFIG_VALUE_0: "4"
+          GIT_CONFIG_KEY_1: submodule.active
+          GIT_CONFIG_VALUE_1: ":(exclude)TMessagesProj/jni/"
+          GIT_HTTP_LOW_SPEED_LIMIT: "1024"
+          GIT_HTTP_LOW_SPEED_TIME: "120"
         with:
           fetch-depth: 1
           submodules: recursive
@@ -109,6 +119,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        # Keep every recursive gitlink. Limit parallel clones and let Git
+        # retry a stalled submodule instead of occupying the runner for hours.
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: submodule.fetchJobs
+          GIT_CONFIG_VALUE_0: "4"
+          GIT_HTTP_LOW_SPEED_LIMIT: "1024"
+          GIT_HTTP_LOW_SPEED_TIME: "120"
         with:
           fetch-depth: 1
           submodules: recursive

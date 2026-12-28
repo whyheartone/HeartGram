@@ -310,16 +310,14 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         viewTop = (height - valueSpoilersTextView.getMeasuredHeight()) / 2;
         valueSpoilersTextView.layout(viewLeft, viewTop, viewLeft + valueSpoilersTextView.getMeasuredWidth(), viewTop + valueSpoilersTextView.getMeasuredHeight());
 
-        if (LocaleController.isRTL) {
-            viewLeft = getMeasuredWidth() - textView.getMeasuredWidth() - dp(imageView.getVisibility() == VISIBLE ? textOffsetFromImage() : leftPadding);
-        } else {
-            viewLeft = dp(imageView.getVisibility() == VISIBLE ? textOffsetFromImage() : leftPadding);
-        }
+        final int textStart = dp(imageView.getVisibility() == VISIBLE ? iconTextStartDp(offsetFromImage) : leftPadding);
+        viewLeft = LocaleController.isRTL ? width - textView.getMeasuredWidth() - textStart : textStart;
         if (subtitleView.getVisibility() == View.VISIBLE && !TextUtils.isEmpty(subtitleView.getText())) {
             int margin = 2;
             viewTop = (height - textView.getMeasuredHeight() - subtitleView.getMeasuredHeight() - dp(margin)) / 2;
             textView.layout(viewLeft, viewTop, viewLeft + textView.getMeasuredWidth(), viewTop + textView.getMeasuredHeight());
             viewTop += textView.getMeasuredHeight() + dp(margin);
+            viewLeft = LocaleController.isRTL ? width - subtitleView.getMeasuredWidth() - textStart : textStart;
             subtitleView.layout(viewLeft, viewTop, viewLeft + subtitleView.getMeasuredWidth(), viewTop + subtitleView.getMeasuredHeight());
         } else {
             viewTop = (height - textView.getMeasuredHeight()) / 2;
@@ -980,7 +978,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
                 && app.exteraless.appearance.M3ListItems.enabled();
     }
 
-    private int textOffsetFromImage() {
+    public static int iconTextStartDp(int offsetFromImage) {
         if ((offsetFromImage == 65 || offsetFromImage == 71) && app.exteraless.appearance.M3ListItems.enabled()) {
             return 60;
         }

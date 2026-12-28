@@ -2327,6 +2327,8 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
 
         private final Drawable drawable;
         private final Text buttonText;
+        private final CharSequence buttonLabel;
+        private int textStart, lastLabelWidth = -1;
         private LevelLock lock;
 
         private final Paint userTextBackgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -2349,7 +2351,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
 
             drawable = context.getResources().getDrawable(R.drawable.menu_edit_appearance).mutate();
             ThemeBind.drawableColorFilter(this, drawable, Theme.key_windowBackgroundWhiteBlueText4, resourcesProvider, PorterDuff.Mode.SRC_IN);
-            CharSequence button = getString(isChannelOrGroup ? (isGroup ? R.string.ChangeGroupAppearance : R.string.ChangeChannelNameColor2) : R.string.ChangeUserNameColor);
+            buttonLabel = getString(isChannelOrGroup ? (isGroup ? R.string.ChangeGroupAppearance : R.string.ChangeChannelNameColor2) : R.string.ChangeUserNameColor);
             if (isChannelOrGroup && !isGroup && MessagesController.getInstance(currentAccount).getMainSettings().getInt("boostingappearance", 0) < 3) {
                 int minlvl = Integer.MAX_VALUE, maxlvl = 0;
                 if (mc.peerColors != null) {
@@ -2379,8 +2381,8 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                     lock = new LevelLock(context, true, Math.max(currentLevel, minlvl), resourcesProvider);
                 }
             }
-            setContentDescription(button);
-            buttonText = new Text(button, 16);
+            setContentDescription(buttonLabel);
+            buttonText = new Text(buttonLabel, 16, isChannelOrGroup ? null : AndroidUtilities.regular());
             updateColors();
         }
 
@@ -2396,7 +2398,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 drawableColor = iconColor;
                 drawable.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
             }
-            buttonText.setColor(Theme.getColor(isChannelOrGroup ? Theme.key_windowBackgroundWhiteBlackText : Theme.key_windowBackgroundWhiteBlueText4, resourcesProvider));
+            buttonText.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
 
             if (userText != null && userTextBackgroundPaint != null && userTextColorKey != -1) {
                 final int color = Theme.getColor(userTextColorKey, resourcesProvider);
@@ -2525,6 +2527,15 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(dp(50) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
+            // Only the personal color row sits beside the wallpaper TextCell in Chat Settings.
+            textStart = dp(isChannelOrGroup ? 71 : TextCell.iconTextStartDp(71));
+            final int lockWidth = lock == null ? 0 : lock.getIntrinsicWidth() + dp(8);
+            final int available = Math.max(0, getMeasuredWidth() - textStart - dp(100) - lockWidth);
+            if (lastLabelWidth != available) {
+                lastLabelWidth = available;
+                CharSequence label = TextUtils.ellipsize(buttonLabel, buttonText.paint, available, TextUtils.TruncateAt.END);
+                if (!TextUtils.equals(buttonText.getText(), label)) buttonText.setText(label);
+            }
         }
 
         private int rtl(int x) {
@@ -2538,11 +2549,10 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
         protected void dispatchDraw(Canvas canvas) {
             DrawableUtils.setBounds(drawable, rtl(dp(33)), getMeasuredHeight() / 2f, Gravity.CENTER);
             drawable.draw(canvas);
-            buttonText.ellipsize(getMeasuredWidth() - dp(64 + 7 + 100) - (lock != null ? lock.getIntrinsicWidth() + dp(8) : 0));
-            float textX = LocaleController.isRTL ? getMeasuredWidth() - buttonText.getWidth() - dp(71) : dp(71);
+            float textX = LocaleController.isRTL ? getMeasuredWidth() - buttonText.getWidth() - textStart : textStart;
             buttonText.draw(canvas, textX, getMeasuredHeight() / 2f);
             if (lock != null) {
-                int x = (int) (textX + buttonText.getWidth() + dp(6));
+                int x = (int) (LocaleController.isRTL ? textX - dp(6) - lock.getIntrinsicWidth() : textX + buttonText.getWidth() + dp(6));
                 lock.setBounds(x, 0, x, getHeight());
                 lock.draw(canvas);
             }
@@ -2565,8 +2575,9 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 color1Drawable.draw(canvas);
 
             } else if (userText != null && !isGroup) {
-                final int maxWidth = (int) (getMeasuredWidth() - dp(64 + 7 + 15 + 9 + 9 + 12) - Math.min(buttonText.getWidth() + (lock == null ? 0 : lock.getIntrinsicWidth() + dp(6 + 6)), getMeasuredWidth() - dp(64 + 100)));
-                final int w = (int) Math.min(userText.getWidth(), maxWidth);
+                final int maxWidth = Math.max(0, (int) (getMeasuredWidth() - textStart - dp(15 + 9 + 9 + 12)
+                        - buttonText.getWidth() - (lock == null ? 0 : lock.getIntrinsicWidth() + dp(6))));
+                final int w = (int) Math.min(userText.getCurrentWidth(), maxWidth);
 
                 AndroidUtilities.rectTmp.set(
                         LocaleController.isRTL ? dp(15) : getMeasuredWidth() - dp(15 + 9 + 9) - w,
@@ -2574,11 +2585,11 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                         LocaleController.isRTL ? dp(15 + 9 + 9) + w : getMeasuredWidth() - dp(15),
                         (getMeasuredHeight() + dp(22)) / 2f
                 );
-                canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(12), dp(12), userTextBackgroundPaint);
-
-                userText
-                        .ellipsize(maxWidth)
-                        .draw(canvas, LocaleController.isRTL ? dp(15 + 9) : getMeasuredWidth() - dp(15 + 9) - w, getMeasuredHeight() / 2f);
+                if (w > 1) {
+                    canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(12), dp(12), userTextBackgroundPaint);
+                    userText.ellipsize(maxWidth).draw(canvas,
+                            LocaleController.isRTL ? dp(15 + 9) : getMeasuredWidth() - dp(15 + 9) - w, getMeasuredHeight() / 2f);
+                }
             }
 
             if (needDivider) {
@@ -2586,7 +2597,7 @@ public class PeerColorActivity extends BaseFragment implements NotificationCente
                 if (paint == null) {
                     paint = Theme.dividerPaint;
                 }
-                canvas.drawLine(LocaleController.isRTL ? 0 : AndroidUtilities.dp(71), getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? AndroidUtilities.dp(71) : 0), getMeasuredHeight() - 1, paint);
+                canvas.drawLine(LocaleController.isRTL ? 0 : textStart, getMeasuredHeight() - 1, getMeasuredWidth() - (LocaleController.isRTL ? textStart : 0), getMeasuredHeight() - 1, paint);
             }
         }
     }

@@ -116,7 +116,7 @@ class Regression {
     }
     static class Bitmap {
         enum Config { ARGB_8888, HARDWARE }
-        int w,h; boolean dead;
+        int w,h,uploads; boolean dead;
         Bitmap(int w, int h) { this.w=w; this.h=h; }
         int getWidth() { return w; } int getHeight() { return h; }
         Config getConfig() { assert Build.VERSION.SDK_INT >= 26; return Config.ARGB_8888; }
@@ -126,7 +126,7 @@ class Regression {
         static Bitmap createBitmap(int[] a, int w, int h, Config c) { return new Bitmap(w,h); }
         static Bitmap createScaledBitmap(Bitmap b, int w, int h, boolean f) { return b.w==w && b.h==h ? b : new Bitmap(w,h); }
         Bitmap copy(Config c, boolean m) { return new Bitmap(w,h); }
-        void setPixels(int[] p, int o, int s, int x, int y, int w, int h) {}
+        void setPixels(int[] p, int o, int s, int x, int y, int w, int h) {uploads++;}
         void getPixels(int[] p, int o, int s, int x, int y, int w, int h) {
             for (int i=0; i<p.length; i++) p[i]=i*12347;
         }
@@ -143,11 +143,11 @@ class Regression {
     static class RLottieDrawable extends Drawable {}
     static class View {
         static int VISIBLE=0;
-        int invalidations;
+        int invalidations, delayed;
         int getWidth() { return 200; } int getHeight() { return 100; } int getVisibility() { return VISIBLE; }
         void invalidate() { invalidations++; }
         View getParent() { return null; } boolean isShown() { return true; } boolean isAttachedToWindow() { return true; }
-        void postInvalidateDelayed(long ms) {} void postInvalidateOnAnimation() {}
+        void postInvalidateDelayed(long ms) {delayed++;} void postInvalidateOnAnimation() {}
     }
     static class ClippingImageView extends View {}
     static class ViewGroup extends View { int getChildCount() { return 0; } View getChildAt(int i) { return null; } }
@@ -233,6 +233,13 @@ class Regression {
         MediaGlow.drawMoving(new Canvas(null),gif,gif.drawable,new RectF(),1f);
         assert !gif.src.dead && MediaGlow.dynOwner.get()==gif;
         while(!MediaGlow.main.isEmpty()) MediaGlow.main.remove().run();
+        // A paused GIF may no longer post its own draws when the worker finishes.
+        int beforePause=PhotoViewer.v.retries;
+        MediaGlow.push(gif,new Bitmap(64,64),null);
+        q.jobs.remove().run(); MediaGlow.main.remove().run();
+        assert !MediaGlow.main.isEmpty();
+        MediaGlow.main.remove().run();
+        assert PhotoViewer.v.retries==beforePause+1;
         SurfaceView surface=new SurfaceView();
         MediaGlow.videoHost = new WeakReference<>(surface);
         MediaGlow.selectMotion(surface);
@@ -263,6 +270,39 @@ class Regression {
         }
         assert MediaGlow.dynSettled && Arrays.equals(MediaGlow.dynShown,MediaGlow.dynTarget);
         assert !MediaGlow.step();
+        // Simulate one second of external video draws with six changing samples.
+        // Updating the glow must not throttle presentation of the video or the fade.
+        View host = new View();
+        Canvas videoCanvas = new Canvas(null);
+        RectF frame = new RectF(); frame.set(0, 0, 200, 300);
+        int[] dark = {0xff000000}, light = {0xffffffff};
+        MediaGlow.accept(host,dark,1,1,12);
+        MediaGlow.fadeAlpha(host,true,host);
+        SystemClock.now+=400;
+        long start=SystemClock.now;
+        for (int i=0; i<120; ++i) {
+            SystemClock.now=start + i*1000/120;
+            if (i%20==0) MediaGlow.accept(host,i%40==0 ? light : dark,1,1,12);
+            MediaGlow.drawDynamic(videoCanvas,host,frame,1f,host);
+        }
+        assert videoCanvas.drawn.size()==120;
+        assert MediaGlow.dynBmp.uploads==30 : "one initial image and 29 steps";
+        assert host.delayed==30 : "duplicate redraws queued for a single glow step";
+        // A new sample inside the throttled interval must not reset elapsed time.
+        MediaGlow.accept(host,light,1,1,12);
+        int before=MediaGlow.dynShown[0];
+        long lastStep=MediaGlow.dynStepAt;
+        assert MediaGlow.step() && before==MediaGlow.dynShown[0] && lastStep==MediaGlow.dynStepAt;
+        SystemClock.now=lastStep+33;
+        assert MediaGlow.step() && (MediaGlow.dynShown[0]&255)>(before&255);
+        for (int i=0; i<100 && !MediaGlow.dynSettled; ++i) {
+            SystemClock.now+=33; MediaGlow.step();
+        }
+        assert MediaGlow.dynSettled && Arrays.equals(MediaGlow.dynShown,light);
+        int uploads=MediaGlow.dynBmp.uploads;
+        MediaGlow.accept(host,light,1,1,12);
+        SystemClock.now+=33;
+        assert !MediaGlow.step() && MediaGlow.dynBmp.uploads==uploads;
         int[] oracle={-497866853,-1607739954,572174708,-1533953710,1141946639};
         int index=0;
         // An already visible photo must not restart its fade after a quiet frame.

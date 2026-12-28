@@ -529,14 +529,18 @@ def test_video_wallpaper_visibility_and_parallax(tmp_path):
     frame = (JAVA / "org/telegram/ui/Components/SizeNotifierFrameLayout.java").read_text(encoding="utf-8")
     start = chat.index("private final Runnable syncVideoWallpaper =")
     sync = chat[start:chat.index("};", start)+2]
+    pause = frame[frame.index("    public void pauseVideoWallpaper()"):frame.index("    public boolean hasVideoWallpaper()")]
     lifecycle = frame[frame.index("    private void updateParallax()"):frame.index("    @Override", frame.index("    private void updateParallax()"))]
     run_fixture(tmp_path, """
 class Fixture {
     static class ChatActivity {
-        boolean isFullyVisible, inPreviewMode, isInsideContainer, paused;
+        boolean top, finishing, removing, inPreviewMode, isInsideContainer, paused;
         Object parentThemeDelegate, backgroundDrawable;
         ChatActivity themeDelegate = this;
         boolean isPaused() {return paused;}
+        boolean isLastFragment() {return top;}
+        boolean isFinishing() {return finishing;}
+        boolean isRemovingFromStack() {return removing;}
         Host contentView = new Host();
 
         class Host {
@@ -560,7 +564,7 @@ class Fixture {
                 if (!playing) frame = false;
                 updateParallax();
             }
-""" + sync + lifecycle + """
+""" + sync + pause + lifecycle + """
         }
     }
     public static void main(String[] args) {
@@ -569,20 +573,23 @@ class Fixture {
         v.onResume();
         v.syncVideoWallpaper.run(); // resumed behind a partial swipe
         assert v.sensor && v.starts == 0;
-        chat.isFullyVisible = true;
-        for (int i = 0; i < 6; i++) {
-            chat.inPreviewMode = i == 0;
-            chat.isInsideContainer = i == 1;
+        chat.top = true;
+        for (int i = 0; i < 8; i++) {
+            chat.finishing = i == 0;
+            chat.removing = i == 1;
             chat.parentThemeDelegate = i == 2 ? chat : null;
             chat.backgroundDrawable = i == 3 ? chat : null;
-            v.compact = i == 4;
-            v.dim = i == 5;
+            chat.inPreviewMode = i == 4;
+            chat.isInsideContainer = i == 5;
+            v.compact = i == 6;
+            v.dim = i == 7;
             v.syncVideoWallpaper.run();
             assert v.starts == 0;
         }
         assert !v.sensor;
         v.dim = false;
-        v.syncVideoWallpaper.run();
+        v.syncVideoWallpaper.run(); // new chat on top before open animation completion
+        v.syncVideoWallpaper.run(); // fully-visible callback must reuse the player
         assert v.playing && v.starts == 1;
         v.frame = true;
         v.updateParallax();
@@ -595,6 +602,9 @@ class Fixture {
         v.onResume();
         v.syncVideoWallpaper.run();
         assert v.playing && !v.sensor && v.starts == 2;
+        chat.top = false;
+        v.syncVideoWallpaper.run();
+        assert !v.playing && v.starts == 2;
         v.frame = false;
         v.updateParallax();
         assert v.sensor;
@@ -613,13 +623,24 @@ class Fixture {
 
 def test_wallpaper_still_is_shared_and_rejects_late_frames(tmp_path):
     source = (JAVA / "app/heartgram/settings/WallpaperPoster.java").read_text(encoding="utf-8")
-    entries = source[source.index("    private static volatile Entry saved"):source.index("    private static Bitmap extract(")]
+    entries = source[source.index("    private static Entry saved"):source.index("    private static Frame extract(")]
     access = source[source.index("    private static Entry request("):source.index("    static boolean draw(")]
     run_fixture(tmp_path, """
 import java.util.*;
 class Fixture {
     record Uri(String name) {}
-    record Bitmap(Uri uri) {}
+    record Bitmap(Uri uri, long time, int effect) {}
+    record WallpaperVideoEdit(long posterMs, int effect, int intensity) {
+        static final WallpaperVideoEdit DEFAULT = new WallpaperVideoEdit(0,0,100);
+        static WallpaperVideoEdit current = DEFAULT;
+        static WallpaperVideoEdit saved(Uri uri) { return Objects.equals(uri,VideoWallpaper.saved()) ? current : DEFAULT; }
+        WallpaperVideoEdit withEffect(int id,int amount) { return new WallpaperVideoEdit(posterMs,id,amount); }
+    }
+    static class WallpaperVideoEffects {
+        static Bitmap still(Bitmap image,WallpaperVideoEdit edit) {
+            return image==null || edit.effect()==0 ? image : new Bitmap(image.uri(),image.time(),edit.effect());
+        }
+    }
     static class VideoWallpaper {
         static Uri selected;
         static Uri saved() { return selected; }
@@ -635,14 +656,18 @@ class Fixture {
         }
     }
     static Deque<Runnable> jobs = new ArrayDeque<>(), events = new ArrayDeque<>(), timers = new ArrayDeque<>();
-    static java.util.concurrent.Executor LOADER = jobs::add;
+    static class Worker {
+        void execute(Runnable job) { jobs.add(job); }
+        void remove(Runnable job) { jobs.remove(job); }
+    }
+    static Worker LOADER = new Worker();
     static class AndroidUtilities {
         static void runOnUIThread(Runnable task) { events.add(task); }
         static void runOnUIThread(Runnable task, long delay) { timers.add(task); }
         static void cancelRunOnUIThread(Runnable task) { timers.remove(task); }
     }
     static int decodes;
-    static Bitmap extract(Uri uri) { decodes++; return new Bitmap(uri); }
+    static Frame extract(Uri uri, long time) { decodes++; return new Frame(new Bitmap(uri,time,0),8000); }
 """ + entries + access + """
     public static void main(String[] args) {
         var chat = new View();
@@ -680,8 +705,40 @@ class Fixture {
         retry(a);
         assert pending(preview, a);
         discardDraft(a);
+        assert decodes == 4 && events.isEmpty() && jobs.isEmpty() && timers.isEmpty();
+
+        // The editor seeks within the saved video, while a chat still needs the old poster.
+        var old = new WallpaperVideoEdit(123,1,75);
+        assert pending(preview,b,old) && duration(preview,b,old)==8000;
         jobs.remove().run();
-        assert decodes == 4 && events.isEmpty();
+        for (int i=0;i<80;i++) {
+            assert pending(preview,b,new WallpaperVideoEdit(1000+i,1,75));
+            assert get(chat,b)==frame && jobs.size()==1 && timers.size()==1;
+        }
+        var selected = new WallpaperVideoEdit(1079,1,75);
+        events.remove().run(); // this result belongs to 123 ms, not 1079 ms
+        assert pending(preview,b,selected) && raw(preview,b,selected)==null;
+        jobs.remove().run(); events.remove().run();
+        var cover = raw(preview,b,selected);
+        assert cover.time()==1079 && cover.effect()==0 && decodes==6;
+        assert raw(preview,b,selected.withEffect(2,10))==cover && jobs.isEmpty();
+        WallpaperVideoEdit.current=selected;
+        selected(b);
+        assert pending(chat,b) && !pending(preview,b,selected) && raw(preview,b,selected)==cover;
+        jobs.remove().run(); events.remove().run();
+        assert get(chat,b).effect()==1 && get(chat,b).time()==1079;
+        WallpaperVideoEdit.current=selected.withEffect(3,50);
+        selected(b);
+        jobs.remove().run();
+        WallpaperVideoEdit.current=selected.withEffect(4,100);
+        selected(b);
+        events.remove().run(); // the previous effect cannot win
+        assert pending(chat,b);
+        jobs.remove().run(); events.remove().run();
+        assert get(chat,b).effect()==4 && duration(chat,b,selected)==8000;
+        WallpaperVideoEdit.current=selected.withEffect(0,100);
+        selected(b);
+        assert get(chat,b)==cover && decodes==6 && jobs.isEmpty() && timers.isEmpty();
         selected(VideoWallpaper.selected = null);
         assert get(chat, VideoWallpaper.saved()) == null && jobs.isEmpty();
     }
