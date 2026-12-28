@@ -24,6 +24,7 @@ import androidx.annotation.Nullable;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.Adapters.FiltersView;
+import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.RLottieDrawable;
 
@@ -704,9 +705,52 @@ public class ActionBarMenu extends LinearLayout {
         this.glassMode = glassMode;
     }
 
+    private AnimatedTextView selectionCounter;
+
+    public void setMessageSelectionCounter(AnimatedTextView counter) {
+        selectionCounter = counter;
+    }
+
+    private void measureSelectionButtons(int width) {
+        int count = 0;
+        View last = null;
+        for (int i = 0; i < getChildCount(); i++) {
+            View button = getChildAt(i);
+            if (button instanceof ActionBarMenuItem && button.getVisibility() != GONE) {
+                count++;
+                last = button;
+            }
+        }
+        if (count == 0) return;
+
+        // Only compensate the glass menu's translation at its outer edge. Negative
+        // margins between adjacent actions let a tap hit the neighbouring button.
+        int edge = glassMode ? dp(5) : 0;
+        MarginLayoutParams label = (MarginLayoutParams) selectionCounter.getLayoutParams();
+        int room = Math.max(0, width - getPaddingLeft() - getPaddingRight()
+                - label.leftMargin - label.rightMargin + edge);
+        int reserve = Math.max(dp(96), selectionCounter.finalWidth() + dp(8));
+        int preferred = glassMode ? dp(34) + dp(10) / count : dp(44);
+        int minimum = glassMode ? dp(30) : dp(40);
+        // Keep some room for the counter even in a very narrow split-screen window.
+        int limit = Math.max(0, room - dp(36)) / count;
+        int itemWidth = Math.min(limit, Math.min(preferred, Math.max(minimum, (room - reserve) / count)));
+        for (int i = 0; i < getChildCount(); i++) {
+            View button = getChildAt(i);
+            if (button instanceof ActionBarMenuItem && button.getVisibility() != GONE) {
+                MarginLayoutParams params = (MarginLayoutParams) button.getLayoutParams();
+                params.width = itemWidth;
+                params.leftMargin = 0;
+                params.rightMargin = button == last ? -edge : 0;
+            }
+        }
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        if (glassMode) {
+        if (selectionCounter != null && selectionCounter.getParent() == this) {
+            measureSelectionButtons(MeasureSpec.getSize(widthMeasureSpec));
+        } else if (glassMode) {
             for (int a = 0, N = getChildCount(); a < N; a++) {
                 final View view = getChildAt(a);
                 if (view instanceof ActionBarMenuItem) {

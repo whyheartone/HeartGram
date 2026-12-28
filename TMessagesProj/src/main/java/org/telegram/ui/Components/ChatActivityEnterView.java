@@ -8496,28 +8496,19 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (botCommandsMenuContainer == null) {
             return;
         }
-        int padding;
-
-        final int viewsCount = botCommandsMenuContainer.listView.getChildCount();
-        int measuredFourViewsHeight = 0;
-        for (int i = 0; i < viewsCount; i++) {
+        final int count = botCommandsAdapter.getItemCount();
+        // Fit a short menu in full. Longer lists keep the handle and a peek of the next row.
+        final int rows = Math.max(1, Math.min(5, count));
+        final int rowHeight = dp(BotCommandsMenuView.BotCommandView.MIN_HEIGHT_DP);
+        final int bottom = dp(4);
+        int height = bottom + (count > rows ? dp(12) : 0);
+        for (int i = 0; i < rows; i++) {
             final View child = botCommandsMenuContainer.listView.getChildAt(i);
-            if (i < 4) {
-                measuredFourViewsHeight += child.getMeasuredHeight();
-            }
+            height += child == null ? rowHeight : Math.max(rowHeight, child.getMeasuredHeight());
         }
 
-        if (measuredFourViewsHeight > 0) {
-            padding = Math.max(0, sizeNotifierLayout.getMeasuredHeight() - measuredFourViewsHeight - dp(8) - dp(viewsCount > 4 ? 12 : 0));
-        } else {
-            if (botCommandsAdapter.getItemCount() > 4) {
-                padding = Math.max(0, sizeNotifierLayout.getMeasuredHeight() - dp(8 + 36 * 4.3f));
-            } else {
-                padding = Math.max(0, sizeNotifierLayout.getMeasuredHeight() - dp(8 + 36 * Math.max(1, Math.min(4, botCommandsAdapter.getItemCount()))));
-            }
-        }
-
-        if (botCommandsMenuContainer.listView.getPaddingTop() != padding) {
+        final int padding = Math.max(0, sizeNotifierLayout.getMeasuredHeight() - height);
+        if (botCommandsMenuContainer.listView.getPaddingTop() != padding || botCommandsMenuContainer.listView.getPaddingBottom() != bottom) {
             botCommandsMenuContainer.listView.setTopGlowOffset(padding);
             if (botCommandLastPosition == -1 && botCommandsMenuContainer.getVisibility() == View.VISIBLE && botCommandsMenuContainer.listView.getLayoutManager() != null) {
                 LinearLayoutManager layoutManager = (LinearLayoutManager) botCommandsMenuContainer.listView.getLayoutManager();
@@ -8530,7 +8521,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     }
                 }
             }
-            botCommandsMenuContainer.listView.setPadding(0, padding, 0, dp(8));
+            botCommandsMenuContainer.listView.setPadding(0, padding, 0, bottom);
         }
     }
 

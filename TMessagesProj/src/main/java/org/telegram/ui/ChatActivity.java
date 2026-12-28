@@ -11971,6 +11971,7 @@ public class ChatActivity extends BaseFragment implements
         int selectionInset = actionMode.getTranslationX() < 0 ? 64 : 56;
         selectionInset -= Math.round(actionMode.getTranslationX() / AndroidUtilities.density);
         actionMode.addView(selectedMessagesCountTextView, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1.0f, selectionInset, 0, 2, 0));
+        actionMode.setMessageSelectionCounter(selectedMessagesCountTextView);
         actionMode.setOnLayoutListener(actionBar::invalidate);
 
         DisplayMetrics displayMetrics = new DisplayMetrics();

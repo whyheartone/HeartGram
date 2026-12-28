@@ -10,7 +10,6 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.text.Layout;
@@ -368,18 +367,20 @@ public class BotCommandsMenuView extends View implements Theme.Colorable {
 
     public static class BotCommandView extends LinearLayout {
 
+        public static final int MIN_HEIGHT_DP = 48;
+
         TextView command;
         TextView description;
         String commandStr;
-        private final Paint platformPaint = new Paint();
         private final Rect inkBounds = new Rect();
         private final Paint.FontMetricsInt metrics = new Paint.FontMetricsInt();
-        private final Paint.FontMetricsInt platform = new Paint.FontMetricsInt();
 
         public BotCommandView(@NonNull Context context) {
             super(context);
             setOrientation(HORIZONTAL);
-            setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(8), AndroidUtilities.dp(16), AndroidUtilities.dp(8));
+            setBaselineAligned(false);
+            setMinimumHeight(AndroidUtilities.dp(MIN_HEIGHT_DP));
+            setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(6), AndroidUtilities.dp(16), AndroidUtilities.dp(6));
 
             description = new TextView(context) {
                 @Override
@@ -390,6 +391,7 @@ public class BotCommandsMenuView extends View implements Theme.Colorable {
             };
             NotificationCenter.listenEmojiLoading(description);
             description.setTypeface(AndroidUtilities.regular());
+            description.setIncludeFontPadding(false);
             description.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
             ThemeBind.textColor(description, Theme.key_windowBackgroundWhiteBlackText);
             description.setTag(Theme.key_windowBackgroundWhiteBlackText);
@@ -401,6 +403,7 @@ public class BotCommandsMenuView extends View implements Theme.Colorable {
 
             command = new TextView(context);
             command.setTypeface(AndroidUtilities.regular());
+            command.setIncludeFontPadding(false);
             command.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
             command.setSingleLine(true);
             command.setEllipsize(TextUtils.TruncateAt.END);
@@ -410,31 +413,14 @@ public class BotCommandsMenuView extends View implements Theme.Colorable {
             addView(command, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0f, Gravity.CENTER_VERTICAL));
         }
 
-        // A custom font can reserve its entire character repertoire above/below every line.
-        // Match the native row rhythm without scaling glyphs or clipping the marks actually used.
-        // Labels are rebound, so reset both font padding and extra insets on reuse.
+        // Reserve extra space only for marks that extend beyond this label's line.
         private void fitLabel(TextView label) {
             Paint paint = label.getPaint();
             paint.getFontMetricsInt(metrics);
-            platformPaint.set(paint);
-            platformPaint.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
-            platformPaint.getFontMetricsInt(platform);
-
             String value = label.getText().toString();
             paint.getTextBounds(value, 0, value.length(), inkBounds);
-            int outer = metrics.ascent - metrics.top + metrics.bottom - metrics.descent;
-            int nativeOuter = platform.ascent - platform.top + platform.bottom - platform.descent;
-            if (outer <= nativeOuter) {
-                label.setIncludeFontPadding(true);
-                label.setPadding(0, Math.max(0, metrics.top - inkBounds.top),
-                        0, Math.max(0, inkBounds.bottom - metrics.bottom));
-                return;
-            }
-
-            label.setIncludeFontPadding(false);
-            label.setPadding(0,
-                    Math.max(0, metrics.ascent - Math.min(platform.top, inkBounds.top)),
-                    0, Math.max(0, Math.max(platform.bottom, inkBounds.bottom) - metrics.descent));
+            label.setPadding(0, Math.max(0, metrics.ascent - inkBounds.top),
+                    0, Math.max(0, inkBounds.bottom - metrics.descent));
         }
 
         @Override
