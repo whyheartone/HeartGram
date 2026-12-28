@@ -960,3 +960,49 @@ class Fixture {
 """.replace("HEADER", header).replace("PADDING", padding).replace("GEOMETRY", geometry)
        .replace("WRAPPER", wrapper.replace("ActionBarPopupWindow.ActionBarPopupWindowLayout", "Fixture")
                 .replace("AndroidUtilities.dp", "dp")))
+
+
+def test_speech_labels_center_on_font_metrics_and_keep_room_for_download(tmp_path):
+    source = (JAVA / "org/telegram/ui/Dictation/SpeechSettingsActivity.java").read_text()
+    methods = source[source.index("        private float fitName()"):source.index("        /** The name and its arrow")]
+    run_fixture(tmp_path, """
+class Fixture {
+    static int dp(int d) {return d;}
+    static class TextPaint {
+        float size;
+        int measures;
+        float ascent(){return -.9f*size;}
+        float descent(){return .3f*size;}
+        void setTextSize(float s){size=s;}
+        float measureText(String value){measures++; return value.length()*size*.5f;}
+    }
+    int width=300, fittedWidth=-1;
+    float fittedNameWidth;
+    Object anchor, model;
+    String fittedName, name="Auto detection test";
+    String SELECT="Select", DOWNLOAD="Download", UPDATE="Update";
+    TextPaint namePaint=new TextPaint(), pillTextPaint=new TextPaint();
+    int getWidth(){return width;}
+    METHODS
+    public static void main(String[] args) {
+        Fixture row=new Fixture();
+        row.pillTextPaint.size=14;
+        float normal=row.fitName();
+        assert row.namePaint.size==16;
+        row.model=new Object();
+        row.name="Long language name (variant)";
+        row.anchor=new Object();
+        assert row.fitName()<normal && row.namePaint.size<16;
+        int count=row.namePaint.measures;
+        for(int i=0;i<60;i++) row.fitName();
+        assert row.namePaint.measures==count;
+        row.width=480;
+        row.fitName();
+        assert row.namePaint.size==16;
+        for(TextPaint paint : new TextPaint[]{row.namePaint,row.pillTextPaint}) {
+            float y=centeredBaseline(paint,32);
+            assert Math.abs(y+(paint.ascent()+paint.descent())*.5f-32)<.001f;
+        }
+    }
+}
+""".replace("METHODS",methods))

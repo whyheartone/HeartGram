@@ -271,17 +271,23 @@ public class SpeechSettingsActivity extends UniversalFragment {
         final android.widget.ImageView iv = new android.widget.ImageView(ctx);
         iv.setImageResource(icon);
         iv.setColorFilter(new android.graphics.PorterDuffColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()), android.graphics.PorterDuff.Mode.SRC_IN));
-        // user 11-27: the icon 2+2 px larger (26 dp), the strokes as thin (the drawables' 1.5 scaled back), same centre
-        row.addView(iv, org.telegram.ui.Components.LayoutHelper.createFrame(26, 26, android.view.Gravity.LEFT | android.view.Gravity.TOP, -1, 5, 0, 0));
+        boolean rtl = LocaleController.isRTL;
+        int side = rtl ? Gravity.RIGHT : Gravity.LEFT;
+        row.addView(iv, LayoutHelper.createFrame(26, 26, side | Gravity.TOP, rtl ? 0 : -1, 0, rtl ? -1 : 0, 0));
         final android.widget.LinearLayout texts = new android.widget.LinearLayout(ctx);
         texts.setOrientation(android.widget.LinearLayout.VERTICAL);
         final android.widget.TextView t1 = new android.widget.TextView(ctx);
-        t1.setTypeface(org.telegram.messenger.AndroidUtilities.bold());
+        t1.setTypeface(AndroidUtilities.bold());
+        t1.setIncludeFontPadding(false);
+        t1.setMinHeight(dp(26));
+        t1.setGravity(side | Gravity.CENTER_VERTICAL);
         t1.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15);
         t1.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
         t1.setText(title);
         texts.addView(t1);
         final android.widget.TextView t2 = new org.telegram.ui.Components.LinkSpanDrawable.LinksTextView(ctx, getResourceProvider());
+        t2.setIncludeFontPadding(false);
+        t2.setGravity(side);
         t2.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14);
         t2.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText4, getResourceProvider()));
         t2.setLineSpacing(dp(1.5f), 1f);
@@ -290,13 +296,16 @@ public class SpeechSettingsActivity extends UniversalFragment {
         texts.setClipChildren(false);
         texts.setClipToPadding(false);
         row.setClipChildren(false);
-        row.addView(texts, org.telegram.ui.Components.LayoutHelper.createFrame(org.telegram.ui.Components.LayoutHelper.MATCH_PARENT, org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT, android.view.Gravity.TOP, 41, 0, 0, 0));
+        row.addView(texts, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                Gravity.TOP, rtl ? 0 : 41, 0, rtl ? 41 : 0, 0));
         return row;
     }
 
     /** "Learn More ›" with an evenly rounded soft ripple (as the plate's own link) */
     private android.widget.TextView createLearnMore() {
         final android.widget.TextView link = new android.widget.TextView(getContext());
+        link.setTypeface(AndroidUtilities.regular());
+        link.setIncludeFontPadding(false);
         link.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14);
         final int blue = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4, getResourceProvider());
         link.setTextColor(blue);
@@ -327,7 +336,9 @@ public class SpeechSettingsActivity extends UniversalFragment {
             // user 11-27: Learn More as its own view under the text — the link span's press box was cut square at the line
             final View priv = compactRow(R.drawable.speech_row_lock, LocaleController.getString(R.string.SpeechToTextInformerPrivateTitle), LocaleController.getString(R.string.SpeechToTextInformerPrivateText));
             final android.widget.LinearLayout privTexts = (android.widget.LinearLayout) ((FrameLayout) priv).getChildAt(1);
-            privTexts.addView(createLearnMore(), org.telegram.ui.Components.LayoutHelper.createLinear(org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT, org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT, android.view.Gravity.LEFT, -6.75f, -1, 0, 0)); // the plate's bottom padding takes the 3 dp back (a negative margin cut the ripple)
+            boolean rtl = LocaleController.isRTL;
+            privTexts.addView(createLearnMore(), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT,
+                    rtl ? Gravity.RIGHT : Gravity.LEFT, rtl ? 0 : -6.75f, 3, rtl ? -5 : 0, 0));
             col.addView(compactRow(R.drawable.speech_row_mic, LocaleController.getString(R.string.SpeechToTextPlateTitle), LocaleController.getString(R.string.SpeechToTextInformerDictationText)));
             col.addView(compactRow(R.drawable.speech_row_captions, LocaleController.getString(R.string.SpeechToTextCaptionsPlateTitle), LocaleController.getString(R.string.SpeechToTextInformerCaptionsText)),
                 org.telegram.ui.Components.LayoutHelper.createLinear(org.telegram.ui.Components.LayoutHelper.MATCH_PARENT, org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT, 0, 16, 0, 0));
@@ -473,7 +484,9 @@ public class SpeechSettingsActivity extends UniversalFragment {
         private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint pillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final TextPaint pillTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        private final TextPaint sizePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private int fittedWidth = -1;
+        private float fittedNameWidth;
+        private String fittedName;
         // the second line. startEndDiff: the common prefix and suffix stay, only the middle (the percent's digits) is swapped
         private final org.telegram.ui.Components.AnimatedTextView.AnimatedTextDrawable subText = new org.telegram.ui.Components.AnimatedTextView.AnimatedTextDrawable(false, false, false, true, true) { // + by letter: the swapped part's characters cascade
             @Override public void invalidateSelf() { Row.this.invalidate(); }
@@ -527,11 +540,13 @@ public class SpeechSettingsActivity extends UniversalFragment {
                 arrowPaint.setStrokeCap(Paint.Cap.ROUND);
                 arrowPaint.setStrokeJoin(Paint.Join.ROUND);
             }
+            namePaint.setTypeface(AndroidUtilities.regular());
             namePaint.setTextSize(dp(16));
             ringPaint.setStyle(Paint.Style.STROKE);
             ringPaint.setStrokeCap(Paint.Cap.ROUND);
             ringPaint.setStrokeWidth(dpf2(2));
             pillTextPaint.setTextSize(dp(14));
+            subText.setIncludeFontPadding(false);
             subText.setTextSize(dp(14));
             // 400 ms ease-out-quint, the swapped characters one after another (a wave 6 text sizes wide: each takes
             // about three quarters of the 400 ms), scaling from / to .8; a newer text cancels a running change
@@ -738,18 +753,27 @@ public class SpeechSettingsActivity extends UniversalFragment {
          * keeps its scale once the model is in. The pack's size is on the second line: it takes no room here.
          */
         private float fitName() {
+            int width = getWidth();
+            if (width == fittedWidth && name.equals(fittedName)) return fittedNameWidth;
             namePaint.setTextSize(dp(16));
-            sizePaint.setTextSize(dp(14));
             float nameW = namePaint.measureText(name);
-            if (getWidth() <= 0) return nameW;
-            final float pillW = Math.max(Math.max(pillTextPaint.measureText(DOWNLOAD), pillTextPaint.measureText(UPDATE)), pillTextPaint.measureText(SELECT)) + dp(28);
-            // between the name (its arrow) and the pill: as much as left of the name
-            final float avail = getWidth() - dp(21) - (anchor != null ? dp(18) : 0) - dp(21) - pillW - dp(17);
+            if (width <= 0) return nameW;
+            // Auto-detect only needs a checkmark. Other rows keep the same text size
+            // as the download button morphs into a spinner and then a checkmark.
+            float trailing = model == null ? dp(64) : dp(66) + Math.max(pillTextPaint.measureText(SELECT),
+                    Math.max(pillTextPaint.measureText(DOWNLOAD), pillTextPaint.measureText(UPDATE)));
+            float avail = width - dp(21) - (anchor != null ? dp(18) : 0) - trailing;
             if (nameW > avail && avail > 0) {
                 namePaint.setTextSize(dp(16) * Math.max(.6f, avail / nameW));
                 nameW = namePaint.measureText(name);
             }
-            return nameW;
+            fittedWidth = width;
+            fittedName = name;
+            return fittedNameWidth = nameW;
+        }
+
+        private static float centeredBaseline(TextPaint paint, float center) {
+            return center - (paint.ascent() + paint.descent()) * .5f;
         }
 
         /** The name and its arrow, where a tap opens the variants (none: no variants). */
@@ -814,9 +838,8 @@ public class SpeechSettingsActivity extends UniversalFragment {
             final float cy = model == null ? dp(25) : dp(32); // the pill / tick: centred on the row
             final float nameCy = model == null ? dp(25) : dp(21.5f); // [LANG-TWO-LINE] the name on the first line, its state under it
             namePaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-            sizePaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
             float nameW = fitName();
-            final float baseline = nameCy + dp(5.5f) * namePaint.getTextSize() / dp(16);
+            final float baseline = centeredBaseline(namePaint, nameCy);
             canvas.drawText(name, rtl ? getWidth() - dp(21) - nameW : dp(21), baseline, namePaint);
             if (anchor != null) { // a small ⌄ after the name: it opens the variants
                 // [LANG-ARROW] user 11-25: the permissions' arrow (arrow_more, 16 dp) in the text colour — two stroked lines
@@ -831,7 +854,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
             }
             // [LANG-TWO-LINE] the second line: what the row's state is
             final float subRoom = pill() ? dp(130) : dp(64);
-            subText.setTextColor(sizePaint.getColor());
+            subText.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
             subText.setBounds(rtl ? subRoom : dp(21), dp(43) - dp(12), rtl ? getWidth() - dp(21) : getWidth() - subRoom, dp(43) + dp(12));
             subText.draw(canvas);
 
@@ -866,7 +889,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
                     canvas.save();
                     canvas.translate(0, -busy * shift);
                     canvas.scale(1f, 1f - .4f * busy, pill.centerX(), pill.centerY());
-                    canvas.drawText(label, pill.centerX() - textW / 2f, pill.centerY() + dp(5), pillTextPaint);
+                    canvas.drawText(label, pill.centerX() - textW / 2f, centeredBaseline(pillTextPaint, pill.centerY()), pillTextPaint);
                     canvas.restore();
                 }
                 if (busy > 0f) {

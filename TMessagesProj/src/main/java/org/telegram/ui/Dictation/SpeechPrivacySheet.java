@@ -60,6 +60,7 @@ public class SpeechPrivacySheet {
         layout.addView(new Hero(context, rp, accentKey), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 120, Gravity.CENTER_HORIZONTAL, 0, 16, 0, 10));
 
         final TextView title = new TextView(context);
+        title.setIncludeFontPadding(false);
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
         title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, rp));
         title.setTypeface(AndroidUtilities.bold());
@@ -68,6 +69,8 @@ public class SpeechPrivacySheet {
         layout.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 32, 0, 32, 9));
 
         final TextView subtitle = new TextView(context);
+        subtitle.setIncludeFontPadding(false);
+        subtitle.setTypeface(AndroidUtilities.regular());
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         subtitle.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, rp));
         subtitle.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -126,21 +129,28 @@ public class SpeechPrivacySheet {
         final ImageView imageView = new ImageView(context);
         imageView.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
         imageView.setImageResource(icon);
-        hint.addView(imageView, LayoutHelper.createFrame(24, 24, Gravity.LEFT | Gravity.TOP, 0, 8, 0, 0));
+        boolean rtl = org.telegram.messenger.LocaleController.isRTL;
+        int side = rtl ? Gravity.RIGHT : Gravity.LEFT;
+        hint.addView(imageView, LayoutHelper.createFrame(24, 24, side | Gravity.TOP));
         final LinearLayout col = new LinearLayout(context);
         col.setOrientation(LinearLayout.VERTICAL);
         final TextView t1 = new TextView(context);
+        t1.setIncludeFontPadding(false);
         t1.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, rp));
         t1.setTypeface(AndroidUtilities.bold());
         t1.setTextSize(TypedValue.COMPLEX_UNIT_PX, dp(14));
+        t1.setMinHeight(dp(24));
+        t1.setGravity(side | Gravity.CENTER_VERTICAL);
         t1.setText(title);
-        col.addView(t1, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2.6f, 0, 0));
+        col.addView(t1, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         final TextView t2 = new TextView(context);
+        t2.setIncludeFontPadding(false);
+        t2.setTypeface(AndroidUtilities.regular());
         t2.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, rp));
         t2.setTextSize(TypedValue.COMPLEX_UNIT_PX, dp(14));
         t2.setText(text);
         col.addView(t2, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2.6f, 0, 0));
-        hint.addView(col, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.FILL_HORIZONTAL, 41, 0, 0, 0));
+        hint.addView(col, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, rtl ? 0 : 41, 0, rtl ? 41 : 0, 0));
         return hint;
     }
 
