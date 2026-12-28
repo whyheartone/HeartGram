@@ -21,6 +21,7 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.PopupSwipeBackLayout;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -45,7 +46,8 @@ public class PluginsMenuWrapper {
     private static final int MAX_HEIGHT_DP = 436;
 
     private final MenuItemRecord.MenuType menuType;
-    private final Map<String, Object> contextData;
+    private Map<String, Object> contextData;
+    private final ArrayList<MenuItemRecord> visibleItems = new ArrayList<>();
     private final Theme.ResourcesProvider resourcesProvider;
     private final LinearLayout swipeBack;
     private final LinearLayout menuItemsContainer;
@@ -93,7 +95,12 @@ public class PluginsMenuWrapper {
 
     /** Есть ли что показывать: владелец по этому признаку прячет сам пункт. */
     public boolean hasItems() {
-        return !currentItems().isEmpty();
+        return !visibleItems.isEmpty();
+    }
+
+    void updateContext(Map<String, Object> context) {
+        contextData = context;
+        rebuildMenu(null);
     }
 
     private List<MenuItemRecord> currentItems() {
@@ -109,21 +116,27 @@ public class PluginsMenuWrapper {
      * Высота подменю подгоняется под содержимое до {@link #MAX_HEIGHT_DP}.
      */
     public void rebuildMenu(List<MenuItemRecord> items) {
-        menuItemsContainer.removeAllViews();
         if (items == null) {
             items = currentItems();
         }
+        // The registry notifies all menus. Recheck conditions but keep the current
+        // rows (and any pressed item) if this page's immutable records did not change.
+        ArrayList<MenuItemRecord> visible = new ArrayList<>(items.size());
+        for (MenuItemRecord record : items) {
+            if (!TextUtils.isEmpty(record.text) && MenuInjector.isVisible(record, contextData)) {
+                visible.add(record);
+            }
+        }
+        if (visibleItems.equals(visible)) return;
+        visibleItems.clear();
+        visibleItems.addAll(visible);
+        menuItemsContainer.removeAllViews();
+        if (visibleItems.isEmpty()) return;
         Context context = menuItemsContainer.getContext();
         menuItemsContainer.addView(createGap(),
                 LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, GAP_ITEM_HEIGHT));
 
-        for (final MenuItemRecord record : items) {
-            if (record.text == null || record.text.isEmpty()) {
-                continue;
-            }
-            if (!MenuInjector.isVisible(record, contextData)) {
-                continue;
-            }
+        for (final MenuItemRecord record : visibleItems) {
             ActionBarMenuSubItem item = new ActionBarMenuSubItem(context, false, false, resourcesProvider);
             item.setTextAndIcon(record.text, MenuInjector.resolveIcon(context, record.icon));
             item.setMinimumWidth(AndroidUtilities.dp(196));

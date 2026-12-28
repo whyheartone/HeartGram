@@ -83,14 +83,11 @@ public class PopupSwipeBackLayout extends FrameLayout {
 
             @Override
             public boolean onScroll(MotionEvent e1, MotionEvent e2, float distanceX, float distanceY) {
+                if (e1 == null || getWidth() == 0) return false;
                 if (!isProcessingSwipe && !isSwipeDisallowed) {
                     if (!isSwipeBackDisallowed && transitionProgress == 1 && distanceX <= -touchSlop && Math.abs(distanceX) >= Math.abs(distanceY * 1.5f) && !isDisallowedView(e2, getChildAt(currentForegroundIndex))) {
                         isProcessingSwipe = true;
-
-                        MotionEvent c = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0);
-                        for (int i = 0; i < getChildCount(); i++)
-                            getChildAt(i).dispatchTouchEvent(c);
-                        c.recycle();
+                        cancelPageTouch(e2);
                     } else isSwipeDisallowed = true;
                 }
 
@@ -105,7 +102,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
 
             @Override
             public boolean onFling(MotionEvent e1, MotionEvent e2, float velocityX, float velocityY) {
-                if (isAnimating() || isSwipeDisallowed)
+                if (!isProcessingSwipe || isAnimating() || isSwipeDisallowed)
                     return false;
 
                 if (velocityX >= 600) {
@@ -254,12 +251,17 @@ public class PopupSwipeBackLayout extends FrameLayout {
         float h = fH + (tH - fH) * transitionProgress;
         w += p.getPaddingLeft() + p.getPaddingRight();
         h += p.getPaddingTop() + p.getPaddingBottom();
+        // A remeasure during a cascade must not turn on a second set of row animators.
+        boolean animateRows = p.updateAnimation;
         p.updateAnimation = false;
-        p.setBackScaleX(w / p.getMeasuredWidth());
-        if (applyBackScaleY) {
-            p.setBackScaleY(Math.min(1, h / p.getMeasuredHeight()));
+        try {
+            p.setBackScaleX(w / p.getMeasuredWidth());
+            if (applyBackScaleY) {
+                p.setBackScaleY(Math.min(1, h / p.getMeasuredHeight()));
+            }
+        } finally {
+            p.updateAnimation = animateRows;
         }
-        p.updateAnimation = true;
 
         for (int i = 0; i < getChildCount(); i++) {
             View ch = getChildAt(i);
@@ -279,34 +281,30 @@ public class PopupSwipeBackLayout extends FrameLayout {
         if (processTouchEvent(ev)) {
             return true;
         }
-        int act = ev.getActionMasked();
-        if (mRect != null && !mRect.contains(ev.getX(), ev.getY()) && act == MotionEvent.ACTION_DOWN) {
-//            return false;
-        }
-
-        if (act == MotionEvent.ACTION_DOWN && !mRect.contains(ev.getX(), ev.getY())) {
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && !mRect.contains(ev.getX(), ev.getY())) {
             callOnClick();
             return true;
         }
+        // Only the active page is visible while idle. Let FrameLayout map the pointer
+        // into its local coordinates, including bottom, right and centered submenus.
+        return super.dispatchTouchEvent(ev)
+                || currentForegroundIndex >= 0 && ev.getActionMasked() == MotionEvent.ACTION_DOWN;
+    }
 
-        if (currentForegroundIndex < 0 || currentForegroundIndex >= getChildCount()) {
-            return super.dispatchTouchEvent(ev);
+    private void cancelPageTouch(MotionEvent event) {
+        MotionEvent cancel = MotionEvent.obtain(event);
+        try {
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(cancel);
+        } finally {
+            cancel.recycle();
         }
-
-        View bv = getChildAt(0);
-        View fv = getChildAt(currentForegroundIndex);
-
-        boolean b = (transitionProgress > 0.5f ? fv : bv).dispatchTouchEvent(ev);
-        if (!b && act == MotionEvent.ACTION_DOWN) {
-            return true;
-        }
-        return b || onTouchEvent(ev);
     }
 
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        invalidateTransforms();
+        syncLayoutTransforms();
     }
 
     /**
@@ -320,6 +318,8 @@ public class PopupSwipeBackLayout extends FrameLayout {
         if (isAnimating())
             return true;
 
+        if (act == MotionEvent.ACTION_DOWN) clearFlags();
+        final boolean wasSwiping = isProcessingSwipe;
         if (!detector.onTouchEvent(ev)) {
             switch (act) {
                 case MotionEvent.ACTION_DOWN:
@@ -332,7 +332,7 @@ public class PopupSwipeBackLayout extends FrameLayout {
                     } else if (isSwipeDisallowed) {
                         clearFlags();
                     }
-                    return false;
+                    return wasSwiping;
             }
         }
         return isProcessingSwipe;
@@ -433,7 +433,13 @@ public class PopupSwipeBackLayout extends FrameLayout {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        invalidateTransforms();
+        syncLayoutTransforms();
+    }
+
+    private void syncLayoutTransforms() {
+        // The popup may already be unfolding when its first layout reaches the window.
+        invalidateTransforms(!(getParent() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout host)
+                || !host.isStartAnimationPending());
     }
 
     public boolean stickToRight;
@@ -525,8 +531,9 @@ public class PopupSwipeBackLayout extends FrameLayout {
         super.dispatchDraw(canvas);
         canvas.restoreToCount(s);
 
-        if (onHeightUpdateListener != null && lastHeightReported != mRect.height()) {
-            onHeightUpdateListener.run(lastHeightReported = (int) mRect.height());
+        int height = (int) mRect.height();
+        if (onHeightUpdateListener != null && lastHeightReported != height) {
+            onHeightUpdateListener.run(lastHeightReported = height);
         }
     }
 
@@ -582,6 +589,9 @@ public class PopupSwipeBackLayout extends FrameLayout {
     }
 
     public void setNewForegroundHeight(int index, int height, boolean animated) {
+        // Repeated layout callbacks must not restart the same 180 ms touch lock.
+        if (animated && index == currentForegroundIndex && height == overrideHeightIndex.get(index)
+                && (foregroundAnimator != null || overrideForegroundHeight == height)) return;
         overrideHeightIndex.put(index, height);
         if (index != currentForegroundIndex) {
             return;

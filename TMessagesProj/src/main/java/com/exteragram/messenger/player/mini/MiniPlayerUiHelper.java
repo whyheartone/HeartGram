@@ -326,6 +326,13 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             @Override
             public void onViewDetachedFromWindow(@NonNull View v) {
                 observeColors(false);
+                accentWait.cancel();
+                cancelSurfaceAnimation();
+                resetSwipeTracking();
+                swipeSpring.cancel();
+                collapseSpring.cancel();
+                swipeClosing = false;
+                swipeOffset = swipeCollapse = 0f;
                 closeSpring.cancel();
                 applyCloseProgress(closeMode ? 1f : 0f);
                 waveSpring.cancel();
@@ -366,7 +373,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
     }
 
     private void requestCoverColors() {
-        if (!active || voice || boundMessage == null || !ExteraConfig.getPlayerMiniCoverColors()) {
+        if (!active || voice || boundMessage == null || !host.isAttachedToWindow() || !ExteraConfig.getPlayerMiniCoverColors()) {
             return;
         }
         final MessageObject messageObject = boundMessage;
@@ -375,7 +382,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             return;
         }
         CoverColorExtractor.extract(messageObject, receiver, seed -> {
-            if (boundMessage == messageObject) {
+            if (active && boundMessage == messageObject && host.isAttachedToWindow()) {
                 updateColors();
             }
         });
@@ -453,10 +460,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
         this.speedButton = speedButton;
         this.silentButton = silentButton;
         this.silentImage = silentImage;
-        if (surfaceAnimator != null) {
-            surfaceAnimator.cancel();
-            surfaceAnimator = null;
-        }
+        cancelSurfaceAnimation();
         surfaceColor = 0;
         surfaceTarget = 0;
         this.surfaceView = audioPlayer ? surfaceView : null;
@@ -489,6 +493,7 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             setOwnViewsVisible(true);
             updateColors();
         } else if (wasActive) {
+            accentWait.cancel();
             if (legacyTitleView != null) {
                 legacyTitleView.setVisibility(View.VISIBLE);
             }
@@ -637,8 +642,10 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             }
         }
         final float target = close ? 1f : 0f;
-        if (animated) {
-            Material3Tokens.animate(closeSpring, closeProgress, target);
+        if (animated && host.isAttachedToWindow()) {
+            if (closeSpring.getSpring().getFinalPosition() != target || !closeSpring.isRunning() && closeProgress != target) {
+                Material3Tokens.animate(closeSpring, closeProgress, target);
+            }
         } else {
             closeSpring.cancel();
             applyCloseProgress(target);
@@ -737,6 +744,13 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
         }
     }
 
+    private void cancelSurfaceAnimation() {
+        // The end listener must not snap to the next cover color when interrupted.
+        final ValueAnimator running = surfaceAnimator;
+        surfaceAnimator = null;
+        if (running != null) running.cancel();
+    }
+
     private void applySurfaceTint() {
         if (surfaceView == null) {
             return;
@@ -751,11 +765,8 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
                     ? Theme.createSelectorDrawable(ColorUtils.setAlphaComponent(accentColor, (int) (0xFF * SURFACE_RIPPLE_ALPHA)), Theme.RIPPLE_MASK_ALL)
                     : Theme.getSelectorDrawable(false));
         }
-        if (surfaceAnimator != null) {
-            surfaceAnimator.cancel();
-            surfaceAnimator = null;
-        }
-        if (!host.isAttachedToWindow() || !active) {
+        cancelSurfaceAnimation();
+        if (!host.isAttachedToWindow() || !active || surfaceColor == target) {
             setSurfaceColor(target);
             return;
         }
@@ -1010,13 +1021,13 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
         }
         displayedProgress = Math.max(target, resetValue);
         final float p = displayedProgress;
-        if (resetStart != 0 && host.isShown()) {
-            host.postInvalidateOnAnimation();
-        }
         final int progressMode = AppearanceConfig.playerMiniProgress.Int();
         if (progressMode == 3) {
             lastWaveFrame = 0;
             return;
+        }
+        if (resetStart != 0 && host.isShown()) {
+            host.postInvalidateOnAnimation();
         }
         if (progressMode == 2) {
             lastWaveFrame = 0;
@@ -1054,14 +1065,13 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             lastWaveFrame = 0;
             return;
         }
-        final long now = AnimationUtils.currentAnimationTimeMillis();
-        final boolean moving = progressMode == 0 && playing && waveFactor > 0f;
-        if (moving && lastWaveFrame != 0) {
-            wavePhase = (wavePhase + (now - lastWaveFrame) / 1000f * WAVE_SPEED_DP / WAVE_LENGTH_DP * 2f * (float) Math.PI) % (2f * (float) Math.PI * 1000f);
-        }
-        lastWaveFrame = moving ? now : 0;
         final float ramp = p < WAVE_RAMP ? p / WAVE_RAMP : p > 1f - WAVE_RAMP ? (1f - p) / WAVE_RAMP : 1f;
         final float amplitude = progressMode == 0 ? dpf2(WAVE_AMPLITUDE_DP) * waveFactor * Utilities.clamp01(ramp) : 0f;
+        final boolean moving = playing && amplitude >= 0.25f;
+        if (moving && lastWaveFrame != 0) {
+            wavePhase = (wavePhase + (frameTime - lastWaveFrame) / 1000f * WAVE_SPEED_DP / WAVE_LENGTH_DP * 2f * (float) Math.PI) % (2f * (float) Math.PI * 1000f);
+        }
+        lastWaveFrame = moving ? frameTime : 0;
         ringPaint.setColor(accentColor);
         if (amplitude < 0.25f) {
             canvas.drawArc(ringRect, -90f, 360f * p, false, ringPaint);
@@ -1085,8 +1095,8 @@ public class MiniPlayerUiHelper implements NotificationCenter.NotificationCenter
             }
             canvas.drawPath(wavePath, ringPaint);
         }
-        if (moving && host.isShown()) {
-            host.postInvalidateDelayed(Math.max(0, now + WAVE_MIN_FRAME_GAP_MS - SystemClock.uptimeMillis()));
+        if (moving && resetStart == 0 && host.isShown()) {
+            host.postInvalidateDelayed(Math.max(0, frameTime + WAVE_MIN_FRAME_GAP_MS - SystemClock.uptimeMillis()));
         }
     }
 

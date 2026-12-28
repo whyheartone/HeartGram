@@ -41,14 +41,27 @@ class Regression {
         long getDialogId() { return dialog; }
         boolean isOutOwner() { return false; }
     }
+    static class ThemePreviewMessagesCell {}
+    static class OneShotPreDrawListener {
+        View view;
+        static OneShotPreDrawListener add(View v, Runnable r) {
+            assert v.pending == null : "Duplicate pre-draw";
+            var listener = new OneShotPreDrawListener();
+            listener.view = v;
+            v.pending = r;
+            return listener;
+        }
+        void removeListener() { view.pending = null; }
+    }
     static class View {
         Runnable pending;
-        void post(Runnable r) { pending = r; }
-        void postDelayed(Runnable r, int delay) { pending = r; }
-        void removeCallbacks(Runnable r) { assert pending == r; pending = null; }
+        Object parent;
+        boolean attached = true;
+        int width = 500;
+        Object getParent() { return parent; }
         void tick() { Runnable r = pending; pending = null; r.run(); }
-        boolean isAttachedToWindow() { return true; }
-        int getWidth() { return 500; }
+        boolean isAttachedToWindow() { return attached; }
+        int getWidth() { return width; }
         int getHeight() { return 400; }
         float alpha = 1, x, y;
         float getAlpha() { return alpha; }
@@ -72,7 +85,8 @@ class Regression {
         MessageObject m = new MessageObject();
         boolean nativeTransition;
         MessageObject getMessageObject() { return m; }
-        boolean hasMessageControls() { return true; }
+        boolean controls = true;
+        boolean hasMessageControls() { return controls; }
         boolean hasNativeMessageTransition() { return nativeTransition; }
         void invalidateOutbounds() {}
     }
@@ -140,6 +154,7 @@ class Regression {
         assert ((ObjectAnimator) Animator.last).property.equals("translationY") : "Keyboard should never fade";
         MessageAnimations.onDetach(v);
         assert Animator.last.ended;
+        v.y = 0; // the animator stub doesn't apply the final translation
         Animator.last = null;
         MessageAnimations.onAttachMessage(v);
         v.tick();
@@ -150,15 +165,34 @@ class Regression {
         assert Animator.last != null : "Same id in a different chat";
         MessageAnimations.onDetach(v);
         Animator.last = null;
+        v.y = 0;
         v.m.currentAccount++;
         MessageAnimations.onAttachMessage(v);
         v.tick();
         assert Animator.last != null : "Same id in a different account";
         MessageAnimations.onDetach(v);
+        Animator.last = null;
+        ChatMessageCell msg = new ChatMessageCell();
+        msg.m.dialog = 123;
+        msg.controls = false;
+        msg.parent = new ThemePreviewMessagesCell();
+        MessageAnimations.onAttachMessage(msg);
+        assert msg.pending == null : "Settings preview replayed the entry effect";
+        msg.parent = null;
+        msg.width = 0;
+        MessageAnimations.onAttachMessage(msg);
+        msg.tick();
+        assert msg.pending == null && Animator.last == null && msg.alpha == 1;
+        MessageAnimations.onAttachMessage(msg);
+        MessageAnimations.onAttachMessage(msg);
+        msg.width = 100;
+        msg.tick();
+        assert msg.alpha == .05f && Animator.last instanceof AnimatorSet : "Opaque first frame";
+        MessageAnimations.onDetach(msg);
         View date = new View();
         MessageAnimations.onAttachDate(date);
         date.tick();
-        assert Animator.last instanceof AnimatorSet && !Animator.last.ended;
+        assert date.alpha < 1 && Animator.last instanceof AnimatorSet && !Animator.last.ended;
         MessageAnimations.onDetach(date);
         assert Animator.last.ended : "Detached service cell kept animating";
     }

@@ -1350,6 +1350,7 @@ public class ItemOptions {
     }
 
     private void setScrimHidden(boolean hidden) {
+        if (scrimView == null) return;
         if (scrimView instanceof ScrimView) {
             ((ScrimView) scrimView).setScrimHidden(hidden);
         } else {
@@ -1679,7 +1680,7 @@ public class ItemOptions {
             ((ScrimView) scrimView).getBounds(scrimViewBounds);
         } else if (animateToWidth != 0 && animateToHeight != 0) {
             scrimViewBounds.set(0, 0, animateToWidth, animateToHeight);
-        } else {
+        } else if (scrimView != null) {
             scrimViewBounds.set(0, 0, scrimView.getMeasuredWidth(), scrimView.getMeasuredHeight());
         }
         x += scrimViewBounds.left;
@@ -1695,6 +1696,12 @@ public class ItemOptions {
             overlays = new ArrayList<>();
             collectOccluders(container.getRootView(), occluders, overlays);
         }
+        // A previous dim-out can outlive its popup. Finish its cleanup before
+        // replacing the pre-draw listener or hiding the anchor for this opening.
+        if (dimAnimator != null) {
+            dimAnimator.cancel();
+            dimAnimator = null;
+        }
         if (dimAlpha > 0 || blur || blurForMenu) {
             DimView dimViewLocal = dimView = new DimView(context);
             preDrawListener = () -> {
@@ -1707,10 +1714,6 @@ public class ItemOptions {
             if (hideScrimUnder) {
                 setScrimHidden(true);
             }
-            if (dimAnimator != null) {
-                dimAnimator.cancel();
-                dimAnimator = null;
-            }
             dimAnimator = ValueAnimator.ofFloat(0, 1);
             dimAnimator.addUpdateListener((anm) -> {
                 final float t = (float) anm.getAnimatedValue();
@@ -1722,10 +1725,10 @@ public class ItemOptions {
             dimAnimator.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
-                    if (dimView != null) {
-                        dimView.setProgress(1);
-                        dimView.invalidate();
-                    }
+                    // cancel() also calls onAnimationEnd. Keep the current opacity
+                    // when Back interrupts the lifted card's entrance.
+                    if (dimView != dimViewLocal) return;
+                    dimViewLocal.setProgress(1);
                     followMovingScrim(1f, scrimViewBounds);
                     dimAnimator = null;
                 }
@@ -1970,6 +1973,11 @@ public class ItemOptions {
         }
 
         actionBarPopupWindow.setScaleOut(scaleOut);
+        // PopupWindow fades (and sometimes shrinks) the actual, reusable layout.
+        layout.setAlpha(1f);
+        layout.setTranslationY(0f);
+        layout.setScaleX(1f);
+        layout.setScaleY(1f);
         actionBarPopupWindow.showAtLocation(
             container,
             0,
@@ -2286,6 +2294,8 @@ public class ItemOptions {
 
                 AndroidUtilities.removeFromParent(dimViewFinal);
                 container.getViewTreeObserver().removeOnPreDrawListener(preDrawListener);
+                preDrawListener = null;
+                dimAnimator = null;
                 // [NEWS-FEED] a row that left the list stays hidden to the end of its removal (its rebind shows it again)
                 if (hideScrimUnder && !dimViewFinal.leaving) {
                     setScrimHidden(false);
@@ -2629,20 +2639,36 @@ public class ItemOptions {
                 cachedBitmap = null;
             }
 
-            if (blur || blurForMenu) {
-                blurPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-                scrimView.setAlpha(0.0f);
-                ScrimOptions.makeGlobalBlurBitmaps(pointContainer, (bitmapBg, bitmapOptions) -> {
-                    scrimView.setAlpha(1.0f);
-                    if (blur) blurBitmap = bitmapBg;
-                    if (scrimBlur3SourceBitmap != null) {
-                        scrimBlur3SourceBitmap.setBitmap(bitmapOptions);
-                        Blur3Utils.checkBitmapSourceMatrixScale(scrimBlur3SourceBitmap, DimView.this);
-                        if (layout != null) {
-                            layout.invalidate();
-                        }
-                    }
-                });
+            if (blur || blurForMenu) captureBlur();
+        }
+
+        private void captureBlur() {
+            // Capture is synchronous, but a failed capture never invokes the callback.
+            if (scrimBlur3SourceBitmap != null) scrimBlur3SourceBitmap.setBitmap(null);
+            final View anchor = scrimView;
+            final float alpha = anchor == null ? 0f : anchor.getAlpha();
+            if (anchor != null) anchor.setAlpha(0f);
+            try {
+                if (blur) {
+                    blurPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                    ScrimOptions.makeGlobalBlurBitmaps(pointContainer, (backdrop, menu) -> {
+                        blurBitmap = backdrop;
+                        setMenuBitmap(menu);
+                    });
+                } else {
+                    // A glass menu over a flat dim needs only one color pass.
+                    ScrimOptions.makeMenuBlurBitmap(pointContainer, this::setMenuBitmap);
+                }
+            } finally {
+                if (anchor != null) anchor.setAlpha(alpha);
+            }
+        }
+
+        private void setMenuBitmap(Bitmap bitmap) {
+            if (scrimBlur3SourceBitmap != null) {
+                scrimBlur3SourceBitmap.setBitmap(bitmap);
+                Blur3Utils.checkBitmapSourceMatrixScale(scrimBlur3SourceBitmap, this);
+                if (layout != null) layout.invalidate();
             }
         }
 

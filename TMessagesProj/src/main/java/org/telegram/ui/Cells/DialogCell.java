@@ -4164,6 +4164,14 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private GradientDrawable archiveFadeGradientDrawable;
     private int archiveFadeGradientDrawableColor;
 
+    // A row can be drawn twice in one frame (story transition), or not at all while offscreen.
+    private float animationStepMs() {
+        long now = android.view.animation.AnimationUtils.currentAnimationTimeMillis();
+        long elapsed = now - lastUpdateTime;
+        lastUpdateTime = now;
+        return elapsed < 0 || elapsed > 50 ? AndroidUtilities.screenRefreshTime : elapsed;
+    }
+
     @SuppressLint("DrawAllocation")
     @Override
     protected void onDraw(Canvas canvas) {
@@ -4189,6 +4197,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             return;
         }
 
+        final float stepMs = animationStepMs();
         float gtx = 0, gty = 0;
         boolean emojiStatusVisible = false;
         boolean hgBadgeVisible = false;
@@ -4467,14 +4476,14 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
             if (translationX != 0) {
                 if (cornerProgress < 1.0f) {
-                    cornerProgress += 16f / 150.0f;
+                    cornerProgress += stepMs / 150.0f;
                     if (cornerProgress > 1.0f) {
                         cornerProgress = 1.0f;
                     }
                     needInvalidate = true;
                 }
             } else if (cornerProgress > 0.0f) {
-                cornerProgress -= 16f / 150.0f;
+                cornerProgress -= stepMs / 150.0f;
                 if (cornerProgress < 0.0f) {
                     cornerProgress = 0.0f;
                 }
@@ -4826,14 +4835,14 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             boolean drawMuted = drawUnmute || dialogMuted || isHiddenInCommunity;
             if (dialogsType != 2 && (drawMuted || dialogMutedProgress > 0) && !drawVerified && (drawScam == 0 || drawScam == DRAW_SCAM_SPAM)) {
                 if (drawMuted && dialogMutedProgress != 1f) {
-                    dialogMutedProgress += 16 / 150f;
+                    dialogMutedProgress += stepMs / 150f;
                     if (dialogMutedProgress > 1f) {
                         dialogMutedProgress = 1f;
                     } else {
                         invalidate();
                     }
                 } else if (!drawMuted && dialogMutedProgress != 0f) {
-                    dialogMutedProgress -= 16 / 150f;
+                    dialogMutedProgress -= stepMs / 150f;
                     if (dialogMutedProgress < 0f) {
                         dialogMutedProgress = 0f;
                     } else {
@@ -5183,7 +5192,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
 
         if (avatarImage.getVisible()) {
-            if (drawAvatarOverlays(canvas)) {
+            if (drawAvatarOverlays(canvas, stepMs)) {
                 needInvalidate = true;
             }
         }
@@ -5269,7 +5278,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         if (drawReorder || reorderIconProgress != 0.0f) {
             if (drawReorder) {
                 if (reorderIconProgress < 1.0f) {
-                    reorderIconProgress += 16f / 170.0f;
+                    reorderIconProgress += stepMs / 170.0f;
                     if (reorderIconProgress > 1.0f) {
                         reorderIconProgress = 1.0f;
                     }
@@ -5277,7 +5286,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
             } else {
                 if (reorderIconProgress > 0.0f) {
-                    reorderIconProgress -= 16f / 170.0f;
+                    reorderIconProgress -= stepMs / 170.0f;
                     if (reorderIconProgress < 0.0f) {
                         reorderIconProgress = 0.0f;
                     }
@@ -5288,7 +5297,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
         if (archiveHidden) {
             if (archiveBackgroundProgress > 0.0f) {
-                archiveBackgroundProgress -= 16f / 230.0f;
+                archiveBackgroundProgress -= stepMs / 230.0f;
                 if (archiveBackgroundProgress < 0.0f) {
                     archiveBackgroundProgress = 0.0f;
                 }
@@ -5299,7 +5308,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
         } else {
             if (archiveBackgroundProgress < 1.0f) {
-                archiveBackgroundProgress += 16f / 230.0f;
+                archiveBackgroundProgress += stepMs / 230.0f;
                 if (archiveBackgroundProgress > 1.0f) {
                     archiveBackgroundProgress = 1.0f;
                 }
@@ -5320,14 +5329,14 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
         if (drawRevealBackground) {
             if (currentRevealBounceProgress < 1.0f) {
-                currentRevealBounceProgress += 16f / 170.0f;
+                currentRevealBounceProgress += stepMs / 170.0f;
                 if (currentRevealBounceProgress > 1.0f) {
                     currentRevealBounceProgress = 1.0f;
-                    needInvalidate = true;
                 }
+                needInvalidate = true;
             }
             if (currentRevealProgress < 1.0f) {
-                currentRevealProgress += 16f / 300.0f;
+                currentRevealProgress += stepMs / 300.0f;
                 if (currentRevealProgress > 1.0f) {
                     currentRevealProgress = 1.0f;
                 }
@@ -5339,7 +5348,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 needInvalidate = true;
             }
             if (currentRevealProgress > 0.0f) {
-                currentRevealProgress -= 16f / 300.0f;
+                currentRevealProgress -= stepMs / 300.0f;
                 if (currentRevealProgress < 0.0f) {
                     currentRevealProgress = 0.0f;
                 }
@@ -5395,6 +5404,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private Drawable starFg, starBg;
 
     public boolean drawAvatarOverlays(Canvas canvas) {
+        return drawAvatarOverlays(canvas, animationStepMs());
+    }
+
+    private boolean drawAvatarOverlays(Canvas canvas, float stepMs) {
         boolean needInvalidate = false, stars = false;
         if (chat != null && (chat.flags2 & 2048) != 0) {
             stars = true;
@@ -5533,7 +5546,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     canvas.drawCircle(left, top, dp(5) * onlineProgress, Theme.dialogs_onlineCirclePaint);
                     if (isOnline) {
                         if (onlineProgress < 1.0f) {
-                            onlineProgress += 16f / 150.0f;
+                            onlineProgress += stepMs / 150.0f;
                             if (onlineProgress > 1.0f) {
                                 onlineProgress = 1.0f;
                             }
@@ -5541,7 +5554,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         }
                     } else {
                         if (onlineProgress > 0.0f) {
-                            onlineProgress -= 16f / 150.0f;
+                            onlineProgress -= stepMs / 150.0f;
                             if (onlineProgress < 0.0f) {
                                 onlineProgress = 0.0f;
                             }
@@ -5620,9 +5633,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
 
                     if (LiteMode.isEnabled(LiteMode.FLAGS_CHAT)) {
-                        innerProgress += 16f / 400.0f;
+                        innerProgress += stepMs / 400.0f;
                         if (innerProgress >= 1.0f) {
-                            innerProgress = 0.0f;
+                            innerProgress -= 1.0f;
                             progressStage++;
                             if (progressStage >= 8) {
                                 progressStage = 0;
@@ -5633,14 +5646,16 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
                     if (hasCall) {
                         if (chatCallProgress < 1.0f) {
-                            chatCallProgress += 16f / 150.0f;
+                            chatCallProgress += stepMs / 150.0f;
+                            needInvalidate = true;
                             if (chatCallProgress > 1.0f) {
                                 chatCallProgress = 1.0f;
                             }
                         }
                     } else {
                         if (chatCallProgress > 0.0f) {
-                            chatCallProgress -= 16f / 150.0f;
+                            chatCallProgress -= stepMs / 150.0f;
+                            needInvalidate = true;
                             if (chatCallProgress < 0.0f) {
                                 chatCallProgress = 0.0f;
                             }
@@ -5656,12 +5671,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
             if (showTtl) {
                 if (ttlProgress < 1.0f) {
-                    ttlProgress += 16f / 150.0f;
+                    ttlProgress += stepMs / 150.0f;
                     needInvalidate = true;
                 }
             } else {
                 if (ttlProgress > 0.0f) {
-                    ttlProgress -= 16f / 150.0f;
+                    ttlProgress -= stepMs / 150.0f;
                     needInvalidate = true;
                 }
             }

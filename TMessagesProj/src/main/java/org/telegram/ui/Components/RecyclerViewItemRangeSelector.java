@@ -12,7 +12,6 @@ public class RecyclerViewItemRangeSelector implements RecyclerView.OnItemTouchLi
     private RecyclerView recyclerView;
 
     private int lastDraggedIndex = -1;
-    private int initialSelection;
     private boolean dragSelectActive;
 
     private int hotspotTopBoundStart;
@@ -31,8 +30,6 @@ public class RecyclerViewItemRangeSelector implements RecyclerView.OnItemTouchLi
 
     private RecyclerViewItemRangeSelectorDelegate delegate;
 
-    private static final int AUTO_SCROLL_DELAY = 15;
-
     public interface RecyclerViewItemRangeSelectorDelegate {
         int getItemCount();
         void setSelected(View view, int index, boolean selected);
@@ -41,21 +38,32 @@ public class RecyclerViewItemRangeSelector implements RecyclerView.OnItemTouchLi
         void onStartStopSelection(boolean start);
     }
 
-    private Runnable autoScrollRunnable = new Runnable() {
+    private final Runnable autoScrollRunnable = new Runnable() {
         @Override
         public void run() {
-            if (recyclerView == null) {
+            isAutoScrolling = false;
+            if (!dragSelectActive || recyclerView == null || !recyclerView.isAttachedToWindow()) {
+                onDragSelectionStop();
                 return;
             }
-            if (inTopHotspot) {
-                recyclerView.scrollBy(0, -autoScrollVelocity);
-                AndroidUtilities.runOnUIThread(this);
-            } else if (inBottomHotspot) {
-                recyclerView.scrollBy(0, autoScrollVelocity);
-                AndroidUtilities.runOnUIThread(this);
-            }
+            int direction = inTopHotspot ? -1 : inBottomHotspot ? 1 : 0;
+            if (direction == 0 || autoScrollVelocity == 0 || !recyclerView.canScrollVertically(direction)) return;
+            int dy = Math.max(1, Math.round(autoScrollVelocity * Math.min(2f, AndroidUtilities.screenRefreshTime * .06f)));
+            recyclerView.scrollBy(0, direction * dy);
+            if (dragSelectActive) scheduleAutoScroll();
         }
     };
+
+    private void scheduleAutoScroll() {
+        if (isAutoScrolling) return;
+        isAutoScrolling = true;
+        recyclerView.postOnAnimation(autoScrollRunnable);
+    }
+
+    private void cancelAutoScroll() {
+        if (isAutoScrolling) recyclerView.removeCallbacks(autoScrollRunnable);
+        isAutoScrolling = inTopHotspot = inBottomHotspot = false;
+    }
 
     public RecyclerViewItemRangeSelector(RecyclerViewItemRangeSelectorDelegate recyclerViewItemRangeSelectorDelegate) {
         delegate = recyclerViewItemRangeSelectorDelegate;
@@ -83,7 +91,8 @@ public class RecyclerViewItemRangeSelector implements RecyclerView.OnItemTouchLi
             }
         }
 
-        if (result && e.getAction() == MotionEvent.ACTION_UP) {
+        if (dragSelectActive && (adapterIsEmpty || e.getActionMasked() == MotionEvent.ACTION_UP
+                || e.getActionMasked() == MotionEvent.ACTION_CANCEL)) {
             onDragSelectionStop();
         }
         return result;
@@ -91,6 +100,7 @@ public class RecyclerViewItemRangeSelector implements RecyclerView.OnItemTouchLi
 
     @Override
     public void onTouchEvent(RecyclerView rv, MotionEvent e) {
+        if (!dragSelectActive) return;
         View v = rv.findChildViewUnder(e.getX(), e.getY());
         int itemPosition;
         if (v != null) {
@@ -99,7 +109,8 @@ public class RecyclerViewItemRangeSelector implements RecyclerView.OnItemTouchLi
             itemPosition = RecyclerView.NO_POSITION;
         }
         float y = e.getY();
-        switch (e.getAction()) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_CANCEL:
             case MotionEvent.ACTION_UP: {
                 onDragSelectionStop();
                 return;
@@ -107,33 +118,21 @@ public class RecyclerViewItemRangeSelector implements RecyclerView.OnItemTouchLi
             case MotionEvent.ACTION_MOVE: {
                 if (hotspotHeight > -1) {
                     if (y >= hotspotTopBoundStart && y <= hotspotTopBoundEnd) {
+                        inTopHotspot = true;
                         inBottomHotspot = false;
-                        if (!inTopHotspot) {
-                            inTopHotspot = true;
-                            AndroidUtilities.cancelRunOnUIThread(autoScrollRunnable);
-                            AndroidUtilities.runOnUIThread(autoScrollRunnable);
-                        }
-                        float simulatedFactor = (hotspotTopBoundEnd - hotspotTopBoundStart);
-                        float simulatedY = y - hotspotTopBoundStart;
-                        autoScrollVelocity = (int) (simulatedFactor - simulatedY) / 2;
+                        autoScrollVelocity = (int) (hotspotTopBoundEnd - y) / 2;
+                        scheduleAutoScroll();
                     } else if (y >= hotspotBottomBoundStart && y <= hotspotBottomBoundEnd) {
                         inTopHotspot = false;
-                        if (!inBottomHotspot) {
-                            inBottomHotspot = true;
-                            AndroidUtilities.cancelRunOnUIThread(autoScrollRunnable);
-                            AndroidUtilities.runOnUIThread(autoScrollRunnable);
-                        }
-                        float simulatedY = y + hotspotBottomBoundEnd;
-                        float simulatedFactor = (hotspotBottomBoundStart + hotspotBottomBoundEnd);
-                        autoScrollVelocity = (int) (simulatedY - simulatedFactor) / 2;
+                        inBottomHotspot = true;
+                        autoScrollVelocity = (int) (y - hotspotBottomBoundStart) / 2;
+                        scheduleAutoScroll();
                     } else if (inTopHotspot || inBottomHotspot) {
-                        AndroidUtilities.cancelRunOnUIThread(autoScrollRunnable);
-                        inTopHotspot = false;
-                        inBottomHotspot = false;
+                        cancelAutoScroll();
                     }
                 }
 
-                if (itemPosition != RecyclerView.NO_POSITION) {
+                if (itemPosition >= 0 && itemPosition < delegate.getItemCount() && delegate.isIndexSelectable(itemPosition)) {
                     if (lastDraggedIndex == itemPosition) {
                         return;
                     }
@@ -156,35 +155,26 @@ public class RecyclerViewItemRangeSelector implements RecyclerView.OnItemTouchLi
             return false;
         }
 
-        lastDraggedIndex = -1;
-        AndroidUtilities.cancelRunOnUIThread(autoScrollRunnable);
-        inTopHotspot = false;
-        inBottomHotspot = false;
-
         if (!active) {
-            initialSelection = -1;
+            onDragSelectionStop();
             return false;
         }
-
-        if (!delegate.isIndexSelectable(selection)) {
-            dragSelectActive = false;
-            initialSelection = -1;
+        if (selection < 0 || selection >= delegate.getItemCount() || !delegate.isIndexSelectable(selection)) {
             return false;
         }
-
+        dragSelectActive = true;
+        lastDraggedIndex = selection;
         delegate.onStartStopSelection(true);
-        delegate.setSelected(view, initialSelection, select);
-        dragSelectActive = active;
-        lastDraggedIndex = initialSelection = selection;
-
+        delegate.setSelected(view, selection, select);
         return true;
     }
 
     private void onDragSelectionStop() {
+        if (!dragSelectActive) return;
         dragSelectActive = false;
-        inTopHotspot = false;
-        inBottomHotspot = false;
-        AndroidUtilities.cancelRunOnUIThread(autoScrollRunnable);
+        cancelAutoScroll();
+        recyclerView = null;
+        lastDraggedIndex = -1;
         delegate.onStartStopSelection(false);
     }
 }

@@ -204,7 +204,6 @@ public class FilterTabsView extends FrameLayout {
         private Tab currentTab;
         private int textHeight;
         private int tabWidth;
-        private float tabCounterVisible;
         private int currentPosition;
         private final RectF rect = new RectF();
         private CharSequence currentText;
@@ -418,7 +417,6 @@ public class FilterTabsView extends FrameLayout {
                 countWidth = (int) (countWidth + (dp(TAB_COUNTER_HEIGHT) - countWidth) * editingStartAnimationProgress);
             }
 
-            tabCounterVisible = (countWidth != 0 && !animateCounterRemove) ? (counterText != null ? 1.0f : editingStartAnimationProgress) : 0;
             int tabType = NekoConfig.tabsTitleType.Int();
             if (tabType == NekoXConfig.TITLE_TYPE_TEXT) {
                 tabWidth = currentTab.titleWidth + ((countWidth != 0 && !animateCounterRemove) ? countWidth + dp(6 * (counterText != null ? 1.0f : editingStartAnimationProgress)) : 0);
@@ -969,45 +967,22 @@ public class FilterTabsView extends FrameLayout {
     private final SparseIntArray positionToStableId = new SparseIntArray(5);
     private final SparseIntArray idToPosition = new SparseIntArray(5);
     private final SparseIntArray positionToWidth = new SparseIntArray(5);
-    private final SparseIntArray positionToCount = new SparseIntArray(5);
     private final SparseIntArray positionToX = new SparseIntArray(5);
 
-    private boolean animationRunning;
-    private long lastAnimationTime;
-    private float animationTime;
     private int previousPosition;
     private int previousId;
     DefaultItemAnimator itemAnimator;
     private Drawable lockDrawable;
     private int lockDrawableColor;
 
-    private final Runnable animationRunnable = new Runnable() {
-        @Override
-        public void run() {
-            if (!animatingIndicator) {
-                return;
-            }
-            long newTime = SystemClock.elapsedRealtime();
-            long dt = (newTime - lastAnimationTime);
-            if (dt > 17) {
-                dt = 17;
-            }
-            animationTime += dt / 320.0f;
-            setAnimationIdicatorProgress(interpolator.getInterpolation(animationTime));
-            if (animationTime > 1.0f) {
-                animationTime = 1.0f;
-            }
-            if (animationTime < 1.0f) {
-                AndroidUtilities.runOnUIThread(animationRunnable);
-            } else {
-                animatingIndicator = false;
-                setEnabled(true);
-                if (delegate != null) {
-                    delegate.onPageScrolled(1.0f);
-                }
-            }
+    private static final long INDICATOR_DURATION_MS = 320;
+    private final TabIndicatorAnimation indicatorAnimation = new TabIndicatorAnimation(progress -> {
+        if (progress == 1f) {
+            animatingIndicator = false;
+            setEnabled(true);
         }
-    };
+        setAnimationIdicatorProgress(progress);
+    });
 
     private float animationValue;
     private final Property<FilterTabsView, Float> COLORS = new AnimationProperties.FloatProperty<FilterTabsView>("animationValue") {
@@ -1032,6 +1007,7 @@ public class FilterTabsView extends FrameLayout {
 
     public FilterTabsView(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
+        setWillNotDraw(false); // Flat styles have no background, but still need draw() to sync the clip and selector.
         this.resourcesProvider = resourcesProvider;
         textCounterPaint.setTextSize(dpf2(11f));
         textCounterPaint.setTypeface(AndroidUtilities.bold());
@@ -1057,12 +1033,6 @@ public class FilterTabsView extends FrameLayout {
             @Override
             protected boolean allowSelectChildAtPosition(View child) {
                 return FilterTabsView.this.isEnabled() && delegate.canPerformActions();
-            }
-
-            @Override
-            protected void dispatchDraw(@NonNull Canvas canvas) {
-                // drawSelector(canvas);
-                super.dispatchDraw(canvas);
             }
 
             @Override
@@ -1415,7 +1385,10 @@ public class FilterTabsView extends FrameLayout {
     }
 
     public void stopAnimatingIndicator() {
+        if (!animatingIndicator) return;
+        indicatorAnimation.cancel();
         animatingIndicator = false;
+        setEnabled(true);
     }
 
     BlurredBackgroundDrawable blurredBackgroundDrawable;
@@ -1439,17 +1412,10 @@ public class FilterTabsView extends FrameLayout {
         currentPosition = position;
         selectedTabId = tab.id;
 
-        if (animatingIndicator) {
-            AndroidUtilities.cancelRunOnUIThread(animationRunnable);
-            animatingIndicator = false;
-        }
-
-        animationTime = 0;
+        indicatorAnimation.cancel();
         animatingIndicatorProgress = 0;
         animatingIndicator = true;
         setEnabled(false);
-
-        AndroidUtilities.runOnUIThread(animationRunnable, 16);
 
         if (delegate != null) {
             delegate.onPageSelected(tab, scrollingForward);
@@ -1460,6 +1426,7 @@ public class FilterTabsView extends FrameLayout {
         if (NekoConfig.hideAllTab.Bool() && !currentTabIsDefault()) {
             toggleAllTabs(false);
         }
+        indicatorAnimation.start(INDICATOR_DURATION_MS, interpolator);
     }
 
     public void selectFirstTab() {
@@ -1521,7 +1488,6 @@ public class FilterTabsView extends FrameLayout {
         positionToId.clear();
         idToPosition.clear();
         positionToWidth.clear();
-        positionToCount.clear();
         positionToX.clear();
         allTabsWidth = 0;
     }
@@ -1662,13 +1628,11 @@ public class FilterTabsView extends FrameLayout {
     private void updateTabsWidths() {
         positionToX.clear();
         positionToWidth.clear();
-        positionToCount.clear();
         int xOffset = listViewPaddingH;
         for (int a = 0, N = tabs.size(); a < N; a++) {
             int tabWidth = tabs.get(a).getWidth(false);
             int extra = additionalTabWidthFor(a);
             positionToWidth.put(a, tabWidth);
-            positionToCount.put(a, tabs.get(a).counter);
             positionToX.put(a, xOffset + extra / 2);
             xOffset += tabWidth + dp(FolderIconHelper.getTabPadding()) + extra;
         }
@@ -1676,14 +1640,13 @@ public class FilterTabsView extends FrameLayout {
 
     @Override
     protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
-        if (child == listView && app.heartgram.HeartGramPrefs.folderStyle() == 2) {
-            hgUnderPass = true;
-            drawSelector(canvas);
-            hgUnderPass = false;
+        final int style = child == listView ? app.heartgram.HeartGramPrefs.folderStyle() : -1;
+        if (style == 2) {
+            hgDrawButtons(canvas, listView.getBottom());
         }
         boolean result = super.drawChild(canvas, child, drawingTime);
-        if (child == listView) {
-            drawSelector(canvas);
+        if (style == 0 || style == 1) {
+            drawSelector(canvas, style);
         }
         long newTime = SystemClock.elapsedRealtime();
         long dt = Math.min(17, newTime - lastEditingAnimationTime);
@@ -1737,8 +1700,6 @@ public class FilterTabsView extends FrameLayout {
         }
         return result;
     }
-
-    private boolean hgUnderPass;
 
     /** HeartGram: вызывается при каждой отрисовке панели (DialogsActivity обрезает под ней списки чатов). */
     public Runnable hgOnDraw;
@@ -1799,8 +1760,8 @@ public class FilterTabsView extends FrameLayout {
         for (int i = 0; i < listView.getChildCount(); i++) {
             View c = listView.getChildAt(i);
             if (c.isPressed()) {
-                float l = listView.getX() + c.getX();
-                hgRect.set(l + gap, top, l + c.getWidth() - gap, top + h);
+                float l = listView.getLeft() + c.getX();
+                hgRect.set(l + gap, top, l + hgButtonWidth(c) - gap, top + h);
                 canvas.drawRoundRect(hgRect, rad, rad, hgPaint);
             }
         }
@@ -1812,8 +1773,30 @@ public class FilterTabsView extends FrameLayout {
         return Theme.getColor(tabLineColorKey, resourcesProvider);
     }
 
+    private static float hgButtonWidth(View view) {
+        return view instanceof TabView tab && tab.animateTabWidth && tab.animateFromWidth > 0
+                ? lerp(tab.animateFromWidth, tab.getWidth(), tab.changeProgress) : view.getWidth();
+    }
+
+    // Use the real bounds at both ends of a swipe. Long jumps can start or end offscreen.
+    private void hgButtonBounds(int position, float offset) {
+        View tab = layoutManager.findViewByPosition(position);
+        if (tab != null) {
+            hgRect.left = tab.getX();
+            hgRect.right = hgRect.left + hgButtonWidth(tab);
+        } else {
+            int extra = additionalTabWidthFor(position);
+            hgRect.left = positionToX.get(position) - extra / 2 + offset;
+            hgRect.right = hgRect.left + positionToWidth.get(position) + dp(FolderIconHelper.getTabPadding()) + extra;
+        }
+    }
+
     /** HeartGram, вид «Кнопки»: каждая папка отдельной кнопкой, выбранная подкрашена акцентом. */
-    private void hgDrawButtons(Canvas canvas, int sl, int sr, int height) {
+    private void hgDrawButtons(Canvas canvas, int height) {
+        if (listView.getChildCount() == 0) return;
+        canvas.save();
+        canvas.translate(listView.getTranslationX(), 0);
+        canvas.scale(listView.getScaleX(), 1f, listView.getPivotX() + listView.getLeft(), listView.getPivotY());
         float h = dp(app.heartgram.HeartGramPrefs.folderPillHeight());
         float top = (listView.getTop() + height) / 2f - h / 2f;
         float gap = dp(3);
@@ -1823,33 +1806,40 @@ public class FilterTabsView extends FrameLayout {
         hgPaint.setColor(ColorUtils.setAlphaComponent(text, 18));
         for (int i = 0; i < listView.getChildCount(); i++) {
             View c = listView.getChildAt(i);
-            float l = listView.getX() + c.getX();
-            hgRect.set(l + gap, top, l + c.getWidth() - gap, top + h);
+            float l = listView.getLeft() + c.getX();
+            hgRect.set(l + gap, top, l + hgButtonWidth(c) - gap, top + h);
             if (hgRect.width() > rad) {
                 canvas.drawRoundRect(hgRect, rad, rad, hgPaint);
             }
         }
-        if (sr <= sl) {
-            hgDrawPressed(canvas, height);
-            return;
-        }
-        // выбранная кнопка: ширина вкладки под ней, позиция следует анимации селектора.
-        // Так заливка точно ложится на серую кнопку и из-под неё ничего не торчит.
-        final float cx = (sl + sr) / 2f;
-        float width = sr - sl;
-        for (int i = 0; i < listView.getChildCount(); i++) {
-            View c = listView.getChildAt(i);
-            float l = listView.getX() + c.getX();
-            if (cx >= l && cx <= l + c.getWidth()) {
-                width = c.getWidth();
+        float left = 0, right = 0;
+        if (animatingIndicator || manualScrollingToPosition != -1) {
+            int first = layoutManager.findFirstVisibleItemPosition();
+            View anchor = first < 0 ? null : layoutManager.findViewByPosition(first);
+            if (anchor != null) {
+                float offset = anchor.getX() - (positionToX.get(first) - additionalTabWidthFor(first) / 2);
+                hgButtonBounds(animatingIndicator ? previousPosition : currentPosition, offset);
+                left = hgRect.left;
+                right = hgRect.right;
+                hgButtonBounds(animatingIndicator ? currentPosition : manualScrollingToPosition, offset);
+                left = lerp(left, hgRect.left, animatingIndicatorProgress);
+                right = lerp(right, hgRect.right, animatingIndicatorProgress);
+            }
+        } else {
+            View selected = layoutManager.findViewByPosition(currentPosition);
+            if (selected != null) {
+                left = selected.getX();
+                right = left + hgButtonWidth(selected);
             }
         }
-        hgRect.set(cx - width / 2f + gap, top, cx + width / 2f - gap, top + h);
-        hgPaint.setColor(ColorUtils.setAlphaComponent(text, 18));
-        canvas.drawRoundRect(hgRect, rad, rad, hgPaint);
-        hgPaint.setColor(ColorUtils.setAlphaComponent(hgAccent(), 70));
-        canvas.drawRoundRect(hgRect, rad, rad, hgPaint);
+        if (right - left > gap * 2) {
+            hgRect.set(listView.getLeft() + left + gap, top, listView.getLeft() + right - gap, top + h);
+            canvas.drawRoundRect(hgRect, rad, rad, hgPaint);
+            hgPaint.setColor(ColorUtils.setAlphaComponent(hgAccent(), 70));
+            canvas.drawRoundRect(hgRect, rad, rad, hgPaint);
+        }
         hgDrawPressed(canvas, height);
+        canvas.restore();
     }
 
     /** HeartGram, вид «Вкладки»: линия под панелью и индикатор под выбранной папкой. */
@@ -1870,16 +1860,10 @@ public class FilterTabsView extends FrameLayout {
         canvas.restore();
     }
 
-    private void drawSelector(Canvas canvas) {
-        final int hgStyle = app.heartgram.HeartGramPrefs.folderStyle();
-        if ((hgStyle == 2) != hgUnderPass) {
-            return;
-        }
+    private void drawSelector(Canvas canvas, int hgStyle) {
         final int height = listView.getBottom();
-        selectorDrawable.setAlpha((int) (255 * listView.getAlpha()));
         float indicatorX = 0;
         float indicatorWidth = 0;
-        float counterVisible = 0;
         if (animatingIndicator || manualScrollingToPosition != -1) {
             int position = layoutManager.findFirstVisibleItemPosition();
             if (position != RecyclerListView.NO_POSITION) {
@@ -1898,8 +1882,6 @@ public class FilterTabsView extends FrameLayout {
                     int newX = positionToX.get(idx2);
                     int prevW = positionToWidth.get(idx1);
                     int newW = positionToWidth.get(idx2);
-                    float prevH = positionToCount.get(idx1) != 0 ? 1 : 0;
-                    float newH = positionToCount.get(idx2) != 0 ? 1 : 0;
                     float padding = FolderIconHelper.getTabPadding();
                     if (additionalTabWidth != 0) {
                         indicatorX = lerp(prevX, newX, animatingIndicatorProgress) + dp(padding / 2f);
@@ -1908,7 +1890,6 @@ public class FilterTabsView extends FrameLayout {
                         indicatorX = lerp(prevX, newX, animatingIndicatorProgress) - (x - holder.itemView.getLeft()) + dp(padding / 2f);
                     }
                     indicatorWidth = lerp(prevW, newW, animatingIndicatorProgress);
-                    counterVisible = lerp(prevH, newH, animatingIndicatorProgress);
                 }
             }
         } else {
@@ -1921,12 +1902,7 @@ public class FilterTabsView extends FrameLayout {
 
                 indicatorWidth = Math.max(dp(16), indicatorWidthC);
 
-                float viewWidth = tabView.animateTabWidth ?
-                        lerp(tabView.animateFromTabWidth+ dp(20), tabView.getMeasuredWidth(), tabView.changeProgress):
-                        tabView.getMeasuredWidth();
-                indicatorX = (int) (tabView.getX() + (viewWidth - indicatorWidth) / 2);
-
-                counterVisible = tabView.tabCounterVisible;
+                indicatorX = tabView.getX() + (hgButtonWidth(tabView) - indicatorWidth) / 2f;
             }
         }
         if (indicatorWidth != 0 || hgStyle != 0) {
@@ -1942,17 +1918,11 @@ public class FilterTabsView extends FrameLayout {
                 hgDrawUnderline(canvas, indicatorX, indicatorWidth, height);
                 canvas.restore();
                 return;
-            } else if (hgStyle == 2) {
-                int left = indicatorWidth > 0 ? (int) (indicatorX - dp(internalPadding) - add) : 0;
-                int right = indicatorWidth > 0 ? (int) (indicatorX + indicatorWidth + dp(internalPadding) + add) : 0;
-                hgDrawButtons(canvas, left, right, height);
-                canvas.restore();
-                return;
             }
             float rad = AndroidUtilities.dpf2(com.exteragram.messenger.ExteraConfig.getPillRadius(14));
             selectorDrawable.setCornerRadius(rad);
             selectorDrawable.setBounds((int) (indicatorX - dp(internalPadding) - add), y, (int) (indicatorX + indicatorWidth + dp(internalPadding) + add), y + dp(28));
-            selectorDrawable.setAlpha(31);
+            selectorDrawable.setAlpha(Math.round(31 * listView.getAlpha()));
             selectorDrawable.draw(canvas);
             canvas.restore();
         }
@@ -2087,7 +2057,11 @@ public class FilterTabsView extends FrameLayout {
             return;
         }
         scrollingToChild = position;
-        listView.smoothScrollToPosition(position);
+        if (TabIndicatorAnimation.enabled(INDICATOR_DURATION_MS)) {
+            listView.smoothScrollToPosition(position);
+        } else {
+            listView.scrollToPosition(position);
+        }
     }
 
     @Override
@@ -2100,14 +2074,7 @@ public class FilterTabsView extends FrameLayout {
         if (prevLayoutWidth != r - l) {
             prevLayoutWidth = r - l;
             scrollingToChild = -1;
-            if (animatingIndicator) {
-                AndroidUtilities.cancelRunOnUIThread(animationRunnable);
-                animatingIndicator = false;
-                setEnabled(true);
-                if (delegate != null) {
-                    delegate.onPageScrolled(1.0f);
-                }
-            }
+            indicatorAnimation.finish();
         }
     }
 

@@ -1581,7 +1581,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private float chatActivityEnterViewAnimateFromTop;
     private ValueAnimator topBackgroundAnimator;
 
-    private int attachItemSize = dp(85);
 
     private DecelerateInterpolator decelerateInterpolator = new DecelerateInterpolator();
 
@@ -1825,15 +1824,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     setPadding(backgroundPaddingLeft, 0, backgroundPaddingLeft, 0);
                     ignoreLayout = false;
                 }
-                int availableWidth = MeasureSpec.getSize(widthMeasureSpec) - backgroundPaddingLeft * 2;
-
-                ignoreLayout = true;
-                int newSize = (int) (availableWidth / Math.min(4.5f, buttonsAdapter.getItemCount()));
-                if (attachItemSize != newSize) {
-                    attachItemSize = newSize;
-                    AndroidUtilities.runOnUIThread(() -> buttonsAdapter.notifyDataSetChanged());
-                }
-                ignoreLayout = false;
+                // The tab strip distributes its own width in onMeasure.
                 onMeasureInternal(widthMeasureSpec, MeasureSpec.makeMeasureSpec(totalHeight, MeasureSpec.EXACTLY));
             }
 

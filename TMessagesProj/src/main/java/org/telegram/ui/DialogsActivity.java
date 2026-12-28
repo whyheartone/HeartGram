@@ -3007,7 +3007,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
      * HeartGram: в видах «Вкладки» и «Кнопки» у панели папок нет подложки, поэтому каждый список чатов
      * обрезается по нижнему краю панели, и чаты не видны между кнопками. В виде «Telegram» обрезки нет.
      */
-    private final Runnable hgClipSettle = this::hgClipNow;
+    private final int[] hgClipLocation = new int[2];
+    private final Rect hgClipBounds = new Rect();
+    private long hgClipSettleAt;
+    private final Runnable hgClipSettle = this::hgSettleClip;
 
     // кнопка «Обновить» (как в оригинале): показывается, когда найдена новая сборка в выбранном канале
     private app.exteraless.updater.UpdatePillView hgUpdatePill;
@@ -3077,38 +3080,52 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void hgClipListsUnderTabs() {
-        hgClipNow();
-        // после анимаций (поиск, прокрутка) положение панели и списка устаканивается позже последней отрисовки:
-        // пересчитываем обрезку ещё раз, когда всё остановилось
-        AndroidUtilities.cancelRunOnUIThread(hgClipSettle);
-        AndroidUtilities.runOnUIThread(hgClipSettle, 450);
+        if (!hgClipNow()) return;
+        // Check once after the last animation frame, without scanning the message queue on every draw.
+        boolean pending = hgClipSettleAt != 0;
+        hgClipSettleAt = android.os.SystemClock.uptimeMillis() + 450;
+        if (!pending) AndroidUtilities.runOnUIThread(hgClipSettle, 450);
     }
 
-    private void hgClipNow() {
+    private void hgSettleClip() {
+        long remaining = hgClipSettleAt - android.os.SystemClock.uptimeMillis();
+        if (remaining > 0) {
+            AndroidUtilities.runOnUIThread(hgClipSettle, remaining);
+        } else {
+            hgClipSettleAt = 0;
+            hgClipNow();
+        }
+    }
+
+    private boolean hgClipNow() {
         if (viewPages == null || filterTabsView == null) {
-            return;
+            return false;
         }
         final boolean flat = app.heartgram.HeartGramPrefs.folderStyle() != 0
                 && filterTabsView.getVisibility() == View.VISIBLE && filterTabsView.getAlpha() > 0f;
-        final int[] tabs = new int[2], list = new int[2];
-        filterTabsView.getLocationOnScreen(tabs);
+        int bottom = 0;
+        if (flat) {
+            filterTabsView.getLocationOnScreen(hgClipLocation);
+            bottom = hgClipLocation[1] + filterTabsView.getHeight();
+        }
         for (ViewPage page : viewPages) {
             if (page == null || page.listView == null) {
                 continue;
             }
+            boolean clipped = page.listView.getClipBounds(hgClipBounds);
             if (!flat) {
-                if (page.listView.getClipBounds() != null) {
-                    page.listView.setClipBounds(null);
-                }
+                if (clipped) page.listView.setClipBounds(null);
                 continue;
             }
-            page.listView.getLocationOnScreen(list);
-            int top = Math.min(page.listView.getHeight(), Math.max(0, tabs[1] + filterTabsView.getHeight() - list[1]));
-            android.graphics.Rect cb = page.listView.getClipBounds();
-            if (cb == null || cb.top != top || cb.bottom != page.listView.getHeight() || cb.right != page.listView.getWidth()) {
-                page.listView.setClipBounds(new android.graphics.Rect(0, top, page.listView.getWidth(), page.listView.getHeight()));
+            page.listView.getLocationOnScreen(hgClipLocation);
+            int height = page.listView.getHeight(), width = page.listView.getWidth();
+            int top = Math.min(height, Math.max(0, bottom - hgClipLocation[1]));
+            if (!clipped || hgClipBounds.top != top || hgClipBounds.bottom != height || hgClipBounds.right != width) {
+                hgClipBounds.set(0, top, width, height);
+                page.listView.setClipBounds(hgClipBounds);
             }
         }
+        return flat;
     }
 
     private void updateTitleText() {
@@ -3229,6 +3246,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onFragmentDestroy() {
         AndroidUtilities.cancelRunOnUIThread(resortAfterTopicsLoaded);
+        if (filterTabsView != null) {
+            filterTabsView.stopAnimatingIndicator();
+            if (filterTabsView.hgOnDraw != null) filterTabsView.removeCallbacks(filterTabsView.hgOnDraw);
+            filterTabsView.hgOnDraw = null;
+        }
+        AndroidUtilities.cancelRunOnUIThread(hgClipSettle);
+        hgClipSettleAt = 0;
         endListViews();
         super.onFragmentDestroy();
         app.exteraless.updater.GitHubUpdater.removePendingListener(hgUpdateListener);

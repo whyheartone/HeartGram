@@ -73,12 +73,12 @@ public class DrawerMenuItemView extends FrameLayout {
         setBackground(createSelectorDrawable());
         iconView.setColorFilter(createIconColorFilter());
         textView.setTextColor(Theme.getColor(COLOR_KEY_TEXT));
+        unreadBadge.update(textView);
         invalidate();
     }
 
     public void updateUnreadCounter(int currentAccount) {
-        unreadBadge.bind(resolveUnreadCounter(currentAccount), textView);
-        invalidate();
+        if (unreadBadge.bind(resolveUnreadCounter(currentAccount), textView)) invalidate();
     }
 
     @Override

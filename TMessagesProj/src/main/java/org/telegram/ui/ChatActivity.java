@@ -36938,27 +36938,10 @@ public class ChatActivity extends BaseFragment implements
 
                     reactionsLayout.setTransitionProgress(animateMessagePopup ? 0f : 1f);
                     if (popupLayout.getSwipeBack() != null) {
-                        popupLayout.getSwipeBack().addOnSwipeBackProgressListener(new PopupSwipeBackLayout.OnSwipeBackProgressListener() {
-
-                            boolean isEnter = true;
-
-                            @Override
-                            public void onSwipeBackProgress(PopupSwipeBackLayout layout, float toProgress, float progress) {
-                                if (toProgress == 0 && !isEnter) {
-                                    if (animateMessagePopup) finalReactionsLayout.startEnterAnimation(false);
-                                    else {
-                                        finalReactionsLayout.setTransitionProgress(1f);
-                                        finalReactionsLayout.setAlpha(1f);
-                                    }
-                                    isEnter = true;
-                                } else if (toProgress == 1 && isEnter) {
-                                    finalReactionsLayout.setAlpha(1f - progress);
-                                    if (progress == 1f) {
-                                        isEnter = false;
-                                    }
-                                }
-                            }
-                        });
+                        // Follow the page in both directions, including a cancelled drag or
+                        // Back halfway through opening. Only the initial popup plays enter.
+                        popupLayout.getSwipeBack().addOnSwipeBackProgressListener((layout, target, progress) ->
+                                finalReactionsLayout.setAlpha(1f - progress));
                     }
                 }
 
@@ -37160,8 +37143,9 @@ public class ChatActivity extends BaseFragment implements
             else scrimPopupWindow.setAnimationEnabled(false);
             scrimPopupWindow.setAnimationStyle(0);
             ReactionsContainerLayout finalReactionsLayout = reactionsLayout;
+            final ActionBarPopupWindow messagePopup = scrimPopupWindow;
             Runnable showMenu = () -> {
-                if (scrimPopupWindow == null || fragmentView == null || scrimPopupWindow.isShowing() || !AndroidUtilities.isActivityRunning(getParentActivity())) {
+                if (scrimPopupWindow != messagePopup || fragmentView == null || messagePopup.isShowing() || !AndroidUtilities.isActivityRunning(getParentActivity())) {
                     return;
                 }
                 scrimPopupWindow.showAtLocation(chatListView, Gravity.LEFT | Gravity.TOP, finalPopupX, finalPopupY);
@@ -37174,6 +37158,8 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 AndroidUtilities.runOnUIThread(() -> {
+                    if (scrimPopupWindow != messagePopup || !messagePopup.isShowing()) return;
+                    if (popupLayout.getSwipeBack() != null && popupLayout.getSwipeBack().transitionProgress > 0f) return;
                     if (scrimPopupWindowItems != null && scrimPopupWindowItems.length > 0 && scrimPopupWindowItems[0] != null) {
                         scrimPopupWindowItems[0].requestFocus();
                         scrimPopupWindowItems[0].performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);

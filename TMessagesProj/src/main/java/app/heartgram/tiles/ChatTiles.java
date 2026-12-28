@@ -21,14 +21,11 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Adapters.DialogsAdapter;
 import org.telegram.ui.Cells.DialogCell;
-
-import java.util.WeakHashMap;
 
 import app.heartgram.HeartGramPrefs;
 
@@ -46,7 +43,6 @@ public final class ChatTiles {
     private static final Path path = new Path();
     // UI thread only. Path.addRoundRect copies the values synchronously.
     private static final float[] cornerRadii = new float[8];
-    private static final WeakHashMap<View, Shape> shapes = new WeakHashMap<>();
 
     private ChatTiles() {
     }
@@ -171,16 +167,7 @@ public final class ChatTiles {
 
     /** 1 закреплённый чат, 0 обычный, -1 не чат (заголовок, подсказка): разрывает блок. */
     private static int group(RecyclerView parent, int position) {
-        RecyclerView.Adapter<?> adapter = parent.getAdapter();
-        if (!(adapter instanceof DialogsAdapter) || position < 0 || position >= adapter.getItemCount()) {
-            return -1;
-        }
-        try {
-            Object item = ((DialogsAdapter) adapter).getItem(position);
-            return item instanceof TLRPC.Dialog ? (((TLRPC.Dialog) item).pinned ? 1 : 0) : -1;
-        } catch (Throwable t) {
-            return -1;
-        }
+        return parent.getAdapter() instanceof DialogsAdapter adapter ? adapter.getChatTileGroup(position) : -1;
     }
 
     /** Пункты бокового меню плитками (те же цвет, скругление и зазор, что у чатов). */
@@ -265,19 +252,21 @@ public final class ChatTiles {
         }
         out.set(AndroidUtilities.dp(SIDE_DP), AndroidUtilities.dp(top), AndroidUtilities.dp(SIDE_DP),
                 AndroidUtilities.dp(last ? GROUP_GAP_DP + inner : inner));
-        Shape shape = shapes.get(view);
-        if (shape == null) {
-            shape = new Shape();
-            shapes.put(view, shape);
-        }
-        float big = AndroidUtilities.dp(radius()), small = AndroidUtilities.dp(Math.min(INNER_RADIUS_DP, radius()));
-        shape.upper = first ? big : small;
-        shape.lower = last ? big : small;
-        if (view.getOutlineProvider() != shape) {
+        int radius = radius();
+        float big = AndroidUtilities.dp(radius), small = AndroidUtilities.dp(Math.min(INNER_RADIUS_DP, radius));
+        float upper = first ? big : small, lower = last ? big : small;
+        if (view.getOutlineProvider() instanceof Shape shape) {
+            if (shape.upper != upper || shape.lower != lower) {
+                shape.upper = upper;
+                shape.lower = lower;
+                view.invalidateOutline();
+            }
+        } else {
+            Shape shape = new Shape();
+            shape.upper = upper;
+            shape.lower = lower;
             view.setOutlineProvider(shape);
             view.setClipToOutline(true);
-        } else {
-            view.invalidateOutline();
         }
     }
 
@@ -291,7 +280,7 @@ public final class ChatTiles {
             if (!(v instanceof DialogCell) || v.getVisibility() == View.GONE) {
                 continue;
             }
-            Shape shape = shapes.get(v);
+            Shape shape = v.getOutlineProvider() instanceof Shape current ? current : null;
             float upper = shape != null ? shape.upper : AndroidUtilities.dp(radius());
             float lower = shape != null ? shape.lower : AndroidUtilities.dp(radius());
             // при свайпе («прочитать», «закрепить») содержимое строки уезжает влево: плитка уезжает вместе с ним,

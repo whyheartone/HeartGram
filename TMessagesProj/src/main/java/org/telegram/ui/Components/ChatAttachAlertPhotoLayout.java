@@ -254,7 +254,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private boolean cameraPhotoRecyclerViewIgnoreLayout;
 
     private int itemSize = dp(80);
-    private int lastItemSize = itemSize;
+    private int lastItemSize;
     private int itemsPerRow = 3;
 
     private boolean deviceHasGoodCamera;
@@ -263,7 +263,6 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     private boolean requestingPermissions;
 
     private boolean ignoreLayout;
-    private int lastNotifyWidth;
 
     private GalleryAlbum selectedAlbumEntry;
     private GalleryAlbum galleryAlbumEntry;
@@ -4377,12 +4376,6 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-        if (lastNotifyWidth != right - left) {
-            lastNotifyWidth = right - left;
-            if (adapter != null) {
-                adapter.notifyDataSetChanged();
-            }
-        }
         super.onLayout(changed, left, top, right, bottom);
         checkCameraViewPosition();
     }
@@ -4410,13 +4403,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
         itemSize = (availableWidth - dp(PADDING * 2) - dp(GAP * 2)) / itemsPerRow;
 
-        if (lastItemSize != itemSize || oldItemsPerRow != itemsPerRow) {
-            lastItemSize = itemSize;
-            AndroidUtilities.runOnUIThread(() -> adapter.notifyDataSetChanged());
-        }
-
         layoutManager.setSpanCount(Math.max(1, itemSize * itemsPerRow + dp(GAP) * (itemsPerRow - 1)));
-        int rows = (int) Math.ceil((adapter.getItemCount() - 1) / (float) itemsPerRow);
+        final int spacer = adapter.getItemCount() - 1;
+        int rows = (int) Math.ceil(spacer / (float) itemsPerRow);
         final int contentSize;
         if (noGalleryPermissions) {
             contentSize = dp(400);
@@ -4428,9 +4417,15 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         final int insetsBottom = parentAlert.getSafeInsetBottom();
 
         int newSize = Math.max(0, availableHeight - contentSize - insetsTop - insetsBottom - dp(12) + dp(6));
-        if (gridExtraSpace != newSize) {
-            gridExtraSpace = newSize;
+        final boolean resizeSpacer = gridExtraSpace != newSize;
+        gridExtraSpace = newSize;
+        // The parent calls this before measuring the grid. Bind the new size once, never
+        // again from onLayout or a queued task after the thumbnails have been displayed.
+        if (lastItemSize != itemSize || oldItemsPerRow != itemsPerRow) {
+            lastItemSize = itemSize;
             adapter.notifyDataSetChanged();
+        } else if (resizeSpacer) {
+            adapter.notifyItemChanged(spacer);
         }
         int paddingTop;
         if (parentAlert.isLandscapeSheet()) {
@@ -4862,6 +4857,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             if (needCamera && selectedAlbumEntry == galleryAlbumEntry && showCameraTile()) {
                 position--;
             }
+            if (showAvatarConstructor) position--;
             return getPhotoEntryAtPosition(position);
         }
 
@@ -4918,6 +4914,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     cameraCell.setItemSize(itemSize);
                     break;
                 }
+                case 2: // Only the trailing spacer depends on the available height.
+                    holder.itemView.requestLayout();
+                    break;
                 case VIEW_TYPE_CELL_PERMISSION: {
                     PhotoAttachPermissionCell cell = (PhotoAttachPermissionCell) holder.itemView;
                     cell.setItemSize(itemSize);

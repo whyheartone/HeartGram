@@ -17,7 +17,6 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.os.SystemClock;
 import android.text.Layout;
 import android.text.TextPaint;
 import android.text.TextUtils;
@@ -1616,49 +1615,24 @@ public class ViewPagerFixed extends FrameLayout {
 
         private long indicatorAnimationDuration = 250;
         private Interpolator indicatorAnimationInterpolator = CubicBezierInterpolator.DEFAULT;
-        private CubicBezierInterpolator interpolator = CubicBezierInterpolator.EASE_OUT_QUINT;
 
         private SparseIntArray positionToId = new SparseIntArray(5);
         private SparseIntArray idToPosition = new SparseIntArray(5);
         private SparseIntArray positionToWidth = new SparseIntArray(5);
         private SparseIntArray positionToX = new SparseIntArray(5);
 
-        private boolean animationRunning;
-        private long lastAnimationTime;
-        private float animationTime;
         private int previousPosition;
         private int previousId;
-        private Runnable animationRunnable = new Runnable() {
-            @Override
-            public void run() {
-                if (!animatingIndicator) {
-                    return;
-                }
-                long newTime = SystemClock.elapsedRealtime();
-                long dt = (newTime - lastAnimationTime);
-                if (dt > 17) {
-                    dt = 17;
-                }
-                animationTime += dt / 200.0f;
-                setAnimationIdicatorProgress(interpolator.getInterpolation(animationTime));
-                if (animationTime > 1.0f) {
-                    animationTime = 1.0f;
-                }
-                if (animationTime < 1.0f) {
-                    AndroidUtilities.runOnUIThread(animationRunnable);
-                } else {
-                    animatingIndicator = false;
-                    setEnabled(true);
-                    if (delegate != null) {
-                        delegate.onPageScrolled(1.0f);
-                    }
-                }
+        private final TabIndicatorAnimation indicatorAnimation = new TabIndicatorAnimation(progress -> {
+            if (progress == 1f) {
+                animatingIndicator = false;
+                setEnabled(true);
             }
-        };
+            setAnimationIdicatorProgress(progress);
+        });
 
         private Theme.ResourcesProvider resourcesProvider;
 
-        ValueAnimator tabsAnimator;
         private float animationValue;
 
         public TabsView(Context context, boolean hasStableIds, int tabsSelectorType, Theme.ResourcesProvider resourcesProvider) {
@@ -1816,7 +1790,7 @@ public class ViewPagerFixed extends FrameLayout {
         }
 
         public void setIndicatorAnimation(long duration, Interpolator interpolator) {
-            indicatorAnimationDuration = Math.max(1, duration);
+            indicatorAnimationDuration = Math.max(0, duration);
             indicatorAnimationInterpolator = interpolator != null ? interpolator : CubicBezierInterpolator.DEFAULT;
         }
 
@@ -1852,45 +1826,16 @@ public class ViewPagerFixed extends FrameLayout {
                 selectedTabId = id;
             }
 
-            if (tabsAnimator != null) {
-                tabsAnimator.cancel();
-            }
-            if (animatingIndicator) {
-                animatingIndicator = false;
-            }
-
-            animationTime = 0;
+            indicatorAnimation.cancel();
             animatingIndicatorProgress = 0;
             animatingIndicator = true;
             setEnabled(false);
-
 
             if (delegate != null) {
                 delegate.onPageSelected(position, scrollingForward);
             }
             scrollToChild(currentPosition);
-            tabsAnimator = ValueAnimator.ofFloat(0,1f);
-            tabsAnimator.addUpdateListener(anm -> {
-                float progress = (float) anm.getAnimatedValue();
-                setAnimationIdicatorProgress(progress);
-                if (delegate != null) {
-                    delegate.onPageScrolled(progress);
-                }
-            });
-            tabsAnimator.setDuration(indicatorAnimationDuration);
-            tabsAnimator.setInterpolator(indicatorAnimationInterpolator);
-            tabsAnimator.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    animatingIndicator = false;
-                    setEnabled(true);
-                    if (delegate != null) {
-                        delegate.onPageScrolled(1.0f);
-                    }
-                    invalidate();
-                }
-            });
-            tabsAnimator.start();
+            indicatorAnimation.start(indicatorAnimationDuration, indicatorAnimationInterpolator);
         }
 
         public void setAnimationIdicatorProgress(float value) {
@@ -2195,8 +2140,11 @@ public class ViewPagerFixed extends FrameLayout {
             }
             scrollingToChild = position;
 
-            if (listView.getVisibility() == GONE || listView.getMeasuredWidth() == 0) {
-                AndroidUtilities.runOnUIThread(() -> listView.smoothScrollToPosition(position), 100);
+            if (listView.getVisibility() == GONE || listView.getMeasuredWidth() == 0
+                    || !TabIndicatorAnimation.enabled(indicatorAnimationDuration)) {
+                // LinearLayoutManager retains the target until layout. A delayed smooth scroll
+                // could otherwise snap back to a tab that was already replaced.
+                listView.scrollToPosition(position);
             } else {
                 listView.smoothScrollToPosition(position);
             }
@@ -2209,14 +2157,7 @@ public class ViewPagerFixed extends FrameLayout {
             if (prevLayoutWidth != r - l) {
                 prevLayoutWidth = r - l;
                 scrollingToChild = -1;
-                if (animatingIndicator) {
-                    AndroidUtilities.cancelRunOnUIThread(animationRunnable);
-                    animatingIndicator = false;
-                    setEnabled(true);
-                    if (delegate != null) {
-                        delegate.onPageScrolled(1.0f);
-                    }
-                }
+                indicatorAnimation.finish();
             }
         }
 

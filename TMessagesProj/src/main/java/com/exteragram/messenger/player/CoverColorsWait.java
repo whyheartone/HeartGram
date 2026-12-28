@@ -40,7 +40,9 @@ public final class CoverColorsWait {
             cancel();
             this.messageObject = messageObject;
         }
-        if (expired || !isPending(messageObject)) {
+        if (expired) return false;
+        if (!isPending(messageObject)) {
+            if (scheduled) cancel();
             return false;
         }
         if (!scheduled) {

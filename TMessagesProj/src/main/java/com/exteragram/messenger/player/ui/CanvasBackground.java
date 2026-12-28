@@ -59,13 +59,16 @@ public class CanvasBackground {
 
         Slot(View parent) {
             receiver = new ImageReceiver(parent);
-            receiver.setAllowStartAnimation(true);
+            // Adjacent tracks need a still for swiping, not a running video decoder.
+            receiver.setAllowStartAnimation(false);
+            receiver.setAllowDecodeSingleFrame(true);
             receiver.setCrossfadeAlpha((byte) 0);
             thumbReceiver = new ImageReceiver(parent);
             thumbReceiver.setCrossfadeAlpha((byte) 0);
         }
 
         void load(String path, MessageObject parentObject) {
+            setPlaying(false);
             this.path = path;
             shownAt = 0;
             videoShown = false;
@@ -80,10 +83,17 @@ public class CanvasBackground {
             thumbReceiver.setImage(ImageLocation.getForPath(CanvasRepository.getThumbPath(path)), filter, null, null, 0, null, parentObject, 1);
         }
 
+        void setPlaying(boolean play) {
+            if (receiver.getAllowStartAnimation() == play) return;
+            receiver.setAllowStartAnimation(play);
+            if (play) receiver.startAnimation();
+            else receiver.stopAnimation();
+        }
+
         boolean checkVideo() {
             if (!videoShown) {
                 final AnimatedFileDrawable animation = receiver.getAnimation();
-                if (animation == null || !animation.isRunning() || !animation.hasBitmap()) {
+                if (animation == null || !animation.hasBitmap()) {
                     return false;
                 }
                 videoShown = true;
@@ -114,6 +124,7 @@ public class CanvasBackground {
     private final Paint scrimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF pageRect = new RectF();
     private Slot outgoing;
+    private boolean playing;
     private int outgoingDirection;
     private int scrimColor;
     private float scrimTop;
@@ -203,15 +214,34 @@ public class CanvasBackground {
         scrimColor = color;
     }
 
+    public void setPlaying(boolean play) {
+        playing = play;
+        if (!play) updatePlayback(null, null);
+    }
+
+    private void updatePlayback(Slot current, Slot side) {
+        for (Slot slot : pool) {
+            slot.setPlaying(slot.path != null && (slot == current || slot == side));
+        }
+    }
+
     public void onAttachedToWindow() {
         for (Slot slot : pool) {
             slot.receiver.onAttachedToWindow();
             slot.thumbReceiver.onAttachedToWindow();
+            // A cached drawable may have arrived before it had a parent to invalidate.
+            final AnimatedFileDrawable animation = slot.receiver.getAnimation();
+            if (animation != null && !animation.hasBitmap()) animation.setAllowDecodeSingleFrame(true);
         }
     }
 
     public void onDetachedFromWindow() {
+        setPlaying(false);
+        AndroidUtilities.cancelRunOnUIThread(onFrame);
+        Arrays.fill(hadFrames, false);
         for (Slot slot : pool) {
+            slot.shownAt = 0;
+            slot.videoShown = false;
             slot.receiver.onDetachedFromWindow();
             slot.thumbReceiver.onDetachedFromWindow();
         }
@@ -233,6 +263,16 @@ public class CanvasBackground {
             }
             outgoing = null;
         }
+        final int side = offset > 0f ? -1 : offset < 0f ? 1 : 0;
+        final Slot adjacent = side == 0 ? null : outgoing != null && outgoingDirection == -side
+                ? outgoing : slots[side < 0 ? PREVIOUS : NEXT];
+        final float sideAlpha = side < 0 ? previousAlpha : nextAlpha;
+        final float sideX = offset + side * pageWidth;
+        if (playing) {
+            final boolean visible = !rect.isEmpty() && alpha > 0f;
+            updatePlayback(visible && currentAlpha > 0f && Math.abs(offset) < rect.width() ? slots[CURRENT] : null,
+                    visible && sideAlpha > 0f && Math.abs(sideX) < rect.width() ? adjacent : null);
+        }
         if (rect.isEmpty() || alpha <= 0f) {
             return false;
         }
@@ -253,10 +293,8 @@ public class CanvasBackground {
             scrimPaint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom, colors, stops, Shader.TileMode.CLAMP));
         }
         boolean animating = drawPage(canvas, slots[CURRENT], rect, radius, alpha * Utilities.clamp01(currentAlpha), offset);
-        final int side = offset > 0f ? -1 : offset < 0f ? 1 : 0;
-        if (side != 0) {
-            final Slot slot = outgoing != null && outgoingDirection == -side ? outgoing : slots[side < 0 ? PREVIOUS : NEXT];
-            animating |= drawPage(canvas, slot, rect, radius, alpha * Utilities.clamp01(side < 0 ? previousAlpha : nextAlpha), offset + side * pageWidth);
+        if (adjacent != null) {
+            animating |= drawPage(canvas, adjacent, rect, radius, alpha * Utilities.clamp01(sideAlpha), sideX);
         }
         return animating;
     }

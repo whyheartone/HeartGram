@@ -226,6 +226,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
     private PlayerSettingsSheet settingsSheet;
     private final CoverColorsWait coverColorsWait = new CoverColorsWait(ExteraConfig::getPlayerCoverColors, () -> updateCoverColors(true));
     private final RhythmBackground rhythmBackground = new RhythmBackground();
+    private boolean canvasCoversRhythm;
     private final CanvasBackground canvasBackground;
 
     private final PlayerLayout playerLayout;
@@ -601,6 +602,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
                 textView.setEllipsize(TextUtils.TruncateAt.END);
                 textView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
                 textView.setTextColor(colors.textSecondary);
+                textView.setBackground(Theme.createRadSelectorDrawable(ColorUtils.setAlphaComponent(colors.text, 0x14), ARTIST_RADIUS_DP, ARTIST_RADIUS_DP));
                 textView.setOnClickListener(v -> {
                     final CharSequence text = textView.getText();
                     if (!TextUtils.isEmpty(text)) {
@@ -1626,7 +1628,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             return;
         }
         ArtworkRepository.fetch(query, url -> {
-            if (url != null && coverView.getMessageObject() == messageObject) {
+            if (!isDismissed() && url != null && coverView.getMessageObject() == messageObject) {
                 coverView.refreshCover();
             }
         });
@@ -1704,6 +1706,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
     }
 
     private void syncCanvas() {
+        if (isDismissed()) return;
         updateCanvasShown();
         coverView.refreshCanvas();
     }
@@ -1859,14 +1862,14 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
     }
 
     private void onCoverBitmapLoaded(MessageObject messageObject, ImageReceiver receiver) {
-        if (messageObject == null || receiver == null) {
+        if (isDismissed() || messageObject == null || receiver == null) {
             return;
         }
         if (!ExteraConfig.getPlayerCoverColors() || !receiver.hasBitmapImage()) {
             return;
         }
         CoverColorExtractor.extract(messageObject, receiver, seed -> {
-            if (lastMessageObject == messageObject) {
+            if (!isDismissed() && lastMessageObject == messageObject) {
                 updateCoverColors(true);
                 NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.playerColorsChanged);
             }
@@ -1892,6 +1895,13 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         animateColors(target, animated);
     }
 
+    private void cancelColorAnimation() {
+        // cancel() also dispatches onAnimationEnd. Keep the currently displayed blend.
+        final ValueAnimator running = colorAnimator;
+        colorAnimator = null;
+        if (running != null) running.cancel();
+    }
+
     private void animateColors(PlayerColors target, boolean animated) {
         if (targetColors != null && targetColors.equalsTo(target) || targetColors == null && colors.equalsTo(target)) {
             return;
@@ -1900,10 +1910,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         if (settingsSheet != null) {
             settingsSheet.updateColors(target.wrapSettings(baseResourcesProvider));
         }
-        if (colorAnimator != null) {
-            colorAnimator.cancel();
-            colorAnimator = null;
-        }
+        cancelColorAnimation();
         if (!animated || !playerLayout.isAttachedToWindow()) {
             colors.set(target);
             applyColors(colors);
@@ -1914,7 +1921,9 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         colorAnimator.setDuration(COLOR_DURATION_MS);
         colorAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
         colorAnimator.addUpdateListener(a -> {
-            colors.blend(from, target, (float) a.getAnimatedValue());
+            final float progress = (float) a.getAnimatedValue();
+            if (progress >= 1f) return; // onAnimationEnd applies the final palette once
+            colors.blend(from, target, progress);
             applyColors(colors);
         });
         colorAnimator.addListener(new AnimatorListenerAdapter() {
@@ -1947,7 +1956,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
             }
             if (artist != null) {
                 artist.setTextColor(c.textSecondary);
-                artist.setBackground(Theme.createRadSelectorDrawable(ColorUtils.setAlphaComponent(c.text, 0x14), ARTIST_RADIUS_DP, ARTIST_RADIUS_DP));
+                Theme.setSelectorDrawableColor(artist.getBackground(), ColorUtils.setAlphaComponent(c.text, 0x14), true);
             }
         }
         coverView.setColors(c.tonal, c.onTonal);
@@ -1955,9 +1964,17 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         timeView.setTextColor(c.textSecondary);
         durationView.setTextColor(c.textSecondary);
         controlsView.setColors(c.tonal, c.onTonal, c.accent, c.onAccent);
-        lyricsView.setColors(c.text, c.textSecondary, c.accent, c.onAccent);
-        queueView.setColors(c);
-        rhythmBackground.setColors(c.glow, c.background, c.dark);
+        // Hidden panels only need the final palette. Avoid walking every lyric line and
+        // rebuilding unused glow shaders on every frame of a cover change.
+        if (colorAnimator == null || mode == MODE_LYRICS || lyricsView.getVisibility() == View.VISIBLE) {
+            lyricsView.setColors(c.text, c.textSecondary, c.accent, c.onAccent);
+        }
+        if (colorAnimator == null || mode == MODE_QUEUE || queueView.getVisibility() == View.VISIBLE) {
+            queueView.setColors(c);
+        }
+        if (colorAnimator == null || rhythmBackground.isVisible()) {
+            rhythmBackground.setColors(c.glow, c.background, c.dark);
+        }
         canvasBackground.setScrimColor(c.background);
         if (speedHintView != null) {
             speedHintView.setTextColor(c.background);
@@ -2128,6 +2145,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         }
         if (messageObject == null) {
             lastMessageObject = null;
+            updateRhythm();
             return;
         }
         final boolean same = messageObject == lastMessageObject;
@@ -2140,6 +2158,11 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         noforwards = PlayerActions.isNoForwards(currentAccount, messageObject);
 
         checkIfMusicDownloaded(messageObject);
+        if (!same) {
+            lastDuration = (int) messageObject.getDuration();
+            lastTime = -1;
+            lastBufferedPositionCheck = 0;
+        }
         updateProgress(messageObject);
 
         final boolean paused = controller.isMessagePaused();
@@ -2169,9 +2192,6 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
                 playerLayout.requestLayout();
             }
             PlayerCovers.preloadNeighbors(currentAccount);
-            lastDuration = (int) messageObject.getDuration();
-            lastTime = -1;
-            updateProgress(messageObject);
             updateCoverColors(animated);
             if (mode == MODE_LYRICS) {
                 loadLyrics(false);
@@ -2188,8 +2208,9 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         final boolean canStream = SharedConfig.streamMedia && messageObject.getDialogId() != 0 && !DialogObject.isEncryptedDialog(messageObject.getDialogId()) && messageObject.isMusic();
         final String fileName = messageObject.getFileName();
         currentFile = FileLoader.getAttachFileName(messageObject.getDocument());
-        currentAudioFinishedLoading = cacheFile.exists() || PlayerCovers.getPlayingAudioInfo(messageObject) != null;
-        if (!cacheFile.exists() && !canStream) {
+        final boolean cached = cacheFile.exists();
+        currentAudioFinishedLoading = cached || PlayerCovers.getPlayingAudioInfo(messageObject) != null;
+        if (!cached && !canStream) {
             DownloadController.getInstance(currentAccount).addLoadingFileObserver(fileName, this);
             final Float progress = ImageLoader.getInstance().getFileProgress(fileName);
             final float p = progress != null ? progress : 0f;
@@ -2249,7 +2270,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
                 bufferedProgress = -1;
             }
         }
-        if (bufferedProgress != -1) {
+        if (bufferedProgress != -1 && bufferSpring.getSpring().getFinalPosition() != bufferedProgress * 1000) {
             bufferSpring.getSpring().setFinalPosition(bufferedProgress * 1000);
             bufferSpring.start();
         }
@@ -2527,11 +2548,14 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
     }
 
     private void updateRhythm() {
-        final boolean active = ExteraConfig.getPlayerRhythmBackground() && !tabletSheet && !isDismissed();
-        final boolean visible = active && isShowing() && playerLayout.getWindowVisibility() == View.VISIBLE
-                && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND);
-        final boolean animating = visible && !MediaController.getInstance().isMessagePaused();
-        RhythmTap.setEnabled(visible);
+        final boolean enabled = !tabletSheet && !isDismissed();
+        final boolean playing = enabled && lastMessageObject != null && isShowing()
+                && playerLayout.isShown() && playerLayout.getWindowVisibility() == View.VISIBLE
+                && !MediaController.getInstance().isMessagePaused();
+        canvasBackground.setPlaying(playing);
+        final boolean active = enabled && ExteraConfig.getPlayerRhythmBackground();
+        final boolean animating = active && playing && !canvasCoversRhythm && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND);
+        if (instance == this) RhythmTap.setEnabled(animating);
         rhythmBackground.setActive(active);
         rhythmBackground.setAnimating(animating);
         rhythmBackground.setParticlesEnabled(ExteraConfig.getPlayerParticles() && LiteMode.isEnabled(LiteMode.FLAG_PARTICLES));
@@ -2553,20 +2577,22 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         AndroidUtilities.cancelRunOnUIThread(rewindStepRunnable);
         AndroidUtilities.cancelRunOnUIThread(rewindSeek);
         seekPlateSpring.cancel();
-        if (colorAnimator != null) {
-            colorAnimator.cancel();
-            colorAnimator = null;
-        }
+        bufferSpring.cancel();
+        modeSpring.cancel();
+        lyricsSpring.cancel();
+        queueSpring.cancel();
+        cancelColorAnimation();
         coverColorsWait.cancel();
-        RhythmTap.setEnabled(false);
+        canvasBackground.setPlaying(false);
         rhythmBackground.setAnimating(false);
         lyricsRequest++;
         motionRequest++;
         canvasSpring.cancel();
         canvasTitleSpring.cancel();
         immersiveSpring.cancel();
-        CanvasRepository.setWantedKeys(Collections.emptySet());
         if (instance == this) {
+            RhythmTap.setEnabled(false);
+            CanvasRepository.setWantedKeys(Collections.emptySet());
             instance = null;
         }
     }
@@ -2667,6 +2693,7 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
             canvasBackground.onAttachedToWindow();
+            updateRhythm();
             Bulletin.addDelegate(this, new Bulletin.Delegate() {
                 @Override
                 public int getBottomOffset(int tag) {
@@ -2682,9 +2709,16 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
         }
 
         @Override
+        protected void onVisibilityChanged(View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            if (isAttachedToWindow()) updateRhythm();
+        }
+
+        @Override
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
             canvasBackground.onDetachedFromWindow();
+            if (instance == MusicPlayerSheet.this) RhythmTap.setEnabled(false);
             Bulletin.removeDelegate(this);
             if (isDismissed()) {
                 controlsView.recycle();
@@ -2923,7 +2957,12 @@ public class MusicPlayerSheet extends BottomSheet implements NotificationCenter.
                 final float coverMode = 1f - Utilities.clamp01(modeProgress);
                 final float canvasAlpha = Utilities.clamp01(canvasProgress) * coverMode;
                 final float pageOffset = coverView.getPageOffset();
-                if (rhythmBackground.isVisible() && (canvasAlpha < 1f || pageOffset != 0f)) {
+                final boolean obscured = canvasAlpha >= 1f && pageOffset == 0f;
+                if (canvasCoversRhythm != obscured) {
+                    canvasCoversRhythm = obscured;
+                    updateRhythm();
+                }
+                if (rhythmBackground.isVisible() && !obscured) {
                     final float rhythmOffset = coverView.getRhythmOffset();
                     rhythmRect.set(backgroundRect);
                     rhythmRect.offset(rhythmOffset, 0);

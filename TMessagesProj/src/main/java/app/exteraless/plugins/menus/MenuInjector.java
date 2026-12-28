@@ -384,11 +384,8 @@ public final class MenuInjector {
 
         /** Пересобрать и спрятать пункт, если плагины не дали ни одного. */
         public void refresh() {
-            boolean hasItems = wrapper.hasItems();
-            if (hasItems) {
-                wrapper.rebuildMenu(null);
-            }
-            item.setVisibility(hasItems ? View.VISIBLE : View.GONE);
+            wrapper.rebuildMenu(null);
+            item.setVisibility(wrapper.hasItems() ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -418,7 +415,7 @@ public final class MenuInjector {
             };
             ActionBarMenuItem.Item item;
             if (sameHost) {
-                wrapper.rebuildMenu(null);
+                wrapper.updateContext(contextData);
                 item = headerItem.lazilyReuseItem(previous.item);
             } else {
                 item = headerItem.lazilyAddSwipeBackItem(

@@ -26,9 +26,11 @@ final class DrawerUnreadBadge {
     private boolean visible;
     private int defaultTextPaddingEnd = Integer.MIN_VALUE;
 
-    void bind(int counter, TextView textView) {
+    boolean bind(int counter, TextView textView) {
+        if (counter == this.counter) return false;
         this.counter = counter;
         update(textView);
+        return true;
     }
 
     /** Высота 23dp, радиус 11.5dp, отступ сверху 12.5dp. */

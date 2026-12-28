@@ -238,6 +238,14 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         return currentCount;
     }
 
+    /** Use the same folder-specific pinned snapshot as the adapter diff, including during moves. */
+    public int getChatTileGroup(int position) {
+        if (position < 0 || position >= itemInternals.size()) return -1;
+        ItemInternal item = itemInternals.get(position);
+        if (item.dialog == null) return -1;
+        return item.pinned ? 1 : 0;
+    }
+
     public int findDialogPosition(long dialogId) {
         for (int i = 0; i < itemInternals.size(); i++) {
             if (itemInternals.get(i).dialog != null && itemInternals.get(i).dialog.id == dialogId) {

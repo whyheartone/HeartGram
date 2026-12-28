@@ -169,9 +169,18 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
 
     int keyboardSize;
 
-    private Runnable scrollRunnable = new Runnable() {
+    private void stopSelectionScroll() {
+        scrolling = false;
+        if (parentView != null) parentView.removeCallbacks(scrollRunnable);
+    }
+
+    private final Runnable scrollRunnable = new Runnable() {
         @Override
         public void run() {
+            if (parentView == null || !parentView.isAttachedToWindow()) {
+                scrolling = false;
+                return;
+            }
             if (scrolling && (parentRecyclerView != null || parentNestedScrollView != null)) {
                 int dy;
                 if (multiselect && selectedView == null) {
@@ -179,8 +188,10 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                 } else if (selectedView != null) {
                     dy = getLineHeight() >> 1;
                 } else {
+                    scrolling = false;
                     return;
                 }
+                dy = Math.max(1, Math.round(dy * Math.min(2f, AndroidUtilities.screenRefreshTime * .06f)));
 
                 if (!multiselect && !allowScrollPrentRelative) {
                     if (scrollDown) {
@@ -193,13 +204,17 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                         }
                     }
                 }
+                if (dy <= 0) {
+                    scrolling = false;
+                    return;
+                }
                 if (parentRecyclerView != null) {
                     parentRecyclerView.scrollBy(0, scrollDown ? dy : -dy);
                 }
                 if (parentNestedScrollView != null) {
                     parentNestedScrollView.setScrollY(parentNestedScrollView.getScrollY() + (scrollDown ? dy : -dy));
                 }
-                AndroidUtilities.runOnUIThread(this);
+                if (scrolling) parentView.postOnAnimation(this);
             }
         }
     };
@@ -345,9 +360,8 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
     }
 
     public void setParentView(ViewGroup view) {
-        if (view instanceof RecyclerListView) {
-            parentRecyclerView = (RecyclerListView) view;
-        }
+        if (parentView != view) stopSelectionScroll();
+        parentRecyclerView = view instanceof RecyclerListView ? (RecyclerListView) view : null;
         parentView = view;
     }
 
@@ -770,6 +784,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
     }
 
     public void clear(boolean instant) {
+        stopSelectionScroll();
         onExitSelectionMode(instant);
         selectionStart = -1;
         selectionEnd = -1;
@@ -1049,7 +1064,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                         if (canScrollDown || canScrollUp) {
                             if (!scrolling) {
                                 scrolling = true;
-                                AndroidUtilities.runOnUIThread(scrollRunnable);
+                                parentView.postOnAnimation(scrollRunnable);
                             }
                             scrollDown = canScrollDown;
 
@@ -1059,10 +1074,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                                 y = (int) (-selectedView.getTop() + movingOffsetY);
                             }
                         } else {
-                            if (scrolling) {
-                                scrolling = false;
-                                AndroidUtilities.cancelRunOnUIThread(scrollRunnable);
-                            }
+                            if (scrolling) stopSelectionScroll();
                         }
 
                         int newSelection = getCharOffsetFromCord(x, y, textX, textY, selectedView, false);
@@ -1269,10 +1281,7 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                         AndroidUtilities.runOnUIThread(showActionsRunnable);
                         showHandleViews();
                     }
-                    if (scrolling) {
-                        scrolling = false;
-                        AndroidUtilities.cancelRunOnUIThread(scrollRunnable);
-                    }
+                    if (scrolling) stopSelectionScroll();
 
                     break;
             }

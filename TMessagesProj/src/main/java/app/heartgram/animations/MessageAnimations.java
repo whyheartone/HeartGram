@@ -11,8 +11,11 @@ import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 
+import androidx.core.view.OneShotPreDrawListener;
+
 import org.telegram.messenger.MessageObject;
 import org.telegram.ui.Cells.ChatMessageCell;
+import org.telegram.ui.Cells.ThemePreviewMessagesCell;
 
 import app.heartgram.HeartGramPrefs;
 import java.util.ArrayList;
@@ -214,11 +217,11 @@ public final class MessageAnimations {
         }
         try {
             MessageObject m = v.getMessageObject();
-            if (m == null) {
+            if (m == null || v.getParent() instanceof ThemePreviewMessagesCell) {
                 return;
             }
-            whenMeasured(v, () -> {
-                // A posted attach can outlive a rebind or overlap Telegram's own send/move.
+            beforeFirstDraw(v, () -> {
+                // Layout can rebind the cell or start Telegram's own send/move.
                 if (v.getMessageObject() != m || HeartGramPrefs.reduceHeavyEffects() || !canStart(v) || v.hasNativeMessageTransition()) {
                     return;
                 }
@@ -232,7 +235,7 @@ public final class MessageAnimations {
                     }
                 }
                 animMessage(v);
-            }, 6);
+            });
         } catch (Throwable t) {
             android.util.Log.w("HeartGramAnim", "анимация сообщения: " + t);
         }
@@ -240,8 +243,7 @@ public final class MessageAnimations {
 
     private static final java.util.Map<View, Animator> activeAnimators =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-    private static final java.util.Map<View, Runnable> pendingRunnables =
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final WeakHashMap<View, OneShotPreDrawListener> pending = new WeakHashMap<>();
 
     /** Из onDetachedFromWindow: ячейка уходит в переработку, анимацию обрываем и возвращаем вид в норму. */
     public static void onDetach(View v) {
@@ -249,10 +251,7 @@ public final class MessageAnimations {
             return;
         }
         try {
-            Runnable pending = pendingRunnables.remove(v);
-            if (pending != null) {
-                v.removeCallbacks(pending);
-            }
+            cancelPending(v);
             Animator running = activeAnimators.remove(v);
             if (running != null) {
                 // Finish only properties owned by our animator. Never cancel Telegram's
@@ -269,38 +268,27 @@ public final class MessageAnimations {
         if (!enabled() || !b("am_dates", true)) {
             return;
         }
-        whenMeasured(v, () -> {
+        beforeFirstDraw(v, () -> {
             if (!HeartGramPrefs.reduceHeavyEffects()) animDate(v);
-        }, 6);
+        });
     }
 
-    private static void whenMeasured(View v, Runnable fn, int tries) {
-        if (v == null) {
-            return;
-        }
-        Runnable old = pendingRunnables.remove(v);
-        if (old != null) {
-            v.removeCallbacks(old);
-        }
-        if (!b("am_measured", true) || (v.getWidth() > 2 && v.getHeight() > 2) || tries <= 0) {
-            Runnable run = () -> {
-                pendingRunnables.remove(v);
-                if (v.isAttachedToWindow()) {
-                    fn.run();
-                }
-            };
-            pendingRunnables.put(v, run);
-            v.post(run);
-            return;
-        }
-        Runnable retry = () -> {
-            pendingRunnables.remove(v);
-            if (v.isAttachedToWindow()) {
-                whenMeasured(v, fn, tries - 1);
+    private static void cancelPending(View v) {
+        OneShotPreDrawListener previous = pending.remove(v);
+        if (previous != null) previous.removeListener();
+    }
+
+    // RecyclerView can attach during layout. A posted task would let one opaque frame
+    // through before the fade starts, and polling dimensions can outlive the binding.
+    private static void beforeFirstDraw(View v, Runnable effect) {
+        if (v == null) return;
+        cancelPending(v);
+        pending.put(v, OneShotPreDrawListener.add(v, () -> {
+            pending.remove(v);
+            if (v.isAttachedToWindow() && v.getWidth() > 2 && v.getHeight() > 2) {
+                effect.run();
             }
-        };
-        pendingRunnables.put(v, retry);
-        v.postDelayed(retry, 16);
+        }));
     }
 
     private static int clamp(int v, int a, int b) {
@@ -347,6 +335,7 @@ public final class MessageAnimations {
             // switches the draw path. Keep controls opaque and on the same trajectory.
             if (v.hasMessageControls()) {
                 float dy = Math.min(org.telegram.messenger.AndroidUtilities.dp(rm ? 4 : 12), v.getHeight() * .08f);
+                v.setTranslationY(dy);
                 ObjectAnimator slide = of(v, "translationY", dy, 0f);
                 slide.setDuration(Math.min(dur, 240));
                 slide.setInterpolator(new DecelerateInterpolator());
@@ -357,6 +346,7 @@ public final class MessageAnimations {
             float w = v.getWidth() > 0 ? v.getWidth() : 540, h = v.getHeight() > 0 ? v.getHeight() : 220;
             float sign = e.out && mir ? -1f : 1f;
             float a0 = dsafe ? 0.05f : 0f;
+            v.setAlpha(a0);
             List<Animator> anims = new ArrayList<>();
             anims.add(of(v, "alpha", a0, 1f));
             TimeInterpolator interp = new DecelerateInterpolator();

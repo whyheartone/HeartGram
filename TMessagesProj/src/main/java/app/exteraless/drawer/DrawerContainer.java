@@ -1252,6 +1252,18 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
+        // Both opening paths call refreshContents() before drawing the first frame.
+        // Do not rebind avatars, sort accounts or measure unread badges under a closed drawer.
+        if (getVisibility() != View.VISIBLE && (id == NotificationCenter.updateInterfaces
+                || id == NotificationCenter.notificationsCountUpdated
+                || id == NotificationCenter.mainUserInfoChanged
+                || id == NotificationCenter.userEmojiStatusUpdated
+                || id == NotificationCenter.currentUserPremiumStatusChanged
+                || id == NotificationCenter.proxySettingsChanged
+                || id == NotificationCenter.proxyPingUpdated
+                || id == NotificationCenter.didUpdateConnectionState)) {
+            return;
+        }
         if (id == NotificationCenter.mainUserInfoChanged
                 || id == NotificationCenter.userEmojiStatusUpdated
                 || id == NotificationCenter.currentUserPremiumStatusChanged) {
@@ -1260,7 +1272,7 @@ public class DrawerContainer extends FrameLayout implements NotificationCenter.N
             if (args.length > 0 && args[0] instanceof Integer) {
                 refreshAccountViews(account, (Integer) args[0]);
             }
-            menuView.updateUnreadCounters(UserConfig.selectedAccount);
+            if (account == UserConfig.selectedAccount) menuView.updateUnreadCounters(account);
         } else if (id == NotificationCenter.didSetNewTheme) {
             updateColors();
         } else if (id == NotificationCenter.themeAccentListUpdated) {

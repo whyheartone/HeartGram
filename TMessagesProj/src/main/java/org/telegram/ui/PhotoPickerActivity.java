@@ -626,6 +626,7 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
                 int totalHeight = MeasureSpec.getSize(heightMeasureSpec);
 
                 int availableWidth = MeasureSpec.getSize(widthMeasureSpec);
+                final int oldItemsPerRow = itemsPerRow;
                 if (AndroidUtilities.isTablet()) {
                     itemsPerRow = 4;
                 } else if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y) {
@@ -637,16 +638,16 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
                 ignoreLayout = true;
                 itemSize = (availableWidth - dp(ChatAttachAlertPhotoLayout.PADDING * 2) - dp(ChatAttachAlertPhotoLayout.GAP * 2)) / itemsPerRow;
 
-                if (lastItemSize != itemSize) {
-                    lastItemSize = itemSize;
-                    AndroidUtilities.runOnUIThread(() -> listAdapter.notifyDataSetChanged());
-                }
                 if (listSort) {
                     layoutManager.setSpanCount(1);
                 } else {
                     layoutManager.setSpanCount(Math.max(1, itemSize * itemsPerRow + dp(ChatAttachAlertPhotoLayout.GAP) * (itemsPerRow - 1)));
                 }
 
+                if (lastItemSize != itemSize || oldItemsPerRow != itemsPerRow) {
+                    lastItemSize = itemSize;
+                    listAdapter.notifyDataSetChanged();
+                }
                 ignoreLayout = false;
                 onMeasureInternal(widthMeasureSpec, MeasureSpec.makeMeasureSpec(totalHeight, MeasureSpec.EXACTLY));
             }
@@ -703,9 +704,6 @@ public class PhotoPickerActivity extends BaseFragment implements NotificationCen
             protected void onLayout(boolean changed, int l, int t, int r, int b) {
                 if (lastNotifyWidth != r - l) {
                     lastNotifyWidth = r - l;
-                    if (listAdapter != null) {
-                        listAdapter.notifyDataSetChanged();
-                    }
                     if (sendPopupWindow != null && sendPopupWindow.isShowing()) {
                         sendPopupWindow.dismiss();
                     }

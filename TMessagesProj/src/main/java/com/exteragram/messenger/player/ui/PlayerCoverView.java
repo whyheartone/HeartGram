@@ -147,7 +147,7 @@ public class PlayerCoverView extends View {
     private float hideProgress;
     private int containerColor;
     private boolean playing = true;
-    private boolean motionRunning = true;
+    private boolean motionRunning;
 
     private boolean tracking;
     private boolean dragging;
@@ -439,7 +439,11 @@ public class PlayerCoverView extends View {
     }
 
     private void updateMotionPlayback() {
-        final boolean run = playing && compact < 1f && canvasAmounts[current] < 1f && hideProgress < 1f;
+        setMotionRunning(playing && compact < 1f && canvasAmounts[current] < 1f && hideProgress < 1f
+                && isAttachedToWindow() && isShown() && getWindowVisibility() == VISIBLE);
+    }
+
+    private void setMotionRunning(boolean run) {
         if (run == motionRunning) {
             return;
         }
@@ -736,10 +740,24 @@ public class PlayerCoverView extends View {
             receivers[i].onAttachedToWindow();
             motionReceivers[i].onAttachedToWindow();
         }
+        updateMotionPlayback();
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        updateMotionPlayback();
+    }
+
+    @Override
+    protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (isAttachedToWindow()) updateMotionPlayback();
     }
 
     @Override
     protected void onDetachedFromWindow() {
+        setMotionRunning(false);
         super.onDetachedFromWindow();
         abortDrag();
         offsetSpring.cancel();

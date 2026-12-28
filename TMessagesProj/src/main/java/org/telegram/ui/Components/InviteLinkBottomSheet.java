@@ -943,8 +943,7 @@ public class InviteLinkBottomSheet extends BottomSheet {
                     break;
                 case 4:
                     TimerPrivacyCell privacyCell = (TimerPrivacyCell) holder.itemView;
-                    privacyCell.cancelTimer();
-                    privacyCell.timer = false;
+                    privacyCell.clearExpiration();
                     ThemeBind.textColor(privacyCell.getTextView(), Theme.key_windowBackgroundWhiteGrayText4);
                     privacyCell.setFixedSize(0);
                     if (invite.revoked) {
@@ -957,26 +956,7 @@ public class InviteLinkBottomSheet extends BottomSheet {
                             ThemeBind.textColor(privacyCell.getTextView(), Theme.key_text_RedRegular);
                         }
                     } else if (invite.expire_date > 0) {
-                        long currentTime = System.currentTimeMillis() + timeDif * 1000L;
-                        long expireTime = invite.expire_date * 1000L;
-
-                        long timeLeft = expireTime - currentTime;
-                        if (timeLeft < 0) {
-                            timeLeft = 0;
-                        }
-                        String time;
-                        if (timeLeft > 86400000L) {
-                            time = LocaleController.formatDateAudio(invite.expire_date, false);
-                            privacyCell.setText(LocaleController.formatString("LinkExpiresIn", R.string.LinkExpiresIn, time));
-                        } else {
-                            int s = (int) ((timeLeft / 1000) % 60);
-                            int m = (int) ((timeLeft / 1000 / 60) % 60);
-                            int h = (int) ((timeLeft / 1000 / 60 / 60));
-                            time = String.format(Locale.ENGLISH, "%02d", h) + String.format(Locale.ENGLISH, ":%02d", m) + String.format(Locale.ENGLISH, ":%02d", s);
-                            privacyCell.timer = true;
-                            privacyCell.runTimer();
-                            privacyCell.setText(LocaleController.formatString("LinkExpiresInTime", R.string.LinkExpiresInTime, time));
-                        }
+                        privacyCell.setExpiration(invite.expire_date);
                     } else {
                         privacyCell.setFixedSize(-1);
                         privacyCell.setText(null);
@@ -1149,45 +1129,53 @@ public class InviteLinkBottomSheet extends BottomSheet {
 
     private class TimerPrivacyCell extends TextInfoPrivacyCell {
 
-        Runnable timerRunnable = new Runnable() {
-            @Override
-            public void run() {
-                if (listView != null && listView.getAdapter() != null) {
-                    int p = listView.getChildAdapterPosition(TimerPrivacyCell.this);
-                    if (p >= 0)
-                        adapter.onBindViewHolder(listView.getChildViewHolder(TimerPrivacyCell.this), p);
-                }
-                AndroidUtilities.runOnUIThread(this);
-            }
-        };
-
-        boolean timer;
+        private final Runnable tick = this::updateCountdown;
+        private long expiresAt;
 
         public TimerPrivacyCell(Context context) {
             super(context);
         }
 
+        void clearExpiration() {
+            removeCallbacks(tick);
+            expiresAt = 0;
+        }
+
+        void setExpiration(int date) {
+            expiresAt = (date - timeDif) * 1000L;
+            if (expiresAt - System.currentTimeMillis() > 86400000L) {
+                setText(LocaleController.formatString("LinkExpiresIn", R.string.LinkExpiresIn,
+                        LocaleController.formatDateAudio(date, false)));
+                expiresAt = 0;
+            } else {
+                updateCountdown();
+            }
+        }
+
+        private void updateCountdown() {
+            long remaining = expiresAt - System.currentTimeMillis();
+            if (remaining <= 0) {
+                expiresAt = 0;
+                setText(LocaleController.getString(R.string.LinkIsExpired));
+                return;
+            }
+            long seconds = (remaining + 999) / 1000;
+            String time = String.format(Locale.ENGLISH, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
+            setText(LocaleController.formatString("LinkExpiresInTime", R.string.LinkExpiresInTime, time));
+            // Only the text changes. Never rebind the adapter from the timer.
+            if (isAttachedToWindow()) postDelayed(tick, 1 + (remaining - 1) % 1000);
+        }
+
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            runTimer();
+            if (expiresAt != 0) updateCountdown();
         }
 
         @Override
         protected void onDetachedFromWindow() {
+            removeCallbacks(tick);
             super.onDetachedFromWindow();
-            cancelTimer();
-        }
-
-        public void cancelTimer() {
-            AndroidUtilities.cancelRunOnUIThread(timerRunnable);
-        }
-
-        public void runTimer() {
-            cancelTimer();
-            if (timer) {
-                AndroidUtilities.runOnUIThread(timerRunnable, 500);
-            }
         }
     }
 

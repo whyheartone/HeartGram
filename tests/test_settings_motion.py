@@ -687,3 +687,80 @@ class Fixture {
     }
 }
 """)
+
+
+def test_reactions_follow_interrupted_menu_swipes(tmp_path):
+    source = (JAVA / "org/telegram/ui/ChatActivity.java").read_text(encoding="utf-8")
+    start = source.index("popupLayout.getSwipeBack().addOnSwipeBackProgressListener(", source.index("reactionsLayout.setMessage(messageWithReactions"))
+    listener = source[start:source.index(";", start) + 1]
+    run_fixture(tmp_path, """
+class Fixture {
+    interface Swipe { void move(Object page, float target, float position); }
+    Swipe swipe;
+    Fixture getSwipeBack() {return this;}
+    void addOnSwipeBackProgressListener(Swipe listener) {swipe=listener;}
+    float alpha;
+    void setAlpha(float a) {alpha=a;}
+    public static void main(String[] args) {
+        Fixture popupLayout=new Fixture(), finalReactionsLayout=new Fixture();
+        LISTENER
+        for (float[] state : new float[][] {
+            {1, 0}, {1, .6f}, {0, .35f}, {0, 0}, // interrupted opening
+            {1, 1}, {-1, .7f}, {1, 1},            // cancelled back gesture
+            {-1, .5f}, {0, .2f}, {0, 0}
+        }) {
+            popupLayout.swipe.move(null, state[0], state[1]);
+            assert finalReactionsLayout.alpha == 1 - state[1];
+        }
+    }
+}
+""".replace("LISTENER", listener))
+
+
+def test_attachment_grid_rebinds_only_on_geometry_changes(tmp_path):
+    source = (JAVA / "org/telegram/ui/Components/ChatAttachAlertPhotoLayout.java").read_text(encoding="utf-8")
+    start = source.index("public void onPreMeasure(")
+    measure = source[start:source.index("int paddingTop;", start)]
+    run_fixture(tmp_path, """
+class Fixture {
+    static int dp(int d) {return d;}
+    static class FrameLayout {
+        static class LayoutParams {int topMargin;}
+    }
+    Fixture adapter=this, parentAlert=this, gridView=this, layoutManager=this;
+    Object getLayoutParams() {return new FrameLayout.LayoutParams();}
+    boolean isLargeScreen() {return false;}
+    boolean isWindowLandscape() {return landscape;}
+    int getSafeInsetBottom() {return 12;}
+    int getHeaderRowHeight() {return 20;}
+    void setSpanCount(int spans) {assert spans > 0;}
+    int getItemCount() {return count;}
+    void notifyDataSetChanged() {full++;}
+    void notifyItemChanged(int position) {assert position==count-1; partial++;}
+    int count=6, itemsPerRow=3, itemSize=80, lastItemSize, gridExtraSpace, listAdditionalH;
+    int full, partial;
+    static final int PADDING=2,GAP=2;
+    boolean landscape, noGalleryPermissions, ignoreLayout;
+    MEASURE }
+    public static void main(String[] args) {
+        Fixture f=new Fixture();
+        f.onPreMeasure(308, 700);
+        assert f.full==1 && f.partial==0 && f.itemSize==100 && f.gridExtraSpace>0;
+        f.onPreMeasure(308, 700);
+        assert f.full==1 && f.partial==0;
+        f.onPreMeasure(308, 400);
+        assert f.full==1 && f.partial==1;
+        f.landscape=true;
+        f.onPreMeasure(408, 400);
+        assert f.itemSize==100 && f.full==2 && f.partial==1;
+        f.onPreMeasure(600, 400);
+        assert f.full==3 && f.partial==1;
+        f.count=2; f.noGalleryPermissions=true;
+        f.onPreMeasure(600, 680);
+        assert f.full==3 && f.partial==2;
+        f.count=1; f.noGalleryPermissions=false;
+        f.onPreMeasure(600, 500);
+        assert f.full==3 && f.partial==3;
+    }
+}
+""".replace("MEASURE", measure))

@@ -442,6 +442,10 @@ public class ActionBarPopupWindow extends PopupWindow {
             return swipeBackLayout;
         }
 
+        public boolean isStartAnimationPending() {
+            return startAnimationPending;
+        }
+
         public int addViewToSwipeBack(View v) {
             View page = !(v instanceof ActionBarPopupWindowLayout) && (md3Menus || inheritedTiles)
                     ? app.heartgram.tiles.ChatTiles.wrapSwipeBackPage(v, resourcesProvider,
@@ -1761,6 +1765,7 @@ public class ActionBarPopupWindow extends PopupWindow {
             }
             float finalScaleY = 1f;
             if (content.getSwipeBack() != null) {
+                content.updateAnimation = true;
                 content.getSwipeBack().invalidateTransforms();
                 if (!fromStickersAlert) {
                     finalScaleY = content.backScaleY;
