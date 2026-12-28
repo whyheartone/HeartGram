@@ -36,6 +36,7 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
+import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.EmojiTextView;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.SelectAnimatedEmojiDialog;
@@ -289,10 +290,8 @@ public final class HeartGramEditor {
         JSONObject def = self.optJSONObject("default");
         JSONObject limits = self.optJSONObject("limits");
         final int captionMax = limits == null ? 200 : Math.max(1, limits.optInt("captionMax", 200));
-        // поле пустое, пока человек сам ничего не написал: тогда в окне значка стоит текст уровня из админки;
-        // стёр подпись - снова текст уровня. Текст по умолчанию показывается только подсказкой.
-        String caption = edit != null ? edit.optString("caption") : "";
-        final String defaultCaption = def != null ? def.optString("caption") : "";
+        String caption = HeartGramMarkup.readCaption(edit);
+        final String defaultCaption = HeartGramMarkup.readCaption(def);
         final long me = api.userId;
         final long defaultDocument = HeartGramBadges.defaultDocument(me);
         String emojiRef = edit != null ? edit.optString("emoji") : "";
@@ -398,7 +397,7 @@ public final class HeartGramEditor {
         field.setTypeface(AndroidUtilities.regular());
         field.setTextColor(ink);
         field.setHintTextColor(muted);
-        field.setHint(tr("Добавьте подпись", "Add a caption"));
+        field.setHint(tr("Без подписи — текст уровня значка", "Leave blank to show the badge tier text"));
         field.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         field.setIncludeFontPadding(false);
         field.setMinLines(2);
@@ -416,12 +415,6 @@ public final class HeartGramEditor {
         tool(tools, bold, tr("Жирный", "Bold"), v -> wrap(field, "**", "**"));
         tool(tools, icon(activity, R.drawable.msg_link_1, ink), tr("Ссылка", "Link"), v -> linkDialog(activity, field));
         tool(tools, icon(activity, R.drawable.msg_mention, ink), tr("Упоминание", "Mention"), v -> insert(field, "@"));
-        TextView personal = label(activity, tr("Имя", "Name"), 14, accent, true);
-        personal.setGravity(Gravity.CENTER);
-        tool(tools, personal, tr("Вставить имя", "Insert name"), v -> insert(field, "{name}"));
-        TextView project = label(activity, tr("Проект", "Project"), 14, accent, true);
-        project.setGravity(Gravity.CENTER);
-        tool(tools, project, tr("Вставить проект", "Insert project"), v -> insert(field, "{project}"));
         TextView hint = label(activity, tr("Подпись видна всем, кто откроет значок. До 3 ссылок.",
                 "Anyone who opens your badge can see the caption. Up to 3 links."), 13, muted, false);
         hint.setPadding(dp(4), dp(8), dp(4), dp(4));
@@ -442,13 +435,16 @@ public final class HeartGramEditor {
             long document = original, previousDocument;
             String previousText;
             boolean working;
+            String confirmation;
             void bind() {
                 String raw = field.getText().toString();
                 String value = raw.trim();
                 String sample = value.isEmpty() ? defaultCaption : value;
                 if (info != null) sample = HeartGramBadges.substitute(sample, user, info);
-                rendered.setVisibility(TextUtils.isEmpty(sample) ? View.GONE : View.VISIBLE);
-                rendered.setText(HeartGramMarkup.render(activity, sample));
+                CharSequence display = TextUtils.isEmpty(sample) && info != null
+                        ? HeartGramBadgeSheet.title(info) : HeartGramMarkup.render(activity, sample);
+                rendered.setVisibility(TextUtils.isEmpty(display) ? View.GONE : View.VISIBLE);
+                rendered.setText(display);
                 counter.setText(raw.length() + " / " + captionMax);
                 counter.setTextColor(raw.length() > captionMax ? Theme.getColor(Theme.key_text_RedRegular, colors) : muted);
                 boolean changed = document != original || !value.equals(caption.trim());
@@ -519,33 +515,42 @@ public final class HeartGramEditor {
             boolean clear = text.isEmpty() && draft.document == defaultDocument;
             JSONObject payload = new JSONObject();
             try {
-                payload.put("caption", text);
+                payload.put("caption", HeartGramMarkup.encodeCaption(text));
                 payload.put("emoji", draft.document == defaultDocument ? "" : String.valueOf(draft.document));
             } catch (org.json.JSONException invalid) {
                 return;
             }
             draft.busy(true);
-            send(token, clear ? "DELETE" : "PUT", clear ? null : payload, sheet, () -> draft.busy(false));
+            AndroidUtilities.hideKeyboard(field);
+            HeartGramApi.io.execute(() -> {
+                HeartGramApi.Response result = api.call(clear ? "DELETE" : "PUT", "/api/ext/self", token, clear ? null : payload);
+                if (result.ok()) HeartGramBadges.refreshNow();
+                if (result.code == 401) api.clearToken(token);
+                ui(f -> {
+                    boolean open = sheet.isShowing() && !sheet.isDismissed();
+                    if (result.ok()) {
+                        String message = clear ? tr("Значок сброшен", "Badge reset") : tr("Значок сохранён", "Badge saved");
+                        if (open) {
+                            draft.confirmation = message;
+                            sheet.dismiss();
+                        } else {
+                            BulletinFactory.of(f).createSuccessBulletin(message).show();
+                        }
+                    } else {
+                        String error = result.code == 401
+                                ? tr("Вход устарел, откройте редактор снова", "Session expired, open the editor again")
+                                : tr("Не удалось сохранить", "Could not save") + " (" + result.code + ")";
+                        if (open) draft.busy(false);
+                        BulletinFactory factory = open ? BulletinFactory.of(sheet.getContainer(), colors) : BulletinFactory.of(f);
+                        factory.createErrorBulletin(error).show();
+                    }
+                });
+            });
         });
         sheet.setCustomView(root);
-        fragment.showDialog(sheet);
-    }
-
-    private void send(String token, String method, JSONObject body, BottomSheet sheet, Runnable retry) {
-        HeartGramApi.io.execute(() -> {
-            HeartGramApi.Response r = api.call(method, "/api/ext/self", token, body);
-            if (r.ok()) {
-                HeartGramBadges.refreshNow();
-                ui(f -> sheet.dismiss());
-                toast("DELETE".equals(method) ? tr("Сброшено к умолчанию", "Reset to default") : tr("Сохранено", "Saved"));
-            } else {
-                if (r.code == 401) {
-                    api.clearToken(token);
-                    toast(tr("Вход устарел, откройте редактор снова", "Session expired, open the editor again"));
-                } else {
-                    toast(tr("Не удалось сохранить", "Could not save") + " (" + r.code + ")");
-                }
-                ui(f -> { if (sheet.isShowing()) retry.run(); });
+        fragment.showDialog(sheet, dialog -> {
+            if (draft.confirmation != null) {
+                ui(f -> BulletinFactory.of(f).createSuccessBulletin(draft.confirmation).show());
             }
         });
     }
@@ -702,8 +707,7 @@ public final class HeartGramEditor {
                 Theme.getColor(Theme.key_listSelector)));
         button.setMinimumHeight(dp(48));
         button.setOnClickListener(click);
-        if (button instanceof ImageView) tools.addView(button, dp(48), dp(48));
-        else tools.addView(button, weight());
+        tools.addView(button, new LinearLayout.LayoutParams(0, dp(48), 1f));
     }
 
     private static TextView button(Context context, String text, int ink, int surface) {

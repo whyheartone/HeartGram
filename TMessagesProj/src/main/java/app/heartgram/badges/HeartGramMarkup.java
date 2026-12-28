@@ -9,7 +9,7 @@ import android.text.style.ClickableSpan;
 import android.text.style.StyleSpan;
 import android.view.View;
 
-import org.telegram.messenger.UserConfig;
+import org.json.JSONObject;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.LaunchActivity;
@@ -23,9 +23,23 @@ import java.util.regex.Pattern;
 public final class HeartGramMarkup {
 
     private static final Pattern TOKEN = Pattern.compile(
-            "\\*\\*(.+?)\\*\\*|\\[([^\\]]+)\\]\\(([^)\\s]+)\\)|(?<![\\w@])@([A-Za-z][A-Za-z0-9_]{3,31})");
+            "\\*\\*((?s:.+?))\\*\\*|\\[([^\\]]+)\\]\\(([^)\\s]+)\\)|(?<![\\w@])@([A-Za-z][A-Za-z0-9_]{3,31})");
 
     private HeartGramMarkup() {
+    }
+
+    // /api/ext/self flattens CR/LF. Unicode LINE SEPARATOR survives the
+    // round trip and costs one UTF-16 unit, just like Enter in the editor.
+    static String encodeCaption(String text) {
+        return text.replace("\r\n", "\n").replace('\r', '\n').trim().replace('\n', '\u2028');
+    }
+
+    static String decodeCaption(String text) {
+        return text.replace('\u2028', '\n').replace("\r\n", "\n").replace('\r', '\n');
+    }
+
+    static String readCaption(JSONObject data) {
+        return data == null || data.isNull("caption") ? "" : decodeCaption(data.optString("caption"));
     }
 
     public static CharSequence render(final Context context, String raw) {

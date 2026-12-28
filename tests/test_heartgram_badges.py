@@ -185,3 +185,43 @@ class BadgeLifecycle {
     path.write_text(java)
     subprocess.run(["javac", "-encoding", "UTF-8", str(path)], check=True)
     subprocess.run(["java", "-ea", "-cp", str(tmp_path), "BadgeLifecycle"], check=True)
+
+
+def test_badge_caption_round_trip_and_tier_default(tmp_path):
+    from test_hg4_visuals import run_fixture
+
+    source = SOURCE.with_name("HeartGramMarkup.java").read_text(encoding="utf-8")
+    pattern = source[source.index("    private static final Pattern TOKEN"):source.index("    private HeartGramMarkup()")]
+    codec = source[source.index("    static String encodeCaption"):source.index("    public static CharSequence render")]
+    run_fixture(tmp_path, r"""
+import java.util.regex.*;
+class Fixture {
+    static class JSONObject {
+        String value;
+        JSONObject(String value) { this.value = value; }
+        boolean isNull(String key) { return value == null; }
+        String optString(String key) { return String.valueOf(value); }
+    }
+    PATTERN
+    CODEC
+    public static void main(String[] args) {
+        String raw="**Первая\nвторая**\n\n[Проект](https://example.org)\n@user1";
+        String payload=encodeCaption(raw.replace("\n", "\r\n"));
+        assert payload.length()==raw.length();
+        // Existing API turns CR/LF into spaces before returning the saved caption.
+        String stored=payload.replaceAll("\\r?\\n"," ");
+        String caption=readCaption(new JSONObject(stored));
+        assert raw.equals(caption);
+        assert decodeCaption(stored).equals(caption);
+        Matcher matcher=TOKEN.matcher(caption);
+        assert matcher.find() && matcher.group(1).equals("Первая\nвторая");
+        assert matcher.find() && matcher.group(2).equals("Проект");
+        assert matcher.find() && matcher.group(4).equals("user1");
+        assert encodeCaption(" \n \n ").isEmpty();
+        assert readCaption(null).isEmpty();
+        assert readCaption(new JSONObject(null)).isEmpty();
+        assert readCaption(new JSONObject("null")).equals("null");
+        assert readCaption(new JSONObject("a\\nb")).equals("a\\nb");
+    }
+}
+""".replace("PATTERN", pattern).replace("CODEC", codec))

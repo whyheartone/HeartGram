@@ -364,7 +364,7 @@ public final class HeartGramBadges {
         } else if (object instanceof TLRPC.Chat) {
             name = ((TLRPC.Chat) object).title;
         }
-        return text.replace("{name}", name == null ? "" : name)
+        return HeartGramMarkup.decodeCaption(text).replace("{name}", name == null ? "" : name)
                 .replace("{project}", info.project == null ? "" : info.project)
                 .replace("{number}", info.number > 0 ? String.valueOf(info.number) : "")
                 .replace("{no}", info.number > 0 ? String.valueOf(info.number) : "");
