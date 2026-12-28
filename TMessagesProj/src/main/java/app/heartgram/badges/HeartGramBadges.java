@@ -354,7 +354,7 @@ public final class HeartGramBadges {
     }
 
     /** {name}, {project} и {number} в тексте из API заменяются на имя владельца значка, проект и номер. */
-    private static String substitute(String text, TLObject object, Info info) {
+    static String substitute(String text, TLObject object, Info info) {
         if (text == null) {
             return null;
         }

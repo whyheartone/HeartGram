@@ -478,15 +478,22 @@ public final class ChatTiles {
             private final Paint tilePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final RectF tileRect = new RectF();
             private final Path tilePath = new Path();
+            private int rowInset;
 
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                 final boolean enabled = tiles.getAsBoolean();
-                final int dx = enabled && !parentPadded ? AndroidUtilities.dp(noBacking ? 2 : 6) : 0;
-                final int dy = enabled && !parentPadded ? AndroidUtilities.dp(noBacking ? 4 : 6) : 0;
+                // The same submenu can reopen in a popup or in the padded header overlay.
+                // In the latter, inset only the tile and its ripple, just like the main page.
+                rowInset = enabled && !parentPadded && getParent() instanceof View swipe
+                        && swipe.getParent() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout popup
+                        ? popup.headerTileRowInset() : 0;
+                final boolean padPage = enabled && !parentPadded && rowInset == 0;
+                final int dx = padPage ? AndroidUtilities.dp(noBacking ? 2 : 6) : 0;
+                final int dy = padPage ? AndroidUtilities.dp(noBacking ? 4 : 6) : 0;
                 if (getPaddingLeft() != dx || getPaddingTop() != dy) setPadding(dx, dy, dx, dy);
                 if (enabled && page instanceof ViewGroup) {
-                    styleMenuGroup((ViewGroup) page, 0, rp, noBacking);
+                    styleMenuGroup((ViewGroup) page, rowInset, rp, noBacking);
                 }
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
             }
@@ -494,7 +501,7 @@ public final class ChatTiles {
             @Override
             protected void dispatchDraw(Canvas canvas) {
                 if (tiles.getAsBoolean() && page instanceof ViewGroup) {
-                    drawMenuGroupTiles(canvas, (ViewGroup) page, page.getLeft(), page.getTop(), 0, tilePaint, tileRect, tilePath, rp, noBacking);
+                    drawMenuGroupTiles(canvas, (ViewGroup) page, page.getLeft(), page.getTop(), rowInset, tilePaint, tileRect, tilePath, rp, noBacking);
                 }
                 super.dispatchDraw(canvas);
             }

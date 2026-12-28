@@ -15,6 +15,9 @@ import android.widget.LinearLayout;
 import java.util.Locale;
 
 import app.exteraless.appearance.AppearanceConfig;
+import app.heartgram.settings.VideoWallpaper;
+import app.heartgram.settings.WallpaperPoster;
+import app.heartgram.settings.WallpaperVideoEdit;
 
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.AndroidUtilities;
@@ -90,10 +93,14 @@ public class DrawerHeaderView extends FrameLayout {
 
     private final android.content.SharedPreferences prefs = app.heartgram.HeartGramPrefs.prefs();
     private final android.content.SharedPreferences.OnSharedPreferenceChangeListener onWallpaperChange = (p, key) -> {
-        if (key == null || key.startsWith("drawer_wallpaper")) updateWallpaper();
+        if (key == null || key.startsWith("drawer_wallpaper") || key.startsWith("wallpaper_video_")) updateWallpaper();
     };
     private final int previewAccount;
     private boolean showWallpaper = true;
+    private final WallpaperPoster poster = new WallpaperPoster();
+    private android.net.Uri wallpaperUri;
+    private WallpaperVideoEdit wallpaperEdit = WallpaperVideoEdit.DEFAULT;
+    private View draftBackground;
     private float zoom = 1, horizontal = .5f, vertical = .5f;
 
     void setStatusBarInset(int inset) {
@@ -105,6 +112,13 @@ public class DrawerHeaderView extends FrameLayout {
     private void updateWallpaper() {
         // The preview itself is removed when switched off. Keep the last image throughout the exit.
         showWallpaper = previewAccount >= 0 || prefs.getBoolean("drawer_wallpaper", true);
+        if (draftBackground == null) {
+            wallpaperUri = showWallpaper ? VideoWallpaper.saved() : null;
+            wallpaperEdit = WallpaperVideoEdit.saved(wallpaperUri);
+            poster.clear();
+        } else {
+            draftBackground.invalidate();
+        }
         zoom = Math.max(100, Math.min(300, prefs.getInt("drawer_wallpaper_zoom", 100))) / 100f;
         horizontal = Math.max(0, Math.min(100, prefs.getInt("drawer_wallpaper_x", 50))) / 100f;
         vertical = Math.max(0, Math.min(100, prefs.getInt("drawer_wallpaper_y", 50))) / 100f;
@@ -134,10 +148,17 @@ public class DrawerHeaderView extends FrameLayout {
     @Override
     protected void onDraw(android.graphics.Canvas canvas) {
         super.onDraw(canvas);
-        int width = getWidth(), height = getHeight();
-        Drawable wallpaper = Theme.getCachedWallpaperNonBlocking();
+        if (draftBackground == null) drawWallpaper(canvas, this);
+        if (showWallpaper) canvas.drawColor(0x72000000);
+    }
+
+    private void drawWallpaper(android.graphics.Canvas canvas, View target) {
+        int width = target.getWidth(), height = target.getHeight();
         canvas.drawColor(0xff30343b);
-        if (!showWallpaper || wallpaper == null || width == 0 || height == 0) return;
+        if (!showWallpaper || width == 0 || height == 0) return;
+        Drawable wallpaper = poster.resolveDrawer(target, wallpaperUri, wallpaperEdit, 0xff30343b, draftBackground != null);
+        if (wallpaper == null) wallpaper = Theme.getCachedWallpaperNonBlocking();
+        if (wallpaper == null) return;
         int w = wallpaper.getIntrinsicWidth(), h = wallpaper.getIntrinsicHeight();
         if (w <= 0 || h <= 0) {
             w = width;
@@ -157,7 +178,22 @@ public class DrawerHeaderView extends FrameLayout {
             wallpaper.setBounds(savedWallpaperBounds);
             canvas.restoreToCount(save);
         }
-        canvas.drawColor(0x72000000);
+    }
+
+    /** Put only the editor's draft wallpaper on the filter layer, below the real header controls. */
+    public View createDraftBackground() {
+        return draftBackground = new View(getContext()) {
+            @Override protected void onDraw(android.graphics.Canvas canvas) {
+                drawWallpaper(canvas, this);
+            }
+        };
+    }
+
+    public void setDraftWallpaper(android.net.Uri video, WallpaperVideoEdit edit) {
+        if (draftBackground == null) return;
+        wallpaperUri = video;
+        wallpaperEdit = edit;
+        draftBackground.invalidate();
     }
 
     public DrawerHeaderView(Context context) {
@@ -493,6 +529,7 @@ public class DrawerHeaderView extends FrameLayout {
     @Override
     protected void onDetachedFromWindow() {
         snow = null;
+        poster.clear();
         prefs.unregisterOnSharedPreferenceChangeListener(onWallpaperChange);
         super.onDetachedFromWindow();
         premiumStatusDrawable.detach();

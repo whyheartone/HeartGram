@@ -411,6 +411,12 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
     }
 
+    boolean hasHeaderTileInset() {
+        return (bar instanceof ActionBar || bar instanceof SimpleActionBar)
+                && content != null && !content.isMessageMenu() && content.usesMenuTiles()
+                && !content.hasSeparateTiles() && content.getPaddingTop() > 0;
+    }
+
     /** Takes the popup look off a layout for the glass of the overlay, it comes back once the menu has closed. */
     private void takeOffPopupLook(ActionBarPopupWindow.ActionBarPopupWindowLayout layout, int edgeInset) {
         boolean saved = false;
@@ -425,7 +431,9 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
         layout.setBackground(null);
         layout.setBackgroundDrawable(null);
-        final int padding = layout.usesMenuTiles() && !layout.hasSeparateTiles() ? dp(3) : 0;
+        // A nested popup (e.g. Notifications) is already inside the header's padded page.
+        final int padding = layout.usesMenuTiles() && !layout.hasSeparateTiles()
+                && (layout == content || !hasHeaderTileInset()) ? dp(3) : 0;
         layout.setPadding(padding, padding, padding, padding);
         layout.setEdgeRowsInset(edgeInset);
     }

@@ -141,7 +141,6 @@ import org.telegram.ui.Components.RadialProgressView;
 import org.telegram.ui.Components.RecyclerAnimationScrollHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.ShareAlert;
-import org.telegram.ui.Components.SizeNotifierFrameLayout;
 import org.telegram.ui.Components.StickersAlert;
 import org.telegram.ui.Components.URLSpanMono;
 import org.telegram.ui.Components.URLSpanNoUnderline;
@@ -155,6 +154,7 @@ import org.telegram.utils.glass.source.GlassSource;
 import org.telegram.utils.glass.source.GlassSourceBitmap;
 import org.telegram.utils.glass.source.GlassSourceRenderNode;
 import org.telegram.utils.glass.source.GlassSourceWrapped;
+import org.telegram.ui.Components.chat.ChatHistoryFrameLayout;
 import org.telegram.ui.Components.chat.WallpaperBitmapProvider;
 import org.telegram.ui.Components.chat.layouts.ChatActivityChannelButtonsLayout;
 import org.telegram.ui.Components.chat.layouts.ChatActivityFadeView;
@@ -897,7 +897,6 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             }
         } else if (id == NotificationCenter.didSetNewWallpapper) {
             if (fragmentView != null) {
-                contentView.setBackgroundImage(Theme.getCachedWallpaper(), Theme.isWallpaperMotion());
                 progressView2.invalidate();
                 if (emptyView != null) {
                     emptyView.invalidate();
@@ -1146,7 +1145,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         contentView = (ChatActivityFragmentView) fragmentView;
 
         contentView.setOccupyStatusBar(!AndroidUtilities.isTablet());
-        contentView.setBackgroundImage(Theme.getCachedWallpaper(), Theme.isWallpaperMotion());
+        contentView.updateChatWallpaper();
         actionBar.setupGlass(glassBackgroundDrawableFactory, BlurredBackgroundProviderImpl.topPanelChatActivity(resourceProvider));
         app.exteraless.appearance.ChatHeaderUiHelper.applyChatHeaderGlassStyle(actionBar);
         emptyViewContainer = new FrameLayout(context);
@@ -4222,7 +4221,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         return !tmpViewRectF.intersect(position);
     }
 
-    public class ChatActivityFragmentView extends SizeNotifierFrameLayout {
+    public class ChatActivityFragmentView extends ChatHistoryFrameLayout {
         public ChatActivityFragmentView(Context context) {
             super(context);
         }

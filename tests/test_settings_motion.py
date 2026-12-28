@@ -649,7 +649,12 @@ import java.util.*;
 class Fixture {
     record Uri(String name) {}
     record Bitmap(Uri uri, long time, int effect) {}
-    record WallpaperVideoEdit(long posterMs, int effect, int intensity) {
+    record WallpaperVideoEdit(long posterMs, int effect, int intensity, long drawerMs) {
+        WallpaperVideoEdit(long posterMs,int effect,int intensity) {this(posterMs,effect,intensity,-1);}
+        WallpaperVideoEdit drawerPoster() {
+            if (drawerMs == -2) return null;
+            return drawerMs == -1 || drawerMs == posterMs ? this : new WallpaperVideoEdit(drawerMs,effect,intensity);
+        }
         static final WallpaperVideoEdit DEFAULT = new WallpaperVideoEdit(0,0,100);
         static WallpaperVideoEdit current = DEFAULT;
         static WallpaperVideoEdit saved(Uri uri) { return Objects.equals(uri,VideoWallpaper.saved()) ? current : DEFAULT; }
@@ -758,6 +763,44 @@ class Fixture {
         WallpaperVideoEdit.current=selected.withEffect(0,100);
         selected(b);
         assert get(chat,b)==cover && decodes==6 && jobs.isEmpty() && timers.isEmpty();
+        // Following the cover does not start a second decode.
+        var header = new View();
+        assert requestDrawer(header,b,WallpaperVideoEdit.current,false).frame==cover;
+        var plain = new WallpaperVideoEdit(1079,0,100,-2);
+        assert requestDrawer(header,b,plain,true)==null && jobs.isEmpty();
+        var custom = new WallpaperVideoEdit(1079,0,100,3000);
+        requestDrawer(header,b,custom,true);
+        jobs.remove().run();
+        for (int i=0;i<80;i++) {
+            custom = new WallpaperVideoEdit(1079,4,50,4000+i);
+            assert !requestDrawer(header,b,custom,true).ready;
+            assert get(chat,b)==cover && jobs.size()==1 && timers.size()==1;
+        }
+        events.remove().run();
+        assert !requestDrawer(header,b,custom,true).ready && header.draws==0;
+        jobs.remove().run(); events.remove().run();
+        var own = requestDrawer(header,b,custom,true).raw;
+        assert own.time()==4079 && own.effect()==0 && header.draws==1;
+        assert requestDrawer(header,b,WallpaperVideoEdit.current,false).frame==cover;
+        assert raw(preview,b,custom)==cover;
+        int reads=decodes;
+        WallpaperVideoEdit.current=custom;
+        selected(b);
+        discardDraft(b);
+        while(!jobs.isEmpty()) {jobs.remove().run();events.remove().run();}
+        for(int i=0;i<120;i++) {
+            var stored=requestDrawer(header,b,custom,false);
+            assert stored.raw==own && stored.frame.effect()==4 && stored.frame.time()==4079;
+            assert get(chat,b).time()==1079 && get(chat,b).effect()==4;
+        }
+        assert jobs.isEmpty() && timers.isEmpty() && reads==decodes;
+        var cancelled=new WallpaperVideoEdit(1079,0,100,7900);
+        requestDrawer(preview,b,cancelled,true);
+        discardDraft(b);
+        assert jobs.isEmpty() && requestDrawer(header,b,custom,false).raw==own;
+        WallpaperVideoEdit.current=plain;
+        selected(b);
+        assert requestDrawer(header,b,plain,false)==null && drawer==null && drawerDraft==null;
         selected(VideoWallpaper.selected = null);
         assert get(chat, VideoWallpaper.saved()) == null && jobs.isEmpty();
     }
@@ -840,3 +883,68 @@ class Fixture {
     }
 }
 """.replace("MEASURE", measure))
+
+
+def test_tiled_header_submenus_share_the_outer_inset(tmp_path):
+    bars = JAVA / "org/telegram/ui/ActionBar"
+    overlay = (bars / "SimpleActionBarMenuOverlay.java").read_text(encoding="utf-8")
+    popup = (bars / "ActionBarPopupWindow.java").read_text(encoding="utf-8")
+    tiles = (JAVA / "app/heartgram/tiles/ChatTiles.java").read_text(encoding="utf-8")
+    header = overlay[overlay.index("boolean hasHeaderTileInset()"):overlay.index("/** Takes the popup look")]
+    padding = overlay[overlay.index("final int padding = layout.usesMenuTiles()"):overlay.index("layout.setPadding(padding,")]
+    geometry = popup[popup.index("private int tileRowInset()"):popup.index("public boolean hasSeparateTiles()")]
+    geometry = geometry.replace("app.exteraless.appearance.GlassMenuHelper.PANEL_RADIUS_DP", "24")
+    wrapper = tiles[tiles.index("rowInset = enabled &&"):tiles.index("if (getPaddingLeft() != dx")]
+    run_fixture(tmp_path, """
+class Fixture {
+    static int dp(int d) {return d;}
+    static class View {Object parent; Object getParent(){return parent;}}
+    static class ActionBar {}
+    static class SimpleActionBar {}
+    static class SimpleActionBarMenuOverlay {
+        Object bar=new ActionBar();
+        Fixture content;
+        HEADER
+        int inset(Fixture layout) {PADDING return padding;}
+    }
+    Object parent, glassBackgroundFactory;
+    int pad;
+    boolean md3Menus=true, noBacking, message;
+    Object getParent(){return parent;}
+    int getPaddingTop(){return pad;}
+    int getPaddingLeft(){return pad;}
+    boolean isMessageMenu(){return message;}
+    boolean usesMenuTiles(){return md3Menus;}
+    boolean hasSeparateTiles(){return noBacking;}
+    GEOMETRY
+    static class Page extends View {
+        void check(boolean enabled,boolean parentPadded,int rows,int x,int y) {
+            int rowInset;
+            boolean noBacking=false;
+            WRAPPER
+            assert rowInset==rows && dx==x && dy==y;
+        }
+    }
+    public static void main(String[] args) {
+        var host=new SimpleActionBarMenuOverlay();
+        var root=host.content=new Fixture();
+        root.parent=host;
+        var swipe=new View(); swipe.parent=root;
+        var page=new Page(); page.parent=swipe;
+        root.pad=host.inset(root);
+        assert root.pad==3 && root.pageCornerRadius()==19;
+        assert host.inset(new Fixture())==0; // Notifications
+        page.check(true,false,6,0,0); // HeartGram and Plugins
+        root.parent=null; root.pad=8; // same menu in a standalone popup
+        assert root.pageCornerRadius()==22;
+        page.check(true,false,0,6,6);
+        root.message=true;
+        page.check(true,true,0,0,0);
+        root.md3Menus=false;
+        assert root.pageCornerRadius()==12;
+        page.check(false,false,0,0,0);
+    }
+}
+""".replace("HEADER", header).replace("PADDING", padding).replace("GEOMETRY", geometry)
+       .replace("WRAPPER", wrapper.replace("ActionBarPopupWindow.ActionBarPopupWindowLayout", "Fixture")
+                .replace("AndroidUtilities.dp", "dp")))

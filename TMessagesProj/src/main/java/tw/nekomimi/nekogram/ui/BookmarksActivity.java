@@ -398,7 +398,7 @@ public class BookmarksActivity extends NekoDelegateFragment {
             }
         });
 
-        SizeNotifierFrameLayout frameLayout = new ScrimFrameLayout(context) {
+        ScrimFrameLayout frameLayout = new ScrimFrameLayout(context) {
             @Override
             protected boolean isActionBarVisible() {
                 return false;
@@ -417,7 +417,7 @@ public class BookmarksActivity extends NekoDelegateFragment {
 
         fragmentView = frameLayout;
         frameLayout.setOccupyStatusBar(false);
-        frameLayout.setBackgroundImage(Theme.getCachedWallpaper(), Theme.isWallpaperMotion());
+        frameLayout.updateChatWallpaper();
         ViewCompat.setOnApplyWindowInsetsListener(fragmentView, (v, insets) -> {
             windowInsetsStateHolder.setInsets(insets);
             return WindowInsetsCompat.CONSUMED;

@@ -8,6 +8,8 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -174,15 +176,17 @@ public final class HeartGramBadgeSheet {
         Context context = root.getContext();
         TextView title = text(context, label, 20, true, ink);
         if (developer) {
-            android.graphics.drawable.Drawable badge = context.getDrawable(R.drawable.verified_area).mutate();
-            android.graphics.drawable.Drawable check = context.getDrawable(R.drawable.verified_check).mutate();
+            // The span uses square bounds. The legacy verified pair can be replaced
+            // by a 15 × 16 icon pack, which flattens both the seal and the tick.
+            Drawable badge = context.getDrawable(R.drawable.verified2_bg).mutate();
+            Drawable check = context.getDrawable(R.drawable.verified2_fg).mutate();
             badge.setTint(Theme.getColor(Theme.key_featuredStickers_addButton, provider));
             check.setTint(Theme.getColor(Theme.key_featuredStickers_buttonText, provider));
-            android.graphics.drawable.LayerDrawable seal = new android.graphics.drawable.LayerDrawable(
-                    new android.graphics.drawable.Drawable[]{badge, check});
+            LayerDrawable seal = new LayerDrawable(new Drawable[]{badge, check});
             ColoredImageSpan span = new ColoredImageSpan(seal, ColoredImageSpan.ALIGN_CENTER);
             span.recolorDrawable = false;
-            span.setSize(Math.round(title.getTextSize()));
+            Paint.FontMetricsInt metrics = title.getPaint().getFontMetricsInt();
+            span.setSize(Math.max(1, Math.min(Math.round(title.getTextSize()), metrics.descent - metrics.ascent)));
             SpannableStringBuilder heading = new SpannableStringBuilder(label).append("\u00a0\ufffc");
             heading.setSpan(span, heading.length() - 1, heading.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             title.setText(heading);

@@ -319,7 +319,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                 }
 
                 private void hgStyleItems() {
-                    final int hInset = (ActionBarPopupWindowLayout.this.getPaddingLeft() < dp(4) && !noBacking) ? dp(6) : 0;
+                    final int hInset = tileRowInset();
                     app.heartgram.tiles.ChatTiles.styleMenuGroup(this, hInset, ActionBarPopupWindowLayout.this.resourcesProvider, noBacking);
                 }
 
@@ -378,7 +378,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                     if (hgMd3() && hgIsTileChild(child) && child.getVisibility() == VISIBLE && child.getAlpha() > 0) {
                         final int index = indexOfChild(child);
                         final boolean first = hgFirst(index), last = hgLast(index);
-                        final int hInset = (!noBacking && ActionBarPopupWindowLayout.this.getPaddingLeft() < dp(4)) ? dp(6) : 0;
+                        final int hInset = tileRowInset();
                         final float ty = child.getTranslationY();
                         app.heartgram.tiles.ChatTiles.drawMenuTile(canvas, child,
                                 child.getLeft() + hInset, child.getTop() + ty,
@@ -425,11 +425,23 @@ public class ActionBarPopupWindow extends PopupWindow {
         public boolean usesMenuTiles() { return md3Menus; }
         public boolean isMessageMenu() { return messageMenu; }
 
+        private int tileRowInset() {
+            return !noBacking && getPaddingLeft() < dp(4) ? dp(6) : 0;
+        }
+
+        private boolean hasHeaderTileInset() {
+            return getParent() instanceof SimpleActionBarMenuOverlay overlay && overlay.hasHeaderTileInset();
+        }
+
+        public int headerTileRowInset() {
+            return hasHeaderTileInset() ? tileRowInset() : 0;
+        }
+
         /** Clip the page to the same shape that owns its background. Individual tiles
          * already own their corners and must not be clipped again as a group. */
         public int pageCornerRadius() {
             if (glassBackgroundFactory != null) return dp(app.exteraless.appearance.GlassMenuHelper.PANEL_RADIUS_DP);
-            if (md3Menus) return noBacking ? 0 : dp(22);
+            if (md3Menus) return noBacking ? 0 : dp(22) - (hasHeaderTileInset() ? getPaddingLeft() : 0);
             return dp(12);
         }
 

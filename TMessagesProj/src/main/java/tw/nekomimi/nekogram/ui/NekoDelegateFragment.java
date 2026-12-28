@@ -69,6 +69,7 @@ import org.telegram.utils.glass.source.GlassSource;
 import org.telegram.utils.glass.source.GlassSourceBitmap;
 import org.telegram.utils.glass.source.GlassSourceRenderNode;
 import org.telegram.utils.glass.source.GlassSourceWrapped;
+import org.telegram.ui.Components.chat.ChatHistoryFrameLayout;
 import org.telegram.ui.Components.chat.ViewPositionWatcher;
 import org.telegram.ui.Components.chat.WallpaperBitmapProvider;
 import org.telegram.ui.Components.chat.layouts.ChatActivityFadeView;
@@ -112,7 +113,7 @@ public abstract class NekoDelegateFragment extends BaseFragment implements Notif
     private final int[] scrimTmpLocation2 = new int[2];
     private final Rect scrimTmpRect = new Rect();
 
-    protected class ScrimFrameLayout extends SizeNotifierFrameLayout {
+    protected class ScrimFrameLayout extends ChatHistoryFrameLayout {
 
         private final WallpaperBitmapProvider wallpaperBitmapProvider = new WallpaperBitmapProvider();
         private final GlassSourceWrapped glassBackgroundSourceWallpaper = new GlassSourceWrapped();

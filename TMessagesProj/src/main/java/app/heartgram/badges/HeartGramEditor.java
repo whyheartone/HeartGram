@@ -5,8 +5,8 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.Typeface;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.os.Build;
 import android.text.Editable;
 import android.text.InputFilter;
@@ -18,6 +18,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -25,7 +26,9 @@ import android.widget.Toast;
 import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -33,12 +36,15 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
+import org.telegram.ui.Components.EmojiTextView;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.SelectAnimatedEmojiDialog;
 
 import java.lang.ref.WeakReference;
-import java.util.Random;
 import java.util.function.Consumer;
+
+import app.heartgram.HapticScrollView;
+import app.heartgram.Haptics;
 
 /**
  * Редактор своего значка: эмодзи из пикера Telegram, подпись с форматированием, «Сохранить» и «Сбросить».
@@ -282,7 +288,7 @@ public final class HeartGramEditor {
         JSONObject edit = self.optJSONObject("edit");
         JSONObject def = self.optJSONObject("default");
         JSONObject limits = self.optJSONObject("limits");
-        final int captionMax = limits == null ? 200 : limits.optInt("captionMax", 200);
+        final int captionMax = limits == null ? 200 : Math.max(1, limits.optInt("captionMax", 200));
         // поле пустое, пока человек сам ничего не написал: тогда в окне значка стоит текст уровня из админки;
         // стёр подпись - снова текст уровня. Текст по умолчанию показывается только подсказкой.
         String caption = edit != null ? edit.optString("caption") : "";
@@ -292,116 +298,254 @@ public final class HeartGramEditor {
         String emojiRef = edit != null ? edit.optString("emoji") : "";
         long start = HeartGramBadges.numericDocument(emojiRef);
         if (start == 0) start = HeartGramBadges.documentFor(UserConfig.getInstance(api.account).getCurrentUser());
-        final long[] selected = {start != 0 ? start : defaultDocument};
+        final long original = start != 0 ? start : defaultDocument;
+        final TLRPC.User user = UserConfig.getInstance(api.account).getCurrentUser();
+        final HeartGramBadges.Info info = HeartGramBadges.infoFor(user);
+        Theme.ResourcesProvider colors = fragment.getResourceProvider();
+        final int ink = Theme.getColor(Theme.key_dialogTextBlack, colors);
+        final int muted = Theme.getColor(Theme.key_dialogTextGray2, colors);
+        final int surface = Theme.getColor(Theme.key_windowBackgroundGray, colors);
+        final int accent = Theme.getColor(Theme.key_featuredStickers_addButton, colors);
+        final int onAccent = Theme.getColor(Theme.key_featuredStickers_buttonText, colors);
+        final BottomSheet sheet = new BottomSheet(activity, true, colors);
+        sheet.setCanDismissWithSwipe(false);
 
-        final BottomSheet sheet = new BottomSheet(activity, true, fragment.getResourceProvider());
-        LinearLayout root = new LinearLayout(activity);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(8), dp(20), dp(16));
-        root.setBackgroundColor(Theme.getColor(Theme.key_dialogBackground));
+        LinearLayout root = column(activity);
+        root.setPadding(dp(16), 0, dp(16), dp(12));
+        root.setFocusableInTouchMode(true);
+        root.requestFocus();
+        LinearLayout editor = column(activity);
+        HapticScrollView scroll = new HapticScrollView(activity) {
+            private int previousBottom;
 
-        final Preview preview = new Preview(activity, api.account, selected[0]);
-        root.addView(preview, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(170)));
+            @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                super.onLayout(changed, left, top, right, bottom);
+                // Keep formatting controls with the field as the keyboard and preview resize.
+                // Do not pin the scroll position while the user is browsing the preview.
+                if (editor.hasFocus() && (changed || previousBottom != editor.getBottom())
+                        && editor.getHeight() <= getHeight()) {
+                    int hidden = editor.getBottom() - getScrollY() - getHeight();
+                    if (hidden > 0) scrollBy(0, hidden);
+                }
+                previousBottom = editor.getBottom();
+            }
+        };
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout body = column(activity);
+        scroll.addView(body);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1f));
 
-        TextView hint = label(activity, tr("Нажмите на значок, чтобы выбрать любое эмодзи", "Tap the badge to choose any emoji"), 13);
-        root.addView(hint, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout heading = row(body);
+        heading.addView(label(activity, tr("Мой значок", "My badge"), 20, ink, true), weight());
+        if (info != null && info.number > 0) {
+            TextView number = label(activity, "#" + info.number,
+                    13, accent, true);
+            number.setContentDescription(LocaleController.formatString(R.string.HGBadgeNumber, info.number));
+            number.setPadding(dp(10), dp(5), dp(10), dp(5));
+            number.setBackground(Theme.createRoundRectDrawable(dp(16), surface));
+            heading.addView(number, -2, -2);
+        }
 
+        // The entire preview opens the Telegram picker, including the space around the art.
+        LinearLayout card = column(activity);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setBackground(selector(surface, 22));
+        card.setPadding(dp(12), dp(4), dp(12), dp(10));
+        body.addView(card, -1, -2);
+        FrameLayout art = new FrameLayout(activity);
+        art.addView(HeartGramBadgeSheet.createStarsView(activity, accent, 35, 101),
+                new FrameLayout.LayoutParams(-1, -1));
+        Emoji preview = new Emoji(activity, api.account, original, accent);
+        art.addView(preview, new FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER));
+        ImageView pencil = icon(activity, R.drawable.msg_edit, onAccent);
+        pencil.setPadding(dp(5), dp(5), dp(5), dp(5));
+        pencil.setBackground(Theme.createRoundRectDrawable(dp(13), accent));
+        pencil.setTranslationX(dp(29));
+        pencil.setTranslationY(dp(26));
+        art.addView(pencil, new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
+        card.addView(art, -1, dp(94));
+
+        LinearLayout nameRow = new LinearLayout(activity);
+        nameRow.setGravity(Gravity.CENTER);
+        TextView name = label(activity, user == null ? tr("Мой профиль", "My profile") : UserObject.getUserName(user), 17, ink, true);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        nameRow.addView(name, new LinearLayout.LayoutParams(-2, -2, 1f));
+        Emoji inline = new Emoji(activity, api.account, original, accent);
+        LinearLayout.LayoutParams small = new LinearLayout.LayoutParams(dp(21), dp(21));
+        small.setMarginStart(dp(5));
+        nameRow.addView(inline, small);
+        card.addView(nameRow, -2, -2);
+        TextView rendered = label(activity, "", 14, ink, false);
+        rendered.setLinkTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteLinkText, colors));
+        rendered.setGravity(Gravity.CENTER);
+        rendered.setPadding(dp(6), dp(6), dp(6), dp(2));
+        card.addView(rendered, -1, -2);
+        TextView choose = label(activity, tr("Выбрать эмодзи", "Choose emoji"), 14, accent, true);
+        choose.setPadding(0, dp(9), 0, dp(3));
+        card.addView(choose, -2, -2);
+
+        LinearLayout captionRow = row(body);
+        captionRow.addView(label(activity, tr("Подпись", "Caption"), 15, ink, true), weight());
+        TextView counter = label(activity, "", 13, muted, false);
+        counter.setTextDirection(View.TEXT_DIRECTION_LTR);
+        captionRow.addView(counter, -2, -2);
+
+        editor.setBackground(Theme.createRoundRectDrawable(dp(18), surface));
+        body.addView(editor, -1, -2);
         final EditText field = new EditText(activity);
-        field.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
-        field.setText(caption);
-        field.setHint(TextUtils.isEmpty(defaultCaption) ? tr("Подпись под значком", "Caption under the badge") : defaultCaption);
-        field.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        field.setHintTextColor(Theme.getColor(Theme.key_dialogTextGray2));
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        field.setTypeface(AndroidUtilities.regular());
+        field.setTextColor(ink);
+        field.setHintTextColor(muted);
+        field.setHint(tr("Добавьте подпись", "Add a caption"));
         field.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        field.setIncludeFontPadding(false);
         field.setMinLines(2);
         field.setMaxLines(5);
         field.setGravity(Gravity.TOP | Gravity.START);
-        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        field.setBackground(null);
+        field.setPadding(dp(14), dp(12), dp(14), dp(6));
+        field.setText(caption);
         field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(captionMax)});
-        field.setBackground(Theme.createRoundRectDrawable(dp(12), Theme.getColor(Theme.key_windowBackgroundGray)));
-        field.setPadding(dp(14), dp(10), dp(14), dp(10));
-        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        fl.topMargin = dp(12);
-        root.addView(field, fl);
+        editor.addView(field, -1, -2);
 
-        final TextView counter = label(activity, String.valueOf(captionMax - field.getText().length()), 12);
-        counter.setGravity(Gravity.END);
-        root.addView(counter, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        field.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
-            }
+        LinearLayout tools = row(editor);
+        TextView bold = label(activity, tr("Ж", "B"), 18, ink, true);
+        bold.setGravity(Gravity.CENTER);
+        tool(tools, bold, tr("Жирный", "Bold"), v -> wrap(field, "**", "**"));
+        tool(tools, icon(activity, R.drawable.msg_link_1, ink), tr("Ссылка", "Link"), v -> linkDialog(activity, field));
+        tool(tools, icon(activity, R.drawable.msg_mention, ink), tr("Упоминание", "Mention"), v -> insert(field, "@"));
+        TextView personal = label(activity, tr("Имя", "Name"), 14, accent, true);
+        personal.setGravity(Gravity.CENTER);
+        tool(tools, personal, tr("Вставить имя", "Insert name"), v -> insert(field, "{name}"));
+        TextView project = label(activity, tr("Проект", "Project"), 14, accent, true);
+        project.setGravity(Gravity.CENTER);
+        tool(tools, project, tr("Вставить проект", "Insert project"), v -> insert(field, "{project}"));
+        TextView hint = label(activity, tr("Подпись видна всем, кто откроет значок. До 3 ссылок.",
+                "Anyone who opens your badge can see the caption. Up to 3 links."), 13, muted, false);
+        hint.setPadding(dp(4), dp(8), dp(4), dp(4));
+        body.addView(hint, -1, -2);
 
-            @Override
-            public void onTextChanged(CharSequence s, int a, int b, int c) {
-            }
+        LinearLayout actions = row(root);
+        actions.setPadding(0, dp(10), 0, 0);
+        String resetText = tr("Сбросить", "Reset");
+        TextView reset = button(activity, resetText, accent, surface);
+        TextView save = button(activity, tr("Сохранить", "Save"), onAccent, accent);
+        actions.addView(reset, weight());
+        LinearLayout.LayoutParams primary = weight();
+        primary.setMarginStart(dp(10));
+        actions.addView(save, primary);
 
-            @Override
-            public void afterTextChanged(Editable s) {
-                counter.setText(String.valueOf(captionMax - s.length()));
+        // Reset only stages the defaults. The single network write occurs on Save.
+        class Draft implements TextWatcher {
+            long document = original, previousDocument;
+            String previousText;
+            boolean working;
+            void bind() {
+                String raw = field.getText().toString();
+                String value = raw.trim();
+                String sample = value.isEmpty() ? defaultCaption : value;
+                if (info != null) sample = HeartGramBadges.substitute(sample, user, info);
+                rendered.setVisibility(TextUtils.isEmpty(sample) ? View.GONE : View.VISIBLE);
+                rendered.setText(HeartGramMarkup.render(activity, sample));
+                counter.setText(raw.length() + " / " + captionMax);
+                counter.setTextColor(raw.length() > captionMax ? Theme.getColor(Theme.key_text_RedRegular, colors) : muted);
+                boolean changed = document != original || !value.equals(caption.trim());
+                enabled(save, !working && changed && raw.length() <= captionMax);
+                enabled(reset, !working && (previousText != null || !raw.isEmpty() || document != defaultDocument));
+                reset.setText(previousText == null ? resetText : tr("Отменить", "Undo"));
             }
+            void select(long id) {
+                document = id;
+                preview.set(id);
+                inline.set(id);
+                bind();
+            }
+            void resetOrUndo() {
+                if (previousText == null) {
+                    String backup = field.getText().toString();
+                    previousDocument = document;
+                    field.setText("");
+                    previousText = backup;
+                    select(defaultDocument);
+                } else {
+                    String backup = previousText;
+                    previousText = null;
+                    // A reduced server limit must not truncate an older caption on Undo.
+                    InputFilter[] filters = field.getFilters();
+                    field.setFilters(new InputFilter[0]);
+                    try {
+                        field.setText(backup);
+                    } finally {
+                        field.setFilters(filters);
+                    }
+                    select(previousDocument);
+                }
+                field.setSelection(field.length());
+            }
+            void busy(boolean saving) {
+                working = saving;
+                field.setEnabled(!saving);
+                card.setEnabled(!saving);
+                for (int i = 0; i < tools.getChildCount(); i++) tools.getChildAt(i).setEnabled(!saving);
+                save.setText(saving ? tr("Сохраняем…", "Saving…") : tr("Сохранить", "Save"));
+                bind();
+            }
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                previousText = null;
+                bind();
+            }
+        }
+        Draft draft = new Draft();
+        field.addTextChangedListener(draft);
+        draft.bind();
+        card.setOnClickListener(v -> {
+            Haptics.tap(v, Haptics.Action.PICKER);
+            AndroidUtilities.hideKeyboard(field);
+            field.clearFocus();
+            pickEmoji(fragment, art, draft.document, doc -> {
+                if (!sheet.isShowing() || draft.working) return;
+                draft.previousText = null;
+                draft.select(doc == 0 ? defaultDocument : doc);
+            });
         });
-
-        LinearLayout tools = new LinearLayout(activity);
-        tools.addView(tool(activity, "Ж", v -> wrap(field, "**", "**")));
-        tools.addView(tool(activity, tr("Ссылка", "Link"), v -> linkDialog(activity, field)));
-        tools.addView(tool(activity, "@", v -> insert(field, "@")));
-        root.addView(tools, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        root.addView(label(activity, tr("**жирный**, [текст](https://…), @username. До ", "**bold**, [text](https://…), @username. Up to ")
-                + captionMax + tr(" символов, до 3 ссылок. Можно {name} и {project}.", " characters, up to 3 links. {name} and {project} work too."), 12),
-                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        LinearLayout buttons = new LinearLayout(activity);
-        TextView reset = button(activity, tr("Сбросить", "Reset"), false);
-        TextView save = button(activity, tr("Сохранить", "Save"), true);
-        buttons.addView(reset, new LinearLayout.LayoutParams(0, dp(48), 1f));
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, dp(48), 1f);
-        sl.leftMargin = dp(10);
-        buttons.addView(save, sl);
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        bl.topMargin = dp(14);
-        root.addView(buttons, bl);
-
-        // кнопка «Код для нового телефона» убрана из окна; привязка телефона запрашивается только при входе
-
-        preview.setOnClickListener(v -> pickEmoji(fragment, preview, selected[0], doc -> {
-            selected[0] = doc == 0 ? defaultDocument : doc;
-            preview.set(selected[0]);
-        }));
-
-        reset.setOnClickListener(v -> send(token, "DELETE", null, sheet));
+        reset.setOnClickListener(v -> draft.resetOrUndo());
         save.setOnClickListener(v -> {
+            if (draft.working || !api.isCurrent()) return;
             String text = field.getText().toString().trim();
-            if (text.isEmpty() && selected[0] == defaultDocument) {
-                send(token, "DELETE", null, sheet);
+            boolean clear = text.isEmpty() && draft.document == defaultDocument;
+            JSONObject payload = new JSONObject();
+            try {
+                payload.put("caption", text);
+                payload.put("emoji", draft.document == defaultDocument ? "" : String.valueOf(draft.document));
+            } catch (org.json.JSONException invalid) {
                 return;
             }
-            JSONObject body = new JSONObject();
-            try {
-                body.put("caption", text);
-                body.put("emoji", selected[0] == defaultDocument ? "" : String.valueOf(selected[0]));
-            } catch (Throwable ignored) {
-            }
-            send(token, "PUT", body, sheet);
+            draft.busy(true);
+            send(token, clear ? "DELETE" : "PUT", clear ? null : payload, sheet, () -> draft.busy(false));
         });
-
         sheet.setCustomView(root);
         fragment.showDialog(sheet);
     }
 
-    private void send(final String token, final String method, final JSONObject body, final BottomSheet sheet) {
+    private void send(String token, String method, JSONObject body, BottomSheet sheet, Runnable retry) {
         HeartGramApi.io.execute(() -> {
             HeartGramApi.Response r = api.call(method, "/api/ext/self", token, body);
             if (r.ok()) {
                 HeartGramBadges.refreshNow();
                 ui(f -> sheet.dismiss());
                 toast("DELETE".equals(method) ? tr("Сброшено к умолчанию", "Reset to default") : tr("Сохранено", "Saved"));
-            } else if (r.code == 401) {
-                api.clearToken(token);
-                toast(tr("Вход устарел, откройте редактор снова", "Session expired, open the editor again"));
             } else {
-                toast(tr("Не удалось сохранить", "Could not save") + " (" + r.code + ")");
+                if (r.code == 401) {
+                    api.clearToken(token);
+                    toast(tr("Вход устарел, откройте редактор снова", "Session expired, open the editor again"));
+                } else {
+                    toast(tr("Не удалось сохранить", "Could not save") + " (" + r.code + ")");
+                }
+                ui(f -> { if (sheet.isShowing()) retry.run(); });
             }
         });
     }
@@ -460,15 +604,27 @@ public final class HeartGramEditor {
         int a = Math.max(0, Math.min(e.getSelectionStart(), e.getSelectionEnd()));
         int b = Math.max(0, Math.max(e.getSelectionStart(), e.getSelectionEnd()));
         Editable text = e.getText();
-        text.insert(b, right);
-        text.insert(a, left);
+        String replacement = left + text.subSequence(a, b) + right;
+        if (!fits(e, b - a, replacement.length())) return;
+        text.replace(a, b, replacement);
         e.setSelection(a + left.length(), b + left.length());
     }
 
     private static void insert(EditText e, String s) {
         int a = Math.max(0, Math.min(e.getSelectionStart(), e.getSelectionEnd()));
         int b = Math.max(0, Math.max(e.getSelectionStart(), e.getSelectionEnd()));
-        e.getText().replace(a, b, s);
+        if (fits(e, b - a, s.length())) e.getText().replace(a, b, s);
+    }
+
+    // LengthFilter otherwise truncates markup and can leave the cursor beyond the text.
+    private static boolean fits(EditText field, int removed, int added) {
+        for (InputFilter filter : field.getFilters()) {
+            if (filter instanceof InputFilter.LengthFilter limit && field.length() - removed + added > limit.getMax()) {
+                Toast.makeText(field.getContext(), tr("Недостаточно места в подписи", "Caption is too long"), Toast.LENGTH_SHORT).show();
+                return false;
+            }
+        }
+        return true;
     }
 
     private static void linkDialog(final Activity activity, final EditText caption) {
@@ -490,145 +646,124 @@ public final class HeartGramEditor {
                     int a = Math.max(0, Math.min(caption.getSelectionStart(), caption.getSelectionEnd()));
                     int b = Math.max(0, Math.max(caption.getSelectionStart(), caption.getSelectionEnd()));
                     String selected = a == b ? tr("ссылка", "link") : caption.getText().subSequence(a, b).toString();
-                    caption.getText().replace(a, b, "[" + selected + "](" + link + ")");
+                    insert(caption, "[" + selected + "](" + link + ")");
                 })
                 .show();
     }
 
     // ── мелкие виджеты ──────────────────────────────────────────────────────────
 
-    private static TextView label(Context context, CharSequence text, int sp) {
-        TextView tv = new TextView(context);
-        tv.setText(text);
+    private static LinearLayout column(Context context) {
+        LinearLayout layout = new LinearLayout(context);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        return layout;
+    }
+
+    private static LinearLayout row(LinearLayout parent) {
+        LinearLayout row = new LinearLayout(parent.getContext());
+        row.setMinimumHeight(dp(48));
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBaselineAligned(false);
+        parent.addView(row, -1, -2);
+        return row;
+    }
+
+    private static LinearLayout.LayoutParams weight() {
+        return new LinearLayout.LayoutParams(0, -2, 1f);
+    }
+
+    private static TextView label(Context context, CharSequence text, int sp, int color, boolean bold) {
+        TextView tv = new EmojiTextView(context);
+        tv.setTypeface(bold ? AndroidUtilities.bold() : AndroidUtilities.regular());
+        tv.setIncludeFontPadding(false);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-        tv.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
-        tv.setPadding(0, dp(4), 0, 0);
+        tv.setTextColor(color);
+        tv.setText(text);
         return tv;
     }
 
-    private static TextView tool(Context context, String text, View.OnClickListener click) {
-        TextView tv = new TextView(context);
-        tv.setText(text);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        tv.setTypeface(org.telegram.messenger.AndroidUtilities.bold());
-        tv.setTextColor(Theme.getColor(Theme.key_featuredStickers_addButton));
-        tv.setPadding(dp(14), dp(8), dp(14), dp(8));
-        tv.setOnClickListener(click);
-        return tv;
+    private static ImageView icon(Context context, int resource, int color) {
+        ImageView icon = new ImageView(context);
+        icon.setImageResource(resource);
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        icon.setColorFilter(color, PorterDuff.Mode.SRC_IN);
+        icon.setPadding(dp(13), dp(13), dp(13), dp(13));
+        return icon;
     }
 
-    private static TextView button(Context context, String text, boolean primary) {
-        TextView tv = new TextView(context);
-        tv.setText(text);
+    private static android.graphics.drawable.Drawable selector(int surface, int radius) {
+        return Theme.createSimpleSelectorRoundRectDrawable(dp(radius), surface,
+                Theme.blendOver(surface, androidx.core.graphics.ColorUtils.calculateLuminance(surface) > .5 ? 0x19000000 : 0x20ffffff));
+    }
+
+    private static void tool(LinearLayout tools, View button, String description, View.OnClickListener click) {
+        button.setContentDescription(description);
+        button.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), 0,
+                Theme.getColor(Theme.key_listSelector)));
+        button.setMinimumHeight(dp(48));
+        button.setOnClickListener(click);
+        if (button instanceof ImageView) tools.addView(button, dp(48), dp(48));
+        else tools.addView(button, weight());
+    }
+
+    private static TextView button(Context context, String text, int ink, int surface) {
+        TextView tv = label(context, text, 16, ink, true);
         tv.setGravity(Gravity.CENTER);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        tv.setTypeface(org.telegram.messenger.AndroidUtilities.bold());
-        int accent = Theme.getColor(Theme.key_featuredStickers_addButton);
-        tv.setTextColor(primary ? Theme.getColor(Theme.key_featuredStickers_buttonText) : accent);
-        tv.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(10), primary ? accent : Theme.getColor(Theme.key_windowBackgroundGray),
-                Theme.blendOver(primary ? accent : Theme.getColor(Theme.key_windowBackgroundGray), 0x33FFFFFF)));
+        tv.setPadding(dp(6), dp(9), dp(6), dp(9));
+        tv.setMinimumHeight(dp(48));
+        tv.setBackground(selector(surface, 24));
         return tv;
     }
 
-    /** Предпросмотр значка на мерцающих звёздах; нажатие открывает пикер эмодзи. */
-    private static final class Preview extends FrameLayout {
-        private final Stars stars;
-        private final Emoji emoji;
-
-        Preview(Context context, int account, long documentId) {
-            super(context);
-            stars = new Stars(context);
-            emoji = new Emoji(context, account, documentId);
-            addView(stars, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-            addView(emoji, new LayoutParams(dp(104), dp(104), Gravity.CENTER));
-        }
-
-        void set(long documentId) {
-            emoji.set(documentId);
-        }
+    private static void enabled(View view, boolean enabled) {
+        view.setEnabled(enabled);
+        view.setAlpha(enabled ? 1f : .45f);
     }
 
     private static final class Emoji extends View {
         private AnimatedEmojiDrawable drawable;
-        private boolean attached;
-
+        private final PorterDuffColorFilter tint;
         private final int account;
 
-        Emoji(Context context, int account, long documentId) {
+        Emoji(Context context, int account, long documentId, int accent) {
             super(context);
             this.account = account;
+            tint = new PorterDuffColorFilter(accent, PorterDuff.Mode.SRC_IN);
             set(documentId);
         }
 
         void set(long documentId) {
-            if (drawable != null && attached) {
-                drawable.removeView(this);
-            }
-            drawable = AnimatedEmojiDrawable.make(account, AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_LARGE_140, documentId);
-            if (attached) {
-                drawable.addView(this);
+            if (drawable != null && isAttachedToWindow()) drawable.removeView(this);
+            drawable = documentId == 0 ? null : AnimatedEmojiDrawable.make(account,
+                    AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_LARGE_140, documentId);
+            if (drawable == null) {
+                android.graphics.drawable.Drawable heart = getContext().getDrawable(R.drawable.msg_reactions2).mutate();
+                heart.setColorFilter(tint);
+                setBackground(heart);
+            } else {
+                setBackground(null);
+                if (isAttachedToWindow()) drawable.addView(this);
             }
             invalidate();
         }
 
-        @Override
-        protected void onAttachedToWindow() {
+        @Override protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            attached = true;
-            drawable.addView(this);
+            if (drawable != null) drawable.addView(this);
         }
 
-        @Override
-        protected void onDetachedFromWindow() {
+        @Override protected void onDetachedFromWindow() {
+            if (drawable != null) drawable.removeView(this);
             super.onDetachedFromWindow();
-            attached = false;
-            drawable.removeView(this);
         }
 
-        @Override
-        protected void onDraw(Canvas canvas) {
+        @Override protected void onDraw(Canvas canvas) {
+            if (drawable == null) return;
             drawable.setBounds(0, 0, getWidth(), getHeight());
             boolean colorable = drawable.canOverrideColor();
-            if (colorable) {
-                drawable.setColorFilter(new android.graphics.PorterDuffColorFilter(
-                        Theme.getColor(Theme.key_featuredStickers_addButton), android.graphics.PorterDuff.Mode.SRC_IN));
-            }
+            if (colorable) drawable.setColorFilter(tint);
             drawable.draw(canvas);
-            if (colorable) {
-                drawable.setColorFilter(null);
-            }
-        }
-    }
-
-    private static final class Stars extends View {
-        private final float[] x = new float[40], y = new float[40], size = new float[40], phase = new float[40], speed = new float[40];
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-        Stars(Context context) {
-            super(context);
-            Random random = new Random(11);
-            for (int i = 0; i < x.length; i++) {
-                x[i] = random.nextFloat();
-                y[i] = random.nextFloat();
-                size[i] = 2f + random.nextFloat() * 5f;
-                phase[i] = random.nextFloat() * 6.28f;
-                speed[i] = 0.6f + random.nextFloat() * 1.4f;
-            }
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xFFFFFFFF);
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            float t = (android.os.SystemClock.uptimeMillis() % 100000L) / 1000f;
-            int w = getWidth(), h = getHeight();
-            for (int i = 0; i < x.length; i++) {
-                float a = 0.15f + 0.65f * (0.5f + 0.5f * (float) Math.sin(phase[i] + t * speed[i]));
-                paint.setAlpha((int) (a * 255));
-                float cx = x[i] * w, cy = y[i] * h, r = dp(size[i]);
-                HeartGramBadgeSheet.drawStar(canvas, cx, cy, r, paint);
-            }
-            postInvalidateOnAnimation();
+            if (colorable) drawable.setColorFilter(null);
         }
     }
 }

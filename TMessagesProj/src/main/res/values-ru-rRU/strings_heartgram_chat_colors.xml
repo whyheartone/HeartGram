@@ -79,6 +79,10 @@
     <string name="HGVideoFilters">Фильтры</string>
     <string name="HGVideoStrength">Интенсивность</string>
     <string name="HGVideoResetEdit">Сбросить монтаж и фильтр</string>
+    <string name="HGVideoDrawer">Фон бокового меню</string>
+    <string name="HGVideoDrawerFrame">Свой кадр</string>
+    <string name="HGVideoDrawerStatic">Обои темы</string>
+    <string name="HGVideoDrawerDisabled">Чтобы увидеть фон в меню, включите «Обои в боковом меню» в настройках навигации.</string>
     <string name="HGVideoTimeHint">Выберите начало, обложку или конец и передвиньте ползунок. Обложка видна в настройках и при экономии заряда.</string>
     <string name="HGVideoNoDuration">Длительность видео недоступна</string>
     <string name="HGVideoFilterLimit">Для ASCII и других графических эффектов нужен Android 13 или новее.</string>

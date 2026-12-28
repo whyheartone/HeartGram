@@ -79,6 +79,10 @@
     <string name="HGVideoFilters">Filters</string>
     <string name="HGVideoStrength">Intensity</string>
     <string name="HGVideoResetEdit">Reset clip and filter</string>
+    <string name="HGVideoDrawer">Side menu background</string>
+    <string name="HGVideoDrawerFrame">Pick frame</string>
+    <string name="HGVideoDrawerStatic">Theme wallpaper</string>
+    <string name="HGVideoDrawerDisabled">Turn on the drawer wallpaper in App navigation to see your selection.</string>
     <string name="HGVideoTimeHint">Select the start, cover or end and drag the slider. The cover appears in settings and in power saving mode.</string>
     <string name="HGVideoNoDuration">Video duration unavailable</string>
     <string name="HGVideoFilterLimit">ASCII and other graphics effects require Android 13 or later.</string>

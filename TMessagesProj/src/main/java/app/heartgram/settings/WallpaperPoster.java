@@ -31,6 +31,8 @@ public final class WallpaperPoster {
     private static final ThreadPoolExecutor LOADER = new ThreadPoolExecutor(0, 1, 10, TimeUnit.SECONDS,
             new LinkedBlockingQueue<>(), task -> new Thread(task, "HG-wallpaper-still"));
     private static Entry saved, draft;
+    // A custom drawer frame must not evict the editor cover or replace the live chat poster.
+    private static Entry drawer, drawerDraft;
 
     static void runOnWorker(Runnable task) {
         LOADER.execute(task);
@@ -184,6 +186,56 @@ public final class WallpaperPoster {
         return entry.watch(target);
     }
 
+    private static Entry requestDrawer(View target, Uri uri, WallpaperVideoEdit edit, boolean preview) {
+        if (uri == null) return null;
+        if (edit.drawerMs() >= 0 && edit.drawerMs() != edit.posterMs()) {
+            if (drawer != null && drawer.uri.equals(uri) && drawer.edit.posterMs() == edit.drawerMs()) return drawer.watch(target);
+            if (preview && drawerDraft != null && drawerDraft.uri.equals(uri)
+                    && drawerDraft.edit.posterMs() == edit.drawerMs()) return drawerDraft.watch(target);
+        }
+        WallpaperVideoEdit frame = edit.drawerPoster();
+        if (preview && drawerDraft != null && (frame == null || frame == edit || !drawerDraft.matches(uri, frame))) {
+            drawerDraft.cancel();
+            drawerDraft = null;
+        }
+        if (frame == null) return null;
+        if (frame == edit) return request(target, uri, edit);
+        if (preview) {
+            if (drawerDraft == null) {
+                // Filters on the preview layer can change without extracting another frame.
+                drawerDraft = new Entry(uri, frame.withEffect(0, 100), null);
+                drawerDraft.load();
+            }
+            return drawerDraft.watch(target);
+        }
+        if (drawer != null) drawer.cancel();
+        drawer = new Entry(uri, frame, null);
+        drawer.load();
+        return drawer.watch(target);
+    }
+
+    private static void selectDrawer(Uri uri, WallpaperVideoEdit edit) {
+        WallpaperVideoEdit frame = uri == null ? null : edit.drawerPoster();
+        Entry next = null;
+        if (frame != null && frame != edit) {
+            Entry match = drawerDraft != null && drawerDraft.matches(uri, frame) ? drawerDraft
+                    : drawer != null && drawer.matches(uri, frame) ? drawer : null;
+            // Do not decode a separate frame on startup or while the drawer wallpaper is disabled.
+            if (match != null && (!match.ready || match.raw != null)) {
+                if (match.edit.effect() == frame.effect() && match.edit.intensity() == frame.intensity()) {
+                    next = match;
+                } else {
+                    next = new Entry(uri, frame, match);
+                    next.load();
+                }
+            }
+        }
+        if (drawer != null && drawer != next) drawer.cancel();
+        if (drawerDraft != null && drawerDraft != next) drawerDraft.cancel();
+        drawer = next;
+        drawerDraft = null;
+    }
+
     static void selected(Uri uri) {
         WallpaperVideoEdit edit = WallpaperVideoEdit.saved(uri);
         Entry match = saved != null && saved.matches(uri, edit) ? saved
@@ -196,9 +248,14 @@ public final class WallpaperPoster {
         saved = next;
         draft = null;
         if (next != null && !reuse) next.load();
+        selectDrawer(uri, edit);
     }
 
     static void discardDraft(Uri uri) {
+        if (drawerDraft != null && drawerDraft.uri.equals(uri)) {
+            drawerDraft.cancel();
+            drawerDraft = null;
+        }
         if (draft != null && draft.uri.equals(uri)) {
             draft.cancel();
             draft = null;
@@ -206,6 +263,8 @@ public final class WallpaperPoster {
     }
 
     static void retry(Uri uri) {
+        if (drawer != null && drawer.ready && drawer.frame == null && drawer.uri.equals(uri)) drawer = null;
+        if (drawerDraft != null && drawerDraft.ready && drawerDraft.frame == null && drawerDraft.uri.equals(uri)) drawerDraft = null;
         if (saved != null && saved.ready && saved.frame == null && saved.uri.equals(uri)) saved = null;
         if (draft != null && draft.ready && draft.frame == null && draft.uri.equals(uri)) draft = null;
     }
@@ -273,6 +332,14 @@ public final class WallpaperPoster {
 
     public Drawable resolve(View target, Uri uri, int pendingColor) {
         return resolve(target, request(target, uri), pendingColor, false);
+    }
+
+    public Drawable resolveDrawer(View target, Uri uri, WallpaperVideoEdit edit, int pendingColor, boolean preview) {
+        Entry entry = requestDrawer(target, uri, edit, preview);
+        if (entry != null && entry.ready && entry.frame == null && edit.drawerMs() >= 0) {
+            entry = request(target, uri, edit);
+        }
+        return resolve(target, entry, pendingColor, preview);
     }
 
     Drawable resolveRaw(View target, Uri uri, int pendingColor, WallpaperVideoEdit edit) {
