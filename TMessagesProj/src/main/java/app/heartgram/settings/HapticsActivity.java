@@ -225,7 +225,7 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
     private static String actionValue(Action action) {
         int value = displayChoice(action);
         int level = Haptics.strength(action);
-        if (value == Haptics.OFF || level == 0 || !Haptics.canScale() || Haptics.power() == 0) return style(value);
+        if (value == Haptics.OFF || level == 0 || android.os.Build.VERSION.SDK_INT < 26 || Haptics.power() == 0) return style(value);
         return style(value) + " · " + (level == Haptics.FAINT ? tr("Мин.", "Min") : strengthTitle(level, true));
     }
 
@@ -284,16 +284,11 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
             return;
         }
         if (position == power || position == density) {
-            boolean adjustPower = position == power;
-            if (adjustPower && !Haptics.canScale()) {
+            if (position == power && android.os.Build.VERSION.SDK_INT < 26) {
                 showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
-                        .setTitle(rowTitle(POWER))
-                        .setMessage(tr("Телефон использует системную вибрацию. Менять характер отклика можно в общем профиле и для каждого действия.",
-                                "This device uses system vibration. Choose a feedback style in the default profile or for each action."))
+                        .setTitle(rowTitle(POWER)).setMessage(deviceInfo())
                         .setPositiveButton(getString(R.string.OK), null).create());
-                return;
-            }
-            if (adjustPower) {
+            } else if (position == power) {
                 choosePower(view);
             } else {
                 GlassMenuHelper.showChoices(this, view, getBaseSimpleGlass().menuFactory,
@@ -322,7 +317,7 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
         Action action = actions.get(position);
         if (action == null) return;
         int current = displayChoice(action);
-        if (Haptics.patternCount() != 0) {
+        if (Haptics.power() != 0 && android.os.Build.VERSION.SDK_INT >= 26) {
             showDialog(new HapticPatternSheet(getParentActivity(), getResourceProvider(), action, label(action),
                     current, (index, strength) -> {
                 Haptics.setAction(action, index, strength);
@@ -350,11 +345,15 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
     }
 
     private String deviceInfo() {
-        if (!Haptics.canScale()) {
-            return tr("Телефон использует системную вибрацию.", "This device uses system feedback.");
+        if (Haptics.power() == 0 || android.os.Build.VERSION.SDK_INT < 26) {
+            return tr("Силой отклика управляет Android.", "Android controls feedback strength.");
+        }
+        if (!Haptics.canAdjustAmplitude()) {
+            return tr("Телефон не сообщает о регулировке амплитуды. Уровни меняют длительность импульсов.",
+                    "The phone reports no amplitude control. Strength changes pulse duration.");
         }
         int count = Haptics.patternCount();
-        if (count == 0) return tr("Силой отклика управляет Android.", "Android controls feedback strength.");
+        if (count == 0) return tr("Сила меняет амплитуду импульсов.", "Strength adjusts pulse amplitude.");
         return tr("Импульсы телефона для отдельных действий · " + count, "Device patterns for individual actions · " + count);
     }
 
@@ -370,8 +369,8 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
         }
         if (section == null) {
             return deviceInfo() + "\n" + tr(
-                    "Нажмите на профиль для пробы. Частота шагов влияет на перемотку и ползунки.",
-                    "Tap a profile to try it. Tick frequency affects seeking and sliders.");
+                    "Нажмите на профиль, чтобы сравнить ритм. Мощность задаётся в «Силе отклика», частота шагов — для перемотки и ползунков.",
+                    "Tap a profile to compare rhythms. Adjust intensity under Strength. Tick frequency affects seeking and sliders.");
         }
         if (!Haptics.groupEnabled(section)) {
             return tr("Отклик для этого раздела выключен. Настройки действий сохранены.",
@@ -430,7 +429,7 @@ public final class HapticsActivity extends BaseNekoSettingsActivity {
                     Group group = sections.get(position);
                     ((GroupRow) view).bind(group, sections.containsKey(position + 1));
                 } else if (position == power) {
-                    ((TextSettingsCell) view).setTextAndValue(rowTitle(POWER), strengthTitle(Haptics.canScale() ? Haptics.power() : 0, false),
+                    ((TextSettingsCell) view).setTextAndValue(rowTitle(POWER), strengthTitle(android.os.Build.VERSION.SDK_INT >= 26 ? Haptics.power() : 0, false),
                             partial, true, true);
                 } else if (position == density) {
                     ((TextSettingsCell) view).setTextAndValue(rowTitle(DENSITY), frequencies()[Haptics.density() - 1],

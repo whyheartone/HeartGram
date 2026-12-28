@@ -264,7 +264,56 @@ class Fixture {
 """)
 
 
-def test_chat_header_matches_beta_20_8_with_and_without_top_panels(tmp_path):
+def test_camera_group_motion(tmp_path):
+    source = (JAVA / "app/exteraless/settings/OpenExteraChatsActivity.java").read_text()
+    configure = source[source.index("    private void configureCameraExpansion"):
+                       source.index("    private void updateMediaRows")]
+    run_fixture(tmp_path, """
+class Fixture {
+    static class SharedConfig {
+        static boolean enabled;
+        static boolean animationsEnabled(){return enabled;}
+    }
+    static class CubicBezierInterpolator {static int EASE_OUT=1,EASE_OUT_QUINT=2;}
+    static class DefaultItemAnimator {
+        long moveDelay,moveDuration,removeDuration,addDelay,stagger,addDuration;
+        void setInterpolator(int i){}
+        void setMoveInterpolator(int i){}
+        void setMoveDelay(long v){moveDelay=v;}
+        void setMoveDuration(long v){moveDuration=v;}
+        void setRemoveDuration(long v){removeDuration=v;}
+        void setAddDelay(long v){addDelay=v;}
+        void setDelayIncrement(long v){stagger=v;}
+        void setAddDuration(long v){addDuration=v;}
+    }
+    DefaultItemAnimator animator=new DefaultItemAnimator();
+    Fixture listView=this;
+    Object getItemAnimator(){return animator;}
+""" + configure + """
+    public static void main(String[] args) {
+        Fixture f=new Fixture();
+        var a=f.animator;
+        for(boolean enabled:new boolean[]{true,false,true}){
+            SharedConfig.enabled=enabled;
+            for(boolean opening:new boolean[]{true,false,true,false}){
+                f.configureCameraExpansion(opening);
+                if(!enabled){
+                    assert a.moveDelay+a.moveDuration+a.removeDuration+a.addDelay+a.stagger+a.addDuration==0;
+                } else if(opening){
+                    assert a.moveDelay==0 && a.addDelay>0 && a.stagger>0;
+                    long last=a.addDelay+5*a.stagger+a.addDuration;
+                    assert Math.abs(last-a.moveDuration)<50;
+                } else {
+                    assert a.stagger==0 && a.moveDelay>0 && a.moveDelay<=a.removeDuration;
+                }
+            }
+        }
+    }
+}
+""")
+
+
+def test_chat_header_wallpaper_and_md3_with_and_without_top_panels(tmp_path):
     source = (JAVA / "app/exteraless/appearance/ChatHeaderUiHelper.java").read_text()
     fade = source[source.index("    public static int getChatTopFadeHeight()"):
                   source.index("    public static float getTopPanelActionBarGapOffset")]
@@ -287,8 +336,11 @@ class Fixture {
         int alpha, zone, height, color;
         void setFadeTopAlpha(int a){alpha=a;}
         void setFadeZoneTop(int z){zone=z;}
+        boolean translucent;
+        void setFadeHeightTop(int h, boolean transparent){height=h;translucent=transparent;}
+        void clearTopFadeColor(){color=0;}
         void setTopFadeColor(int c){color=c;}
-        void setFadeHeightTop(int h){height=h;}
+        void setFadeHeightTop(int h){height=h;translucent=true;}
     }
 """ + fade + """
     public static void main(String[] args) {
@@ -306,7 +358,11 @@ class Fixture {
                 md3=true;
                 setupChatTopFade(f,bar,99,visible);
                 assert f.zone==bar.height+AndroidUtilities.dp(42)+Math.round(.5f*(visible-bar.height));
-                assert f.color==99 && f.height==AndroidUtilities.dp(78);
+                assert f.color==99 && f.height==AndroidUtilities.dp(78) && f.translucent;
+                md3=false;
+                setupChatTopFade(f,bar,99,visible);
+                assert f.color==0 && !f.translucent && f.height==AndroidUtilities.dp(48);
+                assert f.zone==visible;
                 bar.visibility=8;
                 setupChatTopFade(f,bar,99,visible);
                 assert f.alpha==0;

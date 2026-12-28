@@ -94,7 +94,12 @@ final class HapticStrengthSelector extends LinearLayout {
             setTextSize(13);
             setTextColor(foreground);
             if (bars == 0) setText(tr("Авто", "Auto"));
-            setBackground(Theme.createSelectorDrawable(ColorUtils.setAlphaComponent(foreground, 22), 2));
+            android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+            mask.setColor(android.graphics.Color.WHITE);
+            mask.setCornerRadius(dp(14));
+            setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(ColorUtils.setAlphaComponent(foreground, 22)), null,
+                    new android.graphics.drawable.InsetDrawable(mask, dp(2), dp(3), dp(2), dp(3))));
             setFocusable(true);
         }
 

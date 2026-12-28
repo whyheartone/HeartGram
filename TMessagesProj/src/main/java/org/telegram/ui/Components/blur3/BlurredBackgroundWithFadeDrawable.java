@@ -133,6 +133,15 @@ public class BlurredBackgroundWithFadeDrawable extends Drawable implements Theme
         return true;
     }
 
+    public boolean clearOverrideFadeColor() {
+        if (!overrideFadeEnabled) return false;
+        overrideFadeEnabled = false;
+        gradientShader = null;
+        composeShader = null;
+        invalidateSelf();
+        return true;
+    }
+
     private static LinearGradient createOverrideFadeGradient(int color, int height, float scale) {
         final boolean dark = Theme.isCurrentThemeDark();
         final float[] alphas = {

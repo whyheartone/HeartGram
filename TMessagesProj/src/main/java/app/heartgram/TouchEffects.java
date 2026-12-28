@@ -12,8 +12,8 @@ import androidx.annotation.RequiresApi;
 
 import org.telegram.messenger.AndroidUtilities;
 
-/** API 31+ only. Cache immutable touch effects, never views or an Activity. */
-@RequiresApi(31)
+/** Cache immutable touch effects, never views or an Activity. */
+@RequiresApi(26)
 final class TouchEffects {
     private static final int TICK = VibrationEffect.Composition.PRIMITIVE_TICK;
     private static final int CLICK = VibrationEffect.Composition.PRIMITIVE_CLICK;
@@ -31,10 +31,23 @@ final class TouchEffects {
     private static final VibrationEffect[] CACHE = new VibrationEffect[PROFILES + PRIMITIVES.length * Haptics.FAINT];
     private static final boolean[] NONE = new boolean[PRIMITIVES.length];
     private static volatile boolean[] supported;
+    private static Boolean amplitudeControl;
+
+    static boolean hasAmplitudeControl() {
+        if (amplitudeControl != null) return amplitudeControl;
+        try {
+            Vibrator motor = AndroidUtilities.getVibrator();
+            if (motor != null) amplitudeControl = motor.hasAmplitudeControl();
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+        return Boolean.TRUE.equals(amplitudeControl);
+    }
 
     private TouchEffects() {}
 
     private static boolean[] capabilities() {
+        if (Build.VERSION.SDK_INT < 31) return NONE;
         boolean[] result = supported;
         if (result != null) return result;
         try {
@@ -59,29 +72,60 @@ final class TouchEffects {
     /** Return false for the standard Android fallback. A system opt-out must remain silent. */
     @SuppressWarnings("deprecation")
     static boolean play(View view, Haptics.Kind kind, int profile, int power) {
-        if (!view.isAttachedToWindow() || !view.isShown() || !available()) return false;
+        if (!view.isAttachedToWindow() || !view.isShown()) return false;
         try {
             // On older systems audio attributes alone do not guarantee this check.
             if (Build.VERSION.SDK_INT < 33 && Settings.System.getInt(view.getContext().getContentResolver(),
                     Settings.System.HAPTIC_FEEDBACK_ENABLED, 0) == 0) return false;
             boolean direct = profile >= Haptics.LIGHT_TICK;
-            if (power < 1 || power > Haptics.FAINT || (direct ? !supports(profile) : profile < Haptics.SOFT || profile > Haptics.DISTINCT)) {
+            boolean primitives = Build.VERSION.SDK_INT >= 31 && available();
+            if (power < 1 || power > Haptics.FAINT || (direct ? !primitives || !supports(profile) : profile < Haptics.SOFT || profile > Haptics.DISTINCT)) {
                 return false;
             }
             final int key = (direct ? PROFILES + Haptics.FAINT * (profile - Haptics.LIGHT_TICK)
                     : Haptics.FAINT * (3 * kind.ordinal() + profile - 1)) + power - 1;
             VibrationEffect effect = CACHE[key];
-            if (effect == null) CACHE[key] = effect = compose(kind, profile, power);
+            if (effect == null) {
+                if (Build.VERSION.SDK_INT >= 31 && primitives) {
+                    effect = compose(kind, profile, power);
+                } else {
+                    effect = pulse(kind, profile, power, hasAmplitudeControl());
+                }
+                CACHE[key] = effect;
+            }
             Vibrator motor = AndroidUtilities.getVibrator();
             if (Build.VERSION.SDK_INT >= 33) Api33.play(motor, effect);
             else motor.vibrate(effect, TOUCH_AUDIO);
             return true;
         } catch (RuntimeException unavailable) {
-            supported = NONE;
             return false;
         }
     }
 
+    // Some OEMs expose a motor but none of the Android composition primitives.
+    // Keep frequent ticks short and never queue a second hit while dragging.
+    private static VibrationEffect pulse(Haptics.Kind kind, int profile, int power, boolean amplitude) {
+        boolean tick = kind == Haptics.Kind.TICK;
+        boolean pair = profile == Haptics.EXPRESSIVE && power != Haptics.FAINT && switch (kind) {
+            case CONFIRM, HOLD, REJECT, TOGGLE, RELEASE -> true;
+            default -> false;
+        };
+        int level = power == Haptics.FAINT ? 0 : power;
+        int duration = (profile == Haptics.SOFT ? 3 : profile == Haptics.DISTINCT ? 6 : 4)
+                + level * (profile == Haptics.DISTINCT ? 4 : 2);
+        if (tick) duration = Math.max(2, duration / 2);
+        int peak = level == 0 ? 32 : level == 1 ? 76 : level == 2 ? 152 : 240;
+        if (profile == Haptics.SOFT || tick) peak /= 2;
+        if (!amplitude) peak = VibrationEffect.DEFAULT_AMPLITUDE;
+        if (!pair) return VibrationEffect.createOneShot(duration, peak);
+        int light = amplitude ? peak / 2 : peak;
+        boolean falling = kind == Haptics.Kind.RELEASE;
+        return VibrationEffect.createWaveform(
+                new long[]{falling ? duration : 4, kind == Haptics.Kind.REJECT ? 44 : 27, falling ? 4 : duration},
+                new int[]{falling ? peak : light, 0, falling ? light : peak}, -1);
+    }
+
+    @RequiresApi(31)
     private static VibrationEffect compose(Haptics.Kind kind, int profile, int power) {
         final float strength = power == Haptics.FAINT ? .10f : power == 1 ? .39f : power == 3 ? 1f : .70f;
         VibrationEffect.Composition builder = VibrationEffect.startComposition();

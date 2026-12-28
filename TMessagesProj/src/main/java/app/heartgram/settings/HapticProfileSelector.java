@@ -160,7 +160,12 @@ final class HapticProfileSelector extends LinearLayout {
             setGravity(Gravity.CENTER);
             setPadding(0, dp(29), 0, 0);
             setOnClickListener(v -> choose(this));
-            setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, provider), 2));
+            android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+            mask.setColor(android.graphics.Color.WHITE);
+            mask.setCornerRadius(dp(21) - dp(3));
+            setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(Theme.getColor(Theme.key_listSelector, provider)), null,
+                    new android.graphics.drawable.InsetDrawable(mask, dp(3), dp(3), dp(3), dp(3))));
         }
 
         @Override protected void onDraw(Canvas canvas) {

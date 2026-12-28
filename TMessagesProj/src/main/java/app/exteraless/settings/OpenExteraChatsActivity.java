@@ -23,6 +23,7 @@ import android.widget.LinearLayout;
 import android.util.TypedValue;
 
 import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -33,6 +34,8 @@ import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.SharedConfig;
+import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -634,6 +637,21 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             deleteMenuBanUsersRow = deleteMenuReportSpamRow = deleteMenuDeleteAllRow = deleteMenuCommonGroupsRow = -1;
         }
         menusDividerRow = addRow();
+    }
+
+    private void configureCameraExpansion(boolean opening) {
+        if (listView == null || !(listView.getItemAnimator() instanceof DefaultItemAnimator animator)) return;
+        // A CameraX group can insert six rows. Move the neighbours first, then
+        // reveal each row as the space opens. RecyclerView owns cancellation.
+        boolean animate = SharedConfig.animationsEnabled();
+        animator.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+        animator.setMoveInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        animator.setMoveDelay(animate && !opening ? 72 : 0);
+        animator.setMoveDuration(animate ? 260 : 0);
+        animator.setRemoveDuration(animate ? 90 : 0);
+        animator.setAddDelay(animate ? 44 : 0);
+        animator.setDelayIncrement(animate && opening ? 17 : 0);
+        animator.setAddDuration(animate ? 156 : 0);
     }
 
     private void updateMediaRows() {
@@ -1743,6 +1761,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             return;
         } else if (position == extendedSettingsGroupRow) {
             extendedSettingsExpanded = !extendedSettingsExpanded;
+            configureCameraExpansion(extendedSettingsExpanded);
             updateGroupRows(position);
             return;
         } else if (position == pauseGroupRow) {

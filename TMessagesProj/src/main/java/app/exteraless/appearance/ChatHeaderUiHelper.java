@@ -93,10 +93,13 @@ public final class ChatHeaderUiHelper {
         if (isMaterial3ChatHeaderStyle()) {
             fadeView.setFadeZoneTop(getScaledChatTopFadeZone(actionBar, zone));
             fadeView.setTopFadeColor(fadeColor);
+            fadeView.setFadeHeightTop(getChatTopFadeHeight());
         } else {
+            // Keep the 48dp transition, but fully restore the wallpaper above it.
+            fadeView.clearTopFadeColor();
+            fadeView.setFadeHeightTop(getChatTopFadeHeight(), false);
             fadeView.setFadeZoneTop(zone);
         }
-        fadeView.setFadeHeightTop(getChatTopFadeHeight());
     }
 
     public static float getTopPanelActionBarGapOffset(ChatActivityTopPanelLayout topPanel) {

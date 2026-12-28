@@ -102,13 +102,16 @@ public final class Haptics {
         HeartGramPrefs.prefs().edit().putBoolean(group.key, enabled).apply();
     }
 
-    // Zero lets Android generate every effect, even on hardware that supports compositions.
-    public static boolean canScale() {
+    public static boolean canAdjustAmplitude() {
+        return canCompose() || Build.VERSION.SDK_INT >= 26 && TouchEffects.hasAmplitudeControl();
+    }
+
+    private static boolean canCompose() {
         return Build.VERSION.SDK_INT >= 31 && TouchEffects.available();
     }
 
     public static boolean supportsPattern(Action action, int pattern) {
-        if (pattern < LIGHT_TICK || pattern > SPIN || !canScale() || power() == 0) return false;
+        if (pattern < LIGHT_TICK || pattern > SPIN || !canCompose() || power() == 0) return false;
         // A long impulse would be repeatedly cut off while scrolling, dragging or typing.
         if (action != null && pattern > CLICK && (action.kind == Kind.TICK || action == Action.KEY
                 || action == Action.LIST || action == Action.EMOJI)) return false;
@@ -261,7 +264,7 @@ public final class Haptics {
         // Nested click and gesture callbacks for a single physical press can land in the same frame.
         if (!sample && now >= lastPulse && now - lastPulse < 28) return false;
         if (!on && kind == Kind.TOGGLE) kind = Kind.RELEASE;
-        boolean performed = power != 0 && Build.VERSION.SDK_INT >= 31
+        boolean performed = power != 0 && Build.VERSION.SDK_INT >= 26
                 && TouchEffects.play(view, kind, profile, power);
         if (!performed) {
             int fallback = power == FAINT ? SOFT : profile > OFF ? profile() : profile;

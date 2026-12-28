@@ -509,16 +509,9 @@ public class DrawerAccountPickerView extends FrameLayout {
         protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             if (!selected) return;
-            float half = AndroidUtilities.dpf2(.5f);
             float radius = AndroidUtilities.dp(12);
-            avatarRect.set(half, half, getWidth() - half, getHeight() - half);
-            selectionPaint.setStyle(Paint.Style.FILL);
-            selectionPaint.setColor(Theme.multAlpha(checkPaint.getColor(), .09f));
-            canvas.drawRoundRect(avatarRect, radius, radius, selectionPaint);
-            selectionPaint.setStyle(Paint.Style.STROKE);
-            selectionPaint.setStrokeWidth(half * 2);
-            selectionPaint.setColor(Theme.multAlpha(checkPaint.getColor(), .40f));
-            canvas.drawRoundRect(avatarRect, radius, radius, selectionPaint);
+            selectionPaint.setColor(Theme.multAlpha(Theme.getColor(COLOR_KEY_TEXT), .07f));
+            canvas.drawRoundRect(0, 0, getWidth(), getHeight(), radius, radius, selectionPaint);
         }
 
         private boolean selected;

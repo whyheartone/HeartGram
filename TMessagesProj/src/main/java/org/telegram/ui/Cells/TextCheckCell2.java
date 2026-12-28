@@ -105,7 +105,16 @@ public class TextCheckCell2 extends FrameLayout {
             collapseViewContainer.requestLayout();
         }
         updateArrow(collapsed, animated);
-        checkBoxClickArea.setOnClickListener(v -> onCheckClick.run());
+        checkBoxClickArea.setOnClickListener(v -> {
+            boolean before = isChecked();
+            onCheckClick.run();
+            // The new state is bound on the next RecyclerView layout.
+            app.heartgram.Haptics.toggle(v, !before);
+        });
+    }
+
+    public boolean hasCollapseArrow() {
+        return collapseViewContainer != null && collapseViewContainer.getVisibility() == VISIBLE;
     }
 
     private void updateArrow(boolean collapsed, boolean animated) {

@@ -148,7 +148,10 @@ public class ActionRow extends FrameLayout {
         imageView.setImageDrawable(Objects.requireNonNull(ContextCompat.getDrawable(context, item.icon)).mutate());
         imageView.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_actionBarDefaultSubmenuItemIcon, resourcesProvider), PorterDuff.Mode.MULTIPLY));
         imageView.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_dialogButtonSelector, resourcesProvider), Theme.RIPPLE_MASK_CIRCLE_20DP));
-        imageView.setOnClickListener(item.action);
+        imageView.setOnClickListener(item.action == null ? null : v -> {
+            app.heartgram.Haptics.tap(v, app.heartgram.Haptics.Action.MENU_ITEM);
+            item.action.onClick(v);
+        });
         if (item.longAction != null) {
             imageView.setOnLongClickListener(item.longAction);
         }

@@ -2,6 +2,70 @@
 from test_hg4_visuals import JAVA, run_fixture
 
 
+def test_telegram_settings_tap_dispatch(tmp_path):
+    source = (JAVA / "org/telegram/ui/Components/RecyclerListView.java").read_text()
+    dispatch = source[source.index("    private static int checkState(View view)"):
+                      source.index("    public boolean longClickItem(")]
+    dispatch = dispatch.replace("org.telegram.ui.Cells.", "").replace("org.telegram.ui.SettingsActivity.", "")
+    run_fixture(tmp_path, """
+class Fixture {
+    static class View {
+        static int VISIBLE=0;
+        boolean checked;
+        int visibility;
+        boolean isChecked(){return checked;}
+        int getVisibility(){return visibility;}
+        int getX(){return 0;}
+        int getY(){return 0;}
+    }
+    static class TextCell extends View {View getCheckBox(){return this;}}
+    static class TextCheckCell2 extends View {boolean hasCollapseArrow(){return true;}}
+    static class TextCheckCell extends View {}
+    static class CheckBoxCell extends View {}
+    static class NotificationsCheckCell extends View {}
+    static class SettingCell extends View {}
+    static class AccountCell extends View {}
+    static class SettingsSearchCell extends View {}
+    static class TextSettingsCell extends View {}
+    static class TextDetailCell extends View {}
+    static class TextDetailSettingsCell extends View {}
+    static class TextRightIconCell extends View {}
+    static class CollapseTextCell extends View {}
+    static class RadioButtonCell extends View {}
+    static class DialogRadioCell extends View {}
+    static class TextRadioCell extends View {}
+    static class Haptics {
+        enum Action {MENU_ITEM, LIST}
+        static int menus,rows,switches;
+        static void toggle(View v,boolean on){assert on;switches++;}
+        static void tap(View v,Action a){if(a==Action.LIST) rows++; else menus++;}
+    }
+    Fixture onItemClickListener, onItemClickListenerExtended;
+    void onItemClick(View v,int p,float... xy){if(p==1)v.checked=true;}
+""" + dispatch + """
+    public static void main(String[] args){
+        Fixture f=new Fixture();
+        f.dispatchTouchItemClick(new SettingCell(),0,0,0);
+        f.onItemClickListener=f;
+        f.clickItem(new SettingCell(),0);
+        f.dispatchTouchItemClick(new View(),0,0,0);
+        assert Haptics.rows==0 && Haptics.switches==0 && Haptics.menus==0;
+        f.dispatchTouchItemClick(new SettingCell(),0,0,0);
+        f.dispatchTouchItemClick(new TextCheckCell2(),0,0,0);
+        TextCell row=new TextCell();
+        row.visibility=8;
+        f.dispatchTouchItemClick(row,0,0,0);
+        f.onItemClickListener=null;
+        f.onItemClickListenerExtended=f;
+        f.dispatchTouchItemClick(new DialogRadioCell(),0,0,0);
+        f.dispatchTouchItemClick(new NotificationsCheckCell(),1,0,0);
+        f.dispatchTouchItemClick(new TextCell(),1,0,0);
+        assert Haptics.rows==3 && Haptics.switches==2 && Haptics.menus==1;
+    }
+}
+""")
+
+
 def test_profiles_and_touch_only_feedback(tmp_path):
     haptics = (JAVA / "app/heartgram/Haptics.java").read_text(encoding="utf-8")
     body = haptics[haptics.index("public final class Haptics"):].replace("public final class", "static final class", 1)
@@ -57,6 +121,7 @@ class Fixture {
     static class AndroidUtilities { static void vibrateCursor(View view){throw new AssertionError();} }
     static class TouchEffects {
         static boolean hardware;
+        static boolean hasAmplitudeControl(){return false;}
         static boolean available(){return hardware;}
         static boolean supports(int pattern){return hardware;}
         static boolean play(View view, Haptics.Kind kind, int profile, int power){return false;}
@@ -248,7 +313,7 @@ def test_compositions_support_power_and_system_policy(tmp_path):
     root = JAVA / "app/heartgram"
     effects = (root / "TouchEffects.java").read_text(encoding="utf-8")
     effects = effects[effects.index("final class TouchEffects"):].replace("final class TouchEffects", "static final class TouchEffects", 1)
-    effects = effects.replace("@RequiresApi(33)", "")
+    effects = effects.replace("@RequiresApi(33)", "").replace("@RequiresApi(31)", "")
     haptics = (root / "Haptics.java").read_text(encoding="utf-8")
     kind = "\n".join(line for line in haptics.splitlines() if "enum Kind" in line or "static final int LIGHT_TICK" in line or "static final int FAINT" in line)
     run_fixture(tmp_path, '''
@@ -292,6 +357,19 @@ class Fixture {
         }
     }
     static class VibrationEffect {
+        static final int DEFAULT_AMPLITUDE=-1;
+        long[] times;
+        int[] amps;
+        static VibrationEffect createOneShot(long time,int amp) {
+            return createWaveform(new long[]{time},new int[]{amp},-1);
+        }
+        static VibrationEffect createWaveform(long[] times,int[] amps,int repeat) {
+            assert times.length==amps.length && repeat==-1;
+            var e=new VibrationEffect();
+            e.times=times;
+            e.amps=amps;
+            return e;
+        }
         static Composition startComposition(){return new Composition();}
         final List<Float> scales=new ArrayList<>();
         final List<Integer> atoms=new ArrayList<>();
@@ -319,7 +397,8 @@ class Fixture {
     }
     static class Vibrator {
         final Set<Integer> allowed=new HashSet<>();
-        boolean denied;
+        boolean denied, amplitude;
+        boolean hasAmplitudeControl(){return amplitude;}
         int checks, calls;
         VibrationEffect last;
         boolean hasVibrator(){return true;}
@@ -343,7 +422,33 @@ class Fixture {
         var v=new View();
         var tap=Haptics.Kind.TOUCH;
         Build.VERSION.SDK_INT=31;
-        assert !TouchEffects.play(v,tap,1,1) && m.calls==0;
+        for(int sdk:new int[]{26,30,31,37}) for(boolean amp:new boolean[]{false,true}){
+            Build.VERSION.SDK_INT=sdk;
+            TouchEffects.amplitudeControl=null;
+            m.amplitude=amp;
+            Arrays.fill(TouchEffects.CACHE,null);
+            for(int style=1;style<=3;style++){
+                int previous=0;
+                long lastDuration=0;
+                for(int power:new int[]{4,1,2,3}){
+                    assert TouchEffects.play(v,Haptics.Kind.CONFIRM,style,power);
+                    var e=m.last;
+                    int last=e.times.length-1;
+                    assert last==(style==2 && power!=4?2:0);
+                    if(last==2) assert e.amps[1]==0 && e.times[1]>=20;
+                    assert e.times[last]>lastDuration && e.times[last]<=20;
+                    assert amp ? e.amps[last]>previous && e.amps[last]<=255 : e.amps[last]==-1;
+                    previous=e.amps[last];
+                    lastDuration=e.times[last];
+                    assert TouchEffects.play(v,Haptics.Kind.TICK,style,power);
+                    assert m.last.times.length==1 && m.last.times[0]<=9;
+                }
+            }
+        }
+        assert m.checks==1;
+        Build.VERSION.SDK_INT=31;
+        m.calls=0;
+        Arrays.fill(TouchEffects.CACHE,null);
         m.allowed.addAll(List.of(4,5));
         TouchEffects.supported=null;
         v.shown=false;
@@ -381,9 +486,11 @@ class Fixture {
             boolean usable=(mask&7)!=0;
             assert TouchEffects.available()==usable;
             for(var k:Haptics.Kind.values()) for(int style=1;style<=3;style++) {
-                assert TouchEffects.play(v,k,style,2)==usable;
+                assert TouchEffects.play(v,k,style,2);
+                assert usable == (m.last.times == null);
                 if (usable) assert m.allowed.containsAll(m.last.atoms);
-                assert TouchEffects.play(v,k,style,Haptics.FAINT)==usable;
+                assert TouchEffects.play(v,k,style,Haptics.FAINT);
+                assert usable == (m.last.times == null);
                 if (usable) assert m.allowed.containsAll(m.last.atoms) && m.last.atoms.size()==1;
             }
             int[] primitives={4,6,5,7,8,9,10};
@@ -401,7 +508,7 @@ class Fixture {
         assert !TouchEffects.play(v,tap,12,3);
         assert !TouchEffects.play(v,tap,1,0);
         m.denied=true;
-        assert !TouchEffects.play(v,tap,1,1) && !TouchEffects.available();
+        assert !TouchEffects.play(v,tap,1,1) && TouchEffects.available();
     }
 }
 '''.replace("EFFECTS_SOURCE",effects).replace("KIND_ENUM",kind))

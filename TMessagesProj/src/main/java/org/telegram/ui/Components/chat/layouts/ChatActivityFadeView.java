@@ -157,6 +157,10 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
         }
     }
 
+    public void clearTopFadeColor() {
+        if (fadeDrawableTop.clearOverrideFadeColor()) invalidate();
+    }
+
     public void setTopFadeColor(int color) {
         if (fadeDrawableTop.setOverrideFadeColor(color)) invalidate();
     }

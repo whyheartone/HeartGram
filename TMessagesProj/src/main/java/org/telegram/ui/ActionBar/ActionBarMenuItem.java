@@ -392,6 +392,7 @@ public class ActionBarMenuItem extends FrameLayout {
                     }
                     processedPopupClick = true;
                     if (item.enabled && item.action != null) {
+                        Haptics.tap(this, Haptics.Action.MENU_ITEM);
                         AndroidUtilities.runOnUIThread(() -> item.action.onClick(selected));
                     }
                     dismissSubMenuOnClick();
@@ -399,6 +400,9 @@ public class ActionBarMenuItem extends FrameLayout {
                     // a row with an action of its own, e.g. opening a nested page of the menu, which stays open
                     selected.performClick();
                 } else {
+                    if (selected.isEnabled() && (parentMenu != null || delegate != null)) {
+                        Haptics.tap(this, Haptics.Action.MENU_ITEM);
+                    }
                     if (parentMenu != null) {
                         parentMenu.onItemClick((Integer) tag);
                     } else if (delegate != null) {
@@ -623,10 +627,9 @@ public class ActionBarMenuItem extends FrameLayout {
         popupLayout.addView(view);
         view.setTag(id);
         view.setOnClickListener(view1 -> {
+            if (isSubMenuShowing() && processedPopupClick) return;
+            if (!(view1 instanceof ActionBarMenuSubItem)) Haptics.tap(view1, Haptics.Action.MENU_ITEM);
             if (isSubMenuShowing()) {
-                if (processedPopupClick) {
-                    return;
-                }
                 processedPopupClick = true;
                 dismissSubMenuOnClick();
             }
@@ -668,10 +671,9 @@ public class ActionBarMenuItem extends FrameLayout {
         textView.setLayoutParams(layoutParams);
 
         textView.setOnClickListener(view -> {
+            if (isSubMenuShowing() && processedPopupClick) return;
+            Haptics.tap(view, Haptics.Action.MENU_ITEM);
             if (isSubMenuShowing()) {
-                if (processedPopupClick) {
-                    return;
-                }
                 processedPopupClick = true;
                 if (!allowCloseAnimation && popupWindow != null) {
                     popupWindow.setAnimationStyle(R.style.PopupAnimation);
@@ -789,6 +791,7 @@ public class ActionBarMenuItem extends FrameLayout {
         layoutParams.height = AndroidUtilities.dp(48);
         cell.setLayoutParams(layoutParams);
         cell.setOnClickListener(view -> {
+            if (!(view instanceof ActionBarMenuSubItem)) Haptics.tap(view, Haptics.Action.MENU_ITEM);
             if (parentMenu != null) {
                 parentMenu.onItemClick((Integer) view.getTag());
             } else if (delegate != null) {
@@ -2046,6 +2049,12 @@ public class ActionBarMenuItem extends FrameLayout {
                 searchContainer.addView(clearButton, LayoutHelper.createFrame(48, LayoutHelper.MATCH_PARENT, Gravity.CENTER_VERTICAL | Gravity.RIGHT));
             }
         }
+    }
+
+    @Override
+    public boolean performClick() {
+        if (isEnabled() && hasOnClickListeners()) Haptics.tap(this, Haptics.Action.MENU_ITEM);
+        return super.performClick();
     }
 
     public OnClickListener getOnClickListener() {

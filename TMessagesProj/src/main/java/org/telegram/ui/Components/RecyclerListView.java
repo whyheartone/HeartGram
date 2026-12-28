@@ -2065,6 +2065,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         if (view instanceof org.telegram.ui.Cells.TextCheckCell cell) return cell.isChecked() ? 1 : 0;
         if (view instanceof org.telegram.ui.Cells.TextCheckCell2 cell) return cell.isChecked() ? 1 : 0;
         if (view instanceof org.telegram.ui.Cells.CheckBoxCell cell) return cell.isChecked() ? 1 : 0;
+        if (view instanceof org.telegram.ui.Cells.NotificationsCheckCell cell) return cell.isChecked() ? 1 : 0;
+        if (view instanceof org.telegram.ui.Cells.TextCell cell && cell.getCheckBox() != null
+                && cell.getCheckBox().getVisibility() == View.VISIBLE) return cell.isChecked() ? 1 : 0;
         return -1;
     }
 
@@ -2081,9 +2084,23 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         if (before >= 0) {
             int after = checkState(view);
             if (before != after) Haptics.toggle(view, after != 0);
-        } else if (settingsSections && (view instanceof org.telegram.ui.Cells.TextSettingsCell
-                || view instanceof org.telegram.ui.Cells.TextCell)) {
+            else if (view instanceof org.telegram.ui.Cells.TextCheckCell2 cell && cell.hasCollapseArrow()) {
+                Haptics.tap(view, Haptics.Action.LIST);
+            }
+        } else if (view instanceof org.telegram.ui.SettingsActivity.SettingCell
+                || view instanceof org.telegram.ui.SettingsActivity.AccountCell
+                || view instanceof org.telegram.ui.Cells.SettingsSearchCell
+                || view instanceof org.telegram.ui.Cells.TextSettingsCell
+                || view instanceof org.telegram.ui.Cells.TextCell
+                || view instanceof org.telegram.ui.Cells.TextDetailCell
+                || view instanceof org.telegram.ui.Cells.TextDetailSettingsCell
+                || view instanceof org.telegram.ui.Cells.TextRightIconCell
+                || view instanceof org.telegram.ui.Cells.CollapseTextCell) {
             Haptics.tap(view, Haptics.Action.LIST);
+        } else if (view instanceof org.telegram.ui.Cells.RadioButtonCell
+                || view instanceof org.telegram.ui.Cells.DialogRadioCell
+                || view instanceof org.telegram.ui.Cells.TextRadioCell) {
+            Haptics.tap(view, Haptics.Action.MENU_ITEM);
         }
     }
 
