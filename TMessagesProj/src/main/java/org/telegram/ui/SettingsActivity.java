@@ -341,8 +341,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     } else {
                         finishFragment();
                     }
+                } else if (id == 3) {
+                    app.heartgram.accounts.BotReconnect.start(currentAccount);
                 } else if (id == 2) {
-                    presentSettingFragment(new LogoutActivity());
+                    if (!LogoutActivity.showBotLogoutDialog(SettingsActivity.this)) {
+                        presentSettingFragment(new LogoutActivity());
+                    }
                 }
             }
         });
@@ -375,6 +379,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         otherItem = menu.addItem(1, R.drawable.ic_ab_other);
         otherItem.setContentDescription(getString(R.string.AccDescrMoreOptions));
+        if (getUserConfig().isBotAccount()) {
+            otherItem.addSubItem(3, R.drawable.msg_retry, getString(R.string.HGBotReconnect));
+        }
         otherItem.addSubItem(2, R.drawable.msg_leave, getString(R.string.LogOut));
 
         search = new ProfileActivity.SearchAdapter(this, context) {

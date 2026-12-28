@@ -300,6 +300,7 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
     private static final int INFO_BIRTHDAY = 9;
     private static final int BUTTON_ADD_ACCOUNT = 10;
     private static final int BUTTON_LOGOUT = 11;
+    private static final int BUTTON_BOT_RECONNECT = 12;
 
     private final ArrayList<Integer> accountNumbers = new ArrayList<>();
     private void updateAccounts() {
@@ -449,6 +450,9 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
                 items.add(UItem.asShadow(null));
             }
         }
+        if (getUserConfig().isBotAccount()) {
+            items.add(InfoCell.Factory.of(BUTTON_BOT_RECONNECT, R.drawable.msg_retry, getString(R.string.HGBotReconnect), null, 0));
+        }
         logoutRow = items.size();
         items.add(InfoCell.Factory.of(BUTTON_LOGOUT, R.drawable.msg_leave, getString(R.string.LogOut), null, 0).red());
         items.add(UItem.asShadow(-4, null));
@@ -553,8 +557,12 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
             presentFragment(new ActionIntroActivity(ActionIntroActivity.ACTION_TYPE_CHANGE_PHONE_NUMBER));
         } else if (item.id == INFO_USERNAME) {
             presentFragment(new ChangeUsernameActivity());
+        } else if (item.id == BUTTON_BOT_RECONNECT) {
+            app.heartgram.accounts.BotReconnect.start(currentAccount);
         } else if (item.id == BUTTON_LOGOUT) {
-            presentFragment(new LogoutActivity());
+            if (!LogoutActivity.showBotLogoutDialog(this)) {
+                presentFragment(new LogoutActivity());
+            }
         }
     }
 

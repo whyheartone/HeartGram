@@ -1723,7 +1723,7 @@ public class MessagesStorage extends BaseController {
 
     private void saveDiffParamsInternal(int seq, int pts, int date, int qts) {
         try {
-            if (lastSavedSeq == seq && lastSavedPts == pts && lastSavedDate == date && lastQtsValue == qts) {
+            if (lastSavedSeq == seq && lastSavedPts == pts && lastSavedDate == date && lastSavedQts == qts) {
                 return;
             }
             SQLitePreparedStatement state = database.executeFast("UPDATE params SET seq = ?, pts = ?, date = ?, qts = ? WHERE id = 1");

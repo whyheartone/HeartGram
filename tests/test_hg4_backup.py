@@ -32,6 +32,12 @@ def test_portable_preference_wire_formats(tmp_path):
     neko_sections = span(neko, "    private static final java.util.Set<String> IMPORTABLE_SECTIONS", "    private static void spToJSON")
     neko_gate = span(neko, "            if (!IMPORTABLE_SECTIONS.contains(spName)", "            SharedPreferences preferences")
     neko_import = span(neko, "        int portableRestored =", "        reloadAllConfigs();")
+    api_helpers = span(neko, "    private static boolean validCustomApi(", "    public static void importSettings(")
+    api_export = span(neko, "        if (!isCloud && includeApiKeys)", "        var portable = ")
+    assert 'backupSettingsJson(isCloud, indentSpaces, false)' in neko
+    assert 'ExportSettingsIncludeApiKeys), "", false, false)' in neko
+    assert 'checkBoxCell.setChecked(true' not in neko
+    assert 'importCustomApi(element.getValue().getAsJsonObject(), editor);' in neko
     etg_codec = span(etg, "    private static void exportHeartGram(", "    // ---- Чтение файла")
     etg_count = span(etg, "        count += PortablePreferences.decode(", "        return count;")
     assert '"rounddual_available"' not in etg
@@ -72,12 +78,28 @@ def test_portable_preference_wire_formats(tmp_path):
                 JSONObject(){}
                 JSONObject(Map<String,Object> map){map.forEach((key,value) -> json.add(key,new Gson().toJsonTree(value)));}
                 void put(String key,JSONObject value){json.add(key,value.json);}
+                void put(String key,String value){json.addProperty(key,value);}
+                void put(String key,Number value){json.addProperty(key,value);}
+            }
+            static class JSONException extends RuntimeException {}
+            static class NekoXConfig {static final int API_TYPE_CUSTOM=3;}
+            static class Context {static final int MODE_PRIVATE=0;}
+            static class ApplicationLoader {
+                static ApplicationLoader applicationContext=new ApplicationLoader();
+                static Prefs api=new Prefs();
+                Prefs getSharedPreferences(String name,int mode){yes(name.equals("nekox_config"),name);return api;}
             }
             static class FileLog {static void e(Throwable error){throw new AssertionError(error);}}
             static class AndroidUtilities {static void runOnUIThread(Runnable r){r.run();}}
             static class MonetHelper {static void refreshPalette(){}}
             static class Neko {
                 NEKO_SECTIONS
+                API_HELPERS
+                static JsonObject exportApi(boolean isCloud,boolean includeApiKeys){
+                    JSONObject configJson=new JSONObject();
+                    API_EXPORT
+                    return configJson.json;
+                }
                 static JsonObject export(){
                     JSONObject configJson=new JSONObject();
                     NEKO_EXPORT
@@ -122,6 +144,30 @@ def test_portable_preference_wire_formats(tmp_path):
                 "dialog_451_profile","story_recent_ids","unknown","webview_permissions","analytics","debug_menu"
             };
             public static void main(String[] args) {
+                Prefs api=ApplicationLoader.api, local=new Prefs();
+                api.putInt("custom_api",3).putInt("custom_app_id",123).putString("custom_app_hash","a".repeat(32));
+                api.putString("obsolete","private");
+                yes(Neko.exportApi(false,false).size()==0 && Neko.exportApi(true,true).size()==0,"API export without opt-in");
+                var saved=Neko.exportApi(false,true).getAsJsonObject("nekox_config");
+                yes(saved.size()==3 && !saved.has("obsolete"),"unexpected API keys");
+                Neko.importCustomApi(saved,local);
+                var expectedApi=Map.of("custom_api",3,"custom_app_id",123,"custom_app_hash","a".repeat(32));
+                yes(local.entries.equals(expectedApi),"valid legacy API selection did not round-trip");
+                for(String key: expectedApi.keySet()){
+                    var partial=saved.deepCopy();
+                    partial.remove(key);
+                    Prefs existing=new Prefs(); existing.putInt("custom_api",0);
+                    Neko.importCustomApi(partial,existing);
+                    yes(existing.entries.equals(Map.of("custom_api",0)),"partial API import overwrote local settings");
+                }
+                var invalid=saved.deepCopy();
+                invalid.addProperty("custom_app_id",4294967297L);
+                invalid.addProperty("custom_app_id_float",1.25);
+                Prefs untouched=new Prefs();
+                Neko.importCustomApi(invalid,untouched);
+                yes(untouched.entries.isEmpty(),"malformed API id accepted");
+                api.entries.remove("custom_app_hash");
+                yes(Neko.exportApi(false,true).size()==0,"selector exported without credentials");
                 Prefs from=new Prefs(); HeartGramPrefs.current=from;
                 for(int i=0;i<modern.length;i++) from.putBoolean(modern[i], (i%2)==1);
                 for(String key:privateKeys) from.putBoolean(key,true);
@@ -188,6 +234,7 @@ def test_portable_preference_wire_formats(tmp_path):
             }
         }
         """.replace("NEKO_SECTIONS",neko_sections).replace("NEKO_EXPORT",neko_export)
+           .replace("API_HELPERS",api_helpers).replace("API_EXPORT",api_export)
            .replace("NEKO_IMPORT",neko_import).replace("NEKO_GATE",neko_gate)
            .replace("ETG_CODEC",etg_codec).replace("ETG_COUNT",etg_count),
     }

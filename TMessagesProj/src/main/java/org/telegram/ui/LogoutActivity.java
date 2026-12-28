@@ -33,6 +33,8 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.UserObject;
+import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -197,7 +199,38 @@ public class LogoutActivity extends BaseFragment {
         return alertDialog;
     }
 
+    /** Bot sessions have no phone, SIM binding, secret chats or local user wallet. */
+    public static boolean showBotLogoutDialog(BaseFragment fragment) {
+        final int account = fragment.getCurrentAccount();
+        final TLRPC.User user = fragment.getUserConfig().getCurrentUser();
+        if (user == null || fragment.isFinished || account != UserConfig.selectedAccount || fragment.getParentActivity() == null) {
+            return true;
+        }
+        if (!user.bot) return false;
+        final long botId = user.id;
+        final String username = UserObject.getPublicUsername(user);
+        final String name = username == null ? Long.toString(botId) : "@" + username;
+        AlertDialog confirm = new AlertDialog.Builder(fragment.getParentActivity(), fragment.getResourceProvider())
+            .setTitle(getString(R.string.LogOut))
+            .setMessage(formatString(R.string.HGBotLogoutConfirm, name))
+            .setPositiveButton(getString(R.string.LogOut), (dialog, which) -> {
+                if (fragment.isFinished || fragment.getCurrentAccount() != account) return;
+                AlertDialog alert = (AlertDialog) dialog;
+                alert.setCancelable(false);
+                alert.getButton(DialogInterface.BUTTON_NEGATIVE).setEnabled(false);
+                alert.getButton(DialogInterface.BUTTON_POSITIVE).setEnabled(false);
+                var progress = alert.makeButtonLoading(DialogInterface.BUTTON_POSITIVE);
+                progress.init();
+                MessagesController.getInstance(account).performBotLogout(botId, progress::end);
+            })
+            .setNegativeButton(getString(R.string.Cancel), null)
+            .create();
+        if (fragment.showDialog(confirm) != null) confirm.makeRed(DialogInterface.BUTTON_POSITIVE);
+        return true;
+    }
+
     public void showLogOutDialog() {
+        if (showBotLogoutDialog(this)) return;
         final AlertDialog progressDialog = new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER);
         progressDialog.showDelayed(500);
         GramWallet.ensureLocalWalletBalances(currentAccount, () -> {

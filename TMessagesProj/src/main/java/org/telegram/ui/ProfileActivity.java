@@ -668,6 +668,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private final static int edit_info = 30;
     private final static int logout = 31;
+    private final static int reconnect_bot = 37;
     private final static int search_button = 32;
     private final static int set_as_main = 33;
     private final static int edit_avatar = 34;
@@ -3411,8 +3412,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     }
                 } else if (id == set_username) {
                     presentFragment(new ChangeUsernameActivity());
+                } else if (id == reconnect_bot) {
+                    app.heartgram.accounts.BotReconnect.start(currentAccount);
                 } else if (id == logout) {
-                    presentFragment(new LogoutActivity());
+                    if (!LogoutActivity.showBotLogoutDialog(ProfileActivity.this)) {
+                        presentFragment(new LogoutActivity());
+                    }
                 } else if (id == set_as_main) {
                     int position = avatarsViewPager.getRealPosition();
                     TLRPC.Photo photo = avatarsViewPager.getPhoto(position);
@@ -3777,7 +3782,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         if (imageUpdater != null) {
                             otherItem.showSubItem(edit_avatar);
                             otherItem.showSubItem(delete_avatar);
-                            otherItem.hideSubItem(logout);
+                            if (!isOwnBotProfile()) otherItem.hideSubItem(logout);
                         }
                     }
                     currentExpanAnimatorFracture = 1.0f;
@@ -9775,7 +9780,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                                 otherItem.showSubItem(edit_avatar);
                                 otherItem.showSubItem(delete_avatar);
                                 otherItem.hideSubItem(set_as_main);
-                                otherItem.hideSubItem(logout);
+                                if (!isOwnBotProfile()) otherItem.hideSubItem(logout);
                             }
                         }
                         if (searchItem != null) {
@@ -13593,6 +13598,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         return color;
     }
 
+    private boolean isOwnBotProfile() {
+        return userId != 0 && userId == getUserConfig().getClientUserId() && getUserConfig().isBotAccount();
+    }
+
     private void createActionBarMenu(boolean animated) {
         if (actionBar == null || otherItem == null) {
             return;
@@ -13899,7 +13908,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             otherItem.addSubItem(report, R.drawable.msg_report, LocaleController.getString(R.string.ReportBot)).setColorKeys(Theme.key_text_RedRegular, Theme.key_text_RedRegular);
         }
 
-        if (selfUser && !myProfile) {
+        final boolean ownBot = isOwnBotProfile();
+        if (ownBot) {
+            otherItem.addSubItem(reconnect_bot, R.drawable.msg_retry, LocaleController.getString(R.string.HGBotReconnect));
+        }
+        if (ownBot || (selfUser && !myProfile)) {
             otherItem.addSubItem(logout, R.drawable.msg_leave, LocaleController.getString(R.string.LogOut));
         }
         if (!isPulledDown) {

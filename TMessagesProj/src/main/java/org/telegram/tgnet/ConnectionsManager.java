@@ -515,6 +515,16 @@ public class ConnectionsManager extends BaseController {
                         try {
                             resp = normalizedObject.deserializeResponse(buff, magic, true);
                         } catch (Exception e2) {
+                            if ((normalizedObject instanceof TLRPC.TL_updates_getDifference || normalizedObject instanceof TLRPC.TL_updates_getState)
+                                    && getUserConfig().isBotAccount() && onComplete != null) {
+                                // A missing callback leaves this bot permanently marked as updating.
+                                TLRPC.TL_error failure = new TLRPC.TL_error();
+                                failure.code = -1000;
+                                failure.text = "LOCAL_UPDATE_PARSE_FAILED";
+                                Utilities.stageQueue.postRunnable(() -> onComplete.run(null, failure));
+                                FileLog.e(e2);
+                                return;
+                            }
                             if (botLogin || BuildVars.DEBUG_PRIVATE_VERSION) {
                                 throw e2;
                             }

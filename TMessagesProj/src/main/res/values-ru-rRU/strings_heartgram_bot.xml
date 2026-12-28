@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="HGBotLogoutConfirm">Выйти из аккаунта %1$s на этом устройстве? Для повторного входа понадобится токен бота. Остальные аккаунты останутся в приложении.</string>
     <string name="HGBotLogin">Войти как бот</string>
     <string name="HGBotTokenHint">Токен бота от @BotFather</string>
     <string name="HGBotConnect">Войти</string>
+    <string name="HGBotReconnect">Переподключить бота</string>
+    <string name="HGBotReconnecting">Переподключаю бота…</string>
+    <string name="HGBotSyncing">Telegram ответил. Проверяю обновления бота.</string>
+    <string name="HGBotSessionExpired">Сессия бота недействительна. Войдите заново с токеном.</string>
+    <string name="HGBotReconnectFailed">Не удалось проверить соединение с Telegram. Повторите попытку позже.</string>
     <string name="HGBotLoginInfo">Вводите токен только своего бота. Telegram передаст новые события без прежних чатов и истории. Синхронизация контактов отключена. HeartGram сохранит сессию и удалит токен из поля ввода. Сначала отключите непроверенные плагины с доступом к коду приложения.</string>
     <string name="HGBotTokenInvalid">Проверьте номер бота и ключ после двоеточия.</string>
     <string name="HGBotAlreadyActive">Этот аккаунт уже добавлен.</string>

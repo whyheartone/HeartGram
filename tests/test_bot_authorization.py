@@ -254,7 +254,7 @@ def test_bot_stop_qts_sequence(tmp_path):
         "ArrayList<TLRPC.Update> arr =", 1)[0]
     batch = code.split("else if (getUpdateType(update) == 1) {", 1)[1].split(
         "} else if (getUpdateType(update) == 2)", 1)[0]
-    kinds = sorted(set(re.findall(r"TL_update\.(\w+)", classify)))
+    kinds = sorted(set(re.findall(r"TL_update\.(\w+)", classify + qts)))
     types = "".join(f"static class {name} extends TLRPC.Update {{int qts;}}" for name in kinds)
     run_java(tmp_path, [], {}, """
         import java.util.ArrayList;
@@ -309,6 +309,18 @@ def test_bot_stop_qts_sequence(tmp_path):
                 shortForm.update=stop(15);
                 probe.processUpdatesInternal(shortForm,false);
                 check(probe.last==13 && probe.updatesQueueQts.size()==1 && !probe.needReceivedQueue);
+                QueueProbe mixed=new QueueProbe();
+                var vote=new TL_update.TL_updateMessagePollVote(); vote.qts=11;
+                var joined=new TL_update.TL_updateChannelParticipant(); joined.qts=12;
+                var media=new TL_update.TL_updateBotPurchasedPaidMedia(); media.qts=13;
+                var sub=new TL_update.TL_updateBotSubscriptionExpire(); sub.qts=14;
+                var managed=new TL_update.TL_updateManagedBot(); managed.qts=15;
+                shortForm.update=vote;
+                mixed.processUpdatesInternal(shortForm,false);
+                var events=new TLRPC.TL_updates();
+                java.util.Collections.addAll(events.updates,joined,media,sub,managed,stop(16));
+                mixed.processUpdatesInternal(events,false);
+                check(mixed.last==16 && mixed.delivered.size()==6 && mixed.updatesQueueQts.isEmpty() && !mixed.needReceivedQueue);
                 var encrypted=new TL_update.TL_updateNewEncryptedMessage();
                 encrypted.qts=14;
                 var user=new TLRPC.TL_updates(); user.updates.add(encrypted);

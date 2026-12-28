@@ -383,6 +383,8 @@ public class MessagesController extends BaseController implements NotificationCe
     public boolean gettingDifference;
     private boolean getDifferenceFirstSync = true;
     private long differenceStartedElapsed;
+    private int botSyncGeneration;
+    private int botSyncRequestId;
     public boolean updatingState;
     public boolean firstGettingTask;
     public boolean registeringForPush;
@@ -4479,6 +4481,10 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void cleanup() {
+        // Login also calls cleanup when an account slot is reused.
+        app.heartgram.accounts.BotReconnect.cancel(currentAccount);
+        BotLogout logout = pendingBotLogout;
+        if (logout != null) logout.dismiss();
         getContactsController().cleanup();
         DownloadController.onAccountCleanup(currentAccount);
         MediaController.getInstance().cleanup();
@@ -4654,6 +4660,8 @@ public class MessagesController extends BaseController implements NotificationCe
             createdDialogIds.clear();
             createdScheduledDialogIds.clear();
             gettingDifference = false;
+            botSyncGeneration++;
+            botSyncRequestId = 0;
             resetDialogsPinned = null;
             resetDialogsAll = null;
         });
@@ -8995,7 +9003,8 @@ public class MessagesController extends BaseController implements NotificationCe
         checkReadTasks();
         SimBindController.getInstance(currentAccount).onTimerTick();
 
-        if (getUserConfig().isClientActivated() && !getUserConfig().getCurrentUser().bot) {
+        TLRPC.User accountUser = getUserConfig().getCurrentUser();
+        if (accountUser != null && !accountUser.bot) {
             if (!ignoreSetOnline && getConnectionsManager().getPauseTime() == 0 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePausedStageQueue) {
                 if (ApplicationLoader.mainInterfacePausedStageQueueTime != 0 && Math.abs(ApplicationLoader.mainInterfacePausedStageQueueTime - System.currentTimeMillis()) > 1000) {
                     if (statusSettingState != 1 && (lastStatusUpdateTime == 0 || Math.abs(System.currentTimeMillis() - lastStatusUpdateTime) >= 55000 || offlineSent)) {
@@ -9039,21 +9048,28 @@ public class MessagesController extends BaseController implements NotificationCe
                     statusRequest = 0;
                 });
             }
+        }
 
-            if (updatesQueueChannels.size() != 0) {
-                for (int a = 0; a < updatesQueueChannels.size(); a++) {
-                    long key = updatesQueueChannels.keyAt(a);
-                    long updatesStartWaitTime = updatesStartWaitTimeChannels.valueAt(a);
-                    if (Math.abs(currentTime - updatesStartWaitTime) >= 1500) {
-                        if (BuildVars.LOGS_ENABLED) {
-                            FileLog.d("QUEUE CHANNEL " + key + " UPDATES WAIT TIMEOUT - CHECK QUEUE");
-                        }
-                        processChannelsUpdatesQueue(key, 0);
+        // Bots don't publish online status, but their update gaps still time out.
+        if (accountUser != null) {
+            for (int a = updatesQueueChannels.size() - 1; a >= 0; a--) {
+                long key = updatesQueueChannels.keyAt(a);
+                if (accountUser.bot && gettingDifferenceChannels.get(key, false)) {
+                    continue;
+                }
+                long updatesStartWaitTime = updatesStartWaitTimeChannels.get(key);
+                if (Math.abs(currentTime - updatesStartWaitTime) >= 1500) {
+                    if (BuildVars.LOGS_ENABLED) {
+                        FileLog.d("QUEUE CHANNEL " + key + " UPDATES WAIT TIMEOUT - CHECK QUEUE");
                     }
+                    processChannelsUpdatesQueue(key, 0);
                 }
             }
 
             for (int a = 0; a < 3; a++) {
+                if (accountUser.bot && (gettingDifference || updatingState)) {
+                    break;
+                }
                 if (getUpdatesStartTime(a) != 0 && Math.abs(currentTime - getUpdatesStartTime(a)) >= 1500) {
                     if (BuildVars.LOGS_ENABLED) {
                         FileLog.d(a + " QUEUE UPDATES WAIT TIMEOUT - CHECK QUEUE");
@@ -14779,6 +14795,65 @@ public class MessagesController extends BaseController implements NotificationCe
         }
     }
 
+    // Keep the slot occupied until auth.logOut finishes or times out. A late reply
+    // must not clear a new session, even if the same bot signed back in.
+    private volatile BotLogout pendingBotLogout;
+
+    public void performBotLogout(long botId, Runnable onDone) {
+        TLRPC.User user = getUserConfig().getCurrentUser();
+        if (pendingBotLogout != null || currentAccount != UserConfig.selectedAccount ||
+                user == null || !user.bot || user.id != botId) {
+            onDone.run();
+            return;
+        }
+        BotLogout request = new BotLogout(botId, onDone);
+        pendingBotLogout = request;
+        app.heartgram.accounts.BotReconnect.cancel(currentAccount);
+        ConnectionsManager connections = getConnectionsManager();
+        if (connections.getConnectionState() == ConnectionsManager.ConnectionStateWaitingForNetwork ||
+                !ApplicationLoader.isNetworkOnline()) {
+            request.run();
+            return;
+        }
+        AndroidUtilities.runOnUIThread(request, 3000);
+        Utilities.stageQueue.postRunnable(() -> {
+            if (pendingBotLogout != request || getUserConfig().getClientUserId() != botId) return;
+            connections.sendRequestSync(new TLRPC.TL_auth_logOut(), (response, error) -> {
+                boolean loggedOut = error == null && response instanceof TLRPC.TL_auth_loggedOut;
+                AndroidUtilities.runOnUIThread(() -> request.finish(loggedOut));
+            }, null, null, ConnectionsManager.RequestFlagFailOnServerErrors, ConnectionsManager.DEFAULT_DATACENTER_ID,
+                    ConnectionsManager.ConnectionTypeGeneric, true);
+        });
+    }
+
+    private final class BotLogout implements Runnable {
+        final long id;
+        final Runnable onDone;
+
+        BotLogout(long id, Runnable onDone) {
+            this.id = id;
+            this.onDone = onDone;
+        }
+
+        @Override
+        public void run() {
+            finish(false);
+        }
+
+        void finish(boolean loggedOut) {
+            if (pendingBotLogout != this) return;
+            dismiss();
+            // Without a confirmed remote logout, discard this slot's local keys too.
+            if (getUserConfig().getClientUserId() == id) performLogout(loggedOut ? 0 : 2);
+        }
+
+        void dismiss() {
+            pendingBotLogout = null;
+            AndroidUtilities.cancelRunOnUIThread(this);
+            onDone.run();
+        }
+    }
+
     public void performLogout(int type) {
         if (type == 1) {
             GramWalletStorage.wipeForUser(ApplicationLoader.applicationContext, currentAccount, getUserConfig().getClientUserId());
@@ -14842,7 +14917,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private void registerForPush(@PushListenerController.PushType int pushType, String regid, boolean periodicRefresh) {
-        if (TextUtils.isEmpty(regid) || getUserConfig().getClientUserId() == 0) {
+        if (TextUtils.isEmpty(regid) || getUserConfig().getClientUserId() == 0 || getUserConfig().isBotAccount()) {
             return;
         }
         if (registeringForPush) {
@@ -14873,7 +14948,7 @@ public class MessagesController extends BaseController implements NotificationCe
         req.secret = SharedConfig.pushAuthKey;
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             UserConfig userConfig = UserConfig.getInstance(a);
-            if (a != currentAccount && userConfig.isClientActivated()) {
+            if (a != currentAccount && userConfig.isClientActivated() && !userConfig.isBotAccount()) {
                 long uid = userConfig.getClientUserId();
                 req.other_uids.add(uid);
                 if (BuildVars.LOGS_ENABLED) {
@@ -14900,15 +14975,49 @@ public class MessagesController extends BaseController implements NotificationCe
         });
     }
 
+    // Called on stageQueue. A zero token while syncing means the reply is already
+    // being applied on storageQueue/stageQueue. Don't replay that batch.
+    public void restartBotDifference() {
+        if (!getUserConfig().isBotAccount()) {
+            return;
+        }
+        if (botSyncRequestId != 0) {
+            botSyncGeneration++;
+            getConnectionsManager().cancelRequest(botSyncRequestId, false);
+            botSyncRequestId = 0;
+            gettingDifference = false;
+            updatingState = false;
+        } else if (gettingDifference || updatingState) {
+            return;
+        }
+        getDifference();
+    }
+
+    private void sendSyncRequest(TLObject req, RequestDelegate callback) {
+        if (!getUserConfig().isBotAccount()) {
+            getConnectionsManager().sendRequest(req, callback);
+            return;
+        }
+        final long userId = getUserConfig().getClientUserId();
+        final int generation = ++botSyncGeneration;
+        botSyncRequestId = getConnectionsManager().sendRequest(req, (response, error) -> {
+            if (botSyncRequestId == 0 || generation != botSyncGeneration || userId != getUserConfig().getClientUserId()) {
+                return;
+            }
+            botSyncRequestId = 0;
+            callback.run(response, error);
+        });
+    }
+
     public void loadCurrentState() {
-        if (updatingState) {
+        if (updatingState || (gettingDifference && getUserConfig().isBotAccount())) {
             return;
         }
         updatingState = true;
         TLRPC.TL_updates_getState req = new TLRPC.TL_updates_getState();
-        getConnectionsManager().sendRequest(req, (response, error) -> {
+        sendSyncRequest(req, (response, error) -> {
             updatingState = false;
-            if (error == null) {
+            if (error == null && response instanceof TLRPC.TL_updates_state) {
                 TLRPC.TL_updates_state res = (TLRPC.TL_updates_state) response;
                 getMessagesStorage().setLastDateValue(res.date);
                 getMessagesStorage().setLastPtsValue(res.pts);
@@ -14918,10 +15027,8 @@ public class MessagesController extends BaseController implements NotificationCe
                     processUpdatesQueue(a, 2);
                 }
                 getMessagesStorage().saveDiffParams(getMessagesStorage().getLastSeqValue(), getMessagesStorage().getLastPtsValue(), getMessagesStorage().getLastDateValue(), getMessagesStorage().getLastQtsValue());
-            } else {
-                if (error.code != 401) {
-                    loadCurrentState();
-                }
+            } else if (error != null && error.code != 401 && !getUserConfig().isBotAccount()) {
+                loadCurrentState();
             }
         });
     }
@@ -15561,6 +15668,21 @@ public class MessagesController extends BaseController implements NotificationCe
         getDifference(pts, date, qts, slice, false);
     }
 
+    private void finishBotDifferenceTooLong(int pts) {
+        // Bots have no server dialog list to reload. Keep their local dialogs
+        // and the live SEQ, date and QTS. Only PTS is present in this reply.
+        MessagesStorage storage = getMessagesStorage();
+        if (pts > storage.getLastPtsValue()) {
+            storage.setLastPtsValue(pts);
+        }
+        gettingDifference = false;
+        getConnectionsManager().setIsUpdating(false);
+        for (int a = 0; a < 3; a++) {
+            processUpdatesQueue(a, 1);
+        }
+        storage.saveDiffParams(storage.getLastSeqValue(), storage.getLastPtsValue(), storage.getLastDateValue(), storage.getLastQtsValue());
+    }
+
     private void getDifference(int pts, int date, int qts, boolean slice, boolean backgroundPushSync) {
         registerForPush(SharedConfig.pushType, SharedConfig.pushString);
         if (backgroundPushSync) {
@@ -15575,7 +15697,8 @@ public class MessagesController extends BaseController implements NotificationCe
             loadCurrentState();
             return;
         }
-        if (!slice && gettingDifference) {
+        final boolean bot = getUserConfig().isBotAccount();
+        if ((!slice && gettingDifference) || (bot && updatingState)) {
             return;
         }
         gettingDifference = true;
@@ -15608,22 +15731,32 @@ public class MessagesController extends BaseController implements NotificationCe
             notificationsPreferences.edit().putLong("lastBackgroundDifferenceRequest", System.currentTimeMillis()).apply();
         }
         final boolean traceRegular = !backgroundPushSync && ApplicationLoader.mainInterfacePaused;
-        getConnectionsManager().sendRequest(req, (response, error) -> {
+        sendSyncRequest(req, (response, error) -> {
             if (traceRegular) {
                 PushDiagnostics.record("Account " + currentAccount + " regular sync reply: "
                         + (error == null ? "ok" : "RPC " + error.code));
             }
             if (backgroundPushSync) {
-                if (error == null && response != null && !(response instanceof TLRPC.TL_updates_differenceSlice)) {
+                if (error == null && response != null && !(response instanceof TLRPC.TL_updates_differenceSlice)
+                        && !(bot && response instanceof TLRPC.TL_updates_differenceTooLong)) {
                     lastBackgroundDifferenceSuccessElapsed = SystemClock.elapsedRealtime();
                 }
                 PushDiagnostics.record("Account " + currentAccount + " difference reply: " + (error == null ? "ok" : "RPC " + error.code));
                 notificationsPreferences.edit().putLong("lastBackgroundDifferenceReply", System.currentTimeMillis())
                         .putInt("lastBackgroundDifferenceError", error == null ? 0 : error.code).apply();
             }
-            if (error == null) {
+            if (error == null && response instanceof TLRPC.updates_Difference) {
                 TLRPC.updates_Difference res = (TLRPC.updates_Difference) response;
                 if (res instanceof TLRPC.TL_updates_differenceTooLong) {
+                    if (bot) {
+                        if (req.pts_total_limit != 0) {
+                            // Retry the capped first sync once as normal slices before skipping any history.
+                            getDifference(pts, date, qts, true, backgroundPushSync);
+                        } else {
+                            finishBotDifferenceTooLong(res.pts);
+                        }
+                        return;
+                    }
                     AndroidUtilities.runOnUIThread(() -> {
                         loadedFullUsers.clear();
                         loadedFullChats.clear();
@@ -15631,7 +15764,9 @@ public class MessagesController extends BaseController implements NotificationCe
                         getStoriesController().cleanup();
                     });
                 } else {
-                    if (res instanceof TLRPC.TL_updates_differenceSlice) {
+                    final int generation = botSyncGeneration;
+                    final long userId = bot ? getUserConfig().getClientUserId() : 0;
+                    if (!bot && res instanceof TLRPC.TL_updates_differenceSlice) {
                         getDifference(res.intermediate_state.pts, res.intermediate_state.date, res.intermediate_state.qts, true, backgroundPushSync);
                     }
 
@@ -15704,6 +15839,9 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
 
                         Utilities.stageQueue.postRunnable(() -> {
+                            if (bot && (generation != botSyncGeneration || userId != getUserConfig().getClientUserId())) {
+                                return;
+                            }
                             if (!res.new_messages.isEmpty() || !res.new_encrypted_messages.isEmpty()) {
                                 LongSparseArray<ArrayList<MessageObject>> messages = new LongSparseArray<>();
                                 for (int b = 0; b < res.new_encrypted_messages.size(); b++) {
@@ -15807,6 +15945,10 @@ public class MessagesController extends BaseController implements NotificationCe
                                 getMessagesStorage().setLastDateValue(res.intermediate_state.date);
                                 getMessagesStorage().setLastPtsValue(res.intermediate_state.pts);
                                 getMessagesStorage().setLastQtsValue(res.intermediate_state.qts);
+                                if (bot) {
+                                    // Keep the restart cursor in step with the last applied slice.
+                                    getDifference(res.intermediate_state.pts, res.intermediate_state.date, res.intermediate_state.qts, true, backgroundPushSync);
+                                }
                             } else if (res instanceof TLRPC.TL_updates_differenceEmpty) {
                                 gettingDifference = false;
                                 getMessagesStorage().setLastSeqValue(res.seq);
@@ -16438,7 +16580,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 update instanceof TL_update.TL_updateEditMessage || update instanceof TL_update.TL_updateFolderPeers || update instanceof TL_update.TL_updatePinnedMessages ||
                 update instanceof TL_update.TL_updateMessageWidgetData) {
             return 0;
-        } else if (update instanceof TL_update.TL_updateNewEncryptedMessage || update instanceof TL_update.TL_updateBotStopped) {
+        } else if (update instanceof TL_update.TL_updateNewEncryptedMessage || getUpdateQts(update) != 0) {
             return 1;
         } else if (update instanceof TL_update.TL_updateNewChannelMessage || update instanceof TL_update.TL_updateDeleteChannelMessages || update instanceof TL_update.TL_updateEditChannelMessage ||
                 update instanceof TL_update.TL_updateChannelWebPage || update instanceof TL_update.TL_updatePinnedChannelMessages) {
@@ -16527,6 +16669,16 @@ public class MessagesController extends BaseController implements NotificationCe
             return ((TL_update.TL_updateNewEncryptedMessage) update).qts;
         } else if (update instanceof TL_update.TL_updateBotStopped stopped) {
             return stopped.qts;
+        } else if (update instanceof TL_update.TL_updateMessagePollVote vote) {
+            return vote.qts;
+        } else if (update instanceof TL_update.TL_updateChannelParticipant participant) {
+            return participant.qts;
+        } else if (update instanceof TL_update.TL_updateBotPurchasedPaidMedia purchase) {
+            return purchase.qts;
+        } else if (update instanceof TL_update.TL_updateBotSubscriptionExpire subscription) {
+            return subscription.qts;
+        } else if (update instanceof TL_update.TL_updateManagedBot managed) {
+            return managed.qts;
         } else {
             return 0;
         }
@@ -16639,7 +16791,7 @@ public class MessagesController extends BaseController implements NotificationCe
         boolean needReceivedQueue = false;
         boolean updateStatus = false;
         if (updates instanceof TLRPC.TL_updateShort) {
-            if (updates.update instanceof TL_update.TL_updateBotStopped) {
+            if (!(updates.update instanceof TL_update.TL_updateNewEncryptedMessage) && getUpdateQts(updates.update) != 0) {
                 // A short envelope still needs the same qts ordering and gap recovery.
                 TLRPC.TL_updates batch = new TLRPC.TL_updates();
                 batch.date = updates.date;
@@ -24691,7 +24843,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     // UP start
     private void registerSimplePush(String token) {
-        if (TextUtils.isEmpty(token) || getUserConfig().getClientUserId() == 0) {
+        if (TextUtils.isEmpty(token) || getUserConfig().getClientUserId() == 0 || getUserConfig().isBotAccount()) {
             return;
         }
         if (registeringSimplePush) {
@@ -24711,7 +24863,7 @@ public class MessagesController extends BaseController implements NotificationCe
         req.secret = SharedConfig.pushAuthKey;
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             UserConfig userConfig = UserConfig.getInstance(a);
-            if (a != currentAccount && userConfig.isClientActivated()) {
+            if (a != currentAccount && userConfig.isClientActivated() && !userConfig.isBotAccount()) {
                 req.other_uids.add(userConfig.getClientUserId());
             }
         }
@@ -24748,7 +24900,7 @@ public class MessagesController extends BaseController implements NotificationCe
             lastPushRegisterSendTime = 0;
             pushRegistrationId++;
         }
-        if (TextUtils.isEmpty(token) || getUserConfig().getClientUserId() == 0) {
+        if (TextUtils.isEmpty(token) || getUserConfig().getClientUserId() == 0 || getUserConfig().isBotAccount()) {
             return;
         }
         TL_account.unregisterDevice req = new TL_account.unregisterDevice();
@@ -24756,7 +24908,7 @@ public class MessagesController extends BaseController implements NotificationCe
         req.token = token;
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             UserConfig userConfig = UserConfig.getInstance(a);
-            if (a != currentAccount && userConfig.isClientActivated()) {
+            if (a != currentAccount && userConfig.isClientActivated() && !userConfig.isBotAccount()) {
                 req.other_uids.add(userConfig.getClientUserId());
             }
         }

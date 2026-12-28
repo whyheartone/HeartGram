@@ -40,6 +40,7 @@ import app.heartgram.settings.PortablePreferences;
 import kotlin.text.StringsKt;
 import tw.nekomimi.nekogram.DialogConfig;
 import tw.nekomimi.nekogram.NekoConfig;
+import tw.nekomimi.nekogram.NekoXConfig;
 import tw.nekomimi.nekogram.config.ConfigItem;
 import tw.nekomimi.nekogram.utils.AlertUtil;
 import tw.nekomimi.nekogram.utils.FileUtil;
@@ -52,7 +53,7 @@ import xyz.nextalone.nagram.helper.LocalPremiumStatusHelper;
 
 public final class SettingsBackupHelper {
     public static String backupSettingsJson(boolean isCloud, int indentSpaces) throws JSONException {
-        return backupSettingsJson(isCloud, indentSpaces, true);
+        return backupSettingsJson(isCloud, indentSpaces, false);
     }
 
     public static String backupSettingsJson(boolean isCloud, int indentSpaces, boolean includeApiKeys) throws JSONException {
@@ -148,8 +149,9 @@ public final class SettingsBackupHelper {
         spToJSON("exteraless_updater", configJson, key -> "hide_banner".equals(key) || "skipped_tag".equals(key), includeApiKeys);
         spToJSON("exteraless_plugin_grants", configJson, null, includeApiKeys);
         spToJSON("systemConfig", configJson, key -> "logsEnabled".equals(key), includeApiKeys);
-        if (!isCloud) {
-            spToJSON("nekox_config", configJson, key -> includeApiKeys || (!key.contains("AppId") && !key.contains("AppHash")), includeApiKeys);
+        if (!isCloud && includeApiKeys) {
+            exportCustomApi(configJson, ApplicationLoader.applicationContext
+                    .getSharedPreferences("nekox_config", Context.MODE_PRIVATE).getAll());
         }
         var portable = PortablePreferences.exportValues(app.heartgram.HeartGramPrefs.prefs().getAll());
         configJson.put(PortablePreferences.SECTION, new JSONObject(portable));
@@ -208,6 +210,40 @@ public final class SettingsBackupHelper {
             jsonConfig.put(key, entry.getValue());
         }
         object.put(sp, jsonConfig);
+    }
+
+    // The selector and credentials are one setting. A keyless backup must leave
+    // the receiving device's API selection intact, even when restoring old files.
+    private static boolean validCustomApi(int mode, int id, String hash) {
+        return mode == NekoXConfig.API_TYPE_CUSTOM && id > 0 && hash.matches("[0-9a-fA-F]{32}");
+    }
+
+    private static void exportCustomApi(JSONObject root, Map<String, ?> prefs) throws JSONException {
+        if (prefs.get("custom_api") instanceof Integer mode
+                && prefs.get("custom_app_id") instanceof Integer id
+                && prefs.get("custom_app_hash") instanceof String hash && validCustomApi(mode, id, hash)) {
+            JSONObject api = new JSONObject();
+            api.put("custom_api", mode);
+            api.put("custom_app_id", id);
+            api.put("custom_app_hash", hash);
+            root.put("nekox_config", api);
+        }
+    }
+
+    private static void importCustomApi(JsonObject api, SharedPreferences.Editor editor) {
+        if (!(api.get("custom_api") instanceof JsonPrimitive mode) || !mode.isNumber()
+                || !(api.get("custom_app_id") instanceof JsonPrimitive id) || !id.isNumber()
+                || !(api.get("custom_app_hash") instanceof JsonPrimitive hash) || !hash.isString()) return;
+        try {
+            int type = Integer.parseInt(mode.getAsString());
+            int appId = Integer.parseInt(id.getAsString());
+            if (validCustomApi(type, appId, hash.getAsString())) {
+                editor.putInt("custom_api", type).putInt("custom_app_id", appId)
+                        .putString("custom_app_hash", hash.getAsString());
+            }
+        } catch (NumberFormatException ignored) {
+            // Fractional or out-of-range values are not valid API identifiers.
+        }
     }
 
     public static void importSettings(Context context, File settingsFile) {
@@ -285,6 +321,11 @@ public final class SettingsBackupHelper {
             }
             SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences(spName, Activity.MODE_PRIVATE);
             SharedPreferences.Editor editor = preferences.edit();
+            if ("nekox_config".equals(spName)) {
+                importCustomApi(element.getValue().getAsJsonObject(), editor);
+                editor.commit();
+                continue;
+            }
             for (Map.Entry<String, JsonElement> config : ((JsonObject) element.getValue()).entrySet()) {
                 String key = config.getKey();
                 if ("nkmrcfg".equals(spName) && isDeviceSpecificPushKey(key)) {
@@ -428,9 +469,8 @@ public final class SettingsBackupHelper {
 
         CheckBoxCell checkBoxCell = new CheckBoxCell(context, CheckBoxCell.TYPE_CHECK_BOX_DEFAULT, resourceProvider);
         checkBoxCell.setBackground(Theme.getSelectorDrawable(false));
-        checkBoxCell.setText(getString(R.string.ExportSettingsIncludeApiKeys), "", true, false);
+        checkBoxCell.setText(getString(R.string.ExportSettingsIncludeApiKeys), "", false, false);
         checkBoxCell.setPadding(LocaleController.isRTL ? dp(16) : dp(8), 0, LocaleController.isRTL ? dp(8) : dp(16), 0);
-        checkBoxCell.setChecked(true, false);
         checkBoxCell.setOnClickListener(v -> {
             CheckBoxCell cell = (CheckBoxCell) v;
             cell.setChecked(!cell.isChecked(), true);

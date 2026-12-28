@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="HGBotLogoutConfirm">Log out of %1$s on this device? You will need the bot token to sign in again. Other accounts will stay signed in.</string>
     <string name="HGBotLogin">Sign in as a bot</string>
     <string name="HGBotTokenHint">Bot token from @BotFather</string>
     <string name="HGBotConnect">Sign in</string>
@@ -8,4 +9,9 @@
     <string name="HGBotAlreadyActive">This account is already connected.</string>
     <string name="HGBotLoginFailed">Unable to sign in. Check the token and try again later.</string>
     <string name="HGBotTimeout">Telegram did not respond. Check your connection.</string>
+    <string name="HGBotReconnect">Reconnect bot</string>
+    <string name="HGBotReconnecting">Reconnecting bot…</string>
+    <string name="HGBotSyncing">Telegram responded. Checking bot updates.</string>
+    <string name="HGBotSessionExpired">The bot session is no longer valid. Log in again with a token.</string>
+    <string name="HGBotReconnectFailed">Could not check the connection to Telegram. Please try again later.</string>
 </resources>
