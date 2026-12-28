@@ -225,16 +225,7 @@ public final class MessageAnimations {
                 if (v.getMessageObject() != m || HeartGramPrefs.reduceHeavyEffects() || !canStart(v) || v.hasNativeMessageTransition()) {
                     return;
                 }
-                if (m.getId() != 0 && !b("am_replay", false)) {
-                    String key = m.currentAccount + ":" + m.getDialogId() + ":" + m.getId();
-                    if (!animatedIds.add(key)) {
-                        return;
-                    }
-                    if (animatedIds.size() > 600) {
-                        animatedIds.remove(animatedIds.iterator().next());
-                    }
-                }
-                animMessage(v);
+                if (firstAppearance(m)) animMessage(v);
             });
         } catch (Throwable t) {
             android.util.Log.w("HeartGramAnim", "анимация сообщения: " + t);
@@ -270,6 +261,29 @@ public final class MessageAnimations {
         }
         beforeFirstDraw(v, () -> {
             if (!HeartGramPrefs.reduceHeavyEffects()) animDate(v);
+        });
+    }
+
+    private static boolean firstAppearance(MessageObject message) {
+        if (message.getId() == 0 || b("am_replay", false)) return true;
+        String key = message.currentAccount + ":" + message.getDialogId() + ":" + message.getId();
+        if (!animatedIds.add(key)) return false;
+        if (animatedIds.size() > 600) animatedIds.remove(animatedIds.iterator().next());
+        return true;
+    }
+
+    // Pin notices can span nearly the full viewport. Keep their measured bounds
+    // fixed instead of applying the date badge's spring to a multiline label.
+    public static void onAttachPin(View v, MessageObject message) {
+        if (!enabled() || !b("am_dates", true)) return;
+        beforeFirstDraw(v, () -> {
+            if (HeartGramPrefs.reduceHeavyEffects() || !canStart(v) || !firstAppearance(message)) return;
+            float from = comfort() ? .85f : .45f;
+            ObjectAnimator fade = of(v, "alpha", from, 1f);
+            fade.setDuration(170);
+            fade.setInterpolator(new DecelerateInterpolator());
+            v.setAlpha(from);
+            startTracked(v, fade);
         });
     }
 

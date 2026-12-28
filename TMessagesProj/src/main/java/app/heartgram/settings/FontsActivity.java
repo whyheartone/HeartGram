@@ -127,6 +127,8 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
             fragmentView = list;
         } else {
             body = column();
+            // The font rows and chat sample already own their corners. Don't frame the inner bubbles.
+            body.setTag(RecyclerListView.TAG_NOT_SECTION);
             pageScroll = new SectionsScrollView(context, body, getResourceProvider());
             pageScroll.setDrawBackground(false);
             body.setPadding(dp(12), dp(18), dp(12), dp(20));

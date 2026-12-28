@@ -687,6 +687,9 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         if (!messageIdChanged && currentMessageObject != null && hasWalletActionLayout()) {
             messageObject.messageOwner.premiumEffectWasPlayed |= currentMessageObject.messageOwner.premiumEffectWasPlayed;
         }
+        if (messageIdChanged && currentMessageObject != null) {
+            app.heartgram.animations.MessageAnimations.onDetach(this);
+        }
         currentMessageObject = messageObject;
         if (hasWalletActionLayout() && walletActionLayout == null) {
             walletActionLayout = new WalletActionLayout(this, themeDelegate);
@@ -1311,7 +1314,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        app.heartgram.animations.MessageAnimations.onAttachDate(this);
+        if (isPinNotice()) {
+            app.heartgram.animations.MessageAnimations.onAttachPin(this, currentMessageObject);
+        } else {
+            app.heartgram.animations.MessageAnimations.onAttachDate(this);
+        }
         attachedToWindow = true;
         imageReceiver.onAttachedToWindow();
         setStarsPaused(false);
@@ -1866,6 +1873,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         overriddenMaxWidth = width;
     }
 
+    private boolean isPinNotice() {
+        return currentMessageObject != null && currentMessageObject.messageOwner != null
+                && currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionPinMessage;
+    }
+
     private boolean isMessageActionSuggestedPostApproval() {
         return currentMessageObject != null
             && currentMessageObject.messageOwner != null
@@ -1873,7 +1885,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
     }
 
     private void createLayout(CharSequence text, int width) {
-        int maxWidth = width - dp(30);
+        boolean pin = isPinNotice();
+        int maxWidth = width - dp(pin ? 56 : 30);
         if (isSideMenued) {
             maxWidth -= dp(64);
         }
@@ -1911,9 +1924,18 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 DynamicDrawableSpan.ALIGN_BOTTOM, 0.85f, 0);
         }
 
-        textLayout = new StaticLayout(text, paint, maxWidth,
-            isMessageActionSuggestedPostApproval() ? Layout.Alignment.ALIGN_NORMAL : Layout.Alignment.ALIGN_CENTER,
-        1.0f, 0.0f, false);
+        if (pin && Build.VERSION.SDK_INT >= 23) {
+            textLayout = StaticLayout.Builder.obtain(text, 0, text.length(), paint, maxWidth)
+                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                    .setIncludePad(false)
+                    .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED)
+                    .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
+                    .build();
+        } else {
+            textLayout = new StaticLayout(text, paint, maxWidth,
+                    isMessageActionSuggestedPostApproval() ? Layout.Alignment.ALIGN_NORMAL : Layout.Alignment.ALIGN_CENTER,
+                    1.0f, 0.0f, false);
+        }
 
         titleLayout = null;
 
@@ -3914,8 +3936,17 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             invalidatePath = false;
             backgroundLeft = getWidth();
             backgroundRight = 0;
-            int y = buildPillPath(backgroundPath, textLayout, getMeasuredWidth() / 2, dp(4), true);
             int x = getMeasuredWidth() / 2;
+            int y = dp(4);
+            if (isPinNotice() && textHeight > 0) {
+                int half = (textWidth + 1) / 2 + dp(10);
+                rect.set(x - half, y, x + half, textHeight + dp(10));
+                checkLeftRightBounds();
+                backgroundPath.reset();
+                backgroundPath.addRoundRect(rect, dp(14), dp(14), Path.Direction.CW);
+            } else {
+                y = buildPillPath(backgroundPath, textLayout, x, y, true);
+            }
 
             if (isMessageActionSuggestedPostApproval() && !isNewStyleButtonLayout()) {
                 rect.left = x - textWidth / 2f - dp(17);

@@ -400,7 +400,7 @@ public class SimpleActionBarMenuOverlay extends FrameLayout {
         }
 
         void restore() {
-            layout.useHeaderMenuGlass(false);
+            layout.restoreHeaderMenuStyle();
             layout.setBackground(background);
             layout.setBackgroundDrawable(backgroundDrawable);
             if (backgroundDrawable != null) {

@@ -192,9 +192,18 @@ public class ActionBarPopupWindow extends PopupWindow {
         // Explicit popup styles (and non-overlay presentations) retain their own choice.
         void useHeaderMenuGlass(boolean glass) {
             if (!inheritsMenuStyle) return;
-            if (glass && md3Menus) restoreHeaderRowSelectors(this);
-            md3Menus = !glass && inheritedTiles;
-            noBacking = !glass && inheritedSeparate;
+            // Header rows may have been created before the user changed the menu preferences.
+            boolean tiles = !glass && app.heartgram.tiles.ChatTiles.menus();
+            if (!tiles && md3Menus) restoreHeaderRowSelectors(this);
+            md3Menus = tiles;
+            noBacking = tiles && app.heartgram.tiles.ChatTiles.menuNoBacking();
+        }
+
+        void restoreHeaderMenuStyle() {
+            if (!inheritsMenuStyle) return;
+            if (!inheritedTiles && md3Menus) restoreHeaderRowSelectors(this);
+            md3Menus = inheritedTiles;
+            noBacking = inheritedSeparate;
         }
 
         private static void restoreHeaderRowSelectors(ViewGroup group) {
@@ -210,7 +219,7 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         public ActionBarPopupWindowLayout(Context context, int resId, Theme.ResourcesProvider resourcesProvider, int flags) {
-            this(context, resId, resourcesProvider, flags, app.heartgram.tiles.ChatTiles.menus(), false);
+            this(context, resId, resourcesProvider, flags, app.heartgram.tiles.ChatTiles.menus(), app.heartgram.tiles.ChatTiles.menuNoBacking());
             inheritsMenuStyle = true;
             inheritedTiles = md3Menus;
             inheritedSeparate = noBacking;

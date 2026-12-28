@@ -352,15 +352,19 @@ public class ScrimOptions extends Dialog {
     }
 
     public static void makeGlobalBlurBitmaps(View cutToContainer, Utilities.Callback2<Bitmap, Bitmap> bitmaps) {
-        captureMenu(cutToContainer, true, bitmaps);
+        captureMenu(cutToContainer, true, false, bitmaps);
+    }
+
+    public static void makeGlobalBlurBitmaps(boolean lifted, Utilities.Callback2<Bitmap, Bitmap> bitmaps) {
+        captureMenu(null, true, lifted, bitmaps);
     }
 
     /** Detached menus do not need a full-screen dim layer. Avoid a second bitmap and color pass. */
     public static void makeMenuBlurBitmap(View cutToContainer, Utilities.Callback<Bitmap> callback) {
-        captureMenu(cutToContainer, false, (unused, menu) -> callback.run(menu));
+        captureMenu(cutToContainer, false, false, (unused, menu) -> callback.run(menu));
     }
 
-    private static void captureMenu(View cutToContainer, boolean includeBackdrop, Utilities.Callback2<Bitmap, Bitmap> bitmaps) {
+    private static void captureMenu(View cutToContainer, boolean includeBackdrop, boolean lifted, Utilities.Callback2<Bitmap, Bitmap> bitmaps) {
         AndroidUtilities.makeGlobalBlurBitmap(bitmap -> {
             if (bitmap == null) return;
             if (cutToContainer != null && cutToContainer.getWidth() > 0 && cutToContainer.getHeight() > 0) {
@@ -396,7 +400,7 @@ public class ScrimOptions extends Dialog {
 
             bitmap.recycle();
             bitmaps.run(bitmapBg, bitmapOptions);
-        }, 15);
+        }, 15f, lifted ? 22 : 15, null, null);
     }
 
     private void checkBitmapMatrix() {

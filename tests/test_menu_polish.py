@@ -141,3 +141,35 @@ class Fixture {
     }
 }
 """)
+
+
+def test_header_tile_preference_and_explicit_glass_are_independent(tmp_path):
+    source = (JAVA / "org/telegram/ui/ActionBar/ActionBarPopupWindow.java").read_text(encoding="utf-8")
+    methods = method(source, "void useHeaderMenuGlass") + method(source, "void restoreHeaderMenuStyle")
+    run_fixture(tmp_path, """
+class Fixture {
+    boolean inheritsMenuStyle = true, inheritedTiles, inheritedSeparate, md3Menus, noBacking;
+    static boolean tiles, separate;
+    static boolean menus() {return tiles;}
+    static boolean menuNoBacking() {return separate;}
+    void restoreHeaderRowSelectors(Fixture f) {}
+    METHODS
+    public static void main(String[] args) {
+        Fixture f = new Fixture();
+        for (int mask=0; mask<8; mask++) {
+            tiles = (mask & 1) != 0;
+            separate = (mask & 2) != 0;
+            boolean glass = (mask & 4) != 0;
+            f.useHeaderMenuGlass(glass);
+            assert f.md3Menus == (tiles && !glass);
+            assert f.noBacking == (tiles && separate && !glass);
+            f.restoreHeaderMenuStyle();
+            assert !f.md3Menus && !f.noBacking;
+        }
+        f.inheritsMenuStyle = false;
+        f.md3Menus = f.noBacking = true;
+        f.useHeaderMenuGlass(true);
+        assert f.md3Menus && f.noBacking;
+    }
+}
+""".replace("METHODS", methods.replace("app.heartgram.tiles.ChatTiles.", "")))

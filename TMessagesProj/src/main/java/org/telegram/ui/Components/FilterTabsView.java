@@ -1393,14 +1393,9 @@ public class FilterTabsView extends FrameLayout {
 
     BlurredBackgroundDrawable blurredBackgroundDrawable;
 
-    public boolean hasFolderGlass() {
-        return blurredBackgroundDrawable != null
-                && org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.checkBlurEnabled(resourcesProvider);
-    }
-
     public void setBlurredBackground(BlurredBackgroundDrawable drawable) {
         blurredBackgroundDrawable = drawable;
-        setBackground(app.heartgram.HeartGramPrefs.folderStyle() == 0 || hasFolderGlass() ? drawable : null);
+        if (app.heartgram.HeartGramPrefs.folderStyle() == 0) setBackground(drawable);
     }
 
     public void scrollToTab(Tab tab, int position) {
@@ -1733,7 +1728,7 @@ public class FilterTabsView extends FrameLayout {
         if (hgOnDraw != null) hgOnDraw.run();
     }
 
-    /** HeartGram: в видах «Вкладки» и «Кнопки» подсветка повторяет форму кнопки. */
+    /** HeartGram: в видах «Вкладки» и «Кнопки» нет общей подложки и штатной прямоугольной подсветки нажатия. */
     @Override
     public void draw(@NonNull Canvas canvas) {
         final int style = app.heartgram.HeartGramPrefs.folderStyle();
@@ -1741,7 +1736,7 @@ public class FilterTabsView extends FrameLayout {
             hgOnDraw.run();
         }
         if (blurredBackgroundDrawable != null) {
-            Drawable background = style == 0 || hasFolderGlass() ? blurredBackgroundDrawable : null;
+            Drawable background = style == 0 ? blurredBackgroundDrawable : null;
             if (getBackground() != background) setBackground(background);
         }
         if (listView != null) {

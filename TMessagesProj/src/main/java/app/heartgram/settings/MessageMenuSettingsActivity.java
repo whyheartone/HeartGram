@@ -69,7 +69,21 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
             new Action("menuDetails", R.string.OEChatsMenuDetails, R.drawable.msg_info, NekoConfig.showMessageDetails)
     };
 
-    private int preview, appearance, style, opacity, elevated, grouped, roundBar, items, start, all;
+    private int preview, appearance, style, opacity, darkness, elevated, grouped, roundBar, items, start, all;
+
+    static void bindDarkness(TextSettingsCell cell) {
+        cell.setTextAndValue(tr("Затемнение меню MD3", "MD3 menu darkening"),
+                app.heartgram.tiles.ChatTiles.menuDarkness() + "%", false, true, true);
+    }
+
+    static void chooseDarkness(BaseNekoSettingsActivity screen, View row, Runnable refresh) {
+        String[] labels = {"0%", "10%", "20%", "30%", "40%", "50%"};
+        app.exteraless.appearance.GlassMenuHelper.showChoices(screen, row, labels,
+                Math.round(app.heartgram.tiles.ChatTiles.menuDarkness() / 10f), index -> {
+                    app.heartgram.HeartGramPrefs.prefs().edit().putInt("md3_menu_darkness", index * 10).apply();
+                    refresh.run();
+                }, false);
+    }
 
     public static String title() {
         return tr("Меню сообщения", "Message Menu");
@@ -117,6 +131,7 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
         appearance = addRow();
         style = addRow("messageMenuStyle", "glassMessageMenu", "messageMenu");
         opacity = MessageMenuStyle.current() == MessageMenuStyle.GLASS ? addRow() : -1;
+        darkness = MessageMenuStyle.current().tiles() ? addRow() : -1;
         elevated = addRow("elevatedMessageMenu");
         grouped = addRow("groupedMessageMenu");
         roundBar = MessageMenuStyle.current().tiles() && NaConfig.INSTANCE.getGroupedMessageMenu().Bool()
@@ -139,6 +154,13 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
 
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
+        if (position == darkness) {
+            chooseDarkness(this, view, () -> {
+                listAdapter.notifyItemChanged(darkness, PARTIAL);
+                listAdapter.notifyItemChanged(preview, PARTIAL);
+            });
+            return;
+        }
         if (position == opacity) {
             var choices = opacityLabels();
             int selected = 0;
@@ -201,7 +223,7 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
             public int getItemViewType(int position) {
                 if (position == preview) return TYPE_PREVIEW;
                 if (position == appearance || position == items) return TYPE_HEADER;
-                if (position == style || position == opacity || position == all) return TYPE_SETTINGS;
+                if (position == style || position == opacity || position == darkness || position == all) return TYPE_SETTINGS;
                 return TYPE_CHECK;
             }
 
@@ -223,6 +245,8 @@ public final class MessageMenuSettingsActivity extends BaseNekoSettingsActivity 
                     ((MessageMenuPreview) view).refresh(currentAccount);
                 } else if (position == appearance || position == items) {
                     ((HeaderCell) view).setText(position == appearance ? tr("Внешний вид", "Appearance") : tr("Пункты меню", "Menu items"));
+                } else if (position == darkness) {
+                    bindDarkness((TextSettingsCell) view);
                 } else if (position == opacity) {
                     int value = MessageMenuStyle.opacity();
                     ((TextSettingsCell) view).setTextAndValue(tr("Непрозрачность стекла", "Glass opacity"),

@@ -249,7 +249,8 @@ class Fixture {
     static boolean tilesEnabled, groupEnabled, glassEnabled;
     record Action(String key, int icon) {}
     Action[] ACTIONS = new Action[SIZE];
-    int rowCount, preview, appearance, style, opacity, elevated, grouped, roundBar, items, start, all;
+    int rowCount, preview, appearance, style, opacity, darkness, elevated, grouped, roundBar, items, start, all;
+    void bindDarkness(org.telegram.ui.Cells.TextSettingsCell cell) {assert tilesEnabled;}
     int addRow(String... keys) { return rowCount++; }
     void updateRows() {
         rowCount = 0;
@@ -268,7 +269,8 @@ class Fixture {
             glassEnabled = (mask & 4) != 0;
             f.updateRows();
             assert f.ACTIONS.length > 0;
-            assert f.rowCount == f.ACTIONS.length + (mask==3 || glassEnabled ? 8 : 7);
+            assert f.rowCount == f.ACTIONS.length + (mask==3 || glassEnabled ? 8 : 7) + (tilesEnabled ? 1 : 0);
+            assert f.darkness == (tilesEnabled ? f.style+1 : -1);
             assert f.opacity == (glassEnabled ? f.style+1 : -1);
             assert f.roundBar == (mask==3 ? f.grouped+1 : -1);
             for (int p=0; p<f.rowCount; ++p) {

@@ -301,7 +301,7 @@ public class ItemOptions {
 
     private ItemOptions(BaseFragment fragment, View scrimView, boolean swipeback, boolean useScrollView, boolean shownFromBottom) {
         this(fragment, scrimView, swipeback, useScrollView, shownFromBottom, app.heartgram.tiles.ChatTiles.menus(),
-                false, true);
+                app.heartgram.tiles.ChatTiles.menuNoBacking(), true);
     }
 
     protected ItemOptions(BaseFragment fragment, View scrimView, boolean swipeback, boolean useScrollView, boolean shownFromBottom,
@@ -336,7 +336,7 @@ public class ItemOptions {
 
     private ItemOptions(ViewGroup container, Theme.ResourcesProvider resourcesProvider, View scrimView, boolean swipeback, boolean shownFromBottom, boolean useScrollView) {
         this(container, resourcesProvider, scrimView, swipeback, shownFromBottom, useScrollView,
-                app.heartgram.tiles.ChatTiles.menus(), false);
+                app.heartgram.tiles.ChatTiles.menus(), app.heartgram.tiles.ChatTiles.menuNoBacking());
     }
 
     private ItemOptions(ViewGroup container, Theme.ResourcesProvider resourcesProvider, View scrimView, boolean swipeback,
@@ -382,7 +382,7 @@ public class ItemOptions {
     }
 
     private void init() {
-        init(app.heartgram.tiles.ChatTiles.menus(), false);
+        init(app.heartgram.tiles.ChatTiles.menus(), app.heartgram.tiles.ChatTiles.menuNoBacking());
     }
 
     private void init(boolean useTiles, boolean separateTiles) {
@@ -2169,6 +2169,9 @@ public class ItemOptions {
             return;
         }
 
+        if (viewGroup instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout popup && popup.hasSeparateTiles()) {
+            color = Color.TRANSPARENT;
+        }
         for (int j = 0; j < viewGroup.getChildCount(); ++j) {
             final View child = viewGroup.getChildAt(j);
             if (child instanceof ActionBarPopupWindow.GapView) {

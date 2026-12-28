@@ -150,7 +150,7 @@ public class FoldersPreviewCell extends FrameLayout implements NotificationCente
         backgroundSource = new GlassSourceColor();
         backgroundSource.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
         glass = new BlurredBackgroundDrawableViewFactory(backgroundSource)
-                .create(tabsView, BlurredBackgroundProviderImpl.topPanelTabs(resourcesProvider, true));
+                .create(tabsView, BlurredBackgroundProviderImpl.topPanelTabs(resourcesProvider));
         glass.setRadius(dp(18));
         glass.setPadding(dp(6.666f));
         tabsView.setPadding(0, dp(7), 0, dp(7));
@@ -162,7 +162,8 @@ public class FoldersPreviewCell extends FrameLayout implements NotificationCente
         int style = HeartGramPrefs.folderStyle();
         if (style != renderedStyle) {
             renderedStyle = style;
-            tabsView.setBlurredBackground(glass);
+            tabsView.setBlurredBackground(style == 0 ? glass : null);
+            if (style != 0) tabsView.setBackground(null);
         }
         boolean header = pageChanged != null || AppearanceConfig.folderNameAsTitle();
         title.setVisibility(header ? VISIBLE : GONE);

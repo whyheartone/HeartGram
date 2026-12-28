@@ -3102,7 +3102,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return false;
         }
         final boolean flat = app.heartgram.HeartGramPrefs.folderStyle() != 0
-                && !filterTabsView.hasFolderGlass() && filterTabsView.getVisibility() == View.VISIBLE && filterTabsView.getAlpha() > 0f;
+                && filterTabsView.getVisibility() == View.VISIBLE && filterTabsView.getAlpha() > 0f;
         int bottom = 0;
         if (flat) {
             filterTabsView.getLocationOnScreen(hgClipLocation);
@@ -5528,7 +5528,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         if (filterTabsView != null) {
-            BlurredBackgroundDrawable filterTabsViewBackground = iBlur3FactoryLiquidGlass.create(filterTabsView, BlurredBackgroundProviderImpl.topPanelTabs(resourceProvider, true));
+            BlurredBackgroundDrawable filterTabsViewBackground = iBlur3FactoryLiquidGlass.create(filterTabsView, BlurredBackgroundProviderImpl.topPanelTabs(resourceProvider));
             filterTabsViewBackground.setRadius(dp(18));
             filterTabsViewBackground.setPadding(dp(6.666f));
             filterTabsView.setPadding(0, dp(7), 0, dp(7));

@@ -5383,7 +5383,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private int reorderGradientLastColor;
     private Paint reorderGradientPaint;
     private Paint getPaintReorderGradient() {
-        final int color = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+        final int color = app.heartgram.tiles.ChatTiles.enabled()
+                ? app.heartgram.tiles.ChatTiles.tileColor()
+                : Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
         if (reorderGradientLastColor != color || reorderGradientPaint == null) {
             reorderGradientLastColor = color;
 
@@ -5391,7 +5393,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 reorderGradientPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             }
 
-            LinearGradient shader = new LinearGradient(0, 0, dp(24), 0, new int[]{0, color}, new float[] {0, 1}, Shader.TileMode.CLAMP);
+            LinearGradient shader = new LinearGradient(0, 0, dp(24), 0, new int[]{color & 0x00ffffff, color}, new float[] {0, 1}, Shader.TileMode.CLAMP);
             reorderGradientPaint.setShader(shader);
         }
         return reorderGradientPaint;

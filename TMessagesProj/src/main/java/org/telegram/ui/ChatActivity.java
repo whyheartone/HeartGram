@@ -1252,6 +1252,7 @@ public class ChatActivity extends BaseFragment implements
     private float scrimViewAlpha = 1f;
     private float scrimViewProgress = 0f;
     private int elevatedMessageTop, elevatedMessageHeight;
+    private boolean liftingMessage;
     private Integer scrimViewReaction;
     private Integer scrimViewTask;
     private int scrimViewReactionOffset;
@@ -6943,6 +6944,9 @@ public class ChatActivity extends BaseFragment implements
 
                 int clipLeft = 0;
                 int clipBottom = 0;
+                // The scrim owns a lifted message from the first frame through dismissal.
+                // The legacy skipDraw flag is reset below for ordinary list decorations.
+                if (liftingMessage && child == scrimView) return false;
                 boolean skipDraw = child == scrimView && scrimViewTask == null;
                 IMessageCell mcell = null;
                 ChatMessageCell cell;
@@ -12727,6 +12731,7 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         elevatedMessageHeight = 0;
+        liftingMessage = false;
         this.scrimView = scrimView;
         if (this.scrimView instanceof ChatActionCell) {
             ((ChatActionCell) this.scrimView).setInvalidateWithParent(fragmentView);
@@ -12818,9 +12823,9 @@ public class ChatActivity extends BaseFragment implements
             animators.add(scrimPaintAlphaAnimator = ValueAnimator.ofFloat(0, value));
 
             if (blur) {
-                ScrimOptions.makeGlobalBlurBitmaps((bitmapBg, bitmapOptions) -> {
+                ScrimOptions.makeGlobalBlurBitmaps(liftingMessage, (bitmapBg, bitmapOptions) -> {
                     scrimBlurBitmap = bitmapBg;
-                    scrimBlurBitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    scrimBlurBitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
                     scrimBlurBitmapPaint.setShader(scrimBlurBitmapShader = new BitmapShader(scrimBlurBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
                     scrimBlurMatrix = new Matrix();
                     scrimBlur3SourceBitmap.setBitmap(bitmapOptions);
@@ -20958,7 +20963,8 @@ public class ChatActivity extends BaseFragment implements
                 invalidate();
             }
 
-            if (scrimView != null) {
+            // The synchronous blur capture must not bake the selected bubble into the backdrop.
+            if (scrimView != null && !(liftingMessage && AndroidUtilities.makingGlobalBlurBitmap)) {
                 if (scrimView == sideControlsButtonsLayout) {
                     if (scrimViewAlpha < 1f) {
                         scrimPaint.setAlpha((int) (255 * scrimPaintAlpha * (1f - scrimViewAlpha)));
@@ -36954,7 +36960,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                     });
 
-                    LinearLayout.LayoutParams params = LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, (int) (52 + reactionsLayout.getTopOffset() / AndroidUtilities.density + pad), Gravity.RIGHT, 0, 50, 0, liftHeight > 0 ? 0 : -20);
+                    LinearLayout.LayoutParams params = LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, (int) (52 + reactionsLayout.getTopOffset() / AndroidUtilities.density + pad), Gravity.RIGHT, 0, 50, 0, liftHeight > 0 ? -8 : -20);
                     scrimPopupContainerLayout.addView(reactionsLayout, params);
                     scrimPopupContainerLayout.setReactionsLayout(reactionsLayout);
                     scrimPopupContainerLayout.setClipChildren(false);
@@ -37142,7 +37148,7 @@ public class ChatActivity extends BaseFragment implements
             int totalHeight = contentView.getHeight();
             // Swipe-back measures all pages; only the main page is visible when placing the anchor.
             int hiddenPageHeight = Math.max(0, popupLayout.getMeasuredHeight() - popupLayout.getVisibleHeight());
-            int height = scrimPopupContainerLayout.getMeasuredHeight() - hiddenPageHeight + dp(48);
+            int height = scrimPopupContainerLayout.getMeasuredHeight() - hiddenPageHeight + (liftHeight > 0 ? 0 : dp(48));
             int keyboardHeight = contentView.measureKeyboardHeight();
             if (keyboardHeight > AndroidUtilities.dp(20)) {
                 totalHeight += keyboardHeight;
@@ -37162,6 +37168,18 @@ public class ChatActivity extends BaseFragment implements
                     maxY = Math.min(location[1] + chatListView.getMeasuredHeight(), AndroidUtilities.displaySize.y) - dp(8) - height;
                 } else if (height - backgroundPaddings.top - backgroundPaddings.bottom > AndroidUtilities.dp(240)) {
                     popupY += AndroidUtilities.dp(240) - height;
+                }
+                if (liftHeight > 0) {
+                    // Anchor the reserved slot to the actual bubble. Move it only as far as
+                    // necessary to fit the reactions and visible actions in the viewport.
+                    int[] location = new int[2];
+                    v.getLocationInWindow(location);
+                    int beforeSlot = dp(4);
+                    if (reactionsLayout != null && reactionsLayout.getParent() == scrimPopupContainerLayout) {
+                        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) reactionsLayout.getLayoutParams();
+                        beforeSlot += lp.topMargin + reactionsLayout.getMeasuredHeight() + lp.bottomMargin;
+                    }
+                    popupY = location[1] - beforeSlot;
                 }
                 popupY = Utilities.clamp(popupY, maxY, minY);
             } else {
@@ -37203,8 +37221,10 @@ public class ChatActivity extends BaseFragment implements
             chatListView.stopScroll();
             chatLayoutManager.setCanScrollVertically(false);
             // Capture the backdrop and bind the selected cell before laying out the popup.
+            setScrimView(v);
             elevatedMessageHeight = 0;
-            dimBehindView(v, blurBehind, true);
+            liftingMessage = liftHeight > 0;
+            dimBehindView(.2f, blurBehind, true);
             if (waitForLangDetection.get()) {
                 onLangDetectionDone.set(showMenu);
             } else {

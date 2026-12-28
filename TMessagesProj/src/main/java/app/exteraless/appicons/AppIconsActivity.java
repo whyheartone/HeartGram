@@ -62,7 +62,6 @@ public class AppIconsActivity extends BaseFragment {
     private GlassSourceColor glassSource;
     private int heroHeight;
     private int bottomInset;
-    private float collapse;
     private float topFade;
 
     @Override
@@ -75,7 +74,7 @@ public class AppIconsActivity extends BaseFragment {
         icons.clear();
         icons.addAll(AppIcons.available(currentAccount));
         appliedIcon = previewIcon = AppIcons.current();
-        tint = AppIcons.tint(AppIcons.accent(context, previewIcon));
+        tint = previewTint(context, previewIcon);
 
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(false);
@@ -119,7 +118,7 @@ public class AppIconsActivity extends BaseFragment {
         listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
-                updateCollapse();
+                updateTopFade();
             }
         });
         contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -174,7 +173,7 @@ public class AppIconsActivity extends BaseFragment {
         }
         previewIcon = icon;
         heroView.set(icon);
-        animateTint(AppIcons.tint(AppIcons.accent(getContext(), icon)));
+        animateTint(previewTint(getContext(), icon));
         updateButton(true);
         for (int i = 0; i < listView.getChildCount(); i++) {
             View child = listView.getChildAt(i);
@@ -221,6 +220,11 @@ public class AppIconsActivity extends BaseFragment {
         }
     }
 
+    private int previewTint(Context context, LauncherIcon icon) {
+        int accent = AppIcons.tint(AppIcons.accent(context, icon));
+        return accent == 0 ? getThemedColor(Theme.key_windowBackgroundGray) : accent;
+    }
+
     private int baseColor() {
         int gray = getThemedColor(Theme.key_windowBackgroundGray);
         return tint == 0 ? gray : ColorUtils.blendARGB(gray, tint, 0.25f);
@@ -236,12 +240,6 @@ public class AppIconsActivity extends BaseFragment {
             return;
         }
         int from = tint;
-        if (from == 0 || to == 0) {
-            tint = to;
-            invalidateTop();
-            updateStatusBar();
-            return;
-        }
         tintAnimator = ValueAnimator.ofFloat(0f, 1f).setDuration(280);
         tintAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         tintAnimator.addUpdateListener(a -> {
@@ -283,39 +281,20 @@ public class AppIconsActivity extends BaseFragment {
             return;
         }
         int side = AndroidUtilities.dp(8);
-        int top = heroHeight + AndroidUtilities.dp(10);
+        int top = AndroidUtilities.dp(10);
         int bottom = buttonContainer != null && buttonContainer.getHeight() > 0
                 ? buttonContainer.getHeight() : bottomInset + AndroidUtilities.dp(72);
         if (listView.getPaddingTop() != top || listView.getPaddingBottom() != bottom || listView.getPaddingLeft() != side) {
             listView.setPadding(side, top, side, bottom);
         }
-        updateCollapse();
+        updateTopFade();
     }
 
-    private int collapseRange() {
-        return Math.max(0, heroHeight - ActionBar.getCurrentActionBarHeight() - AndroidUtilities.statusBarHeight);
-    }
-
-    private void updateCollapse() {
-        if (listView == null || heroView == null) {
-            return;
-        }
-        int scrolled = listView.getChildCount() > 0 ? Integer.MAX_VALUE / 2 : 0;
-        for (int i = 0; i < listView.getChildCount(); i++) {
-            View child = listView.getChildAt(i);
-            if (listView.getChildAdapterPosition(child) == 0) {
-                scrolled = listView.getPaddingTop() - child.getTop();
-                break;
-            }
-        }
-        scrolled = Math.max(0, scrolled);
-        int range = collapseRange();
-        float newCollapse = range <= 0 ? 0f : Math.min(1f, scrolled / (float) range);
-        float newFade = Math.min(1f, scrolled / (float) AndroidUtilities.dp(16));
-        if (Math.abs(newCollapse - collapse) > 0.0005f || Math.abs(newFade - topFade) > 0.0005f) {
-            collapse = newCollapse;
-            topFade = newFade;
-            heroView.setCollapse(collapse);
+    private void updateTopFade() {
+        int offset = listView.computeVerticalScrollOffset();
+        float fade = Math.max(0f, Math.min(1f, offset / (float) AndroidUtilities.dp(16)));
+        if (fade != topFade) {
+            topFade = fade;
             contentView.invalidate();
         }
     }
@@ -345,33 +324,38 @@ public class AppIconsActivity extends BaseFragment {
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            heroView.setPadding(0, AndroidUtilities.statusBarHeight + AndroidUtilities.dp(28), 0, AndroidUtilities.dp(40));
-            int available = (int) (MeasureSpec.getSize(heightMeasureSpec) * 0.45f) - AndroidUtilities.statusBarHeight
-                    - AndroidUtilities.dp(68) - heroView.getTextBlockHeight();
-            heroView.setPreviewSizeDp(Math.max(64, Math.min(AppIconHeroView.PREVIEW_DP, (int) (available / AndroidUtilities.density))));
+            // Reserve the preview before the grid's first layout. Scrolling and
+            // changing the selection must not move the preview or jump the grid.
+            int available = MeasureSpec.getSize(heightMeasureSpec) - bottomInset - AndroidUtilities.statusBarHeight;
+            boolean compact = available < AndroidUtilities.dp(480);
+            int pad = AndroidUtilities.dp(compact ? 8 : 28);
+            int foot = AndroidUtilities.dp(compact ? 10 : 40);
+            heroView.setPadding(0, AndroidUtilities.statusBarHeight + pad, 0, foot);
+            int budget = Math.round(available * .42f) - pad - foot - heroView.getTextBlockHeight();
+            int previewDp = Math.max(48, Math.min(AppIconHeroView.PREVIEW_DP, (int) (budget / AndroidUtilities.density)));
+            heroView.setPreviewSizeDp(previewDp);
+            heroHeight = AndroidUtilities.statusBarHeight + pad + AndroidUtilities.dp(previewDp)
+                    + heroView.getTextBlockHeight() + foot;
+            ((LayoutParams) listView.getLayoutParams()).topMargin = heroHeight;
             buttonContainer.setPadding(0, 0, 0, bottomInset);
             int span = spanCount(MeasureSpec.getSize(widthMeasureSpec));
             if (layoutManager.getSpanCount() != span) {
                 layoutManager.setSpanCount(span);
             }
+            updateListPadding();
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-            int height = heroView.getMeasuredHeight();
-            if (height > 0 && height != heroHeight) {
-                heroHeight = height;
-                AndroidUtilities.runOnUIThread(AppIconsActivity.this::updateListPadding);
-            }
         }
 
         @Override
         protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
             super.onLayout(changed, left, top, right, bottom);
-            updateCollapse();
+            updateTopFade();
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
             canvas.drawColor(baseColor());
-            if (tint == 0 || collapse >= 1f || heroHeight <= 0) {
+            if (tint == 0 || heroHeight <= 0) {
                 return;
             }
             float cy = heroView.previewCenterY();
@@ -384,8 +368,7 @@ public class AppIconsActivity extends BaseFragment {
                         new int[]{ColorUtils.setAlphaComponent(tint, 200), ColorUtils.setAlphaComponent(tint, 0)},
                         new float[]{0f, 1f}, Shader.TileMode.CLAMP));
             }
-            glowPaint.setAlpha((int) ((1f - collapse) * 255));
-            canvas.drawRect(0, 0, getWidth(), getHeight(), glowPaint);
+            canvas.drawRect(0, 0, getWidth(), heroHeight + AndroidUtilities.dp(20), glowPaint);
         }
 
         @Override
@@ -395,7 +378,7 @@ public class AppIconsActivity extends BaseFragment {
             }
             float radius = AndroidUtilities.dp(20);
             radii[0] = radii[1] = radii[2] = radii[3] = radius;
-            float top = listView.getY() + heroHeight - collapseRange() * collapse;
+            float top = listView.getY();
             AndroidUtilities.rectTmp.set(0, top, getWidth(), getHeight());
             panelPath.rewind();
             panelPath.addRoundRect(AndroidUtilities.rectTmp, radii, Path.Direction.CW);

@@ -60,13 +60,15 @@ public class AppIconCell extends LinearLayout {
 
         title = new TextView(context);
         title.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
-        title.setMaxLines(2);
+        title.setMaxLines(1);
+        title.setIncludeFontPadding(false);
         title.setGravity(Gravity.CENTER);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        title.setLineSpacing(0, 0.95f);
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                title, 11, 13, 1, TypedValue.COMPLEX_UNIT_DIP);
         title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
-        addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 0));
+        addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 20, Gravity.CENTER_HORIZONTAL, 0, 8, 0, 0));
 
         ScaleStateListAnimator.apply(this, 0.05f, 1.2f);
     }

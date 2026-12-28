@@ -164,7 +164,7 @@ public class GroupedIconsView extends FrameLayout {
         } else {
             int fill = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resources);
             if (style.tiles()) {
-                fill = ColorUtils.blendARGB(fill, Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resources), .10f);
+                fill = app.heartgram.tiles.ChatTiles.menuTileColor(resources, style == MessageMenuStyle.SEPARATE);
             }
             bar.setBackground(Theme.createRoundRectDrawable(radius, fill));
         }

@@ -459,7 +459,7 @@ final class MessageMenuPreview extends FrameLayout {
         canvas.scale((float) sample.getWidth() / width, (float) sample.getHeight() / height);
         canvas.drawColor(color(Theme.key_chat_wallpaper));
         backdrop.draw(canvas);
-        Utilities.stackBlurBitmap(sample, 6);
+        Utilities.stackBlurBitmap(sample, liftBlur ? 9 : 6);
         // setBitmap rebuilds its center-crop matrix; install our preview-space scale afterwards.
         sourceGlass.setBitmap(sample);
         sourceGlass.getMatrix().setScale((float) width / sample.getWidth(), (float) height / sample.getHeight());

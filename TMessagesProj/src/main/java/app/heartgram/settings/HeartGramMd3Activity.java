@@ -61,7 +61,7 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
     private int otherHeaderRow;
     private int md3AllRow;
     private int md3MenusRow;
-    private int md3MenuNoBackingRow;
+    private int md3MenuNoBackingRow, md3MenuDarknessRow;
     private int md3LoadingRow;
     private int md3SliderRow;
     private int md3SwitchRow;
@@ -111,6 +111,7 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
         addRow("md3_expressive");
         md3MenusRow = addRow("md3_menus");
         md3MenuNoBackingRow = addRow("md3_menu_no_backing");
+        md3MenuDarknessRow = addRow("md3_menu_darkness");
         md3LoadingRow = addRow("md3Loading");
         md3SliderRow = addRow("md3Slider");
         md3SwitchRow = addRow("md3Switch");
@@ -132,6 +133,11 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
         if (position == md3MenuNoBackingRow && !ChatTiles.menus()) return;
+        if (position == md3MenuDarknessRow) {
+            MessageMenuSettingsActivity.chooseDarkness(this, view,
+                    () -> listAdapter.notifyItemChanged(md3MenuDarknessRow, PARTIAL));
+            return;
+        }
         final String key = rowMapReverse.get(position);
         if (HeartGramOption.toggle(key, view)) {
             if ("md3_expressive".equals(key)) {
@@ -394,6 +400,9 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position, boolean partial) {
             switch (holder.getItemViewType()) {
+                case TYPE_SETTINGS:
+                    MessageMenuSettingsActivity.bindDarkness((org.telegram.ui.Cells.TextSettingsCell) holder.itemView);
+                    break;
                 case TYPE_HEADER: {
                     HeaderCell headerCell = (HeaderCell) holder.itemView;
                     if (position == previewHeaderRow) {
@@ -462,6 +471,8 @@ public class HeartGramMd3Activity extends BaseNekoSettingsActivity {
         public int getItemViewType(int position) {
             if (position == previewHeaderRow || position == tilesHeaderRow || position == otherHeaderRow) {
                 return TYPE_HEADER;
+            } else if (position == md3MenuDarknessRow) {
+                return TYPE_SETTINGS;
             } else if (position == previewRow) {
                 return TYPE_PREVIEW;
             } else if (position == tilesRadiusRow) {

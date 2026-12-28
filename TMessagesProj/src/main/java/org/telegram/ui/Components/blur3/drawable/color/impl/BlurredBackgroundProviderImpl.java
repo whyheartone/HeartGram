@@ -50,15 +50,9 @@ public class BlurredBackgroundProviderImpl {
 
     /** topPanel with a tighter shadow, closer to the pill: the folder tabs of the chat list and News (designer 11-20) */
     public static BlurredBackgroundProvider topPanelTabs(Theme.ResourcesProvider resourcesProvider) {
-        return topPanelTabs(resourcesProvider, false);
-    }
-
-    public static BlurredBackgroundProvider topPanelTabs(Theme.ResourcesProvider resourcesProvider, boolean folders) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor((r, isDark) -> {
-                final float alpha = folders && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR)
-                        ? (isDark ? .60f : .68f)
-                        : LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
+                final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
                 final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
                 final int colorTarget = Theme.getColor(Theme.key_glass_targetMainTopPanel, r);
                 return solveSrcColor(colorBg, colorTarget, alpha);

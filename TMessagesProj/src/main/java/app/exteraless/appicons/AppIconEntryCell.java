@@ -5,6 +5,7 @@ import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -31,17 +32,17 @@ public class AppIconEntryCell extends FrameLayout implements NotificationCenter.
         preview = new IconPreviewView(context, 0);
         addView(preview, LayoutHelper.createFrame(44, 44, side | Gravity.CENTER_VERTICAL, 18, 0, 18, 0));
 
+        LinearLayout labels = new LinearLayout(context);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setGravity(Gravity.CENTER_VERTICAL);
+        addView(labels, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT,
+                side | Gravity.CENTER_VERTICAL, rtl ? 21 : 78, 0, rtl ? 78 : 21, 0));
         title = createText(context, 16);
-        if (AppIcons.hasDescriptions()) {
-            addView(title, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
-                    side | Gravity.TOP, rtl ? 21 : 78, 11, rtl ? 78 : 21, 0));
-            subtitle = createText(context, 13);
-            addView(subtitle, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
-                    side | Gravity.TOP, rtl ? 21 : 78, 35, rtl ? 78 : 21, 0));
-        } else {
-            addView(title, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
-                    side | Gravity.CENTER_VERTICAL, rtl ? 21 : 78, 0, rtl ? 78 : 21, 0));
-            subtitle = null;
+        labels.addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        subtitle = AppIcons.hasDescriptions() ? createText(context, 13) : null;
+        if (subtitle != null) {
+            labels.addView(subtitle, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                    side, 0, 3, 0, 0));
         }
 
         updateColors();
@@ -59,6 +60,8 @@ public class AppIconEntryCell extends FrameLayout implements NotificationCenter.
         TextView view = new TextView(context);
         view.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeDp);
+        view.setIncludeFontPadding(false);
+        view.setGravity(Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT));
         view.setSingleLine(true);
         view.setEllipsize(TextUtils.TruncateAt.END);
         return view;
@@ -71,7 +74,8 @@ public class AppIconEntryCell extends FrameLayout implements NotificationCenter.
         title.setText(AppIcons.title(icon));
         if (subtitle != null) {
             CharSequence description = AppIcons.description(icon);
-            subtitle.setText(TextUtils.isEmpty(description) ? "" : description);
+            subtitle.setVisibility(TextUtils.isEmpty(description) ? GONE : VISIBLE);
+            subtitle.setText(description);
         }
     }
 

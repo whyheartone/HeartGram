@@ -189,6 +189,18 @@ class Regression {
         msg.tick();
         assert msg.alpha == .05f && Animator.last instanceof AnimatorSet : "Opaque first frame";
         MessageAnimations.onDetach(msg);
+        View service = new View();
+        MessageObject pin = new MessageObject();
+        pin.dialog = 123456;
+        MessageAnimations.onAttachPin(service, pin);
+        service.tick();
+        assert service.alpha < 1 && ((ObjectAnimator) Animator.last).property.equals("alpha");
+        MessageAnimations.onDetach(service);
+        Animator previous = Animator.last;
+        View second = new View();
+        MessageAnimations.onAttachPin(second, pin);
+        second.tick();
+        assert Animator.last == previous && second.alpha == 1 : "Replayed pin on chat re-entry";
         View date = new View();
         MessageAnimations.onAttachDate(date);
         date.tick();

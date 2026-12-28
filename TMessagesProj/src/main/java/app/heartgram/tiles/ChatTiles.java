@@ -399,13 +399,19 @@ public final class ChatTiles {
         }
     }
 
+    public static int menuDarkness() {
+        return Math.max(0, Math.min(50, HeartGramPrefs.prefs().getInt("md3_menu_darkness", 0)));
+    }
+
     /** Shared by the popup rows and the standalone reaction surface above them. */
     public static int menuTileColor(Theme.ResourcesProvider rp, boolean noBacking) {
         final int bg = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, rp);
         final int fg = Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, rp);
         final boolean dark = rp != null ? rp.isDark() : Theme.isCurrentThemeDark();
-        return ColorUtils.setAlphaComponent(adjust(ColorUtils.blendARGB(bg, fg,
-                noBacking ? (dark ? .11f : .04f) : (dark ? .14f : .09f))), 255);
+        int tile = adjust(ColorUtils.blendARGB(bg, fg, noBacking ? (dark ? .11f : .04f) : (dark ? .14f : .09f)));
+        // Light themes use dark labels, so preserve a light surface at the strongest setting.
+        float shade = menuDarkness() * (dark ? .01f : .004f);
+        return ColorUtils.setAlphaComponent(ColorUtils.blendARGB(tile, 0xff000000, shade), 255);
     }
 
     public static void drawMenuTile(Canvas canvas, View child, float left, float top, float right, float bottom, boolean first, boolean last, Paint paint, RectF rect, Path p, Theme.ResourcesProvider rp, boolean noBacking) {

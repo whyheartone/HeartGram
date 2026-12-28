@@ -3,9 +3,11 @@ package app.exteraless.appicons;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Outline;
 import android.graphics.Path;
 import android.graphics.drawable.Drawable;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 
 import androidx.core.content.ContextCompat;
 
@@ -13,13 +15,10 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.LauncherIconController.LauncherIcon;
 
-import app.exteraless.icons.IconShapeHelper;
-
 public class IconPreviewView extends View {
 
     private final int inset;
     private final Path shape = new Path();
-    private int shapeSize = -1;
 
     private LauncherIcon icon;
     private Drawable background;
@@ -28,11 +27,26 @@ public class IconPreviewView extends View {
     private Drawable oldForeground;
     private float progress = 1f;
     private ValueAnimator animator;
-    private float scale = 1f;
 
     public IconPreviewView(Context context, int insetDp) {
         super(context);
         inset = AndroidUtilities.dp(insetDp);
+        // Clip the composed icon once. Clipping both layers separately leaves a
+        // thin rim in the previous colour during swaps on a contrasting gradient.
+        setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                int size = Math.min(getWidth(), getHeight()) - inset * 2;
+                if (size <= 0) {
+                    outline.setEmpty();
+                    return;
+                }
+                int left = (getWidth() - size) / 2;
+                int top = (getHeight() - size) / 2;
+                outline.setRoundRect(left, top, left + size, top + size, size * .24f);
+            }
+        });
+        setClipToOutline(true);
     }
 
     public LauncherIcon getIcon() {
@@ -75,15 +89,22 @@ public class IconPreviewView extends View {
     }
 
     public void setPreviewScale(float scale) {
-        if (this.scale != scale) {
-            this.scale = scale;
-            invalidate();
-        }
+        setScaleX(scale);
+        setScaleY(scale);
     }
 
     public void invalidateShape() {
-        shapeSize = -1;
+        invalidateOutline();
         invalidate();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (animator != null) {
+            animator.end();
+            animator = null;
+        }
+        super.onDetachedFromWindow();
     }
 
     @Override
@@ -92,19 +113,13 @@ public class IconPreviewView extends View {
         if (size <= 0 || background == null && foreground == null) {
             return;
         }
-        if (shapeSize != size) {
-            shapeSize = size;
-            float dp = size / AndroidUtilities.density;
-            // HeartGram: в выборе иконок квадраты со скруглением, а не маска лаунчера (на многих телефонах она круглая)
-            Path square = new Path();
-            float radius = size * 0.24f;
-            square.addRoundRect(new android.graphics.RectF(0, 0, size, size), radius, radius, Path.Direction.CW);
-            shape.set(square);
-        }
         canvas.save();
-        canvas.translate((getWidth() - size) / 2f, (getHeight() - size) / 2f);
-        canvas.scale(scale, scale, size / 2f, size / 2f);
-        canvas.clipPath(shape);
+        canvas.translate((getWidth() - size) / 2, (getHeight() - size) / 2);
+        if (!canvas.isHardwareAccelerated()) {
+            shape.rewind();
+            shape.addRoundRect(0, 0, size, size, size * .24f, size * .24f, Path.Direction.CW);
+            canvas.clipPath(shape);
+        }
         if (progress < 1f && (oldBackground != null || oldForeground != null)) {
             AppIcons.draw(canvas, oldBackground, oldForeground, size);
             canvas.saveLayerAlpha(0, 0, size, size, (int) (255 * progress));
