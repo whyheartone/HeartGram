@@ -64,11 +64,11 @@ public final class HeartGramSupportSheet {
     }
 
     public static void show(final BaseFragment fragment, boolean startCool, long previewDocument, boolean canEdit, int badgeNumber) {
-        show(fragment, startCool, previewDocument, canEdit, badgeNumber, Collections.emptyList());
+        show(fragment, startCool, previewDocument, canEdit, badgeNumber, Collections.emptyList(), false);
     }
 
     static void show(final BaseFragment fragment, boolean startCool, long previewDocument, boolean canEdit, int badgeNumber,
-                     List<String[]> badgeButtons) {
+                     List<String[]> badgeButtons, boolean fixedSupporter) {
         Activity activity = fragment == null ? null : fragment.getParentActivity();
         if (activity == null) {
             return;
@@ -85,7 +85,7 @@ public final class HeartGramSupportSheet {
         final FrameLayout art = new FrameLayout(context);
         final int accentColor = Theme.getColor(Theme.key_featuredStickers_addButton, fragment.getResourceProvider());
         long shown = previewDocument;
-        boolean customBadge = shown != 0 && !HeartGramBadges.isDefaultHeartDocument(shown);
+        boolean customBadge = !fixedSupporter && shown != 0 && !HeartGramBadges.isDefaultHeartDocument(shown);
         if (customBadge) {
             final HeartGramBadgeSheet.StarsView stars = HeartGramBadgeSheet.createStarsView(context, accentColor, 44, 108);
             art.addView(stars, new FrameLayout.LayoutParams(-1, -1));
@@ -258,7 +258,7 @@ public final class HeartGramSupportSheet {
 
         org.telegram.tgnet.TLRPC.User selfUser = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
         HeartGramBadges.Info selfInfo = HeartGramBadges.infoFor(selfUser);
-        if ((canEdit || previewDocument == 0) && selfInfo != null && !"client".equals(selfInfo.kind)) {
+        if ((canEdit || previewDocument == 0) && selfInfo != null && selfInfo.canOfferEdit()) {
             TextView edit = text(context, org.telegram.messenger.LocaleController.getString(R.string.HGBadgeEdit), 15, true,
                     Theme.getColor(Theme.key_featuredStickers_addButton), Gravity.CENTER);
             edit.setPadding(dp(12), dp(12), dp(12), dp(4));

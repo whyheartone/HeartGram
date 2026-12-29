@@ -672,7 +672,7 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
         }
     }
 
-    private static final class HeartSilhouette extends View {
+    static class HeartSilhouette extends View {
         private final Path shape = new Path();
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
 

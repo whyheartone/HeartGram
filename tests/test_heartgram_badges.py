@@ -273,6 +273,9 @@ class Fixture {
         JSONObject channel = new JSONObject().put("text","Канал").put("url","t.me/example");
         JSONObject skip = new JSONObject().put("url","https://example.org").put("show",false);
         JSONObject extras = new JSONObject()
+            .put("45",new JSONObject().put("selfEdit",false))
+            .put("46",new JSONObject().put("selfEdit",true))
+            .put("47",new JSONObject().put("selfEdit","false"))
             .put("-1000000000042",new JSONObject().put("buttons",new JSONArray().put(channel).put(skip))
                 .put("buttonUrl","t.me/example").put("hideDefaultButton",true))
             .put("-43",new JSONObject().put("buttonUrl","@example").put("project","Фото"))
@@ -280,6 +283,9 @@ class Fixture {
                 .put("buttonUrl","@example").put("hideDefaultButton",true));
         parse(new JSONObject().put("extras",extras).put("buttons",new JSONObject()
             .put("official",new JSONObject().put("url","tg://resolve?domain=example"))));
+        assert Boolean.FALSE.equals(snapshot.supporterEditing.get(45L));
+        assert Boolean.TRUE.equals(snapshot.supporterEditing.get(46L));
+        assert !snapshot.supporterEditing.containsKey(47L);
         TLRPC.Chat chat = new TLRPC.Chat();
         Info info = new Info();
         info.kind = "official";

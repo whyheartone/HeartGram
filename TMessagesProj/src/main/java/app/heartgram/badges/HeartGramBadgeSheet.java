@@ -65,7 +65,7 @@ public final class HeartGramBadgeSheet {
         boolean supporter = "supporter".equals(info.kind);
         List<String[]> buttons = HeartGramBadges.buttonsFor(peer, info);
         if (opensSupport(fragment, peer, info)) {
-            HeartGramSupportSheet.show(fragment, false, document, false, info.number, buttons);
+            HeartGramSupportSheet.show(fragment, false, document, false, info.number, buttons, info.fixedSupporter());
             return true;
         }
         Theme.ResourcesProvider provider = fragment.getResourceProvider();
@@ -82,7 +82,7 @@ public final class HeartGramBadgeSheet {
         root.setBackgroundColor(background);
 
         FrameLayout art = new FrameLayout(context);
-        boolean showHeart3d = supporter && !HeartGramBadges.isCustomEmoji(peer);
+        boolean showHeart3d = supporter && (info.fixedSupporter() || !HeartGramBadges.isCustomEmoji(peer));
         if (showHeart3d) {
             art.addView(new HeartGramSupportHeartView(context, provider, dp(118)),
                     new FrameLayout.LayoutParams(-1, dp(118), Gravity.CENTER));
@@ -138,7 +138,7 @@ public final class HeartGramBadgeSheet {
         ll.topMargin = dp(16);
         root.addView(button, ll);
 
-        if (isSelf && !"client".equals(info.kind)) {
+        if (isSelf && info.canOfferEdit()) {
             TextView edit = text(context, LocaleController.getString(R.string.HGBadgeEdit), 15, true,
                     Theme.getColor(Theme.key_featuredStickers_addButton));
             edit.setMinHeight(dp(48));

@@ -96,6 +96,7 @@ public final class HeartGramBadges {
         final Set<Long> owners = new HashSet<>();
         final Set<Long> official = new HashSet<>();
         final Set<Long> supporters = new HashSet<>();
+        final Map<Long, Boolean> supporterEditing = new HashMap<>();
         final Map<Long, Integer> supporterNo = new HashMap<>();
         final Map<Long, String> customEmoji = new HashMap<>();
         final Map<Long, String> customText = new HashMap<>();
@@ -348,6 +349,16 @@ public final class HeartGramBadges {
     /** Сведения для окна значка. */
     public static final class Info {
         public String kind;
+        // Absent in older cached registries. A missing flag must not disable editing.
+        public Boolean selfEdit;
+
+        boolean fixedSupporter() {
+            return "supporter".equals(kind) && Boolean.FALSE.equals(selfEdit);
+        }
+
+        boolean canOfferEdit() {
+            return !"client".equals(kind) && !fixedSupporter();
+        }
         public boolean owner;
         public int number;
         public String text;
@@ -440,6 +451,7 @@ public final class HeartGramBadges {
         id = normalize(id);
         Info info = new Info();
         info.kind = kindOf(s, id);
+        info.selfEdit = s.supporterEditing.get(id);
         info.owner = s.owners.contains(id);
         Integer n = s.supporterNo.get(id);
         info.number = n == null ? 0 : n;
@@ -461,6 +473,11 @@ public final class HeartGramBadges {
         Log.d(TAG, "нажатие на значок: badge=" + (badge != null) + " kind=" + (info == null ? "-" : info.kind));
         if (badge == null || info == null || fragment == null || fragment.getParentActivity() == null) {
             return false;
+        }
+        if (info.fixedSupporter()) {
+            raise(HeartGramSupportBulletin.create(fragment, HeartGramBadgeSheet.title(info),
+                    () -> HeartGramBadgeSheet.show(fragment, object)).show());
+            return true;
         }
         // The official bulletin has no Details action and bulletins truncate at three lines.
         // Route interactive and multiline badges consistently even on a warm emoji cache.
@@ -649,6 +666,9 @@ public final class HeartGramBadges {
                     continue;
                 }
                 String personName = e.optString("project", "").trim();
+                if (e.opt("selfEdit") instanceof Boolean editable) {
+                    s.supporterEditing.put(id, editable);
+                }
                 if (e.optBoolean("hideDefaultButton", false)) s.hideDefaultButton.add(id);
                 if (!personName.isEmpty()) {
                     s.personProject.put(id, personName);
