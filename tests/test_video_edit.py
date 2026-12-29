@@ -237,12 +237,31 @@ def test_playback_caps_and_preferences(tmp_path):
             static void check(boolean b) {if(!b) throw new AssertionError();}
             public static void main(String[] args) {
                 check(saved().equals(DEFAULT));
+                var ntsc=new FrameGate(60);
+                for (int i=0;i<3600;i++) check(ntsc.render(Math.round(i*1001.0/60)*1000));
+                var discontinuity=new FrameGate(60);
+                check(discontinuity.render(0) && discontinuity.render(4_000_000));
+                check(!discontinuity.render(4_000_000) && !discontinuity.render(4_000_500));
+                check(discontinuity.render(0));
                 check(new WallpaperPlayback(-1,500).equals(DEFAULT));
                 for(int limit:RATES) {
                     for(int minutes:TIMERS) {
                         var settings=new WallpaperPlayback(limit,minutes);
                         settings.save();
                         check(saved().equals(settings) && saved().minutes()==minutes && saved().fps()==limit);
+                    }
+                    for(int rate:new int[]{15,24,30,60,90,120}) {
+                        var gate=new FrameGate(limit);
+                        for (int loop=0;loop<2;loop++) {
+                            int kept=0;
+                            for (int i=0;i<rate*20;i++) {
+                                long ms=Math.round(1000.0*i/rate);
+                                boolean keep=gate.render(3543210L+ms*1000);
+                                if (limit==0 || rate<=limit) check(keep);
+                                if (keep) kept++;
+                            }
+                            check(kept==20*(limit==0?rate:Math.min(limit,rate)));
+                        }
                     }
                     for(int rate:new int[]{8,10,15,20,24,25,30,45,50,60,90,120}) {
                         var gate=new FrameGate(limit);

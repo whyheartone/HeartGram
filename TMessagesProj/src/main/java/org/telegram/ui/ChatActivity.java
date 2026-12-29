@@ -3882,6 +3882,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onFragmentDestroy() {
+        cancelScrollHints();
         cancelReadingMove();
         readingPositions.clear();
         getMediaDataController().cancelHeartGramSearch(classGuid);
@@ -4188,6 +4189,7 @@ public class ChatActivity extends BaseFragment implements
             glassEngine.setGlassInvalidationListener(this::invalidateBlurCaptures);
             if (scrollableViewNoiseSuppressor != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 glassEngine.addNoiseSuppressor(scrollableViewNoiseSuppressor);
+                glassEngine.setScrollCaptureDeferral(this::deferVideoScrollCapture);
             }
 
             glassBackgroundDrawableFactory.setGlassEngine(glassEngine);
@@ -7763,6 +7765,11 @@ public class ChatActivity extends BaseFragment implements
                     scrollingFloatingDate = false;
                     scrollingFloatingTopic = false;
                     scrollingChatListView = false;
+                    // Flush a deferred glass capture even when the last fling step moved zero pixels.
+                    if (lastVideoScrollCapture >= 0) {
+                        lastVideoScrollCapture = -1;
+                        chatListView.invalidate();
+                    }
                     checkTextureViewPosition = false;
                     hideFloatingDateView(true);
                     hideFloatingTopicView(true);
@@ -7920,23 +7927,18 @@ public class ChatActivity extends BaseFragment implements
                 ReactionsEffectOverlay.onScrolled(dy);
                 checkTranslation(false);
 
-                if (savedMessagesTagHint != null) {
-                    if (savedMessagesTagHint.shown()) {
-                        savedMessagesTagHint.hide();
-                    } else if (!savedMessagesTagHintShown) {
-                        lastScrollTime = System.currentTimeMillis();
-                        AndroidUtilities.cancelRunOnUIThread(ChatActivity.this::checkSavedMessagesTagHint);
-                        AndroidUtilities.runOnUIThread(ChatActivity.this::checkSavedMessagesTagHint, 2000);
-                    }
+                if (savedMessagesTagHint != null && savedMessagesTagHint.shown()) {
+                    savedMessagesTagHint.hide();
                 }
                 if (videoConversionTimeHint != null && videoConversionTimeHint.shown()) {
                     videoConversionTimeHint.hide();
                 }
                 if (botMessageHint != null && botMessageHint.shown()) {
                     botMessageHint.hide();
-                } else {
-                    AndroidUtilities.cancelRunOnUIThread(ChatActivity.this::checkBotMessageHint);
-                    AndroidUtilities.runOnUIThread(ChatActivity.this::checkBotMessageHint, 2000);
+                }
+                if ((botMessageHint == null && !bizbothint)
+                        || (savedMessagesTagHint != null && !savedMessagesTagHintShown)) {
+                    scheduleScrollHints();
                 }
                 if (dy != 0 || dx != 0) {
                     inlineRequest++;
@@ -31307,13 +31309,42 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
-    private long lastScrollTime;
+    private long scrollHintsDue;
+    private final Runnable scrollHints = this::runScrollHints;
+
+    // Keep at most one callback in the UI queue, even during a long fling. Updating
+    // the deadline avoids searching the main handler's queue on every scroll step.
+    private void scheduleScrollHints() {
+        if (isPaused() || chatListView == null) return;
+        boolean pending = scrollHintsDue != 0;
+        scrollHintsDue = SystemClock.uptimeMillis() + 2000;
+        if (!pending) AndroidUtilities.runOnUIThread(scrollHints, 2000);
+    }
+
+    private void cancelScrollHints() {
+        scrollHintsDue = 0;
+        AndroidUtilities.cancelRunOnUIThread(scrollHints);
+    }
+
+    private void runScrollHints() {
+        if (scrollHintsDue == 0) return;
+        long remaining = scrollHintsDue - SystemClock.uptimeMillis();
+        if (remaining > 0) {
+            AndroidUtilities.runOnUIThread(scrollHints, remaining);
+            return;
+        }
+        scrollHintsDue = 0;
+        if (isPaused() || chatListView == null) return;
+        if (!bizbothint && botMessageHint == null) checkBotMessageHint();
+        checkSavedMessagesTagHint();
+    }
+
     private boolean savedMessagesTagHintShown;
     private void checkSavedMessagesTagHint() {
         if (savedMessagesTagHint == null || savedMessagesTagHint.shown() || savedMessagesTagHintShown || !checkedSavedMessagesHint) {
             return;
         }
-        if (savedMessagesTagHint != null && !isMessagesSearchListVisible() && System.currentTimeMillis() - lastScrollTime > 1800 && MessagesController.getGlobalMainSettings().getInt("savedsearchtaghint", 0) < 1) {
+        if (savedMessagesTagHint != null && !isMessagesSearchListVisible() && scrollHintsDue == 0 && MessagesController.getGlobalMainSettings().getInt("savedsearchtaghint", 0) < 1) {
             final int[] loc = new int[2];
             ChatMessageCell foundCell = null;
             for (int i = chatListView.getChildCount() - 1; i >= 0; --i) {
@@ -31341,10 +31372,9 @@ public class ChatActivity extends BaseFragment implements
                 savedMessagesTagHint.show();
 
                 MessagesController.getGlobalMainSettings().edit().putInt("savedsearchtaghint", 1).apply();
-            } else {
-                AndroidUtilities.cancelRunOnUIThread(ChatActivity.this::checkSavedMessagesTagHint);
-                AndroidUtilities.runOnUIThread(ChatActivity.this::checkSavedMessagesTagHint, 2000);
             }
+            // The next scroll or layout will recheck newly visible tags. Do not keep
+            // waking a stationary chat every two seconds when there are none.
         }
     }
 
@@ -34413,6 +34443,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onPause() {
+        cancelScrollHints();
         cancelReadingMove();
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         org.telegram.messenger.FeedReports.pendingLink.left(); // a link cancelled here sends nothing later
@@ -54426,6 +54457,25 @@ public class ChatActivity extends BaseFragment implements
 
     private float getTopicTabsSideSize(TopicsTabsView.Position position) {
         return topicsTabs != null ? topicsTabs.getTabsVisibleSpaceWithPadding(position, dp(7)) : 0;
+    }
+
+    private long lastVideoScrollCapture = -1;
+
+    private boolean deferVideoScrollCapture() {
+        if (contentView == null || !contentView.hasVideoWallpaper() || chatListView == null
+                || chatListView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE
+                || chatListView.hasActiveEdgeEffects()) {
+            lastVideoScrollCapture = -1;
+            return false;
+        }
+        // Reuse only the blurred strips behind the controls for one refresh. The list
+        // and video keep drawing at their own rates. Allow for millisecond rounding.
+        long now = chatListView.getDrawingTime();
+        int interval = Math.min(32, Math.round(2 * AndroidUtilities.screenRefreshTime) - 1);
+        if (lastVideoScrollCapture >= 0 && now >= lastVideoScrollCapture
+                && now - lastVideoScrollCapture < interval) return true;
+        lastVideoScrollCapture = now;
+        return false;
     }
 
     private void invalidateBlurCaptures(int flags) {

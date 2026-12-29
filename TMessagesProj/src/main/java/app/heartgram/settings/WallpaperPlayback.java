@@ -27,10 +27,12 @@ record WallpaperPlayback(int fps, int minutes) {
         HeartGramPrefs.prefs().edit().putInt("wallpaper_fps", fps).putInt("wallpaper_stop_minutes", minutes).apply();
     }
 
-    /** At most one surface update per presentation-time slot. Never slow the source clock. */
+    /** Limit presentation, never the source clock. Carry fractional frame time across samples. */
     static final class FrameGate {
+        private static final long FRAME = 1_000_000L;
         private final int fps;
-        private long origin, last, slot = -1;
+        private long last = Long.MIN_VALUE;
+        private long credit;
 
         FrameGate(int fps) {
             this.fps = fps;
@@ -38,15 +40,25 @@ record WallpaperPlayback(int fps, int minutes) {
 
         boolean render(long timeUs) {
             if (fps == 0) return true;
-            if (slot < 0 || timeUs < last) {
-                origin = timeUs;
-                slot = -1;
+            if (last == Long.MIN_VALUE || timeUs < last) {
+                last = timeUs;
+                credit = 0;
+                return true;
             }
+            if (timeUs == last) return false;
+            long elapsed = timeUs - last;
             last = timeUs;
-            // Small tolerance for a 30 fps frame timestamped 33333 instead of 33333.333 us.
-            long next = ((timeUs - origin) * fps + 500) / 1_000_000;
-            if (next == slot) return false;
-            slot = next;
+            // Gallery clips often alternate 16 and 17 ms at 60 fps. Allow up to
+            // 1 ms early, but charge it to the next frame so the cap cannot drift.
+            long tolerance = 1000L * fps;
+            // Start a new cadence after a gap instead of banking missed frames.
+            if (elapsed >= (2 * FRAME + fps - 1) / fps) {
+                credit = 0;
+                return true;
+            }
+            credit += elapsed * fps;
+            if (credit < FRAME - tolerance) return false;
+            credit = Math.min(credit - FRAME, FRAME - tolerance - 1);
             return true;
         }
     }

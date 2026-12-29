@@ -1092,3 +1092,96 @@ class Fixture {
     }
 }
 """)
+
+
+def test_scroll_capture_pacing_and_idle_hints(tmp_path):
+    chat = (JAVA / "org/telegram/ui/ChatActivity.java").read_text(encoding="utf-8")
+    engine = (JAVA / "org/telegram/utils/glass/GlassEngine.java").read_text(encoding="utf-8")
+    pace = chat[chat.index("    private long lastVideoScrollCapture"):chat.index("    private void invalidateBlurCaptures")]
+    hints = chat[chat.index("    private long scrollHintsDue"):chat.index("    private boolean savedMessagesTagHintShown")]
+    update = engine[engine.index("        if (lastScrollGenerationId != scrollGenerationId"):
+                    engine.index("        if (flags != 0 || hasInvalidatedDrawables)")]
+    run_fixture(tmp_path, """
+class Fixture {
+    static long now, due;
+    static Runnable pending;
+    static class SystemClock {static long uptimeMillis() {return now;}}
+    static class AndroidUtilities {
+        static float screenRefreshTime;
+        static void runOnUIThread(Runnable r, long delay) {
+            assert pending == null;
+            pending = r;
+            due = now + delay;
+        }
+        static void cancelRunOnUIThread(Runnable r) {if (pending == r) pending = null;}
+    }
+    static class RecyclerView {
+        static final int SCROLL_STATE_IDLE = 0;
+        int state = 1;
+        boolean edge, video = true;
+        boolean hasVideoWallpaper() {return video;}
+        boolean hasActiveEdgeEffects() {return edge;}
+        int getScrollState() {return state;}
+        long getDrawingTime() {return now;}
+    }
+    RecyclerView chatListView = new RecyclerView(), contentView = chatListView;
+    int botChecks, tagChecks, scrollGenerationId, lastScrollGenerationId;
+    boolean paused, bizbothint;
+    Object botMessageHint;
+    boolean isPaused() {return paused;}
+    void checkBotMessageHint() {botChecks++;}
+    void checkSavedMessagesTagHint() {tagChecks++;}
+    static final int FLAG_INVALIDATED_SCROLL = 1;
+    java.util.function.BooleanSupplier deferScrollCapture = this::deferVideoScrollCapture;
+    HINTS
+    PACE
+    int update(int flags) {
+        UPDATE
+        return flags;
+    }
+    static void fire() {
+        Runnable r = pending;
+        pending = null;
+        r.run();
+    }
+    public static void main(String[] args) {
+        for (int hz : new int[]{60,90,120}) {
+            Fixture f = new Fixture();
+            AndroidUtilities.screenRefreshTime = 1000f/hz;
+            int captures = 0;
+            for (int frame = 0; frame < hz*5; frame++) {
+                now = 1000L*frame/hz;
+                if (pending != null && now >= due) fire();
+                f.scheduleScrollHints();
+                f.scrollGenerationId++;
+                if (f.update(0) != 0) captures++;
+            }
+            assert captures == hz*5/2;
+            assert f.botChecks == 0 && f.tagChecks == 0;
+            assert f.lastScrollGenerationId != f.scrollGenerationId;
+            f.chatListView.state = 0;
+            assert f.update(0) == 1 && f.update(0) == 0;
+            now += 2000;
+            fire();
+            assert f.botChecks == 1 && f.tagChecks == 1 && pending == null;
+            f.scheduleScrollHints();
+            f.cancelScrollHints();
+            assert pending == null;
+            f.chatListView.state = 1;
+            f.scrollGenerationId++;
+            assert f.update(0) == 1;
+            f.scrollGenerationId++;
+            assert f.update(4) == 5;
+            f.chatListView.edge = true;
+            f.scrollGenerationId++;
+            assert f.update(0) == 1;
+            f.chatListView.edge = false;
+            f.contentView.video = false;
+            for (int i=0; i<hz; ++i) {
+                f.scrollGenerationId++;
+                assert f.update(0) == 1;
+            }
+        }
+    }
+}
+""".replace("HINTS", hints).replace("PACE", pace).replace("UPDATE", update))

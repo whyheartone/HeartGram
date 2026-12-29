@@ -42,6 +42,12 @@ public class GlassEngine {
 
 
     private GlassInvalidationListener glassInvalidationListener;
+    private java.util.function.BooleanSupplier deferScrollCapture;
+
+    /** Only pure scrolling can reuse a previous capture. Layout and content changes always win. */
+    public void setScrollCaptureDeferral(java.util.function.BooleanSupplier defer) {
+        deferScrollCapture = defer;
+    }
 
     public interface GlassInvalidationListener {
         void onGlassInvalidated(int flags);
@@ -414,7 +420,10 @@ public class GlassEngine {
             flags |= FLAG_INVALIDATED_SCROLL_EDGES;
         }
 
-        if (lastScrollGenerationId != scrollGenerationId) {
+        // Leave the generation pending when reusing the glass. The next frame (including
+        // the idle state change) will pick up the latest position, never a queue of deltas.
+        if (lastScrollGenerationId != scrollGenerationId
+                && (flags != 0 || deferScrollCapture == null || !deferScrollCapture.getAsBoolean())) {
             lastScrollGenerationId = scrollGenerationId;
             flags |= FLAG_INVALIDATED_SCROLL;
         }
