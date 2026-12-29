@@ -447,3 +447,106 @@ class Regression {
 }
 """.replace("DRAW",draw.replace("android.os.SystemClock.uptimeMillis()", "nowTime()")
            + "long nowTime(){return now;}"))
+
+
+def test_seasonal_decorations_and_legacy_choices(tmp_path):
+    appearance = JAVA / "app/exteraless/appearance"
+    modes = (appearance / "SeasonalEffect.java").read_text(encoding="utf-8")
+    modes = modes[modes.index("public enum SeasonalEffect"):]
+    renderer = (appearance / "SeasonalParticles.java").read_text(encoding="utf-8")
+    renderer = renderer[renderer.index("public final class SeasonalParticles"):renderer.index("    private static Bitmap sprite")]
+    run_java(tmp_path, """
+import java.util.Calendar;
+class Regression {
+    static String tr(String ru, String en) { return en; }
+    static class SystemClock {
+        static long now;
+        static long uptimeMillis() { return now; }
+        static long elapsedRealtime() { return now; }
+    }
+    static class LiteMode {
+        static int FLAG_CHAT_BACKGROUND;
+        static boolean full = true;
+        static boolean isEnabled(int flag) { return full; }
+    }
+    static class Theme { static boolean canStartHolidayAnimation() { return true; } }
+    static class AndroidUtilities { static float density = 3; }
+    static class Bitmap {}
+    static class Paint {
+        static int ANTI_ALIAS_FLAG, FILTER_BITMAP_FLAG;
+        Paint(int flags) {}
+        void setAlpha(int a) { assert a > 0 && a <= 255; }
+    }
+    static class Matrix {
+        void setTranslate(float x, float y) {}
+        void postScale(float x, float y) { assert x > 0 && y > 0; }
+        void postRotate(float angle) {}
+        void postTranslate(float x, float y) { assert Float.isFinite(x) && Float.isFinite(y); }
+    }
+    static class Canvas {
+        int draws;
+        void drawBitmap(Bitmap b, Matrix m, Paint p) { assert b != null && m != null; draws++; }
+    }
+    static class View {
+        static final int VISIBLE = 0;
+        int wakeups;
+        boolean shown = true;
+        boolean isShown() {return shown;}
+        int getWindowVisibility() {return VISIBLE;}
+        int getWidth() {return 1080;}
+        int getHeight() {return 2400;}
+        void postInvalidateDelayed(long delay) {assert delay >= 33; wakeups++;}
+    }
+    static class SnowflakesEffect {
+        SnowflakesEffect(int type) {}
+        void setForcedColor(int color) {}
+        void onDraw(View v, Canvas c, boolean explicit, boolean video) {}
+    }
+    MODES
+    static RENDERER
+        static int built;
+        private static Bitmap sprite(SeasonalEffect kind, int variant) { built++; return new Bitmap(); }
+    }
+    public static void main(String[] args) {
+        assert SeasonalEffect.choice(true, 2) == SeasonalEffect.FIREWORKS;
+        assert SeasonalEffect.choice(true, 3) == SeasonalEffect.OFF;
+        assert SeasonalEffect.choice(false, 2) == SeasonalEffect.OFF;
+        for (boolean header : new boolean[]{true, false}) {
+            assert SeasonalEffect.choice(header, 0) == SeasonalEffect.HOLIDAYS;
+            assert SeasonalEffect.choice(header, 1) == SeasonalEffect.SNOW;
+            assert SeasonalEffect.choice(header, 999) == SeasonalEffect.OFF;
+            String[] labels = SeasonalEffect.labels(header);
+            assert SeasonalEffect.choice(header, labels.length-1) == SeasonalEffect.AUTO;
+        }
+        SeasonalEffect[] seasons = {SeasonalEffect.SNOW, SeasonalEffect.SAKURA,
+                SeasonalEffect.FIREFLIES, SeasonalEffect.LEAVES};
+        for (int i=0; i<12; ++i) assert SeasonalEffect.forMonth(i) == seasons[((i+1)%12)/3];
+        assert SeasonalEffect.HOLIDAYS.backgroundEffect() == SeasonalEffect.SNOW;
+        assert SeasonalEffect.AUTO.resolve() == SeasonalEffect.forMonth(Calendar.getInstance().get(Calendar.MONTH));
+        LiteMode.full = false;
+        assert SeasonalEffect.HOLIDAYS.backgroundEffect() == SeasonalEffect.OFF;
+        assert SeasonalEffect.LEAVES.resolve() == SeasonalEffect.LEAVES;
+        LiteMode.full = true;
+        for (SeasonalEffect mode : seasons) {
+            if (mode == SeasonalEffect.SNOW) continue;
+            View v = new View();
+            Canvas c = new Canvas();
+            SeasonalParticles effect = SeasonalParticles.obtain(null, mode, true, true);
+            assert SeasonalParticles.obtain(effect, mode, true, true) == effect;
+            for (int i=0; i<120; ++i) {
+                SystemClock.now = i*1000L/120;
+                effect.draw(v, c, true, true);
+                effect.draw(v, c, true, true);
+            }
+            assert v.wakeups == 20 && c.draws > 0;
+            v.shown = false;
+            SystemClock.now += 5000;
+            effect.draw(v, c, true, true);
+            assert v.wakeups == 20;
+            SeasonalParticles.obtain(null, mode, false, false);
+            assert SeasonalParticles.obtain(effect, SeasonalEffect.OFF, true, true) == null;
+        }
+        assert SeasonalParticles.built == 7;
+    }
+}
+""".replace("MODES", modes).replace("RENDERER", renderer))

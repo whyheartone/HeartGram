@@ -902,14 +902,9 @@ object AppearanceConfig {
     }
 
     private fun migrateDecorations() {
-        val actionBar = NekoConfig.actionBarDecoration.Int()
-        val chat = NaConfig.chatDecoration.Int()
-        val snow = if (actionBar == 1 || chat == 1) 1 else 0
-        if (actionBar != snow) {
-            NekoConfig.actionBarDecoration.setConfigInt(snow)
-        }
-        if (chat != snow) {
-            NaConfig.chatDecoration.setConfigInt(snow)
+        // The drawer used to show only explicitly enabled header snow. Seed it once.
+        if (NekoConfig.drawerDecoration.Int() == -1) {
+            NekoConfig.drawerDecoration.setConfigInt(if (NekoConfig.actionBarDecoration.Int() == 1) 1 else 2)
         }
     }
 

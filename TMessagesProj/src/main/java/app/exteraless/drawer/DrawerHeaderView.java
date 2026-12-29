@@ -15,6 +15,8 @@ import android.widget.LinearLayout;
 import java.util.Locale;
 
 import app.exteraless.appearance.AppearanceConfig;
+import app.exteraless.appearance.SeasonalEffect;
+import app.exteraless.appearance.SeasonalParticles;
 import app.heartgram.settings.VideoWallpaper;
 import app.heartgram.settings.WallpaperPoster;
 import app.heartgram.settings.WallpaperVideoEdit;
@@ -130,15 +132,13 @@ public class DrawerHeaderView extends FrameLayout {
         invalidate();
     }
 
-    private org.telegram.ui.Components.SnowflakesEffect snow;
+    private SeasonalParticles drawerParticles;
 
     @Override protected void dispatchDraw(android.graphics.Canvas canvas) {
-        if (tw.nekomimi.nekogram.NekoConfig.actionBarDecoration.Int() == 1) {
-            if (snow == null) snow = new org.telegram.ui.Components.SnowflakesEffect(0);
-            snow.setForcedColor(0xffffffff);
-            snow.onDraw(this, canvas, true);
-        } else {
-            snow = null;
+        SeasonalEffect choice = SeasonalEffect.choice(false, NekoConfig.drawerDecoration.Int());
+        drawerParticles = SeasonalParticles.obtain(drawerParticles, choice.backgroundEffect(), false, true);
+        if (drawerParticles != null) {
+            drawerParticles.draw(this, canvas, choice != SeasonalEffect.HOLIDAYS, false);
         }
         super.dispatchDraw(canvas);
     }
@@ -528,7 +528,7 @@ public class DrawerHeaderView extends FrameLayout {
 
     @Override
     protected void onDetachedFromWindow() {
-        snow = null;
+        drawerParticles = null;
         poster.clear();
         prefs.unregisterOnSharedPreferenceChangeListener(onWallpaperChange);
         super.onDetachedFromWindow();

@@ -507,6 +507,8 @@ public class SettingsHelper {
         HeartGramOption option = HeartGramOption.find(key);
         if (option != null) return option.title();
         if ("ws_mode".equals(key)) return "WebSocket";
+        if ("seasonalEffects".equals(key) || "headerEffect".equals(key) || "drawerEffect".equals(key)
+                || "wallpaperEffect".equals(key)) return app.exteraless.appearance.SeasonalEffect.title(key);
         if ("sectionRadius".equals(key)) return getString(R.string.OEAppearanceSectionRadius);
         if ("singleCornerRadius".equals(key)) return getString(R.string.OEAppearanceSingleCornerRadius);
         if ("fonts".equals(key)) return app.heartgram.HeartGramLabels.tr("Шрифты","Fonts");

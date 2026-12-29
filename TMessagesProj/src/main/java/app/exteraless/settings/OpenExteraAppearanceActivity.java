@@ -38,6 +38,7 @@ import org.telegram.ui.LaunchActivity;
 import org.telegram.ui.MainTabsLayout;
 
 import app.exteraless.appearance.AppearanceConfig;
+import app.exteraless.appearance.SeasonalEffect;
 import app.exteraless.appearance.AvatarCornersPreviewCell;
 import app.exteraless.appearance.AvatarCornersSeekBar;
 import app.exteraless.appearance.ChatListPreviewCell;
@@ -121,7 +122,11 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     // Chat list
     private int chatListHeaderRow;
     private int chatListPreviewRow;
-    private int forceSnowRow;
+    private int effectsHeaderRow;
+    private int headerEffectRow;
+    private int drawerEffectRow;
+    private int wallpaperEffectRow;
+    private int effectsDividerRow;
     private int centerTitleRow;
     private int statusAlwaysRow;
     // Material Design 3: сворачиваемая группа и пять вложенных стилей.
@@ -209,7 +214,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
 
         chatListHeaderRow = addRow("chatListHeader");
         chatListPreviewRow = addRow("chatListPreview");
-        forceSnowRow = addRow("forceSnow");
         centerTitleRow = addRow("centerTitle");
         statusAlwaysRow = addRow("hgStatusAlways");
         senderMiniAvatarsRow = addRow("senderMiniAvatars");
@@ -219,6 +223,12 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         addRow("monet_expressive");
         titleTextRow = addRow("titleText");
         chatListDividerRow = addRow();
+
+        effectsHeaderRow = addRow("seasonalEffects");
+        headerEffectRow = addRow("headerEffect", "forceSnow");
+        drawerEffectRow = addRow("drawerEffect");
+        wallpaperEffectRow = addRow("wallpaperEffect");
+        effectsDividerRow = addRow();
 
         foldersHeaderRow = addRow("foldersHeader");
         foldersPreviewRow = addRow("foldersPreview");
@@ -377,6 +387,12 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                             }
                         })
                 .show();
+    }
+
+    private ConfigItem effectSetting(int position) {
+        if (position == headerEffectRow) return NekoConfig.actionBarDecoration;
+        if (position == drawerEffectRow) return NekoConfig.drawerDecoration;
+        return NaConfig.INSTANCE.getChatDecoration();
     }
 
     private void showChoices(int position, String title, CharSequence[] items, int selected, java.util.function.IntConsumer select) {
@@ -866,14 +882,14 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             };
             showTitleTextSelector(onTitleTextChanged);
             return;
-        } else if (position == forceSnowRow) {
-            boolean enabled = NekoConfig.actionBarDecoration.Int() != 1;
-            NekoConfig.actionBarDecoration.setConfigInt(enabled ? 1 : 0);
-            NaConfig.INSTANCE.getChatDecoration().setConfigInt(enabled ? 1 : 0);
-            if (view instanceof TextCheckCell) {
-                ((TextCheckCell) view).setChecked(enabled);
-            }
-            rebuildAll();
+        } else if (position == headerEffectRow || position == drawerEffectRow || position == wallpaperEffectRow) {
+            ConfigItem setting = effectSetting(position);
+            showSelector(position, SeasonalEffect.title(rowMapReverse.get(position)),
+                    SeasonalEffect.labels(position == headerEffectRow), setting, () -> {
+                        if (position == headerEffectRow && chatListPreviewCell != null) {
+                            chatListPreviewCell.getActionBar().invalidate();
+                        }
+                    });
             return;
         } else if (position == forceBlurRow) {
             boolean enabled = !LiteMode.isEnabledSetting(LiteMode.FLAG_CHAT_BLUR);
@@ -1097,6 +1113,8 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                         cell.setText(getString(R.string.OEAppearanceSections));
                     } else if (position == blurHeaderRow) {
                         cell.setText(getString(R.string.OEAppearanceBlur));
+                    } else if (position == effectsHeaderRow) {
+                        cell.setText(SeasonalEffect.title("seasonalEffects"));
                     } else if (position == chatListHeaderRow) {
                         cell.setText(getString(R.string.OEAppearanceChatList));
                     } else if (position == foldersHeaderRow) {
@@ -1133,8 +1151,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceDisableAvatarBlur), NaConfig.INSTANCE.getDisableAvatarBlur().Bool(), false);
                     } else if (position == singleCornerRadiusRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceSingleCornerRadius), AppearanceConfig.singleCornerRadius.Bool(), false);
-                    } else if (position == forceSnowRow) {
-                        cell.setTextAndValueAndCheck(getString(R.string.OEAppearanceForceSnow), getString(R.string.OEAppearanceForceSnowInfo), NekoConfig.actionBarDecoration.Int() == 1, true, true);
                     } else if (position == senderMiniAvatarsRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceSenderMiniAvatars), AppearanceConfig.senderMiniAvatars.Bool(), true);
                     } else if (position == folderTitleRow) {
@@ -1214,7 +1230,13 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                 }
                 case TYPE_SETTINGS: {
                     TextSettingsCell cell = (TextSettingsCell) holder.itemView;
-                    if (position == folderPillHeightRow) {
+                    if (position == headerEffectRow || position == drawerEffectRow || position == wallpaperEffectRow) {
+                        SeasonalEffect effect = SeasonalEffect.choice(position == headerEffectRow, effectSetting(position).Int());
+                        String value = effect == SeasonalEffect.AUTO
+                                ? app.heartgram.HeartGramLabels.tr("Авто · ", "Auto · ") + effect.resolve().label()
+                                : effect.label();
+                        cell.setTextAndValue(SeasonalEffect.title(rowMapReverse.get(position)), value, position != wallpaperEffectRow);
+                    } else if (position == folderPillHeightRow) {
                         cell.setTextAndValue(app.heartgram.HeartGramLabels.tr("Высота кнопки", "Button height"),
                                 app.heartgram.HeartGramPrefs.folderPillHeight() + " dp", true);
                     } else if (position == dividerStyleRow) {
@@ -1278,6 +1300,10 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                         cell.setText(getString(R.string.OEAppearanceBlurInfo));
                     } else if (position == avatarsDividerRow) {
                         cell.setText(getString(R.string.OEAppearanceSingleCornerRadiusInfo));
+                    } else if (position == effectsDividerRow) {
+                        cell.setText(app.heartgram.HeartGramLabels.tr(
+                                "В режиме «Авто по сезону» зимой идёт снег, весной падают лепестки сакуры, летом мерцают светлячки, а осенью кружатся листья.",
+                                "Seasonal mode shows snow in winter, cherry blossoms in spring, fireflies in summer and leaves in autumn."));
                     } else if (position == chatListDividerRow) {
                         cell.setText(getString(R.string.OEAppearanceChatListInfo));
                     } else if (position == foldersDividerRow) {
@@ -1325,11 +1351,11 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             } else if (position == sectionRadiusRow) {
                 return TYPE_SECTION_SLIDER;
             } else if (position == appearanceHeaderRow || position == sectionsHeaderRow
-                    || position == blurHeaderRow || position == chatListHeaderRow
+                    || position == blurHeaderRow || position == chatListHeaderRow || position == effectsHeaderRow
                     || position == foldersHeaderRow || position == linksHeaderRow) {
                 return TYPE_HEADER;
             } else if (position == appearanceDividerRow || position == sectionsDividerRow
-                    || position == blurDividerRow || position == avatarsDividerRow
+                    || position == blurDividerRow || position == avatarsDividerRow || position == effectsDividerRow
                     || position == chatListDividerRow || position == foldersDividerRow
                     || position == linksDividerRow) {
                 return TYPE_INFO_PRIVACY;
@@ -1349,7 +1375,8 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             } else if (position == folderPillHeightRow || position == dividerStyleRow || position == glassOutlineRow || position == headerBlurStyleRow
                     || position == tabTitleStyleRow
                     || position == startupFolderRow
-                    || position == tabCounterRow || position == titleTextRow) {
+                    || position == tabCounterRow || position == titleTextRow
+                    || position == headerEffectRow || position == drawerEffectRow || position == wallpaperEffectRow) {
                 return TYPE_SETTINGS;
             }
             return TYPE_CHECK;

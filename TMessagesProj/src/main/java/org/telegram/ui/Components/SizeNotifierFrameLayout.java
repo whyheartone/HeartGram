@@ -25,7 +25,6 @@ import android.widget.FrameLayout;
 
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AdjustPanLayoutHelper;
@@ -35,6 +34,8 @@ import org.telegram.ui.ChatBackgroundDrawable;
 
 import java.util.ArrayList;
 
+import app.exteraless.appearance.SeasonalEffect;
+import app.exteraless.appearance.SeasonalParticles;
 import xyz.nextalone.nagram.NaConfig;
 
 public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colorable {
@@ -63,7 +64,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     private float emojiOffset;
     private boolean animationInProgress;
     private boolean skipBackgroundDrawing;
-    SnowflakesEffect snowflakesEffect;
+    private SeasonalParticles wallpaperParticles;
     public View backgroundView;
     private GiftContainer giftContainer;
     private GiftView giftView;
@@ -388,7 +389,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                 canvas.restore();
             }
             // One pass over the final wallpaper, including static images and theme crossfades.
-            checkSnowflake(canvas);
+            drawWallpaperEffect(canvas);
             if (themeAnimationValue != 1f) {
                 backgroundView.invalidate();
             }
@@ -609,7 +610,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
             && ((MotionBackgroundDrawable) backgroundDrawable).isStatic()
             && parallaxEffect == null
             && oldBackgroundDrawable == null
-            && snowflakesEffect == null;
+            && wallpaperParticles == null;
         final int type = cache ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE;
         if (backgroundView.getLayerType() != type) {
             backgroundView.setLayerType(type, null);
@@ -751,26 +752,16 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
         }
     }
 
-    private void checkSnowflake(Canvas canvas) {
+    private void drawWallpaperEffect(Canvas canvas) {
         if (paused || !isShown() || getWindowVisibility() != VISIBLE) return;
-        final int decoration = NaConfig.INSTANCE.getChatDecoration().Int();
-        final boolean forced = decoration == 1;
-        if (!forced && (decoration == 2 || !LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)
-                || !Theme.canStartHolidayAnimation())) {
-            if (snowflakesEffect != null) {
-                snowflakesEffect = null;
-                post(staticChangedListener);
-            }
-            return;
-        }
-        if (snowflakesEffect == null) {
-            snowflakesEffect = new SnowflakesEffect(1);
-            snowflakesEffect.setForcedColor(0xFFFFFFFF);
-            post(staticChangedListener);
-        }
+        SeasonalEffect choice = SeasonalEffect.choice(false, NaConfig.INSTANCE.getChatDecoration().Int());
+        SeasonalParticles previous = wallpaperParticles;
+        wallpaperParticles = SeasonalParticles.obtain(previous, choice.backgroundEffect(), true, true);
+        if ((previous == null) != (wallpaperParticles == null)) post(staticChangedListener);
+        if (wallpaperParticles == null) return;
         int save = canvas.save();
         if (bottomClip != 0) canvas.clipRect(0, 0, backgroundView.getWidth(), backgroundView.getHeight() - bottomClip);
-        snowflakesEffect.onDraw(backgroundView, canvas, forced, hasVideoWallpaper());
+        wallpaperParticles.draw(backgroundView, canvas, choice != SeasonalEffect.HOLIDAYS, hasVideoWallpaper());
         canvas.restoreToCount(save);
     }
 

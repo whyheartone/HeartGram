@@ -89,6 +89,8 @@ import me.vkryl.android.animator.ReplaceAnimator;
 import java.util.HashSet;
 
 import app.exteraless.appearance.AppearanceConfig;
+import app.exteraless.appearance.SeasonalEffect;
+import app.exteraless.appearance.SeasonalParticles;
 import tw.nekomimi.nekogram.NekoConfig;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -138,6 +140,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     private boolean supportsHolidayImage;
     private SnowflakesEffect snowflakesEffect;
+    private SeasonalParticles headerParticles;
     private FireworksEffect fireworksEffect;
     private Paint.FontMetricsInt fontMetricsInt;
     private boolean manualStart;
@@ -558,7 +561,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
-        if (supportsHolidayImage && !titleOverlayShown && !LocaleController.isRTL && ev.getAction() == MotionEvent.ACTION_DOWN) {
+        if (supportsHolidayImage && NekoConfig.actionBarDecoration.Int() == 0 && !titleOverlayShown
+                && !LocaleController.isRTL && ev.getAction() == MotionEvent.ACTION_DOWN) {
             Drawable drawable = Theme.getCurrentHolidayDrawable();
             if (drawable != null && drawable.getBounds().contains((int) ev.getX(), (int) ev.getY())) {
                 manualStart = true;
@@ -619,31 +623,15 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                     }
                 }
             }
-            if (NekoConfig.actionBarDecoration.Int() == 3) {
-                if (snowflakesEffect != null) {
+            // Only Telegram's calendar mode uses the legacy title animation and tap toggle.
+            if (NekoConfig.actionBarDecoration.Int() == 0) {
+                if (!manualStart && Theme.canStartHolidayAnimation()) {
+                    fireworksEffect = null;
+                    if (snowflakesEffect == null) snowflakesEffect = new SnowflakesEffect(0);
+                } else if (!manualStart) {
                     snowflakesEffect = null;
-                }
-                if (fireworksEffect != null) {
                     fireworksEffect = null;
                 }
-            } else if (NekoConfig.actionBarDecoration.Int() == 2) {
-                snowflakesEffect = null;
-                if (fireworksEffect == null) {
-                    fireworksEffect = new FireworksEffect();
-                }
-            } else if (NekoConfig.actionBarDecoration.Int() == 1 || Theme.canStartHolidayAnimation()) {
-                if (snowflakesEffect == null) {
-                    snowflakesEffect = new SnowflakesEffect(0);
-                }
-            } else if (!manualStart) {
-                if (snowflakesEffect != null) {
-                    snowflakesEffect = null;
-                }
-                if (fireworksEffect != null) {
-                    fireworksEffect = null;
-                }
-            }
-            if (NekoConfig.actionBarDecoration.Int() != 1) {
                 if (snowflakesEffect != null) snowflakesEffect.onDraw(this, canvas);
                 else if (fireworksEffect != null) fireworksEffect.onDraw(this, canvas);
             }
@@ -1964,7 +1952,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     public void onResume() {
         resumed = true;
         updateAttachState();
-        if (snowflakesEffect != null) invalidate();
+        if (supportsHolidayImage || parentFragment instanceof org.telegram.ui.ChatActivity) invalidate();
     }
 
     protected void onPause() {
@@ -2858,15 +2846,36 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             return;
         }
 
-        super.dispatchDraw(canvas);
-        // Custom titles and stories do not draw either legacy titleTextView.
+        // Keep the text, badges and controls above the particles. Custom titles and
+        // stories do not draw either legacy titleTextView.
         if ((supportsHolidayImage || parentFragment instanceof org.telegram.ui.ChatActivity)
                 && (parentFragment == null || !parentFragment.isPaused())
-                && NekoConfig.actionBarDecoration.Int() == 1 && !titleOverlayShown && !isSearchFieldVisible) {
-            if (snowflakesEffect == null) snowflakesEffect = new SnowflakesEffect(0);
+                && !titleOverlayShown && !isSearchFieldVisible) {
+            drawHeaderEffect(canvas);
+        }
+        super.dispatchDraw(canvas);
+    }
+
+    private void drawHeaderEffect(Canvas canvas) {
+        SeasonalEffect effect = SeasonalEffect.choice(true, NekoConfig.actionBarDecoration.Int()).resolve();
+        if (effect == SeasonalEffect.HOLIDAYS) {
+            headerParticles = null;
+            return;
+        }
+        manualStart = false;
+        snowflakesEffect = null;
+        if (effect == SeasonalEffect.FIREWORKS) {
+            headerParticles = null;
+            if (fireworksEffect == null) fireworksEffect = new FireworksEffect();
+            fireworksEffect.onDraw(this, canvas);
+            return;
+        }
+        fireworksEffect = null;
+        headerParticles = SeasonalParticles.obtain(headerParticles, effect, false, false);
+        if (headerParticles != null) {
             boolean overVideo = parentFragment instanceof org.telegram.ui.ChatActivity chat
                     && chat.getContentView() != null && chat.getContentView().hasVideoWallpaper();
-            snowflakesEffect.onDraw(this, canvas, true, overVideo);
+            headerParticles.draw(this, canvas, true, overVideo);
         }
     }
 

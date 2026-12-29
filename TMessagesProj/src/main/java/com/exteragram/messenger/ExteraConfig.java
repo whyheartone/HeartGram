@@ -1986,6 +1986,7 @@ public final class ExteraConfig {
 
     private static void applyForceSnow(boolean enabled) {
         NekoConfig.actionBarDecoration.setConfigInt(enabled ? 1 : 0);
+        NekoConfig.drawerDecoration.setConfigInt(enabled ? 1 : 2);
         NaConfig.INSTANCE.getChatDecoration().setConfigInt(enabled ? 1 : 0);
     }
 
