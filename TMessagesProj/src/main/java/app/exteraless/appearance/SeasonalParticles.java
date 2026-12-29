@@ -15,6 +15,8 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LiteMode;
 import org.telegram.ui.Components.SnowflakesEffect;
 
+import app.heartgram.HeartGramPrefs;
+
 /** UI-thread renderer. Sprite shapes and drift follow HeartGram Desktop's WallpaperSnow. */
 public final class SeasonalParticles {
     private static final int[] PINK = {0xffffb2cc, 0xffffd5e0, 0xfff98fab};
@@ -30,7 +32,16 @@ public final class SeasonalParticles {
     private final Matrix[] poses;
     private final float[] distance;
     private final int[] opacity;
-    private long last, next;
+    private final float[] transform;
+    private long last = -1, next;
+    private long checkPowerAt;
+    private boolean lite;
+    private View pending;
+    private final Runnable tick = () -> {
+        View host = pending;
+        pending = null;
+        if (host != null && host.isShown() && host.getWindowVisibility() == View.VISIBLE) host.invalidate();
+    };
     private int width, height, count;
     private float time;
 
@@ -49,6 +60,7 @@ public final class SeasonalParticles {
             paint = null;
             images = null;
             poses = null;
+            transform = null;
             distance = null;
             opacity = null;
             return;
@@ -61,6 +73,8 @@ public final class SeasonalParticles {
         paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         int limit = wallpaper ? 36 : 12;
         poses = new Matrix[limit];
+        transform = new float[9];
+        transform[8] = 1;
         distance = new float[limit];
         opacity = new int[limit];
     }
@@ -73,13 +87,21 @@ public final class SeasonalParticles {
         }
         int w = host.getWidth(), h = host.getHeight();
         if (w <= 0 || h <= 0) return;
-        long now = SystemClock.uptimeMillis();
-        if (now >= next || w != width || h != height) {
-            boolean lite = !LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND);
-            int interval = lite ? 66 : video ? 50 : 33;
-            float dt = Math.min(80, now - last) * .001f;
+        // Use the display frame clock, shared by normal, blur and transition passes.
+        // An integer number of vsyncs avoids alternating short and long steps at 90 Hz.
+        long now = host.getDrawingTime();
+        float rate = Math.max(30f, AndroidUtilities.screenRefreshRate);
+        float frame = 1000f / rate;
+        if (now >= next || now < last || w != width || h != height) {
+            if (now >= checkPowerAt || now < last) {
+                lite = !LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)
+                        || HeartGramPrefs.weakDeviceMode() || HeartGramPrefs.reduceHeavyEffects();
+                checkPowerAt = now + 1000;
+            }
+            int frames = Math.max(1, Math.round(Math.round(rate) / (lite ? 15f : 60f)));
+            float dt = last >= 0 && now > last && now - last < 250 ? Math.min(64, now - last) * .001f : 0f;
             last = now;
-            next = now + interval;
+            next = now + Math.round((frames - .25f) * frame);
             time += dt;
             width = w;
             height = h;
@@ -89,7 +111,12 @@ public final class SeasonalParticles {
             float density = kind == SeasonalEffect.LEAVES ? .6f : .8f;
             count = Math.min(poses.length, Math.max(2, Math.round(base * density * (lite ? .4f : video ? .65f : 1f))));
             for (int i = 0; i < count; i++) layout(i, unit, dt);
-            host.postInvalidateDelayed(interval);
+        }
+        if (pending == null) {
+            // Queue before the target vsync. Re-arm even if an early frame reused the poses.
+            pending = host;
+            long delay = next - now <= frame ? 0 : Math.max(0L, next - SystemClock.uptimeMillis() - (long) (frame * .45f));
+            host.postOnAnimationDelayed(tick, delay);
         }
         for (int i = 0; i < count; i++) {
             paint.setAlpha(opacity[i]);
@@ -115,13 +142,19 @@ public final class SeasonalParticles {
                 + unit * (19 * wave + 21 * (float) Math.sin(.31f * time + phase * 4));
         float y = (light ? span - distance[i] : distance[i]) - side
                 + unit * (light ? 10 : 3) * (float) Math.cos(sway * 1.7);
-        float tilt = light ? 1f : .68f + .32f * (float) Math.cos(2 * sway);
+        float tilt = light ? 1f : 1f - .64f * wave * wave;
         opacity[i] = (int) (light ? 150 + 95 * wave : 140 + 82 * depth);
-        Matrix pose = poses[i];
-        pose.setTranslate(-24, -24);
-        pose.postScale(side * tilt / 48, side / 48);
-        if (!light) pose.postRotate(78 * wave + i * 47);
-        pose.postTranslate(x, y);
+        // Combine scale, rotation about the sprite centre and translation in one matrix write.
+        double angle = Math.toRadians(78 * wave + i * 47);
+        float c = (light ? 1f : (float) Math.cos(angle)) * side / 48;
+        float s = (light ? 0f : (float) Math.sin(angle)) * side / 48;
+        transform[0] = c * tilt;
+        transform[1] = -s;
+        transform[2] = x - 24 * (transform[0] - s);
+        transform[3] = s * tilt;
+        transform[4] = c;
+        transform[5] = y - 24 * (transform[3] + c);
+        poses[i].setValues(transform);
     }
 
     private static Bitmap sprite(SeasonalEffect kind, int variant) {

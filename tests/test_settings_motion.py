@@ -568,6 +568,9 @@ class Fixture {
             boolean playing, frame, sensor;
             int starts, visibility, redraws;
             void invalidate() { redraws++; }
+            class BackgroundView extends Host {
+                final Host overlay = new Host();
+            }
             Host backgroundView = this, parallaxEffect = this, videoWallpaper;
             boolean isCompactMode() {return compact;}
             boolean isWallpaperFullyDimmed() {return dim;}
@@ -590,8 +593,10 @@ class Fixture {
     public static void main(String[] args) {
         var chat = new ChatActivity();
         var v = chat.contentView;
+        var background = v.new BackgroundView();
+        v.backgroundView = background;
         v.onResume();
-        assert v.redraws == 1;
+        assert background.redraws == 1 && background.overlay.redraws == 1;
         v.syncVideoWallpaper.run(); // resumed behind a partial swipe
         assert v.sensor && v.starts == 0;
         chat.top = true;
@@ -631,7 +636,7 @@ class Fixture {
         assert v.sensor;
         for (int i = 0; i < 4; i++) {
             v.attached = i != 0;
-            v.shown = i != 1;
+            background.shown = i != 1;
             v.visibility = i == 2 ? 8 : 0;
             v.skipBackgroundDrawing = i == 3;
             v.updateParallax();

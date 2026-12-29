@@ -470,7 +470,11 @@ class Regression {
         static boolean isEnabled(int flag) { return full; }
     }
     static class Theme { static boolean canStartHolidayAnimation() { return true; } }
-    static class AndroidUtilities { static float density = 3; }
+    static class AndroidUtilities { static float density = 3, screenRefreshRate = 120; }
+    static class HeartGramPrefs {
+        static boolean weakDeviceMode() { return false; }
+        static boolean reduceHeavyEffects() { return false; }
+    }
     static class Bitmap {}
     static class Paint {
         static int ANTI_ALIAS_FLAG, FILTER_BITMAP_FLAG;
@@ -478,10 +482,11 @@ class Regression {
         void setAlpha(int a) { assert a > 0 && a <= 255; }
     }
     static class Matrix {
-        void setTranslate(float x, float y) {}
-        void postScale(float x, float y) { assert x > 0 && y > 0; }
-        void postRotate(float angle) {}
-        void postTranslate(float x, float y) { assert Float.isFinite(x) && Float.isFinite(y); }
+        void setValues(float[] m) {
+            assert m.length == 9 && m[8] == 1;
+            for (float x : m) assert Float.isFinite(x);
+            assert m[0]*m[4] - m[1]*m[3] > 0;
+        }
     }
     static class Canvas {
         int draws;
@@ -495,7 +500,23 @@ class Regression {
         int getWindowVisibility() {return VISIBLE;}
         int getWidth() {return 1080;}
         int getHeight() {return 2400;}
-        void postInvalidateDelayed(long delay) {assert delay >= 33; wakeups++;}
+        Runnable pending;
+        long due;
+        long getDrawingTime() {return SystemClock.now;}
+        void invalidate() {wakeups++;}
+        void postOnAnimationDelayed(Runnable task, long delay) {
+            assert pending == null && delay >= 0;
+            pending = task;
+            due = SystemClock.now + delay;
+        }
+        void vsync(long now) {
+            SystemClock.now = now;
+            if (pending != null && due <= now) {
+                Runnable task = pending;
+                pending = null;
+                task.run();
+            }
+        }
     }
     static class SnowflakesEffect {
         SnowflakesEffect(int type) {}
@@ -529,24 +550,145 @@ class Regression {
         LiteMode.full = true;
         for (SeasonalEffect mode : seasons) {
             if (mode == SeasonalEffect.SNOW) continue;
-            View v = new View();
-            Canvas c = new Canvas();
-            SeasonalParticles effect = SeasonalParticles.obtain(null, mode, true, true);
-            assert SeasonalParticles.obtain(effect, mode, true, true) == effect;
-            for (int i=0; i<120; ++i) {
-                SystemClock.now = i*1000L/120;
+            for (int hz : new int[]{60, 90, 120}) for (boolean full : new boolean[]{true, false}) {
+                AndroidUtilities.screenRefreshRate = hz;
+                LiteMode.full = full;
+                View v = new View();
+                Canvas c = new Canvas();
+                SeasonalParticles effect = SeasonalParticles.obtain(null, mode, true, true);
+                assert SeasonalParticles.obtain(effect, mode, true, true) == effect;
+                int stride = Math.round(hz / (full ? 60f : 15f));
+                for (int i=0; i<hz; ++i) {
+                    v.vsync(i*1000L/hz);
+                    // Video (20 fps), blur and scrolling can cause extra draws.
+                    effect.draw(v, c, true, true);
+                    effect.draw(v, c, true, true);
+                    assert effect.last == (i / stride * stride)*1000L/hz;
+                }
+                assert v.wakeups == hz / stride - 1 && c.draws > 0;
+                v.shown = false;
+                v.vsync(5000);
                 effect.draw(v, c, true, true);
-                effect.draw(v, c, true, true);
+                assert v.pending == null && v.wakeups == hz / stride - 1;
+                v.shown = true;
+                float before = effect.time;
+                effect.draw(v, c, true, false);
+                assert effect.time == before && v.pending != null;
+                SeasonalParticles.obtain(null, mode, false, false);
+                assert SeasonalParticles.obtain(effect, SeasonalEffect.OFF, true, true) == null;
             }
-            assert v.wakeups == 20 && c.draws > 0;
-            v.shown = false;
-            SystemClock.now += 5000;
-            effect.draw(v, c, true, true);
-            assert v.wakeups == 20;
-            SeasonalParticles.obtain(null, mode, false, false);
-            assert SeasonalParticles.obtain(effect, SeasonalEffect.OFF, true, true) == null;
         }
         assert SeasonalParticles.built == 7;
     }
 }
 """.replace("MODES", modes).replace("RENDERER", renderer))
+
+
+def test_emoji_row_press_during_background_draw(tmp_path):
+    source = (JAVA / "org/telegram/ui/Components/EmojiView.java").read_text(encoding="utf-8")
+    start = source.index("class DrawingInBackgroundLine extends", source.index("class EmojiGridView extends"))
+    row = source[start:source.index("        @Override\n        public boolean dispatchTouchEvent", start)]
+    run_java(tmp_path, """
+import java.util.*;
+class Regression {
+    static class Canvas {
+        void save() {} void restore() {} void translate(int x, int y) {}
+        void scale(float x, float y, int cx, int cy) {}
+    }
+    static class Rect {
+        void set(int l, int t, int r, int b) {}
+        int centerX(){return 0;} int centerY(){return 0;}
+    }
+    static class AndroidUtilities {
+        static Rect rectTmp2 = new Rect();
+        static float cascade(float t,int p,int count,float stagger){return .5f;}
+    }
+    static class SystemClock {static long elapsedRealtime(){return 50;}}
+    static class LiteMode {static int FLAG_ANIMATED_EMOJI_KEYBOARD; static boolean isEnabled(int f){return true;}}
+    static class SharedConfig {static int PERFORMANCE_CLASS_LOW; static int getDevicePerformanceClass(){return 2;}}
+    static class OvershootInterpolator {
+        OvershootInterpolator(float f){} float getInterpolation(float x){return x;}
+    }
+    static class CubicBezierInterpolator {static OvershootInterpolator EASE_OUT = new OvershootInterpolator(0);}
+    static class MathUtils {static float clamp(float x,int a,int b){return x;}}
+    static class ImageReceiver {
+        float alpha = .9f;
+        int draws;
+        float getAlpha(){return alpha;} void setAlpha(float a){alpha=a;}
+        static class BackgroundThreadDrawHolder {
+            long time; float overrideAlpha; Object colorFilter; boolean released;
+            void setBounds(Rect r){} void release(){released=true;}
+        }
+        BackgroundThreadDrawHolder setDrawInBackgroundThread(BackgroundThreadDrawHolder h,int i){
+            return new BackgroundThreadDrawHolder();
+        }
+        void draw(Canvas c,BackgroundThreadDrawHolder h){assert !h.released && h.time == 1; draws++;}
+    }
+    static class AnimatedEmojiDrawable {
+        ImageReceiver receiver = new ImageReceiver();
+        ImageReceiver getImageReceiver(){return receiver;}
+        float last;
+        void draw(Canvas c, Rect r,float alpha){last=alpha; receiver.alpha=alpha;}
+        void update(long t){} void setColorFilter(Object f){} boolean canOverrideColor(){return true;}
+    }
+    record AnimatedEmojiSpan(long getDocumentId) {}
+    static class ImageViewEmoji {
+        int position; float pressedProgress; Object backAnimator, drawable, imageReceiver;
+        AnimatedEmojiSpan span;
+        AnimatedEmojiSpan getSpan(){return span;}
+        int getPaddingTop(){return 0;} int getPaddingBottom(){return 0;}
+        int getPaddingLeft(){return 0;} int getPaddingRight(){return 0;}
+        int getLeft(){return 0;} int getRight(){return 40;} int getMeasuredHeight(){return 40;}
+        boolean isPressed(){return pressedProgress > 0;}
+    }
+    static class DrawingInBackgroundThreadDrawable {
+        int threadIndex; int resets;
+        void onResume(){} void reset(){resets++;} void onFrameReady(){}
+        void draw(Canvas c,long t,int w,int h,float a){prepareDraw(t);}
+        void prepareDraw(long t){} void drawInBackground(Canvas c){} void drawInUiThread(Canvas c,float a){}
+    }
+    static Regression emojiGridView = new Regression();
+    void invalidate(){} void postInvalidateOnAnimation(){}
+    long animateExpandStartTime;
+    int animateExpandFromPosition=0, animateExpandToPosition=2;
+    long animateExpandDuration(){return 100;} long animateExpandAppearDuration(){return 80;}
+    int getChildAdapterPosition(ImageViewEmoji v){return v.position;}
+    Object animatedEmojiTextColorFilter;
+    Map<Long, AnimatedEmojiDrawable> animatedEmojiDrawables = new HashMap<>();
+    ROW
+    void test() {
+        Canvas canvas = new Canvas();
+        var line = new DrawingInBackgroundLine();
+        line.imageViewEmojis = new ArrayList<>();
+        for (int i=0;i<6;i++) {
+            var cell = new ImageViewEmoji();
+            cell.position=i;
+            cell.span=new AnimatedEmojiSpan(i+1L);
+            line.imageViewEmojis.add(cell);
+            animatedEmojiDrawables.put(i+1L,new AnimatedEmojiDrawable());
+        }
+        line.draw(canvas,1,240,40,1);
+        var first = line.imageViewEmojis.get(0);
+        first.pressedProgress=.5f;
+        animateExpandStartTime=1;
+        line.draw(canvas,2,240,40,.8f);
+        for (long id=1; id<=6; ++id) {
+            var d = animatedEmojiDrawables.get(id);
+            assert d.last == (id<=2 ? .4f : .8f);
+            assert d.receiver.alpha == .9f;
+        }
+        first.span=new AnimatedEmojiSpan(6);
+        first.drawable=null;
+        line.drawInBackground(canvas);
+        line.onFrameReady();
+        for (var d : animatedEmojiDrawables.values()) assert d.receiver.draws == 1;
+        assert line.preparedCount == 0;
+        first.pressedProgress=0;
+        animateExpandStartTime=0;
+        int resets = line.resets;
+        line.draw(canvas,3,240,40,1);
+        assert line.resets == resets + 1;
+    }
+    public static void main(String[] args){emojiGridView.test();}
+}
+""".replace("ROW", row))

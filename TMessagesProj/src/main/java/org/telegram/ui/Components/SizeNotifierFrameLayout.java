@@ -126,7 +126,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
                 });
                 if (skipBackgroundDrawing) videoWallpaperLayer.setVisibility(INVISIBLE);
                 videoWallpaperLayer.addView(videoWallpaper, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
-                host.addView(videoWallpaperLayer, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
+                host.addView(videoWallpaperLayer, 0, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
             }
             videoWallpaper.show(video, true);
         }
@@ -145,9 +145,12 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     }
 
     private class BackgroundView extends FrameLayout {
+        private final WallpaperOverlay overlay;
+
         public BackgroundView(Context context) {
             super(context);
             setWillNotDraw(false);
+            addView(overlay = new WallpaperOverlay(context), LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
         }
 
         @Override
@@ -375,21 +378,13 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
 
         @Override protected void dispatchDraw(Canvas canvas) {
             if (backgroundDrawable == null || skipBackgroundDrawing) return;
-            if (videoWallpaper != null) {
+            overlay.update();
+            if (videoWallpaper != null || wallpaperParticles != null || overlay.color != 0) {
                 int save = canvas.save();
                 if (bottomClip != 0) canvas.clipRect(0, 0, getWidth(), getHeight() - bottomClip);
                 super.dispatchDraw(canvas);
                 canvas.restoreToCount(save);
             }
-            int overlay = wallpaperOverlayColor();
-            if (overlay != 0) {
-                canvas.save();
-                if (bottomClip != 0) canvas.clipRect(0, 0, getWidth(), getHeight() - bottomClip);
-                canvas.drawColor(overlay);
-                canvas.restore();
-            }
-            // One pass over the final wallpaper, including static images and theme crossfades.
-            drawWallpaperEffect(canvas);
             if (themeAnimationValue != 1f) {
                 backgroundView.invalidate();
             }
@@ -652,6 +647,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
 
     public void onResume() {
         paused = false;
+        if (backgroundView instanceof BackgroundView host) host.overlay.invalidate();
         if (backgroundView != null) backgroundView.invalidate();
         updateParallax();
     }
@@ -752,17 +748,49 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
         }
     }
 
-    private void drawWallpaperEffect(Canvas canvas) {
-        if (paused || !isShown() || getWindowVisibility() != VISIBLE) return;
-        SeasonalEffect choice = SeasonalEffect.choice(false, NaConfig.INSTANCE.getChatDecoration().Int());
-        SeasonalParticles previous = wallpaperParticles;
-        wallpaperParticles = SeasonalParticles.obtain(previous, choice.backgroundEffect(), true, true);
-        if ((previous == null) != (wallpaperParticles == null)) post(staticChangedListener);
-        if (wallpaperParticles == null) return;
-        int save = canvas.save();
-        if (bottomClip != 0) canvas.clipRect(0, 0, backgroundView.getWidth(), backgroundView.getHeight() - bottomClip);
-        wallpaperParticles.draw(backgroundView, canvas, choice != SeasonalEffect.HOLIDAYS, hasVideoWallpaper());
-        canvas.restoreToCount(save);
+    // Keep particle ticks on their own display list: no wallpaper re-recording or video
+    // invalidation just because a petal moved. Tint still sits above the video and below snow.
+    private final class WallpaperOverlay extends View {
+        private int color;
+        private boolean explicit, video;
+
+        WallpaperOverlay(Context context) {
+            super(context);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        void update() {
+            int tint = wallpaperOverlayColor();
+            SeasonalEffect choice = paused ? SeasonalEffect.OFF : SeasonalEffect.choice(false, NaConfig.INSTANCE.getChatDecoration().Int());
+            SeasonalParticles previous = wallpaperParticles;
+            wallpaperParticles = SeasonalParticles.obtain(previous, choice.backgroundEffect(), true, true);
+            if ((previous == null) != (wallpaperParticles == null)) post(staticChangedListener);
+            boolean manual = choice != SeasonalEffect.HOLIDAYS;
+            boolean overVideo = hasVideoWallpaper();
+            if (previous != wallpaperParticles || tint != color || manual != explicit || overVideo != video) {
+                color = tint;
+                explicit = manual;
+                video = overVideo;
+                invalidate();
+            }
+        }
+
+        @Override protected void onVisibilityChanged(View changed, int visibility) {
+            super.onVisibilityChanged(changed, visibility);
+            if (visibility == VISIBLE) invalidate();
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (visibility == VISIBLE) invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            if (color != 0) canvas.drawColor(color);
+            if (!paused && !skipBackgroundDrawing && wallpaperParticles != null) {
+                wallpaperParticles.draw(this, canvas, explicit, video);
+            }
+        }
     }
 
     protected boolean useRootView() {
@@ -784,6 +812,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     public void setSkipBackgroundDrawing(boolean skipBackgroundDrawing) {
         if (this.skipBackgroundDrawing != skipBackgroundDrawing) {
             this.skipBackgroundDrawing = skipBackgroundDrawing;
+            if (!skipBackgroundDrawing && backgroundView instanceof BackgroundView host) host.overlay.invalidate();
             if (videoWallpaperLayer != null) videoWallpaperLayer.setVisibility(skipBackgroundDrawing ? INVISIBLE : VISIBLE);
             updateParallax();
             if (backgroundView != null) {

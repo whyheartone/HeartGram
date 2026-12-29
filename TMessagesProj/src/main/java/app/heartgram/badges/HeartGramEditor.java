@@ -377,6 +377,7 @@ public final class HeartGramEditor {
         card.addView(art, -1, dp(94));
 
         TextView rendered = label(activity, "", 14, ink, false);
+        org.telegram.messenger.NotificationCenter.listenEmojiLoading(rendered);
         rendered.setLinkTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteLinkText, colors));
         rendered.setGravity(Gravity.CENTER);
         rendered.setPadding(dp(6), dp(6), dp(6), dp(2));
@@ -446,6 +447,7 @@ public final class HeartGramEditor {
                         ? HeartGramBadgeSheet.title(info) : HeartGramMarkup.render(activity, sample);
                 rendered.setVisibility(TextUtils.isEmpty(display) ? View.GONE : View.VISIBLE);
                 rendered.setText(display);
+                HeartGramBadgeSheet.preloadCaptionEmoji(rendered);
                 counter.setText(raw.length() + " / " + captionMax);
                 counter.setTextColor(raw.length() > captionMax ? Theme.getColor(Theme.key_text_RedRegular, colors) : muted);
                 boolean changed = document != original || !value.equals(caption.trim());

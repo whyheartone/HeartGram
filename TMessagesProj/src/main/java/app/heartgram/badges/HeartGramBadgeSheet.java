@@ -113,6 +113,8 @@ public final class HeartGramBadgeSheet {
 
         if (!TextUtils.isEmpty(info.text)) {
             TextView caption = text(context, HeartGramMarkup.render(context, info.text), 15, false, ink);
+            org.telegram.messenger.NotificationCenter.listenEmojiLoading(caption);
+            preloadCaptionEmoji(caption);
             caption.setSingleLine(false);
             caption.setMovementMethod(LinkMovementMethod.getInstance());
             caption.setLinkTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteLinkText, provider));
@@ -240,6 +242,14 @@ public final class HeartGramBadgeSheet {
         p.quadTo(cx - k, cy - k, cx, cy - r);
         p.close();
         canvas.drawPath(p, paint);
+    }
+
+    // Warm only the emoji in the visible caption, before its first draw.
+    static void preloadCaptionEmoji(TextView caption) {
+        if (!(caption.getText() instanceof android.text.Spanned text)) return;
+        for (org.telegram.messenger.Emoji.EmojiSpan span : text.getSpans(0, text.length(), org.telegram.messenger.Emoji.EmojiSpan.class)) {
+            if (span.getDrawable() instanceof org.telegram.messenger.Emoji.EmojiDrawable emoji) emoji.preload();
+        }
     }
 
     private static TextView text(Context context, CharSequence value, int sp, boolean bold, int color) {
