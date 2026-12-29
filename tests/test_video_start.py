@@ -81,3 +81,100 @@ class Fixture {
     }
 }
 """)
+
+
+def test_unlock_keeps_poster_until_new_decoder_and_texture_are_ready(tmp_path):
+    source = (JAVA / "app/heartgram/settings/VideoWallpaper.java").read_text(encoding="utf-8")
+
+    def section(start, end):
+        offset = source.index(start)
+        return source[offset:source.index(end, offset)].replace("@Override ", "")
+
+    run_fixture(tmp_path, """
+class Fixture {
+    static final int VISIBLE=0;
+    boolean active=true, interactive=true, shown=true, available=true, releasing, expired;
+    boolean hasFrame, preview, timerStarted;
+    int visibility, starts, reveals, timers, videoWidth, videoHeight;
+    float alpha;
+    Object source=new Object(), failedUri;
+    long retryAt;
+    Playback playback;
+    Runnable onFrameChanged, autoStop=()->{};
+    static class SurfaceTexture {}
+    SurfaceTexture texture=new SurfaceTexture();
+    SurfaceTexture getSurfaceTexture(){return texture;}
+    static class android {static class os {static class SystemClock {static long elapsedRealtime(){return 0;}}}}
+    static class AndroidUtilities {static void runOnUIThread(Runnable task){task.run();}}
+    static class VideoSize {int width=100,height=100; float pixelWidthHeightRatio=1;}
+    boolean motionAllowed(){return true;}
+    int getWindowVisibility(){return visibility;}
+    boolean isShown(){return shown;}
+    boolean isAvailable(){return available;}
+    void crop(){}
+    void resetTimer(){timerStarted=expired=false;}
+    void setFrame(boolean frame){hasFrame=frame;}
+    void setAlpha(float value){alpha=value;}
+    void removeCallbacks(Runnable callback){}
+    void postDelayed(Runnable task,long ms){if(task==autoStop){assert ms==600000; timers++;}}
+    Fixture limits=this;
+    int minutes(){return 10;}
+    Fixture animate(){return this;}
+    Fixture alpha(float a){alpha=a;return this;}
+    Fixture setDuration(int ms){return this;}
+    Fixture withEndAction(Runnable task){return this;}
+    void start(){reveals++;}
+    void cancel(){}
+    class Playback {
+        boolean closed, rendered, textureUpdated;
+        Runnable timeout;
+        Playback player=this;
+        VideoSize getVideoSize(){return new VideoSize();}
+        void start(){starts++;}
+        void release(){closed=true;}
+        void error(){throw new AssertionError();}
+""" + section("        @Override public void onRenderedFirstFrame()", "        private void error()") + """
+    }
+""" + section("    private void updatePlayback()", "    @Override protected void onAttachedToWindow()") + section(
+        "    @Override public boolean onSurfaceTextureDestroyed(", "    private void crop()") + """
+    public static void main(String[] args) {
+        Fixture v=new Fixture();
+        v.updatePlayback();
+        Playback first=v.playback;
+        v.onSurfaceTextureUpdated(v.texture);
+        assert !v.hasFrame && v.alpha<.01f;
+        first.onRenderedFirstFrame();
+        assert v.hasFrame && v.reveals==1 && v.timers==1;
+        v.pause(); // a swipe alone keeps the outgoing image
+        assert v.hasFrame && first.closed;
+        v.interactive=false;
+        v.updatePlayback();
+        assert !v.hasFrame && v.alpha==0 && v.playback==null;
+        v.active=v.interactive=true;
+        v.updatePlayback(); // release of the original player is still pending
+        assert v.playback==null;
+        v.releasing=false;
+        v.updatePlayback();
+        assert v.starts==2 && !v.hasFrame && v.alpha>0 && v.alpha<.01f;
+        first.revealIfReady(); // obsolete decoder
+        v.playback.onRenderedFirstFrame();
+        v.onSurfaceTextureUpdated(new SurfaceTexture());
+        assert !v.hasFrame && v.reveals==1 && v.timers==1;
+        for(int i=0;i<30;i++) v.onSurfaceTextureUpdated(v.texture);
+        assert v.hasFrame && v.reveals==2 && v.timers==2;
+        v.visibility=4;
+        v.updatePlayback();
+        assert !v.hasFrame && v.alpha==0 && v.playback==null;
+        v.visibility=VISIBLE;
+        v.releasing=v.available=false;
+        v.updatePlayback();
+        assert v.playback==null && v.alpha>0 && v.alpha<.01f;
+        v.available=true;
+        v.updatePlayback();
+        v.playback.onRenderedFirstFrame();
+        v.onSurfaceTextureDestroyed(v.texture);
+        v.onSurfaceTextureUpdated(v.texture);
+        assert !v.hasFrame && v.reveals==2;
+    }
+}
+""")

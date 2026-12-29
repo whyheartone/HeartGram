@@ -229,19 +229,26 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
     }
 
     private void updatePlayback() {
+        if (!interactive || getWindowVisibility() != VISIBLE || !isShown()) {
+            // Android can discard the buffers without destroying the SurfaceTexture.
+            // Invalidate the host's opaque-frame shortcut before the first unlock draw.
+            clearFrameAndRelease();
+            return;
+        }
         if (expired) return;
-        if (!active || !interactive || !isShown() || getWindowVisibility() != VISIBLE) {
-            // Keep the last texture through the navigation transition, without a running decoder.
+        if (!active) {
+            // A visible chat can still be sliding offscreen. Keep its last frame for the swipe.
             releasePlayer();
         } else if (source == null || !motionAllowed()) {
             clearFrameAndRelease();
         } else if (!preview && source.equals(failedUri) && android.os.SystemClock.elapsedRealtime() < retryAt) {
             // Avoid re-opening an unreadable document on every chat transition.
             clearFrameAndRelease();
-        } else if (!isAvailable()) {
-            // Some hardware renderers skip building a TextureView layer at zero alpha.
-            setAlpha(1f / 255f);
         } else if (playback == null && !releasing) {
+            // Keep TextureView consuming buffers even when reusing an existing surface.
+            // A zero-alpha layer can be skipped entirely by the hardware renderer.
+            if (!hasFrame) setAlpha(1f / 255f);
+            if (!isAvailable()) return;
             playback = new Playback();
             postDelayed(playback.timeout, 15000);
             playback.start();
@@ -323,7 +330,12 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
         return true;
     }
 
-    @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {}
+    @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {
+        Playback current = playback;
+        if (current == null || current.textureUpdated || texture != getSurfaceTexture()) return;
+        current.textureUpdated = true;
+        current.revealIfReady();
+    }
 
     private void crop() {
         int w = getWidth(), h = getHeight();
@@ -356,6 +368,8 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
         private volatile Handler worker;
         private volatile boolean closed;
         private ExoPlayer player;
+        // UI thread only. The decoder and TextureView may report the first frame in either order.
+        private boolean rendered, textureUpdated;
 
         Playback() {
             super("HG-wallpaper");
@@ -420,21 +434,28 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
             }
             AndroidUtilities.runOnUIThread(() -> {
                 if (playback != this) return;
-                removeCallbacks(timeout);
                 videoWidth = Math.max(1, Math.round(size.width * size.pixelWidthHeightRatio));
                 videoHeight = size.height;
                 crop();
-                if (!timerStarted && !preview && limits.minutes() != 0) {
-                    timerStarted = true;
-                    postDelayed(autoStop, limits.minutes() * 60_000L);
-                }
-                if (!hasFrame) {
-                    animate().alpha(1f).setDuration(110).withEndAction(() -> {
-                        if (onFrameChanged != null) onFrameChanged.run();
-                    }).start();
-                    setFrame(true);
-                }
+                if (rendered) return;
+                rendered = true;
+                revealIfReady();
             });
+        }
+
+        private void revealIfReady() {
+            if (playback != this || !rendered || !textureUpdated) return;
+            removeCallbacks(timeout);
+            if (!timerStarted && !preview && limits.minutes() != 0) {
+                timerStarted = true;
+                postDelayed(autoStop, limits.minutes() * 60_000L);
+            }
+            if (!hasFrame) {
+                animate().alpha(1f).setDuration(110).withEndAction(() -> {
+                    if (onFrameChanged != null) onFrameChanged.run();
+                }).start();
+                setFrame(true);
+            }
         }
 
         private void error() {
