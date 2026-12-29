@@ -3627,10 +3627,11 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
 
     private boolean shouldUseBitmapSections() {
-        // The bitmap renderer joins adjacent cells. Settings can capture the same
-        // rounded, spaced rows that are drawn on screen with ListSectionsDecoration.
-        return !legacySections && !(settingsSections && canCaptureSectionsDecorator
-                && !bitmapSectionsDrawBackground && segmentedStyle());
+        // Draw the same rounded cards on screen and in the glass capture. The bitmap
+        // renderer draws square rows first and relies on a separate onDrawOver mask.
+        // Keep it for screens where it also paints the window background.
+        return !legacySections && (bitmapSectionsDrawBackground
+                || !settingsSections || !canCaptureSectionsDecorator);
     }
 
     private void refreshSectionDecorationKind() {
@@ -3703,11 +3704,12 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         setSections(dp(12), dp(app.exteraless.appearance.AppearanceConfig.sectionRadius()), topPadding);
     }
     public void setSettingsSections(boolean topPadding) {
+        // Load saved preferences before reading the raw cards flag on first attach.
+        final int radius = dp(app.exteraless.appearance.AppearanceConfig.settingsSectionRadius());
         final boolean cards = app.exteraless.appearance.AppearanceConfig.m3SettingsSections.Bool();
         final boolean segments = cards && app.exteraless.appearance.AppearanceConfig.sectionsSeparatedHeadersForced();
         final boolean headers = app.exteraless.appearance.AppearanceConfig.settingsSeparateHeaders();
         final int padding = cards ? dp(12) : 0;
-        final int radius = dp(app.exteraless.appearance.AppearanceConfig.settingsSectionRadius());
         final ItemAnimator animator = getItemAnimator();
         if (animator != null) {
             // Fade departing rows before their neighbours cross them. Use start delays on

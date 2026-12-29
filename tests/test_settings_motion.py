@@ -1040,3 +1040,55 @@ class Fixture {
     }
 }
 """.replace("METHOD",method))
+
+
+def test_settings_sections_keep_their_radius_during_glass_capture(tmp_path):
+    source = (JAVA / "org/telegram/ui/Components/RecyclerListView.java").read_text(encoding="utf-8")
+    renderer = source[source.index("    private boolean shouldUseBitmapSections()"):
+                      source.index("    private void refreshSectionDecorationKind()")]
+    drawer = source[source.index("    public static class SectionsDrawer {"):source.rindex("}")]
+
+    run_fixture(tmp_path, """
+import java.util.*;
+class Fixture {
+    static class Utilities {
+        interface Callback5<A,B,C,D,E> { void run(A a, B b, C c, D d, E e); }
+    }
+    static int dp(int value) {return 3 * value;}
+    static float lerp(float a, float b, float t) {return a + (b-a)*t;}
+    boolean legacySections, settingsSections, canCaptureSectionsDecorator, bitmapSectionsDrawBackground;
+    boolean settingsSegments;
+    boolean segmentedStyle() { return settingsSegments; }
+""" + renderer + drawer + """
+    public static void main(String[] args) {
+        Fixture list = new Fixture();
+        list.canCaptureSectionsDecorator = true;
+        assert list.shouldUseBitmapSections();
+        list.settingsSections = true;
+        for (boolean segmented : new boolean[]{false, true}) {
+            list.settingsSegments = segmented;
+            list.bitmapSectionsDrawBackground = false;
+            assert !list.shouldUseBitmapSections();
+            for (int radius : new int[]{0, dp(20), dp(28)}) {
+                int gap = segmented ? dp(2) : 0;
+                List<SectionsDrawer.Section> rows = Arrays.asList(
+                    new SectionsDrawer.Section(0, 144, 1),
+                    new SectionsDrawer.Section(144+gap, 288+gap, 1),
+                    new SectionsDrawer.Section(408, 552, 1));
+                List<Float> corners = new ArrayList<>();
+                SectionsDrawer.draw(rows, radius, (y, end, top, bottom, alpha) -> {
+                    corners.add(top);
+                    corners.add(bottom);
+                }, segmented);
+                float r = radius, inner = Math.min(r, dp(4));
+                assert corners.equals(segmented ? Arrays.asList(r, inner, inner, r, r, r)
+                                                : Arrays.asList(r, r, r, r));
+            }
+            list.bitmapSectionsDrawBackground = true;
+            assert list.shouldUseBitmapSections();
+        }
+        list.legacySections = true;
+        assert !list.shouldUseBitmapSections();
+    }
+}
+""")
