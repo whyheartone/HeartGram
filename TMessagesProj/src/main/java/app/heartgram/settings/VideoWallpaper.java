@@ -215,7 +215,7 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
             boolean cropChanged = !edit.crop().equals(next.crop());
             source = video;
             edit = next;
-            if (filterChanged) WallpaperVideoEffects.apply(effectsTarget, edit);
+            if (filterChanged) WallpaperVideoEffects.applyVideo(this, effectsTarget, edit);
             if (cropChanged) crop();
         }
         this.preview = preview;

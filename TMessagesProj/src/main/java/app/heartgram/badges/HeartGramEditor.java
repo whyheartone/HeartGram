@@ -393,6 +393,8 @@ public final class HeartGramEditor {
         body.addView(editor, -1, -2);
         final EditText field = new EditText(activity);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        field.setSingleLine(false);
+        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_ENTER_ACTION);
         field.setTypeface(AndroidUtilities.regular());
         field.setTextColor(ink);
         field.setHintTextColor(muted);
@@ -437,7 +439,7 @@ public final class HeartGramEditor {
             String confirmation;
             void bind() {
                 String raw = field.getText().toString();
-                String value = raw.trim();
+                String value = HeartGramMarkup.decodeCaption(raw).trim();
                 String sample = value.isEmpty() ? defaultCaption : value;
                 if (info != null) sample = HeartGramBadges.substitute(sample, user, info);
                 CharSequence display = TextUtils.isEmpty(sample) && info != null
@@ -509,7 +511,7 @@ public final class HeartGramEditor {
         reset.setOnClickListener(v -> draft.resetOrUndo());
         save.setOnClickListener(v -> {
             if (draft.working || !api.isCurrent()) return;
-            String text = field.getText().toString().trim();
+            String text = HeartGramMarkup.decodeCaption(field.getText().toString()).trim();
             boolean clear = text.isEmpty() && draft.document == defaultDocument;
             JSONObject payload = new JSONObject();
             try {

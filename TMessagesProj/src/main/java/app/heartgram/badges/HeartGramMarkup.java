@@ -31,11 +31,11 @@ public final class HeartGramMarkup {
     // /api/ext/self flattens CR/LF. Unicode LINE SEPARATOR survives the
     // round trip and costs one UTF-16 unit, just like Enter in the editor.
     static String encodeCaption(String text) {
-        return text.replace("\r\n", "\n").replace('\r', '\n').trim().replace('\n', '\u2028');
+        return decodeCaption(text).trim().replace('\n', '\u2028');
     }
 
     static String decodeCaption(String text) {
-        return text.replace('\u2028', '\n').replace("\r\n", "\n").replace('\r', '\n');
+        return text.replace('\u2028', '\n').replace('\u2029', '\n').replace("\r\n", "\n").replace('\r', '\n');
     }
 
     static String readCaption(JSONObject data) {

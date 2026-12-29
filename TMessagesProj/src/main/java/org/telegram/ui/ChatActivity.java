@@ -3883,6 +3883,7 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onFragmentDestroy() {
         cancelScrollHints();
+        AndroidUtilities.cancelRunOnUIThread(checkTranslationRunnable);
         cancelReadingMove();
         readingPositions.clear();
         getMediaDataController().cancelHeartGramSearch(classGuid);
@@ -6659,9 +6660,14 @@ public class ChatActivity extends BaseFragment implements
             protected void drawChatBackgroundElements(Canvas canvas, RectF positionF) {
                 final int count = getChildCount();
                 MessageObject.GroupedMessages lastDrawnGroup = null;
+                boolean hasGroups = false;
 
                 for (int a = 0; a < count; a++) {
                     View child = getChildAt(a);
+                    // A partially clipped album still needs all its cells for the shared bounds.
+                    if (child instanceof ChatMessageCell message && message.getCurrentMessagesGroup() != null) {
+                        hasGroups = true;
+                    }
                     if (child.getVisibility() == View.INVISIBLE || child.getVisibility() == View.GONE || quickRejectChild(child, positionF)) {
                         continue;
                     }
@@ -6681,6 +6687,7 @@ public class ChatActivity extends BaseFragment implements
                                 child.setTranslationY(0);
                             }
                         }
+                        hasGroups |= a + 1 < count;
                         break;
                     } else if (child instanceof UserInfoCell) {
                         UserInfoCell cell = (UserInfoCell) child;
@@ -6801,6 +6808,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                 }
+                if (!hasGroups) return;
                 MessageObject.GroupedMessages scrimGroup = null;
                 if (scrimView instanceof ChatMessageCell) {
                     scrimGroup = ((ChatMessageCell) scrimView).getCurrentMessagesGroup();
@@ -18679,6 +18687,15 @@ public class ChatActivity extends BaseFragment implements
 
         boolean checkPremiumFloodWait = !UserConfig.getInstance(currentAccount).isPremium();
 
+        // The entire visible range shares one wallpaper transform during this pass.
+        final int visibleBackgroundHeight = contentView.getBackgroundSizeY();
+        final int actionBarHeight = actionBar.getMeasuredHeight();
+        final float backgroundOffset = contentView.getBackgroundTranslationY() + (1f - contentPanTranslationT) * chatListViewPaddingTop;
+        final float serviceOffset = actionBarHeight - backgroundOffset;
+        final float messageOffset = (isKeyboardVisible() ? chatListView.getTop() : actionBarHeight) - backgroundOffset;
+        final boolean hasSheets = BaseFragment.hasSheets(this);
+        final boolean broadcastChannel = currentChat != null && ChatObject.isChannelAndNotMegaGroup(currentChat);
+        final boolean filterReactions = ReactionFilter.shouldFilter(currentAccount, dialog_id);
         for (int a = 0; a < count; a++) {
             View view = chatListView.getChildAt(a);
             MessageObject messageObject = null;
@@ -18701,9 +18718,7 @@ public class ChatActivity extends BaseFragment implements
 
             if (view instanceof ChatMessageUnsupportedCell) {
                 ChatMessageUnsupportedCell unsupportedCell = (ChatMessageUnsupportedCell) view;
-                unsupportedCell.setVisiblePart(
-                    view.getY() + (isKeyboardVisible() ? chatListView.getTop() : actionBar.getMeasuredHeight()) - contentView.getBackgroundTranslationY() - (1f - contentPanTranslationT) * chatListViewPaddingTop,
-                    contentView.getBackgroundSizeY());
+                unsupportedCell.setVisiblePart(view.getY() + messageOffset, visibleBackgroundHeight);
             }
 
             ChatMessageCell messageCell = null;
@@ -18738,15 +18753,9 @@ public class ChatActivity extends BaseFragment implements
             if (viewBottom > height) {
                 viewBottom = viewTop + height;
             }
-            int keyboardOffset = contentView.getKeyboardHeight();
-            if (keyboardOffset < AndroidUtilities.dp(20) && chatActivityEnterView.isPopupShowing() || chatActivityEnterView.panelAnimationInProgress()) {
-                keyboardOffset = chatActivityEnterView.getEmojiPadding();
-            }
+            final boolean visibleToBeRead = !hasSheets && (!broadcastChannel || view.getMeasuredHeight() > 0 && top + view.getMeasuredHeight() * (messageCell == null || messageCell.getCurrentPosition() == null ? .80f : 1f) < clipBottomFinal);
 
-            final boolean visibleToBeRead = !BaseFragment.hasSheets(this) && (currentChat == null || !ChatObject.isChannelAndNotMegaGroup(currentChat) || view.getMeasuredHeight() > 0 && top + view.getMeasuredHeight() * (messageCell == null || messageCell.getCurrentPosition() == null ? .80f : 1f) < clipBottomFinal);
-
-            final float visibleTop = getServiceTop(view);
-            final int visibleBackgroundHeight = getServiceHeight(view);
+            final float visibleTop = view.getY() + serviceOffset;
             boolean hasTopicSeparator = false;
 
             if (messageCell != null && messageCell.getMessageObject() != null) {
@@ -18763,9 +18772,9 @@ public class ChatActivity extends BaseFragment implements
                     viewBottom - viewTop,
                     recyclerChatViewHeight,
                     0,
-                    view.getY() + (isKeyboardVisible() ? chatListView.getTop() : actionBar.getMeasuredHeight()) - contentView.getBackgroundTranslationY() - (1f - contentPanTranslationT) * chatListViewPaddingTop,
+                    view.getY() + messageOffset,
                     chatListView.getMeasuredWidth(),
-                    contentView.getBackgroundSizeY(),
+                    visibleBackgroundHeight,
                     blurredViewTopOffset,
                     blurredViewBottomOffset,
                     top - (int) chatListViewPaddingTop
@@ -18831,7 +18840,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                     updatePollVotesMentionButton(true);
                 }
-                if (messageObject != null && fragmentOpened && openAnimationEnded && (chatListItemAnimator == null || !chatListItemAnimator.isRunning()) && ReactionFilter.shouldFilter(currentAccount, dialog_id) && ReactionFilter.markHiddenUnreadReactionsAsRead(getMessagesController(), currentAccount, dialog_id, getTopicId(), messageObject, reactionsMentionCount, newReactionsMentionCount -> reactionsMentionCount = newReactionsMentionCount)) {
+                if (filterReactions && messageObject != null && fragmentOpened && openAnimationEnded && (chatListItemAnimator == null || !chatListItemAnimator.isRunning()) && ReactionFilter.markHiddenUnreadReactionsAsRead(getMessagesController(), currentAccount, dialog_id, getTopicId(), messageObject, reactionsMentionCount, newReactionsMentionCount -> reactionsMentionCount = newReactionsMentionCount)) {
                     updateReactionsMentionButton(true);
                 }
                 if (messageObject != null && fragmentOpened && openAnimationEnded && (chatListItemAnimator == null || !chatListItemAnimator.isRunning()) && messageCell.checkUnreadReactions(clipTop, chatListView.getMeasuredHeight() - blurredViewBottomOffset)) {
@@ -18868,7 +18877,7 @@ public class ChatActivity extends BaseFragment implements
                     maxVisibleId = Math.max(maxVisibleId, messageObject.getId());
                 }
                 hasTopicSeparator = cell.topicSeparator != null;
-                if (messageObject != null && fragmentOpened && openAnimationEnded && (chatListItemAnimator == null || !chatListItemAnimator.isRunning()) && ReactionFilter.shouldFilter(currentAccount, dialog_id) && ReactionFilter.markHiddenUnreadReactionsAsRead(getMessagesController(), currentAccount, dialog_id, getTopicId(), messageObject, reactionsMentionCount, newReactionsMentionCount -> reactionsMentionCount = newReactionsMentionCount)) {
+                if (filterReactions && messageObject != null && fragmentOpened && openAnimationEnded && (chatListItemAnimator == null || !chatListItemAnimator.isRunning()) && ReactionFilter.markHiddenUnreadReactionsAsRead(getMessagesController(), currentAccount, dialog_id, getTopicId(), messageObject, reactionsMentionCount, newReactionsMentionCount -> reactionsMentionCount = newReactionsMentionCount)) {
                     updateReactionsMentionButton(true);
                 }
                 if (messageObject != null && fragmentOpened && openAnimationEnded && (chatListItemAnimator == null || !chatListItemAnimator.isRunning()) && cell.checkUnreadReactions(clipTop, chatListView.getMeasuredHeight() - blurredViewBottomOffset)) {
@@ -20422,17 +20431,9 @@ public class ChatActivity extends BaseFragment implements
                         continue;
                     }
 
-                    if (child instanceof ChatMessageCell) {
-                        blurCanvas.save();
-                        blurCanvas.translate(child.getX(), child.getY());
-                        ChatMessageCell cell = (ChatMessageCell) child;
-                        if (cell.drawBackgroundInParent()) {
-                            blurCanvas.save();
-                            blurCanvas.translate(0, cell.starsPriceTopPadding);
-                            cell.drawBackgroundInternal(blurCanvas, true);
-                            blurCanvas.restore();
-                        }
-                        blurCanvas.restore();
+                    if (child instanceof ChatMessageCell cell) {
+                        // drawChatBackgroundElements already recorded the bubbles, including
+                        // gradients and albums. A second pass also darkens translucent bubbles.
                         chatListView.drawChild(blurCanvas, child, drawingTime);
                         if (cell.hasOutboundsContent()) {
                             blurCanvas.save();
@@ -20462,8 +20463,7 @@ public class ChatActivity extends BaseFragment implements
 
         public void drawList(Canvas blurCanvas, RectF position) {
             tmpRectF2.set(position);
-            tmpRectF2.intersect(0, 0, getWidth(), getHeight());
-            if (tmpRectF2.isEmpty()) {
+            if (!tmpRectF2.intersect(0, 0, getWidth(), getHeight()) || tmpRectF2.isEmpty()) {
                 return;
             }
 
@@ -28688,16 +28688,39 @@ public class ChatActivity extends BaseFragment implements
         return updated;
     }
 
-    private long lastTranslationCheck;
+    private long lastTranslationCheck = -1000;
+    private long translationDue = -1;
+    private final Runnable checkTranslationRunnable = this::runTranslationCheck;
+
+    // Keep one wake-up during a fling. Scroll events can move the idle deadline
+    // later, but never postpone a forced refresh or the one-second check.
     private void checkTranslation(boolean force) {
-        if (System.currentTimeMillis() - lastTranslationCheck > 1000) {
-            force = true;
+        long now = SystemClock.uptimeMillis();
+        long due = force ? now : Math.min(now + 150, lastTranslationCheck + 1000);
+        if (translationDue >= 0) {
+            if (translationDue <= now) return;
+            if (!force) {
+                translationDue = due;
+                return;
+            }
+            AndroidUtilities.cancelRunOnUIThread(checkTranslationRunnable);
         }
-        AndroidUtilities.cancelRunOnUIThread(checkTranslationRunnable);
-        AndroidUtilities.runOnUIThread(checkTranslationRunnable, force ? 0 : 150);
+        translationDue = Math.max(now, due);
+        AndroidUtilities.runOnUIThread(checkTranslationRunnable, translationDue - now);
     }
-    private Runnable checkTranslationRunnable = () -> {
-        lastTranslationCheck = System.currentTimeMillis();
+
+    private void runTranslationCheck() {
+        long now = SystemClock.uptimeMillis();
+        if (translationDue > now) {
+            AndroidUtilities.runOnUIThread(checkTranslationRunnable, translationDue - now);
+            return;
+        }
+        translationDue = -1;
+        lastTranslationCheck = now;
+        checkVisibleTranslations();
+    }
+
+    private void checkVisibleTranslations() {
         if (chatListView != null && chatAdapter != null) {
             int minId = Integer.MAX_VALUE, maxId = Integer.MIN_VALUE;
             for (int i = 0; i < chatListView.getChildCount(); ++i) {
@@ -28719,26 +28742,27 @@ public class ChatActivity extends BaseFragment implements
             }
 
             if (minId <= maxId) {
-                ArrayList<Long> groupsChecked = new ArrayList<>();
+                HashSet<Long> groupsChecked = null;
+                final var controller = getMessagesController().getTranslateController();
                 for (int i = 0; i < messages.size(); ++i) {
                     MessageObject messageObject = messages.get(i);
                     MessageObject.GroupedMessages group = groupedMessagesMap.get(messageObject.getGroupId());
                     if (group != null) {
-                        if (!groupsChecked.contains(group.groupId)) {
+                        if (groupsChecked == null) groupsChecked = new HashSet<>();
+                        if (groupsChecked.add(group.groupId)) {
                             for (int j = 0; j < group.messages.size(); ++j) {
                                 MessageObject messageObject1 = group.messages.get(j);
                                 if (messageObject1 != null) {
                                     final int mid = messageObject1.getId();
-                                    getMessagesController().getTranslateController().checkTranslation(
+                                    controller.checkTranslation(
                                         messageObject1, mid >= minId - 7 && mid <= maxId + 7
                                     );
                                 }
                             }
-                            groupsChecked.add(group.groupId);
                         }
                     } else {
                         final int mid = messageObject.getId();
-                        getMessagesController().getTranslateController().checkTranslation(
+                        controller.checkTranslation(
                             messageObject, mid >= minId - 7 && mid <= maxId + 7
                         );
                     }
@@ -28751,7 +28775,7 @@ public class ChatActivity extends BaseFragment implements
         }
 
         updateTranslateItemVisibility();
-    };
+    }
 
     private void checkSecretMessageForLocation(MessageObject messageObject) {
         if (messageObject.type != MessageObject.TYPE_GEO || locationAlertShown || SharedConfig.isSecretMapPreviewSet()) {

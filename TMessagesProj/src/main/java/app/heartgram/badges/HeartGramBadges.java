@@ -114,6 +114,7 @@ public final class HeartGramBadges {
         String currency = "₽";
         /** Кнопки конкретного человека или канала: {текст, ссылка}. */
         final Map<Long, List<String[]>> personButtons = new HashMap<>();
+        final Set<Long> hideDefaultButton = new HashSet<>();
         /** Своё название проекта у человека (extras[id].project). */
         final Map<Long, String> personProject = new HashMap<>();
         /** Общая кнопка уровня (owner, developer, official, supporter, client): {текст, ссылка}. */
@@ -383,11 +384,12 @@ public final class HeartGramBadges {
         } else if (object instanceof TLRPC.Chat) {
             id = ((TLRPC.Chat) object).id;
         }
-        List<String[]> own = id == 0 ? null : s.personButtons.get(normalize(id));
+        id = normalize(id);
+        List<String[]> own = id == 0 ? null : s.personButtons.get(id);
         if (own != null) {
             out.addAll(own);
         }
-        if (info != null) {
+        if (info != null && !s.hideDefaultButton.contains(id)) {
             String level = info.owner ? "owner" : info.kind;
             String[] b = level == null ? null : s.levelButtons.get(level);
             if (b != null && !b[0].isEmpty() && !b[1].isEmpty()) {
@@ -401,12 +403,28 @@ public final class HeartGramBadges {
         if (b == null || !b.optBoolean("show", true)) {
             return null; // кнопку можно скрыть в кабинете флагом show:false
         }
-        String text = b.optString("text", b.optString("title", b.optString("name", ""))).trim();
-        String url = b.optString("url", b.optString("link", "")).trim();
+        String text = b.isNull("text") ? b.optString("title", b.optString("name", "")) : b.optString("text");
+        text = text.trim();
+        String url = b.isNull("url") ? b.optString("link", "") : b.optString("url");
+        return button(text, url, defaultText);
+    }
+
+    private static String[] button(String text, String url, String defaultText) {
+        url = url.trim();
+        if (url.isEmpty()) return null;
+        if (url.startsWith("@") && url.matches("@[a-zA-Z][a-zA-Z0-9_]{3,31}")) url = "https://t.me/" + url.substring(1);
+        if (url.startsWith("t.me/") || url.startsWith("telegram.me/")) url = "https://" + url;
+        try {
+            java.net.URI uri = java.net.URI.create(url);
+            if (!("https".equalsIgnoreCase(uri.getScheme()) || "tg".equalsIgnoreCase(uri.getScheme()))
+                    || uri.getHost() == null || uri.getUserInfo() != null) return null;
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
         if (text.isEmpty()) {
             text = defaultText;
         }
-        return url.isEmpty() || text.isEmpty() ? new String[]{text, ""} : new String[]{text, url};
+        return new String[]{text, url};
     }
 
     public static Info infoFor(TLObject object) {
@@ -444,8 +462,11 @@ public final class HeartGramBadges {
         if (badge == null || info == null || fragment == null || fragment.getParentActivity() == null) {
             return false;
         }
-        // Plain supporter badges open the same instructions on a warm or cold emoji cache.
-        if (HeartGramBadgeSheet.opensSupport(fragment, object, info)) {
+        // The official bulletin has no Details action and bulletins truncate at three lines.
+        // Route interactive and multiline badges consistently even on a warm emoji cache.
+        if (HeartGramBadgeSheet.opensSupport(fragment, object, info)
+                || info.text != null && info.text.indexOf('\n') >= 0
+                || !buttonsFor(object, info).isEmpty()) {
             return HeartGramBadgeSheet.show(fragment, object);
         }
         TLRPC.Document document = AnimatedEmojiDrawable.findDocument(UserConfig.selectedAccount, badge.getDocumentId());
@@ -606,12 +627,13 @@ public final class HeartGramBadges {
         s.badgeEmojiRefs.addAll(s.customEmoji.values());
         JSONObject secret = unseal(data.optString("sealed", ""));
         // кнопки уровня: buttons[уровень] = {text, url, show?}
+        String open = HeartGramLabels.tr("Открыть", "Open");
         JSONObject levels = secret.optJSONObject("buttons");
         if (levels != null) {
             for (Iterator<String> it = levels.keys(); it.hasNext(); ) {
                 String level = it.next();
-                String[] b = readButton(levels.optJSONObject(level), "");
-                if (b != null && !b[1].isEmpty()) {
+                String[] b = readButton(levels.optJSONObject(level), open);
+                if (b != null) {
                     s.levelButtons.put(level, b);
                 }
             }
@@ -627,23 +649,22 @@ public final class HeartGramBadges {
                     continue;
                 }
                 String personName = e.optString("project", "").trim();
+                if (e.optBoolean("hideDefaultButton", false)) s.hideDefaultButton.add(id);
                 if (!personName.isEmpty()) {
                     s.personProject.put(id, personName);
                 }
                 List<String[]> list = new ArrayList<>();
+                String fallback = personName.isEmpty() ? open : personName;
                 JSONArray arr = e.optJSONArray("buttons");
                 for (int i = 0; arr != null && i < arr.length(); i++) {
-                    String[] b = readButton(arr.optJSONObject(i), "");
-                    if (b != null && !b[1].isEmpty()) {
+                    String[] b = readButton(arr.optJSONObject(i), fallback);
+                    if (b != null) {
                         list.add(b);
                     }
                 }
                 if (list.isEmpty() && arr == null) { // старый формат: одна кнопка
-                    String url = e.optString("buttonUrl", "").trim();
-                    if (!url.isEmpty()) {
-                        String text = e.optString("buttonText", "").trim();
-                        list.add(new String[]{text.isEmpty() ? (personName.isEmpty() ? "Открыть" : personName) : text, url});
-                    }
+                    String[] legacy = button(e.optString("buttonText", "").trim(), e.optString("buttonUrl", ""), fallback);
+                    if (legacy != null) list.add(legacy);
                 }
                 if (!list.isEmpty()) {
                     s.personButtons.put(id, list);

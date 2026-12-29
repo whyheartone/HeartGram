@@ -17,6 +17,7 @@ import android.graphics.RenderEffect;
 import android.graphics.RuntimeShader;
 import android.graphics.Shader;
 import android.os.Build;
+import android.view.TextureView;
 import android.view.View;
 
 import org.telegram.messenger.R;
@@ -56,6 +57,25 @@ final class WallpaperVideoEffects {
         }
         values[18] = 1;
         return new ColorMatrixColorFilter(values);
+    }
+
+    // A TextureView already has a hardware layer. Apply the matrix there instead of
+    // rasterizing a second, screen-sized layer on each frame. Spatial shaders still
+    // need the parent node so they see the final crop in screen coordinates.
+    static void applyVideo(TextureView texture, View layer, WallpaperVideoEdit edit) {
+        int id = edit.intensity() == 0 || edit.effect() >= count() ? 0 : edit.effect();
+        if (id >= FIRST_SHADER) {
+            texture.setLayerPaint(null);
+            apply(layer, edit);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33) layer.setRenderEffect(null);
+        Paint paint = null;
+        if (id != 0) {
+            paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+            paint.setColorFilter(color(id, edit.intensity() / 100f));
+        }
+        texture.setLayerPaint(paint);
     }
 
     static void apply(View layer, WallpaperVideoEdit edit) {

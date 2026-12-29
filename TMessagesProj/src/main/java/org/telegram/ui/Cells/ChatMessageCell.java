@@ -5789,18 +5789,15 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
             int newFirst = -1, newLast = -1, newCount = 0;
 
-            int startBlock = 0;
-            for (int a = 0; a < currentMessageObject.textLayoutBlocks.size(); a++) {
-                if (currentMessageObject.textLayoutBlocks.get(a).textYOffset(currentMessageObject.textLayoutBlocks, transitionParams) > p) {
-                    break;
-                }
-                startBlock = a;
-            }
-
-            for (int a = startBlock; a < currentMessageObject.textLayoutBlocks.size(); a++) {
+            // Accumulate each height once, including animated quotes. When the top
+            // is exactly on a boundary, start at the following block as before.
+            int blockY = 0;
+            for (int a = 0, size = currentMessageObject.textLayoutBlocks.size(); a < size; a++) {
                 MessageObject.TextLayoutBlock block = currentMessageObject.textLayoutBlocks.get(a);
-                float y = block.textYOffset(currentMessageObject.textLayoutBlocks, transitionParams);
-                if (intersect(y, y + block.padTop + block.height(transitionParams) + block.padBottom, p, p + height)) {
+                int y = blockY;
+                blockY += block.padTop + block.height(transitionParams) + block.padBottom;
+                if (blockY <= p && a + 1 < size) continue;
+                if (intersect(y, blockY, p, p + height)) {
                     if (newFirst == -1) {
                         newFirst = a;
                     }
@@ -14930,15 +14927,19 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     canvas.restore();
                 }
             }
-            for (int a = firstVisibleBlockNum; a <= lastVisibleBlockNum; a++) {
+            int blockY = 0;
+            for (int a = 0; a <= lastVisibleBlockNum; a++) {
                 if (a >= textLayoutBlocks.size()) {
                     break;
                 }
                 MessageObject.TextLayoutBlock block = textLayoutBlocks.get(a);
+                final int offsetY = blockY;
+                blockY += block.padTop + block.height(transitionParams) + block.padBottom;
+                if (a < firstVisibleBlockNum) continue;
                 int saveCount = canvas.getSaveCount();
                 canvas.save();
                 final float blockRtl = (block.isRtl() ? rtlOffset - (block.quote ? dp(10) : 0) : 0);
-                canvas.translate(textX - blockRtl, textY + block.textYOffset(textLayoutBlocks, transitionParams) + transitionYOffsetForDrawables + block.padTop);
+                canvas.translate(textX - blockRtl, textY + offsetY + transitionYOffsetForDrawables + block.padTop);
                 if (a == linkBlockNum && !explanation || a == linkExplanationBlockNum && explanation) {
                     if (!drawOnlyText && links.draw(canvas)) {
                         invalidate();
@@ -19968,18 +19969,19 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         right -= dp(10 + (currentMessageObject.isOutOwner() && !mediaBackground && !drawPinnedBottom ? 6 : 0)) + getExtraTextX();
         final float maxWidth = right - textX;
 
-        for (int a = firstVisibleBlockNum; a <= lastVisibleBlockNum; a++) {
+        int blockY = 0;
+        for (int a = 0; a <= lastVisibleBlockNum; a++) {
             if (a >= textLayoutBlocks.size()) {
                 break;
             }
-            if (a < 0) {
-                continue;
-            }
             MessageObject.TextLayoutBlock block = textLayoutBlocks.get(a);
+            final int offsetY = blockY;
+            blockY += block.padTop + block.height(transitionParams) + block.padBottom;
+            if (a < firstVisibleBlockNum) continue;
             int saveCount = canvas.getSaveCount();
             canvas.save();
-            canvas.translate(textX - (block.isRtl() ? (int) Math.ceil(rtlOffset) : 0), textY + block.padTop + block.textYOffset(textLayoutBlocks, transitionParams) + transitionYOffsetForDrawables);
-            float drawingYOffset = textY + block.textYOffset(textLayoutBlocks, transitionParams) + transitionYOffsetForDrawables;
+            canvas.translate(textX - (block.isRtl() ? (int) Math.ceil(rtlOffset) : 0), textY + block.padTop + offsetY + transitionYOffsetForDrawables);
+            float drawingYOffset = textY + offsetY + transitionYOffsetForDrawables;
             float top = 0; // parentBoundsTop - getY() - drawingYOffset + dp(20);
             float bottom = 0; // parentBoundsBottom - getY() - drawingYOffset - dp(20);
             if (transitionParams.messageEntering) {

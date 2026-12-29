@@ -41,7 +41,8 @@ class Fixture {
         }
     }
     static class WallpaperVideoEffects {
-        static void apply(Fixture view, WallpaperVideoEdit edit) {
+        static void applyVideo(Fixture view, Fixture layer, WallpaperVideoEdit edit) {
+            assert layer == view.effectsTarget;
             view.applied = edit.effect(); view.calls++;
         }
     }

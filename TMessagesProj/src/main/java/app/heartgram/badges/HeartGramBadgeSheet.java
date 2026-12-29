@@ -113,6 +113,7 @@ public final class HeartGramBadgeSheet {
 
         if (!TextUtils.isEmpty(info.text)) {
             TextView caption = text(context, HeartGramMarkup.render(context, info.text), 15, false, ink);
+            caption.setSingleLine(false);
             caption.setMovementMethod(LinkMovementMethod.getInstance());
             caption.setLinkTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteLinkText, provider));
             caption.setPadding(dp(10), dp(3), dp(10), dp(3));
@@ -157,13 +158,15 @@ public final class HeartGramBadgeSheet {
         Context context = root.getContext();
         for (final String[] extra : buttons) {
             TextView eb = text(context, extra[0], 16, true, Theme.getColor(Theme.key_featuredStickers_buttonText));
-            eb.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(10), Theme.getColor(Theme.key_featuredStickers_addButton),
+            eb.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24), Theme.getColor(Theme.key_featuredStickers_addButton),
                     Theme.blendOver(Theme.getColor(Theme.key_featuredStickers_addButton), 0x33FFFFFF)));
             eb.setOnClickListener(v -> {
                 sheet.dismiss();
                 org.telegram.messenger.browser.Browser.openUrl(context, extra[1]);
             });
-            LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
+            eb.setMinHeight(dp(48));
+            eb.setPadding(dp(16), dp(10), dp(16), dp(10));
+            LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             el.topMargin = dp(12);
             root.addView(eb, el);
         }

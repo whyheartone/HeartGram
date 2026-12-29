@@ -213,6 +213,8 @@ class Fixture {
         String caption=readCaption(new JSONObject(stored));
         assert raw.equals(caption);
         assert decodeCaption(stored).equals(caption);
+        assert decodeCaption("a\u2029b\u2028\u2028c").equals("a\nb\n\nc");
+        assert encodeCaption("a\u2029b").equals("a\u2028b");
         Matcher matcher=TOKEN.matcher(caption);
         assert matcher.find() && matcher.group(1).equals("Первая\nвторая");
         assert matcher.find() && matcher.group(2).equals("Проект");
@@ -225,6 +227,88 @@ class Fixture {
     }
 }
 """.replace("PATTERN", pattern).replace("CODEC", codec))
+
+
+def test_official_chat_buttons_and_hidden_defaults(tmp_path):
+    import os
+    import pytest
+
+    jar = os.environ.get("HG_TEST_JSON_JAR")
+    if not jar:
+        pytest.skip("Host org.json jar required")
+    source = SOURCE.read_text(encoding="utf-8")
+
+    def part(start, end):
+        i = source.index(start)
+        return source[i:source.index(end, i)]
+
+    code = """
+import java.util.*;
+import org.json.*;
+class Fixture {
+    static class HeartGramLabels {static String tr(String ru, String en) {return ru;}}
+    static class TLObject {}
+    static class TLRPC {
+        static class User extends TLObject {long id;}
+        static class Chat extends TLObject {long id;}
+    }
+    static class Info {boolean owner; String kind, text;}
+    static class HeartGramBadgeSheet {
+        static boolean opensSupport(Object f, TLObject peer, Info info) {return false;}
+        static boolean show(Object f, TLObject peer) {return true;}
+    }
+    static Snapshot snapshot = new Snapshot();
+    SNAPSHOT
+    BUTTONS
+    IDS
+    static void parse(JSONObject secret) {
+        Snapshot s = snapshot;
+        PARSE
+    }
+    static boolean opensCard(Object fragment, TLObject object, Info info) {
+        ROUTE
+        return false;
+    }
+    public static void main(String[] args) {
+        JSONObject channel = new JSONObject().put("text","Канал").put("url","t.me/example");
+        JSONObject skip = new JSONObject().put("url","https://example.org").put("show",false);
+        JSONObject extras = new JSONObject()
+            .put("-1000000000042",new JSONObject().put("buttons",new JSONArray().put(channel).put(skip))
+                .put("buttonUrl","t.me/example").put("hideDefaultButton",true))
+            .put("-43",new JSONObject().put("buttonUrl","@example").put("project","Фото"))
+            .put("-44",new JSONObject().put("buttons",new JSONArray().put(skip))
+                .put("buttonUrl","@example").put("hideDefaultButton",true));
+        parse(new JSONObject().put("extras",extras).put("buttons",new JSONObject()
+            .put("official",new JSONObject().put("url","tg://resolve?domain=example"))));
+        TLRPC.Chat chat = new TLRPC.Chat();
+        Info info = new Info();
+        info.kind = "official";
+        chat.id = 42;
+        var actions = buttonsFor(chat,info);
+        assert actions.size()==1 && actions.get(0)[0].equals("Канал");
+        assert actions.get(0)[1].equals("https://t.me/example");
+        assert opensCard(null,chat,info);
+        chat.id = 43;
+        actions = buttonsFor(chat,info);
+        assert actions.size()==2 && actions.get(0)[0].equals("Фото") && actions.get(1)[0].equals("Открыть");
+        chat.id = 44;
+        assert buttonsFor(chat,info).isEmpty() && !opensCard(null,chat,info);
+        info.text = "A" + (char)10 + "B";
+        assert opensCard(null,chat,info);
+        assert button("Bad","file:///tmp/x","Open")==null;
+        assert button("Bad","https://x@example.com","Open")==null;
+    }
+}
+"""
+    code = code.replace("SNAPSHOT",part("private static final class Snapshot","public static boolean isBadgeDocument"))
+    code = code.replace("BUTTONS",part("public static List<String[]> buttonsFor","public static Info infoFor"))
+    code = code.replace("IDS",part("private static Long idOf","private static JSONObject unseal"))
+    code = code.replace("PARSE",part("String open = HeartGramLabels.tr","JSONObject support ="))
+    code = code.replace("ROUTE",part("if (HeartGramBadgeSheet.opensSupport", "TLRPC.Document document ="))
+    fixture = tmp_path / "Fixture.java"
+    fixture.write_text(code, encoding="utf-8")
+    subprocess.run(["javac", "-encoding", "UTF-8", "-cp", jar, str(fixture)], check=True)
+    subprocess.run(["java", "-ea", "-cp", str(tmp_path)+os.pathsep+jar, "Fixture"], check=True)
 
 
 def test_badge_auto_login_distinguishes_network_from_device_binding(tmp_path):
