@@ -28,7 +28,6 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
-import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -364,25 +363,12 @@ public final class HeartGramEditor {
         art.addView(pencil, new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
         card.addView(art, -1, dp(94));
 
-        LinearLayout nameRow = new LinearLayout(activity);
-        nameRow.setGravity(Gravity.CENTER);
-        TextView name = label(activity, user == null ? tr("Мой профиль", "My profile") : UserObject.getUserName(user), 17, ink, true);
-        name.setSingleLine(true);
-        name.setEllipsize(TextUtils.TruncateAt.END);
-        nameRow.addView(name, new LinearLayout.LayoutParams(-2, -2, 1f));
-        Emoji inline = new Emoji(activity, api.account, original, accent);
-        LinearLayout.LayoutParams small = new LinearLayout.LayoutParams(dp(21), dp(21));
-        small.setMarginStart(dp(5));
-        nameRow.addView(inline, small);
-        card.addView(nameRow, -2, -2);
         TextView rendered = label(activity, "", 14, ink, false);
         rendered.setLinkTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteLinkText, colors));
         rendered.setGravity(Gravity.CENTER);
         rendered.setPadding(dp(6), dp(6), dp(6), dp(2));
         card.addView(rendered, -1, -2);
-        TextView choose = label(activity, tr("Выбрать эмодзи", "Choose emoji"), 14, accent, true);
-        choose.setPadding(0, dp(9), 0, dp(3));
-        card.addView(choose, -2, -2);
+        pencil.setContentDescription(tr("Выбрать эмодзи", "Choose emoji"));
 
         LinearLayout captionRow = row(body);
         captionRow.addView(label(activity, tr("Подпись", "Caption"), 15, ink, true), weight());
@@ -455,7 +441,6 @@ public final class HeartGramEditor {
             void select(long id) {
                 document = id;
                 preview.set(id);
-                inline.set(id);
                 bind();
             }
             void resetOrUndo() {

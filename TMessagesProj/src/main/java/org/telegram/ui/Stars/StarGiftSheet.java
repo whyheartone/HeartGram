@@ -2195,20 +2195,25 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             public ImageView imageView;
             public TextView textView;
 
+            private int fittedWidth = -1;
+
             public Button(Context context) {
                 super(context);
+                setMinimumHeight(dp(56));
 
                 imageView = new ImageView(context);
                 imageView.setScaleType(ImageView.ScaleType.CENTER);
                 imageView.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
-                addView(imageView, LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 8, 0, 0));
+                addView(imageView, LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 6, 0, 0));
 
                 textView = new TextView(context);
                 textView.setTypeface(AndroidUtilities.bold());
                 textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
                 textView.setTextColor(0xFFFFFFFF);
                 textView.setGravity(Gravity.CENTER);
-                addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 4, 35, 4, 0));
+                textView.setIncludeFontPadding(false);
+                textView.setMinHeight(dp(19));
+                addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 4, 31, 4, 6));
             }
 
             public void set(int iconResId, CharSequence text, boolean animated) {
@@ -2217,50 +2222,37 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                 } else {
                     imageView.setImageResource(iconResId);
                 }
+                fittedWidth = -1;
                 textView.setText(text);
                 requestLayout();
             }
 
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                fitText(MeasureSpec.getSize(widthMeasureSpec) - dp(8));
+                // Weighted rows measure twice. Fit only after the actual column width is known.
+                final LayoutParams margins = (LayoutParams) textView.getLayoutParams();
+                int available = MeasureSpec.getSize(widthMeasureSpec) - margins.leftMargin - margins.rightMargin;
+                if (available > 0 && available != fittedWidth) {
+                    fittedWidth = available;
+                    textView.setTextSize(TypedValue.COMPLEX_UNIT_PX, labelSize(textView.getText(), textView.getPaint(), available));
+                }
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
             }
 
-            // One line at 12sp, else two tighter lines at 11sp, else one line scaled down.
-            private void fitText(int available) {
-                final CharSequence text = textView.getText();
-                if (available <= 0 || TextUtils.isEmpty(text)) return;
-                final LayoutParams lp = (LayoutParams) textView.getLayoutParams();
-                final TextPaint paint = new TextPaint(textView.getPaint());
+            // Measure spans (including the transfer lock) and let the row grow for wrapped labels.
+            private static float labelSize(CharSequence text, TextPaint source, int available) {
+                TextPaint paint = new TextPaint(source);
                 paint.setTextSize(dp(12));
-                final float width = paint.measureText(text, 0, text.length());
-                float size = 12;
-                int lines = 1;
-                if (width > available) {
-                    paint.setTextSize(dp(11));
-                    boolean wordsFit = true;
-                    for (String word : text.toString().split("\\s+")) {
-                        if (paint.measureText(word) > available) {
-                            wordsFit = false;
-                            break;
-                        }
-                    }
-                    final StaticLayout layout = wordsFit ? new StaticLayout(text, paint, available, Layout.Alignment.ALIGN_CENTER, 1f, 0f, false) : null;
-                    if (layout != null && layout.getLineCount() <= 2) {
-                        size = 11;
-                        lines = 2;
-                    } else {
-                        size = Math.max(8, 12f * available / width);
+                if (Layout.getDesiredWidth(text, paint) <= available) return dp(12);
+                paint.setTextSize(dp(11));
+                float widest = available;
+                for (int start = 0, end = 0; end <= text.length(); end++) {
+                    if (end == text.length() || Character.isWhitespace(text.charAt(end))) {
+                        if (end > start) widest = Math.max(widest, Layout.getDesiredWidth(text, start, end, paint));
+                        start = end + 1;
                     }
                 }
-                textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
-                textView.setMaxLines(lines);
-                textView.setSingleLine(lines == 1);
-                textView.setLineSpacing(0, lines == 2 ? 0.85f : 1f);
-                textView.setIncludeFontPadding(lines != 2);
-                lp.topMargin = dp(lines == 2 ? 29 : 35);
-                ((LayoutParams) imageView.getLayoutParams()).topMargin = dp(lines == 2 ? 4 : 8);
+                return Math.max(dp(9), dp(11) * available / widest);
             }
         }
 
@@ -2344,6 +2336,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                 }
             };
             buttonsLayout.setOrientation(LinearLayout.HORIZONTAL);
+            buttonsLayout.setBaselineAligned(false);
             buttons = new Button[3];
             for (int i = 0; i < buttons.length; ++i) {
                 buttons[i] = new Button(context);
@@ -2363,14 +2356,14 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                 }
                 buttons[i].setBackground(Theme.createRadSelectorDrawable(0, 0x10FFFFFF, 16, 16));
                 ScaleStateListAnimator.apply(buttons[i], .075f, 1.5f);
-                buttonsLayout.addView(buttons[i], LayoutHelper.createLinear(0, 56, 1, Gravity.FILL, 0, 0, i != buttons.length - 1 ? 11 : 0, 0));
+                buttonsLayout.addView(buttons[i], LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1, Gravity.FILL, 0, 0, i != buttons.length - 1 ? 11 : 0, 0));
             }
             colorButton = new Button(context);
             colorButton.set(R.drawable.filled_card_color, getString(R.string.WalletGiftApplyColor), false);
             colorButton.setBackground(Theme.createRadSelectorDrawable(0, 0x10FFFFFF, 16, 16));
             ScaleStateListAnimator.apply(colorButton, .075f, 1.5f);
             colorButton.setVisibility(View.GONE);
-            buttonsLayout.addView(colorButton, 1, LayoutHelper.createLinear(0, 56, 1, Gravity.FILL, 0, 0, 11, 0));
+            buttonsLayout.addView(colorButton, 1, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1, Gravity.FILL, 0, 0, 11, 0));
 
             subtitleContainer = new FrameLayout(context);
             for (int i = 0; i < layout.length; ++i) {
@@ -2699,7 +2692,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                 buttons[0].set(R.drawable.filled_gift_send, getString(R.string.Gift2ActionTransfer), false);
             } else {
                 buttons[0].setAlpha(0.5f);
-                SpannableStringBuilder sb = new SpannableStringBuilder("L ");
+                SpannableStringBuilder sb = new SpannableStringBuilder("L\u00a0");
                 sb.setSpan(new ColoredImageSpan(R.drawable.msg_mini_lock2), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 sb.append(getString(R.string.Gift2ActionTransfer));
                 buttons[0].set(R.drawable.filled_gift_send, sb, false);

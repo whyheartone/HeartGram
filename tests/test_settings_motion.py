@@ -1006,3 +1006,37 @@ class Fixture {
     }
 }
 """.replace("METHODS",methods))
+
+
+def test_gift_actions_fit_long_labels_without_squeezing_ordinary_text(tmp_path):
+    source = (JAVA / "org/telegram/ui/Stars/StarGiftSheet.java").read_text(encoding="utf-8")
+    start = source.index("            private static float labelSize(")
+    method = source[start:source.index("\n        }", start)]
+    run_fixture(tmp_path, r"""
+class Fixture {
+    static int dp(int d) {return d;}
+    static class TextPaint {
+        float size;
+        TextPaint(TextPaint src) {size=src==null?12:src.size;}
+        void setTextSize(float value) {size=value;}
+    }
+    static class Layout {
+        static float getDesiredWidth(CharSequence text, TextPaint p) {
+            return getDesiredWidth(text,0,text.length(),p);
+        }
+        static float getDesiredWidth(CharSequence text,int from,int end,TextPaint p) {
+            return (end-from)*p.size*.5f;
+        }
+    }
+    METHOD
+    public static void main(String[] args) {
+        TextPaint paint = new TextPaint(null);
+        assert labelSize("Носить",paint,80)==12;
+        assert labelSize("Снять с карты",paint,60)==11;
+        assert labelSize("Поделиться",paint,50)==10;
+        assert labelSize("L\u00a0Передать",paint,50)==10;
+        assert labelSize("Непомещающееся",paint,40)==9;
+        assert paint.size==12;
+    }
+}
+""".replace("METHOD",method))

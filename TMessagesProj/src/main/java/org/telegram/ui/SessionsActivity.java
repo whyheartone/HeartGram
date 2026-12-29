@@ -1082,7 +1082,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         }
     }
 
-    private class ScanQRCodeView extends FrameLayout implements Theme.Colorable, NotificationCenter.NotificationCenterDelegate {
+    private class ScanQRCodeView extends LinearLayout implements Theme.Colorable, NotificationCenter.NotificationCenterDelegate {
 
         BackupImageView imageView;
         TextView textView;
@@ -1092,7 +1092,9 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
         public ScanQRCodeView(@NonNull Context context) {
             super(context);
             imageView = new BackupImageView(context);
-            addView(imageView, LayoutHelper.createFrame(120, 120, Gravity.CENTER_HORIZONTAL, 0, 16, 0, 0));
+            setOrientation(VERTICAL);
+            setGravity(Gravity.CENTER_HORIZONTAL);
+            addView(imageView, LayoutHelper.createLinear(120, 120, Gravity.CENTER_HORIZONTAL, 0, 16, 0, 0));
 
             flickerDrawable.repeatEnabled = false;
             flickerDrawable.animationSpeedScale = 1.2f;
@@ -1121,7 +1123,8 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
 
             textView = new LinkSpanDrawable.LinksTextView(context);
             textView.setTypeface(AndroidUtilities.regular());
-            addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 36, 152, 36, 0));
+            textView.setIncludeFontPadding(false);
+            addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 24, 16, 24, 0));
             textView.setGravity(Gravity.CENTER_HORIZONTAL);
             ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteBlackText);
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
@@ -1161,18 +1164,20 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                     if (flickerDrawable.progress <= 1f && highlightLinkDesktopDevice && fragmentOpened) {
                         AndroidUtilities.rectTmp.set(0, 0, getWidth(), getHeight());
                         flickerDrawable.setParentWidth(getMeasuredWidth());
-                        flickerDrawable.draw(canvas, AndroidUtilities.rectTmp, AndroidUtilities.dp(8), null);
+                        flickerDrawable.draw(canvas, AndroidUtilities.rectTmp, dp(24), null);
                         invalidate();
                     }
                 }
             };
-            buttonTextView.setPadding(AndroidUtilities.dp(34), 0, AndroidUtilities.dp(34), 0);
+            buttonTextView.setIncludeFontPadding(false);
+            buttonTextView.setMinHeight(dp(48));
+            buttonTextView.setPadding(dp(16), dp(10), dp(16), dp(10));
             buttonTextView.setGravity(Gravity.CENTER);
             buttonTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             buttonTextView.setTypeface(AndroidUtilities.bold());
 
             SpannableStringBuilder spannableStringBuilder = new SpannableStringBuilder();
-            spannableStringBuilder.append(".  ").append(getString(R.string.LinkDesktopDevice));
+            spannableStringBuilder.append(".\u00a0\u00a0").append(getString(R.string.LinkDesktopDevice));
             spannableStringBuilder.setSpan(new ColoredImageSpan(ContextCompat.getDrawable(getContext(), R.drawable.msg_mini_qr)), 0, 1, 0);
             buttonTextView.setText(spannableStringBuilder);
 
@@ -1190,14 +1195,9 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                 }
                 openCameraScanActivity();
             });
-            addView(buttonTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM, 16, 15, 16, 16));
+            addView(buttonTextView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 16, 16, 16, 16));
 
             setSticker();
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(276), MeasureSpec.EXACTLY));
         }
 
         @Override
