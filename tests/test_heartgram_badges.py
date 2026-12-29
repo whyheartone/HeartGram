@@ -225,3 +225,104 @@ class Fixture {
     }
 }
 """.replace("PATTERN", pattern).replace("CODEC", codec))
+
+
+def test_badge_auto_login_distinguishes_network_from_device_binding(tmp_path):
+    from test_hg4_visuals import run_fixture
+
+    api = SOURCE.with_name("HeartGramApi.java").read_text(encoding="utf-8")
+    editor = SOURCE.with_name("HeartGramEditor.java").read_text(encoding="utf-8")
+    response = api[api.index("    static final class Response"):api.index("    // Bind every stage")]
+    read = api[api.index("    void read("):api.index("    Response call(")]
+    login = editor[editor.index("    private void authenticate("):editor.index("    private static EditText codeField")]
+    run_fixture(tmp_path, """
+import java.util.*;
+import java.util.function.Consumer;
+import java.util.concurrent.TimeUnit;
+
+class Fixture {
+    static class JSONObject {
+        String body="";
+        JSONObject() {}
+        JSONObject(String s){body=s;}
+        void put(String key,Object value) throws org.json.JSONException {}
+        Object opt(String key){return body.equals("valid")?"token":null;}
+        String optString(String key){return body;}
+    }
+    static class org {static class json {static class JSONException extends Exception {}}}
+    static class Activity {}
+    static class BaseFragment {Activity getParentActivity(){return new Activity();}}
+    static class Build {static String MODEL="test";}
+    static class R {static class raw {static int chats_infotip;}}
+    static class TextUtils {static boolean isEmpty(String s){return s==null||s.isEmpty();}}
+    static class Queue {
+        Runnable pending;
+        void execute(Runnable job){job.run();}
+        void schedule(Runnable job,long ms,TimeUnit unit){assert pending==null; pending=job;}
+        void flush(){Runnable job=pending; pending=null; if(job!=null)job.run();}
+    }
+    static class HeartGramApi {
+        static Queue io=new Queue();
+        long userId=1;
+        boolean current=true;
+        boolean isCurrent(){return current;}
+        static String hwid(Activity a){return "stub";}
+        String initData(JSONObject cfg){return "telegram";}
+        String token;
+        void saveToken(String s){token=s;}
+        List<String> calls=new ArrayList<>();
+        Deque<Response> replies=new ArrayDeque<>();
+        Response call(String method,String path,String t,JSONObject body){
+            calls.add(method+" "+path);return replies.remove();
+        }
+""" + response + read + """
+    }
+    HeartGramApi api=new HeartGramApi();
+    String state="idle";
+    void ui(Consumer<BaseFragment> action){action.accept(new BaseFragment());}
+    void start(BaseFragment f){authenticate(f);}
+    void load(BaseFragment f,String token){state="loaded";}
+    void codeDialog(BaseFragment f,JSONObject d){state="code";}
+    void keyDialog(BaseFragment f){throw new AssertionError("Unexpected key dialog");}
+    static String tr(String ru,String en){return en;}
+    void toast(String message){state=message;}
+    static class BulletinFactory {
+        static String button;
+        static BulletinFactory of(BaseFragment f){return new BulletinFactory();}
+        BulletinFactory createSimpleBulletin(int id,String text,String label,Runnable retry){button=label;return this;}
+        BulletinFactory createErrorBulletin(String text){button=text;return this;}
+        void show(){}
+    }
+""" + login + """
+    Fixture reply(int code,String value){api.replies.add(new HeartGramApi.Response(code,value));return this;}
+    void run(){BulletinFactory.button=null;start(new BaseFragment());HeartGramApi.io.flush();}
+    public static void main(String[] args) {
+        Fixture offline=new Fixture().reply(0,"").reply(0,"");
+        offline.run();
+        assert offline.api.calls.equals(Collections.nCopies(2,"GET /api/ext/auth/config"));
+        assert "Retry".equals(BulletinFactory.button);
+        Fixture recovered=new Fixture().reply(502,"").reply(200,"config").reply(200,"valid");
+        recovered.run();
+        assert "loaded".equals(recovered.state) && "token".equals(recovered.api.token);
+        Fixture paused=new Fixture().reply(0,"");
+        paused.start(new BaseFragment());
+        paused.api.current=false;
+        HeartGramApi.io.flush();
+        assert paused.api.calls.size()==1 && paused.state.equals("idle");
+        Fixture expired=new Fixture().reply(200,"config").reply(401,"").reply(200,"valid");
+        expired.run();
+        assert expired.state.equals("loaded") && expired.api.calls.get(2).endsWith("/device");
+        Fixture linked=new Fixture().reply(503,"not_configured").reply(403,"not_bound");
+        linked.run();
+        assert linked.state.equals("code");
+        Fixture limit=new Fixture().reply(429,"rate_limited");
+        limit.run();
+        assert BulletinFactory.button.contains("Too many");
+        for (int code : new int[]{0,200,500}) {
+            Fixture f=new Fixture().reply(200,"config").reply(401,"").reply(code,"");
+            f.run();
+            assert "Retry".equals(BulletinFactory.button) && f.api.calls.size()==3;
+        }
+    }
+}
+""")

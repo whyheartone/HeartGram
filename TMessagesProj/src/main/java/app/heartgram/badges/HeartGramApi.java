@@ -23,9 +23,10 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /**
  * Клиент HeartGram API для правки своего значка: HTTP, токены (по одному на аккаунт) и вход.
@@ -37,7 +38,7 @@ final class HeartGramApi {
     private static final String PREFS = "heartgram_badge_auth";
 
     /** Все сетевые вызовы идут сюда, не в поток интерфейса. */
-    static final ExecutorService io = Executors.newSingleThreadExecutor(r -> {
+    static final ScheduledExecutorService io = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "HeartGramApi");
         t.setDaemon(true);
         return t;
@@ -63,6 +64,16 @@ final class HeartGramApi {
 
         boolean ok() {
             return code == 200;
+        }
+
+        boolean temporary() {
+            return code <= 0 || code == 408 || code >= 500 && code < 600;
+        }
+
+        String token() {
+            if (!ok()) return "";
+            Object token = json().opt("token");
+            return token instanceof String value ? value.trim() : "";
         }
     }
 
@@ -96,14 +107,32 @@ final class HeartGramApi {
         }
     }
 
+    // Only retry reads. A lost POST response may have already consumed a link code.
+    void read(String path, String token, Consumer<Response> done) {
+        io.execute(() -> {
+            Response first = call("GET", path, token, null);
+            if (!isCurrent()) return;
+            if (first.temporary() && !"not_configured".equals(first.json().optString("error"))) {
+                io.schedule(() -> {
+                    if (!isCurrent()) return;
+                    Response second = call("GET", path, token, null);
+                    if (isCurrent()) done.accept(second);
+                }, 600, TimeUnit.MILLISECONDS);
+            } else {
+                done.accept(first);
+            }
+        });
+    }
+
     Response call(String method, String path, String token, JSONObject body) {
         if (!isCurrent()) return new Response(0, "");
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(base() + path).openConnection();
             c.setRequestMethod(method);
-            c.setConnectTimeout(10000);
-            c.setReadTimeout(15000);
+            boolean read = "GET".equals(method);
+            c.setConnectTimeout(read ? 5000 : 10000);
+            c.setReadTimeout(read ? 8000 : 15000);
             c.setRequestProperty("Accept", "application/json");
             if (token != null) {
                 c.setRequestProperty("Authorization", "Bearer " + token);
@@ -176,20 +205,13 @@ final class HeartGramApi {
 
     // ── вход по подписи Telegram (мини-приложение бота без показа окна) ─────────
 
-    /** Последняя ошибка Telegram и причина, по которой не сработал автовход (для экрана ключа). */
-    private volatile String lastTlError = "";
-    volatile String initError = "";
-
     private TLObject ask(TLObject request) throws Exception {
         if (!isCurrent()) return null;
         final TLObject[] out = new TLObject[1];
         final CountDownLatch latch = new CountDownLatch(1);
         ConnectionsManager manager = ConnectionsManager.getInstance(account);
         int requestId = manager.sendRequest(request, (response, error) -> {
-            if (error != null) {
-                lastTlError = error.code + " " + error.text;
-            }
-            out[0] = response;
+            out[0] = error == null ? response : null;
             latch.countDown();
         });
         if (!latch.await(20, TimeUnit.SECONDS)) {
@@ -200,22 +222,15 @@ final class HeartGramApi {
     }
 
     /** initData мини-приложения бота или null. */
-    String initData() {
-        initError = "";
-        lastTlError = "";
+    String initData(JSONObject config) {
         try {
-            Response cfg = call("GET", "/api/ext/auth/config", null, null);
-            JSONObject c = cfg.json();
-            String bot = c.optString("botUsername"), url = c.optString("webAppUrl");
-            if (!cfg.ok() || bot.isEmpty() || url.isEmpty()) {
-                initError = "сервер: " + cfg.code;
-                return null;
-            }
+            if (config.isNull("botUsername") || config.isNull("webAppUrl")) return null;
+            String bot = config.optString("botUsername"), url = config.optString("webAppUrl");
+            if (bot.isEmpty() || url.isEmpty()) return null;
             TLRPC.TL_contacts_resolveUsername resolve = new TLRPC.TL_contacts_resolveUsername();
             resolve.username = bot;
             TLObject peer = ask(resolve);
             if (!(peer instanceof TLRPC.TL_contacts_resolvedPeer)) {
-                initError = "бот не найден: " + lastTlError;
                 return null;
             }
             TLRPC.TL_contacts_resolvedPeer resolved = (TLRPC.TL_contacts_resolvedPeer) peer;
@@ -229,7 +244,6 @@ final class HeartGramApi {
             main.bot = botUser;
             main.platform = "android";
             TLObject res = ask(main);
-            String mainError = lastTlError;
             if (!(res instanceof TLRPC.TL_webViewResultUrl) && !(res instanceof TLRPC.TL_simpleWebViewResultUrl)) {
                 // 2) кнопка меню бота с тем же адресом
                 TLRPC.TL_messages_requestSimpleWebView web = new TLRPC.TL_messages_requestSimpleWebView();
@@ -239,8 +253,6 @@ final class HeartGramApi {
                 web.flags |= 8;
                 res = ask(web);
                 if (!(res instanceof TLRPC.TL_webViewResultUrl) && !(res instanceof TLRPC.TL_simpleWebViewResultUrl)) {
-                    initError = "мини-приложение не открылось: " + mainError + " / " + lastTlError;
-                    Log.w(TAG, "initData: main=" + mainError + " simple=" + lastTlError);
                     return null;
                 }
             }
@@ -248,7 +260,6 @@ final class HeartGramApi {
                     ? ((TLRPC.TL_simpleWebViewResultUrl) res).url : ((TLRPC.TL_webViewResultUrl) res).url;
             int i = link == null ? -1 : link.indexOf("tgWebAppData=");
             if (i < 0) {
-                initError = "в ответе нет подписи Telegram";
                 return null;
             }
             String d = link.substring(i + "tgWebAppData=".length());

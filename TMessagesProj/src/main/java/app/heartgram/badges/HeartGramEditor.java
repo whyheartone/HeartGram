@@ -115,42 +115,77 @@ public final class HeartGramEditor {
             device.put("label", Build.MODEL);
         } catch (Throwable ignored) {
         }
-        HeartGramApi.io.execute(() -> {
-            String data = api.initData();
+        api.read("/api/ext/auth/config", null, cfg -> {
+            JSONObject config = cfg.json();
+            boolean botDisabled = cfg.code == 503 && "not_configured".equals(config.optString("error"));
+            if (!cfg.ok() && !botDisabled && cfg.code != 404) {
+                signInFailure(cfg);
+                return;
+            }
+            String data = cfg.ok() ? api.initData(config) : null;
             if (!api.isCurrent()) return;
-            if (data != null) {
+            if (!TextUtils.isEmpty(data)) {
                 JSONObject web = new JSONObject();
                 try {
                     web.put("initData", data);
-                } catch (Throwable ignored) {
-                }
-                HeartGramApi.Response w = api.call("POST", "/api/ext/auth/webapp", null, web);
-                String token = w.json().optString("token");
-                if (w.ok() && !token.isEmpty()) {
-                    api.saveToken(token);
-                    ui(f -> load(f, token));
+                } catch (org.json.JSONException invalid) {
+                    signInFailure(cfg);
                     return;
                 }
-                if (w.code == 403) {
-                    toast(tr("Правка значка вам недоступна", "Badge editing is not available to you"));
+                HeartGramApi.Response result = api.call("POST", "/api/ext/auth/webapp", null, web);
+                // Device binding is a fallback for unavailable Telegram sign-in only.
+                if (result.code != 401 && result.code != 404
+                        && !(result.code == 503 && "not_configured".equals(result.json().optString("error")))) {
+                    finishSignIn(result, null);
                     return;
                 }
             }
-            HeartGramApi.Response r = api.call("POST", "/api/ext/auth/device", null, device);
-            JSONObject result = r.json();
-            String token = result.optString("token");
-            String error = result.optString("error");
-            if (r.ok() && !token.isEmpty()) {
-                api.saveToken(token);
-                ui(f -> load(f, token));
-            } else if (r.code == 403 && "forbidden".equals(error)) {
-                toast(tr("Правка значка вам недоступна", "Badge editing is not available to you"));
-            } else if (r.code == 403 && "not_bound".equals(error)) {
-                ui(f -> codeDialog(f, device));
-            } else {
-                ui(this::keyDialog);
-            }
+            finishSignIn(api.call("POST", "/api/ext/auth/device", null, device), device);
         });
+    }
+
+    private void finishSignIn(HeartGramApi.Response result, JSONObject device) {
+        if (!api.isCurrent()) return;
+        String token = result.token();
+        if (!token.isEmpty()) {
+            api.saveToken(token);
+            ui(f -> load(f, token));
+            return;
+        }
+        String error = result.json().optString("error");
+        if (result.code == 403 && "not_bound".equals(error)) {
+            if (device != null) ui(f -> codeDialog(f, device));
+            else toast(tr("Код не подошёл или устарел", "The code is wrong or expired"));
+        } else if (result.code == 403 && "device_limit".equals(error)) {
+            toast(tr("Уже привязано 3 устройства", "Already 3 devices linked"));
+        } else if (result.code == 403 && "invalid_key".equals(error)) {
+            toast(tr("Ключ не подошёл", "The key was rejected"));
+        } else if (result.code == 403 && "forbidden".equals(error)) {
+            toast(tr("Правка значка вам недоступна", "Badge editing is not available to you"));
+        } else if (device != null && (result.code == 404 || result.code == 405)) {
+            // Older servers support the admin key but have no device endpoint.
+            ui(f -> BulletinFactory.of(f).createSimpleBulletin(R.raw.chats_infotip,
+                    tr("Автовход недоступен", "Automatic sign-in unavailable"),
+                    tr("Ввести ключ", "Enter key"), () -> ui(this::keyDialog)).show());
+        } else {
+            signInFailure(result);
+        }
+    }
+
+    private void signInFailure(HeartGramApi.Response result) {
+        if (result.code == 429) {
+            ui(f -> BulletinFactory.of(f).createErrorBulletin(tr("Слишком много попыток. Попробуйте позже.",
+                    "Too many attempts. Try again later.")).show());
+            return;
+        }
+        String message = result.code <= 0 ? connectionError()
+                : tr("Не удалось открыть редактор", "Could not open the editor");
+        ui(f -> BulletinFactory.of(f).createSimpleBulletin(R.raw.chats_infotip, message,
+                tr("Повторить", "Retry"), () -> ui(this::start)).show());
+    }
+
+    private static String connectionError() {
+        return tr("Нет связи с HeartGram", "Could not reach HeartGram");
     }
 
     private static EditText codeField(Context context, String hint) {
@@ -172,12 +207,13 @@ public final class HeartGramEditor {
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(24), dp(8), dp(24), 0);
-        final EditText code = codeField(activity, "K7QM2-9XPLA");
+        final EditText code = codeField(activity, tr("Код привязки", "Link code"));
         box.addView(code);
         new AlertDialog.Builder(activity)
                 .setTitle(tr("Привязка телефона", "Link this phone"))
-                .setMessage(tr("Этот аккаунт привязан к другому телефону. Откройте «Изменить значок» там, нажмите «Код для нового телефона» и введите код.",
-                        "This account is linked to another phone. Open the badge editor there, tap “Code for a new phone” and enter the code."))
+                .setMessage(tr("Введите код из редактора значка на привязанном телефоне или обратитесь к администратору HeartGram.",
+                        "Enter the code from the badge editor on a linked phone or contact a HeartGram admin."))
+                .setNeutralButton(tr("По ключу", "Use key"), (d, w) -> ui(this::keyDialog))
                 .setView(box)
                 .setNegativeButton(tr("Отмена", "Cancel"), null)
                 .setPositiveButton(tr("Привязать", "Link"), (d, w) -> {
@@ -189,18 +225,8 @@ public final class HeartGramEditor {
                         body.put("code", code.getText().toString().trim());
                     } catch (Throwable ignored) {
                     }
-                    HeartGramApi.io.execute(() -> {
-                        HeartGramApi.Response r = api.call("POST", "/api/ext/auth/device", null, body);
-                        String token = r.json().optString("token");
-                        if (r.ok() && !token.isEmpty()) {
-                            api.saveToken(token);
-                            ui(f -> load(f, token));
-                        } else if (r.code == 403 && "device_limit".equals(r.json().optString("error"))) {
-                            toast(tr("Уже привязано 3 устройства", "Already 3 devices linked"));
-                        } else {
-                            toast(tr("Код не подошёл или устарел", "The code is wrong or expired"));
-                        }
-                    });
+                    HeartGramApi.io.execute(() -> finishSignIn(
+                            api.call("POST", "/api/ext/auth/device", null, body), null));
                 })
                 .show();
     }
@@ -213,12 +239,11 @@ public final class HeartGramEditor {
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(24), dp(8), dp(24), 0);
-        final EditText key = codeField(activity, "K7QM2-9XPLA-T4VNC-8RDJE");
+        final EditText key = codeField(activity, tr("Введите ключ", "Enter key"));
         box.addView(key);
         new AlertDialog.Builder(activity)
                 .setTitle(tr("Ключ правки", "Edit key"))
-                .setMessage(tr("Автовход через бота не удался (", "Auto sign-in via the bot failed (") + api.initError + ")\n\n"
-                        + tr("Ключ выдаёт админ HeartGram. Вводится один раз, дальше вход запоминается на 30 дней.",
+                .setMessage(tr("Ключ выдаёт админ HeartGram. Вход запоминается на 30 дней.",
                         "The key is issued by a HeartGram admin. Enter it once, the login is remembered for 30 days."))
                 .setView(box)
                 .setNegativeButton(tr("Отмена", "Cancel"), null)
@@ -233,20 +258,8 @@ public final class HeartGramEditor {
                         body.put("key", k);
                     } catch (Throwable ignored) {
                     }
-                    HeartGramApi.io.execute(() -> {
-                        HeartGramApi.Response r = api.call("POST", "/api/ext/auth/code", null, body);
-                        String token = r.json().optString("token");
-                        if (r.ok() && !token.isEmpty()) {
-                            api.saveToken(token);
-                            ui(f -> load(f, token));
-                        } else if (r.code == 403) {
-                            toast(tr("Ключ не подошёл", "The key was rejected"));
-                        } else if (r.code == 429) {
-                            toast(tr("Слишком много попыток, подождите", "Too many attempts, please wait"));
-                        } else {
-                            toast(tr("Не удалось войти", "Sign-in failed") + " (" + r.code + ")");
-                        }
-                    });
+                    HeartGramApi.io.execute(() -> finishSignIn(
+                            api.call("POST", "/api/ext/auth/code", null, body), null));
                 })
                 .show();
     }
@@ -258,8 +271,8 @@ public final class HeartGramEditor {
         if (activity == null) {
             return;
         }
-        HeartGramApi.io.execute(() -> {
-            HeartGramApi.Response r = api.call("GET", "/api/ext/self", token, null);
+        api.read("/api/ext/self", token, r -> {
+            if (!token.equals(api.token())) return;
             if (r.code == 401 && !retried) {
                 retried = true;
                 api.clearToken(token);
@@ -271,11 +284,11 @@ public final class HeartGramEditor {
                 toast(tr("Правка значка вам пока недоступна", "Badge editing is not available to you yet"));
                 return;
             }
-            if (!r.ok()) {
-                toast(tr("Не удалось загрузить значок", "Could not load the badge") + " (" + r.code + ")");
+            final JSONObject self = r.json();
+            if (!r.ok() || !String.valueOf(api.userId).equals(self.optString("id"))) {
+                signInFailure(r);
                 return;
             }
-            final JSONObject self = r.json();
             ui(f -> showSheet(f, token, self));
         });
     }
@@ -522,7 +535,7 @@ public final class HeartGramEditor {
                             BulletinFactory.of(f).createSuccessBulletin(message).show();
                         }
                     } else {
-                        String error = result.code == 401
+                        String error = result.code <= 0 ? connectionError() : result.code == 401
                                 ? tr("Вход устарел, откройте редактор снова", "Session expired, open the editor again")
                                 : tr("Не удалось сохранить", "Could not save") + " (" + result.code + ")";
                         if (open) draft.busy(false);
@@ -545,7 +558,7 @@ public final class HeartGramEditor {
             HeartGramApi.Response r = api.call("POST", "/api/ext/device/link", token, null);
             final String code = r.json().optString("code");
             if (!r.ok() || code.isEmpty()) {
-                toast(tr("Не удалось получить код", "Could not get a code") + " (" + r.code + ")");
+                toast(r.code <= 0 ? connectionError() : tr("Не удалось получить код", "Could not get a code") + " (" + r.code + ")");
                 return;
             }
             ui(f -> new AlertDialog.Builder(f.getParentActivity())
