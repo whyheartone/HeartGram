@@ -700,7 +700,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         }
         roundVideoQualityRow = addRow("roundVideoQuality", "OEChatsRoundVideoQuality");
         roundNoiseSuppressionRow = addRow("roundNoiseSuppression", "OEChatsRoundNoiseSuppression");
-        zoomSliderRow = addRow("zoomSlider");
+        zoomSliderRow = addRow("zoomSlider", "OEChatsZoomSlider");
         staticZoomRow = addRow("staticZoom");
         cameraDiagnosticsRow = addRow("cameraDiagnostics", "OEChatsCameraDiagnostics");
         cameraDividerRow = addRow();
@@ -1485,6 +1485,13 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         };
     }
 
+    private CharSequence[] roundZoomOptions() {
+        return new CharSequence[]{
+                getString(R.string.OEChatsZoomHeartGram),
+                getString(R.string.OEChatsZoomTelegram)
+        };
+    }
+
     private CharSequence[] cameraTypeOptions() {
         return new CharSequence[]{
                 getString(R.string.Default),
@@ -1530,7 +1537,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     private void showCameraDiagnostics() {
         Activity activity = getParentActivity();
         if (activity == null) return;
-        String report = app.exteraless.camera.CameraDiagnostics.describe(activity);
+        String report = app.exteraless.camera.CameraDiagnostics.describe(activity, getCurrentAccount());
         AlertDialog.Builder builder = new AlertDialog.Builder(activity, getResourceProvider())
                 .setTitle(getString(R.string.OEChatsCameraDiagnostics))
                 .setMessage(report)
@@ -1866,6 +1873,12 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         } else if (position == roundVideoQualityRow) {
             showOptions(view, position, roundQualityOptions(), ChatsConfig.roundVideoQuality);
             return;
+        } else if (position == zoomSliderRow) {
+            showOptions(view, roundZoomOptions(), ChatsConfig.zoomSlider.Bool() ? 0 : 1, index -> {
+                ChatsConfig.zoomSlider.setConfigBool(index == 0);
+                listAdapter.notifyItemChanged(position);
+            });
+            return;
         } else if (position == cameraTypeRow) {
             showOptions(view, cameraTypeOptions(), cameraTypeIndex(), index -> {
                 setCameraTypeIndex(index);
@@ -2190,7 +2203,6 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         if (position == startWithWideAngleRow) return ChatsConfig.startWithWideAngleCamera;
         if (position == rememberLastUsedCameraRow) return ChatsConfig.rememberLastUsedCamera;
         if (position == roundNoiseSuppressionRow) return ChatsConfig.roundNoiseSuppression;
-        if (position == zoomSliderRow) return ChatsConfig.zoomSlider;
         if (position == staticZoomRow) return ChatsConfig.staticZoom;
         if (position == hideCameraTileRow) return ChatsConfig.hideCameraTile;
         if (position == hideVoiceHintRow) return ChatsConfig.hideVoiceHint;
@@ -2855,10 +2867,6 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 cell.setTextAndValueAndCheck(getString(R.string.OEChatsRoundNoiseSuppression),
                         getString(R.string.OEChatsRoundNoiseSuppressionInfo),
                         ChatsConfig.roundNoiseSuppression.Bool(), true, true);
-            } else if (position == zoomSliderRow) {
-                cell.setTextAndValueAndCheck(getString(R.string.OEChatsZoomSlider),
-                        getString(R.string.OEChatsZoomSliderInfo),
-                        ChatsConfig.zoomSlider.Bool(), true, true);
             } else if (position == staticZoomRow) {
                 cell.setTextAndCheck(getString(R.string.OEChatsStaticZoom), ChatsConfig.staticZoom.Bool(), false);
             } else if (position == alwaysSendHdRow) {
@@ -2997,6 +3005,9 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 CharSequence[] options = roundQualityOptions();
                 cell.setTextAndValue(getString(R.string.OEChatsRoundVideoQuality),
                         options[clampIndex(ChatsConfig.roundVideoQuality.Int(), options.length)], true);
+            } else if (position == zoomSliderRow) {
+                cell.setTextAndValue(getString(R.string.OEChatsZoomSlider),
+                        roundZoomOptions()[ChatsConfig.zoomSlider.Bool() ? 0 : 1], false, true, true);
             } else if (position == cameraTypeRow) {
                 CharSequence[] options = cameraTypeOptions();
                 cell.setTextAndValue(getString(R.string.OEChatsCameraType),
@@ -3136,7 +3147,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
 
         private boolean isSettings(int position) {
             return position == stabilizationModeRow || position == waveRow || position == inputHeightRow || position == doubleTapIncomingRow || position == doubleTapOutgoingRow
-                    || position == roundVideoQualityRow || position == bottomButtonRow || position == cameraTypeRow || position == stickerTimeRow
+                    || position == roundVideoQualityRow || position == zoomSliderRow || position == bottomButtonRow || position == cameraTypeRow || position == stickerTimeRow
                     || position == cameraDiagnosticsRow || position == videoMessagesCameraRow || position == doubleTapSeekDurationRow
                     || position == videoPlayerDecoderRow
                     || position == searchHashtagChatRow || position == searchHashtagChannelRow

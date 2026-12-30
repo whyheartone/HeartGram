@@ -1238,6 +1238,9 @@ public final class RoundVideoSession {
         activeFrameRate = info.frameRate;
         minimumZoomRatio = info.minimumZoomRatio;
         maximumZoomRatio = info.maximumZoomRatio;
+        // 0 is the widest lens, not necessarily 1x. The controller also restores the
+        // chosen ratio after a physical lens switch and when continuing a segment.
+        zoomProgress = cameraController.getZoomProgress();
         activeTorchAvailable = info.torchAvailable;
         updateFlashType();
         notifyCapabilities();
@@ -1819,13 +1822,14 @@ public final class RoundVideoSession {
     }
 
     public static float defaultZoomRatio(CameraFacing facing, float minimum, float maximum) {
-        return facing == CameraFacing.BACK && app.exteraless.chats.ChatsConfig.startWithWideAngleCamera.Bool()
+        // The front slider calls the full, uncropped sensor 1x.
+        return facing == CameraFacing.FRONT
+                || facing == CameraFacing.BACK && app.exteraless.chats.ChatsConfig.startWithWideAngleCamera.Bool()
                 ? minimum : clamp(1f, minimum, maximum);
     }
 
     private void disableFlash() {
         flashEnabled = false;
-        cameraController.setZoom(0f);
         flashRestoreAfterSwitch = false;
         cameraController.setTorchEnabled(false);
         cameraController.setStandbyTorchEnabled(false);

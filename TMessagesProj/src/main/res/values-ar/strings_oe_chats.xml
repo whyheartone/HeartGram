@@ -22,8 +22,9 @@
     <string name="OEChatsCameraMirrorMode">وضع المرآة</string>
     <string name="OEChatsStartWithWideAngle">البدء بالعدسة واسعة الزاوية</string>
     <string name="OEChatsExtendedFps">نطاق موسّع لمعدل الإطارات</string>
-    <string name="OEChatsZoomSlider">شريط التكبير</string>
-    <string name="OEChatsZoomSliderInfo">إظهار عنصر التحكم في التكبير أسفل كاميرا رسائل الفيديو.</string>
+    <string name="OEChatsZoomSlider">تكبير رسائل الفيديو</string>
+    <string name="OEChatsZoomHeartGram">شريط HeartGram</string>
+    <string name="OEChatsZoomTelegram">قوس Telegram</string>
     <string name="OEChatsStaticZoom">تكبير ثابت</string>
     <string name="OEChatsStaticZoomInfo">عند تسجيل رسائل الفيديو، لن يُعاد ضبط مستوى التكبير إذا رفعت أصابعك.</string>
     <string name="OEChatsPhoto">الصور</string>

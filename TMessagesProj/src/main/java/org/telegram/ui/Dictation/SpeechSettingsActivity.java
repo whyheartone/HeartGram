@@ -14,6 +14,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.text.TextPaint;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -508,9 +509,8 @@ public class SpeechSettingsActivity extends UniversalFragment {
         private org.telegram.messenger.Emoji.EmojiDrawable oldFlag; // shrinking away while the new one grows (as an emoji status swap)
         private final AnimatedFloat flagSwapT = new AnimatedFloat(this, 0, 400, CubicBezierInterpolator.EASE_OUT_QUINT);
         private org.telegram.messenger.Emoji.EmojiDrawable flagDrawable, pendingFlag; // pending: the new variant's, shown once loaded
-        private final TextPaint metricsPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG); // the name's at its full size
-        private int subLayoutBaseline = -1, nameCap;
-        private float nameCy, nameBaseline, subBaseline; // [LANG-TWO-LINE] the two lines, centred by their font metrics
+        private float nameCy, pillRoom;
+        private int subTop;
         private final boolean showSize; // the first language of its model
         private String size; // of the model, after the name until it's downloaded
         private boolean divider;
@@ -522,7 +522,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
         private final TextPaint pillTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private int fittedWidth = -1;
         private float fittedNameWidth;
-        private String fittedName;
+        private String fittedName, visibleName;
         // the second line. startEndDiff: the common prefix and suffix stay, only the middle (the percent's digits) is swapped
         private final org.telegram.ui.Components.AnimatedTextView.AnimatedTextDrawable subText = new org.telegram.ui.Components.AnimatedTextView.AnimatedTextDrawable(false, false, false, true, true) { // + by letter: the swapped part's characters cascade
             @Override public void invalidateSelf() { Row.this.invalidate(); }
@@ -584,6 +584,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
             ringPaint.setStrokeWidth(dpf2(2));
             pillTextPaint.setTextSize(dp(14));
             subText.setIncludeFontPadding(false);
+            subText.setTypeface(namePaint.getTypeface());
             subText.setTextSize(dp(14));
             // 400 ms ease-out-quint, the swapped characters one after another (a wave 6 text sizes wide: each takes
             // about three quarters of the 400 ms), scaling from / to .8; a newer text cancels a running change
@@ -592,6 +593,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
             subText.setAllowCancel(true);
             subText.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
             pillTextPaint.setTypeface(AndroidUtilities.bold());
+            measureLines();
             // the ItemOptions checkmark: no circle, nothing when off
             check = new CheckBox2(context, 26);
             check.setDrawUnchecked(false);
@@ -787,10 +789,6 @@ public class SpeechSettingsActivity extends UniversalFragment {
             return super.performAccessibilityAction(action, arguments);
         }
 
-        /**
-         * The name's width, after scaling it down to fit beside the widest pill (Download / Update) — pill or not, so it
-         * keeps its scale once the model is in. The pack's size is on the second line: it takes no room here.
-         */
         private void updateFlag() {
             final String f = model == null ? null : DictationController.languageFlag(anchor != null ? DictationAsr.variant(model, lang) : lang);
             if (f != null && f.equals(flag)) return;
@@ -816,49 +814,35 @@ public class SpeechSettingsActivity extends UniversalFragment {
             return flagDrawable != null ? dp(26) : 0; // the flag (20 dp) and a space, like an emoji span in the title
         }
 
-        /** [LANG-TWO-LINE] the name and the state line as one block, centred by their real font metrics (whole-dp
-         *  guesses drifted apart at higher densities: more room above than below). */
+        /** Measure the two lines once, before fitting the name to the available width. */
         private void measureLines() {
-            final float rowH = dp(model == null ? 50 : 64);
-            metricsPaint.setTextSize(dp(16));
-            final Paint.FontMetrics fn = metricsPaint.getFontMetrics();
             if (model == null) {
-                nameBaseline = (rowH - (fn.descent - fn.ascent)) / 2f - fn.ascent;
-                nameCy = rowH / 2f;
+                nameCy = dp(50) / 2f;
+                pillRoom = dp(64);
                 return;
             }
-            final Paint.FontMetricsInt fs = subText.getPaint().getFontMetricsInt();
-            // the baselines as far apart as before (the name at 27 dp, the state line's padded top at 31 dp)
-            // the state line's box starts where it always did relative to the name (old: name baseline dp(21.5) +
-            // dp(5.5), box top dp(43) - dp(12)); its text is drawn by the layout as before, only the block moves
-            final int subOff = (dp(43) - dp(12)) - (dp(21.5f) + dp(5.5f));
-            if (subLayoutBaseline < 0) { // where the layout puts the state line's baseline in its box (font padding, fallbacks)
-                subLayoutBaseline = new android.text.StaticLayout("0", subText.getPaint(), dp(100), android.text.Layout.Alignment.ALIGN_NORMAL, 1, 0, true).getLineBaseline(0);
-                final android.graphics.Rect cap = new android.graphics.Rect();
-                metricsPaint.getTextBounds("H", 0, 1, cap);
-                nameCap = -cap.top;
-            }
-            // centred by what shows: the name's capitals' top to the state line's baseline
-            final float visible = nameCap + subOff + subLayoutBaseline;
-            nameBaseline = (rowH - visible) / 2f + nameCap;
-            nameCy = nameBaseline + (fn.ascent + fn.descent) / 2f;
-            subBaseline = nameBaseline + subOff; // here: the top of the state line's box
+            final float titleHeight = Math.max(dp(20), namePaint.descent() - namePaint.ascent());
+            final float stateHeight = subText.getPaint().descent() - subText.getPaint().ascent();
+            nameCy = (dp(64) - stateHeight - dp(1)) / 2f;
+            // AnimatedTextDrawable centres its unpadded line inside its bounds.
+            subTop = Math.round((dp(64) + titleHeight + dp(1) - dp(24)) / 2f);
+            pillRoom = dp(66) + Math.max(pillTextPaint.measureText(SELECT),
+                    Math.max(pillTextPaint.measureText(DOWNLOAD), pillTextPaint.measureText(UPDATE)));
         }
 
         private float fitName() {
-            int width = getWidth();
+            int width = getWidth() - lead();
             if (width == fittedWidth && name.equals(fittedName)) return fittedNameWidth;
+            visibleName = name;
             namePaint.setTextSize(dp(16));
             float nameW = namePaint.measureText(name);
             if (width <= 0) return nameW;
-            // Auto-detect only needs a checkmark. Other rows keep the same text size
-            // as the download button morphs into a spinner and then a checkmark.
-            float trailing = model == null ? dp(64) : dp(66) + Math.max(pillTextPaint.measureText(SELECT),
-                    Math.max(pillTextPaint.measureText(DOWNLOAD), pillTextPaint.measureText(UPDATE)));
-            float avail = width - dp(21) - (anchor != null ? dp(18) : 0) - trailing;
-            if (nameW > avail && avail > 0) {
+            // Keep the title stable as the download button changes to a spinner or checkmark.
+            float avail = Math.max(0, width - dp(21) - (anchor != null ? dp(18) : 0) - pillRoom);
+            if (nameW > avail) {
                 namePaint.setTextSize(dp(16) * Math.max(.6f, avail / nameW));
-                nameW = namePaint.measureText(name);
+                visibleName = TextUtils.ellipsize(name, namePaint, avail, TextUtils.TruncateAt.END).toString();
+                nameW = namePaint.measureText(visibleName);
             }
             fittedWidth = width;
             fittedName = name;
@@ -879,7 +863,6 @@ public class SpeechSettingsActivity extends UniversalFragment {
         protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
             super.onLayout(changed, left, top, right, bottom);
             if (anchor != null) {
-                measureLines();
                 final int w = (int) (fitName() + dp(6 + 12)), h = dp(34), y = Math.round(nameCy - h / 2f); // [LANG-TWO-LINE] on the name's line
                 final int x = LocaleController.isRTL ? getWidth() - dp(21) - lead() - w : dp(21) + lead();
                 anchor.layout(x - dp(6), y, x + w + dp(6), y + h);
@@ -930,11 +913,10 @@ public class SpeechSettingsActivity extends UniversalFragment {
             final boolean rtl = LocaleController.isRTL;
             final int accent = Theme.getColor(Theme.key_featuredStickers_addButton);
             final float cy = model == null ? dp(25) : dp(32); // the pill / tick: centred on the row
-            measureLines(); // [LANG-TWO-LINE] the name on the first line, its state under it
             namePaint.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
             float nameW = fitName();
             // a shrunk name keeps its line's centre
-            final float baseline = nameCy + (nameBaseline - nameCy) * namePaint.getTextSize() / dp(16);
+            final float baseline = centeredBaseline(namePaint, nameCy);
             final int lead = lead();
             if (pendingFlag != null) {
                 if (pendingFlag.isLoaded()) {
@@ -969,7 +951,7 @@ public class SpeechSettingsActivity extends UniversalFragment {
                 canvas.restore();
                 if (!flagDrawable.isLoaded()) postInvalidateDelayed(100); // the emoji sheet still loading
             }
-            canvas.drawText(name, rtl ? getWidth() - dp(21) - lead - nameW : dp(21) + lead, baseline, namePaint);
+            canvas.drawText(visibleName, rtl ? getWidth() - dp(21) - lead - nameW : dp(21) + lead, baseline, namePaint);
             if (anchor != null) { // a small ⌄ after the name: it opens the variants
                 // [LANG-ARROW] user 11-25: the permissions' arrow (arrow_more, 16 dp) in the text colour — two stroked lines
                 // with their own joint read crooked
@@ -982,11 +964,12 @@ public class SpeechSettingsActivity extends UniversalFragment {
                 nameW += dp(18);
             }
             // [LANG-TWO-LINE] the second line: what the row's state is
-            final float subRoom = pill() ? dp(130) : dp(64);
-            subText.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
-            subText.setBounds(rtl ? subRoom : dp(21), dp(43) - dp(12), rtl ? getWidth() - dp(21) : getWidth() - subRoom, dp(43) + dp(12));
-            subText.draw(canvas);
-            canvas.restore();
+            if (model != null) {
+                final float subRoom = pill() ? pillRoom : dp(64);
+                subText.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
+                subText.setBounds(rtl ? subRoom : dp(21), subTop, rtl ? getWidth() - dp(21) : getWidth() - subRoom, subTop + dp(24));
+                subText.draw(canvas);
+            }
 
             final float done = downloadedT.set(!pill());
             // the spinner stays on while the pill fades out after the download (a row without the pill never shows the text)

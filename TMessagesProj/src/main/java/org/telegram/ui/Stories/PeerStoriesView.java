@@ -7955,6 +7955,21 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 return dialogId;
             }
 
+            @Override
+            public int getCurrentAccount() {
+                return PeerStoriesView.this.currentAccount;
+            }
+
+            @Override
+            public boolean getRecordControlsAnchor(int[] outCenterInWindow) {
+                return chatActivityEnterView != null && chatActivityEnterView.getRecordLockCenterInWindow(outCenterInWindow);
+            }
+
+            @Override
+            public boolean isRecordLocked() {
+                return chatActivityEnterView != null && chatActivityEnterView.isRecordLocked();
+            }
+
         }, resourcesProvider, false);
         int i = Math.min(indexOfChild(chatActivityEnterView.getRecordCircle()), indexOfChild(chatActivityEnterView.controlsView));
         addView(instantCameraView, i, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP));

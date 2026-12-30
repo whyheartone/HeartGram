@@ -330,6 +330,47 @@ class TimingTest {
 """.replace("DURATION", duration.replace("@NonNull ", "")).replace("PENDING", pending))
 
 
+def test_video_controls_follow_preview_and_visible_buttons(tmp_path):
+    source = (JAVA / "org/telegram/ui/Components/InstantCameraView2.java").read_text()
+    layout = source[source.index("    private static int cameraControlGap("):
+                    source.index("    /** Align the visible controls")]
+    finish = source[source.index("    private boolean isSendFinishing()"):
+                    source.index("    /** Finishes a requested send")]
+    run_java(tmp_path, "ControlTest", """
+class ControlTest {
+    static final int ISLAND = 44;
+    static int dp(int size) { return size; }
+    enum State { RECORDING, FINISHING, COMPLETED }
+    ControlTest session = this, pendingSend = this;
+    ControlTest getStateInfo() { return this; }
+    State state = State.FINISHING;
+    State getState() { return state; }
+    boolean finishRequested = true;
+    LAYOUT
+    GUARD
+    public static void main(String[] args) {
+        // At 360dp the stop begins at 300, and the flash begins at 16.
+        for (int count = 2; count <= 4; count++) {
+            int gap = cameraControlGap(284, count);
+            int last = 16 + count * (ISLAND + gap);
+            assert last <= 300 && last > 300 - count;
+        }
+        assert zoomPanelBottom(495, 604) == 595;
+        assert zoomPanelBottom(495, 592) == 592;
+        assert zoomPanelBottom(410, 450) < 410;
+        assert zoomPanelBottom(440, 350) <= 350;
+        ControlTest t = new ControlTest();
+        assert t.isSendFinishing();
+        t.state = State.RECORDING;
+        assert !t.isSendFinishing();
+        t.state = State.FINISHING;
+        t.pendingSend = null;
+        assert !t.isSendFinishing();
+    }
+}
+""".replace("LAYOUT", layout).replace("GUARD", finish.replace("RoundVideoSession.", "")))
+
+
 def test_pinch_continuity_and_ultrawide_range(tmp_path):
     source = (JAVA / "org/telegram/ui/Components/InstantCameraView2.java").read_text()
     helpers = source[source.index("    private static float cameraZoomProgress("):
@@ -347,3 +388,101 @@ def test_pinch_continuity_and_ultrawide_range(tmp_path):
     }
 }
 """)
+
+
+def test_zoom_lens_selection_and_pause(tmp_path):
+    session = ROUND.with_name("RoundVideoSession.java").read_text()
+    camera = ROUND.with_name("RoundVideoCameraController.java").read_text()
+    defaults = session[session.index("    public static float defaultZoomRatio("):
+                       session.index("    private void setScreenFlashEnabled(")]
+    pause = session[session.index("        if (!app.exteraless.chats.ChatsConfig.staticZoom.Bool())"):
+                    session.index("        createPreviewSnapshot();", session.index("    private void handleRecordingStopped("))]
+    wide = camera[camera.index("    private boolean wantsCameraXUltrawide("):
+                  camera.index("    private void openCameraXIfReady(")]
+    run_java(tmp_path, "RoundVideoSession", """
+class RoundVideoSession {
+    enum CameraFacing { FRONT, BACK }
+    static class ChatsConfig {
+        static ChatsConfig startWithWideAngleCamera = new ChatsConfig(), staticZoom = new ChatsConfig();
+        boolean enabled;
+        boolean Bool() { return enabled; }
+    }
+    boolean cameraXSeparateUltrawideUnavailable, flashEnabled, flashRestoreAfterSwitch;
+    CameraFacing zoomFacing, activeFacing = CameraFacing.BACK;
+    float cameraXPendingZoomRatio = Float.NaN, minimumZoomRatio = .5f, maximumZoomRatio = 10f;
+    float zoomProgress;
+    RoundVideoSession cameraController = this;
+    void setTorchEnabled(boolean b) {}
+    void setStandbyTorchEnabled(boolean b) {}
+    void setScreenFlashEnabled(boolean b) {}
+    void setZoom(float p) { zoomProgress = p; }
+    static float clamp(float x, float a, float b) { return Math.min(b, Math.max(a, x)); }
+    DEFAULTS
+    WIDE
+    void pause() {
+        disableFlash();
+        PAUSE
+    }
+    void verify() {
+        assert defaultZoomRatio(CameraFacing.FRONT, .9f, 8f) == .9f;
+        assert defaultZoomRatio(CameraFacing.BACK, .5f, 10f) == 1f;
+        assert !wantsCameraXUltrawide(CameraFacing.BACK);
+        ChatsConfig.startWithWideAngleCamera.enabled = true;
+        assert wantsCameraXUltrawide(CameraFacing.BACK);
+        assert !wantsCameraXUltrawide(CameraFacing.FRONT);
+        zoomFacing = CameraFacing.BACK;
+        zoomProgress = .25f;
+        ChatsConfig.staticZoom.enabled = true;
+        pause();
+        assert zoomProgress == .25f && !wantsCameraXUltrawide(CameraFacing.BACK);
+        ChatsConfig.staticZoom.enabled = false;
+        pause();
+        assert zoomProgress == 0f && wantsCameraXUltrawide(CameraFacing.BACK);
+        ChatsConfig.startWithWideAngleCamera.enabled = false;
+        pause();
+        assert zoomProgress == .5f / 9.5f && !wantsCameraXUltrawide(CameraFacing.BACK);
+        cameraXPendingZoomRatio = .5f;
+        assert wantsCameraXUltrawide(CameraFacing.BACK);
+        cameraXSeparateUltrawideUnavailable = true;
+        assert !wantsCameraXUltrawide(CameraFacing.BACK);
+    }
+    public static void main(String[] args) { new RoundVideoSession().verify(); }
+}
+""".replace("DEFAULTS", defaults).replace("WIDE", wide).replace("PAUSE", pause)
+        .replace("app.exteraless.chats.", ""))
+
+
+def test_camerax_pause_releases_the_segment(tmp_path):
+    camera = ROUND.with_name("RoundVideoCameraController.java").read_text()
+    stop = camera[camera.index("    boolean stopSegment()"):camera.index("    void release()")]
+    teardown = camera[camera.index("    private ArrayList<CameraDevice> releaseSessionsAndSurfaces()"):
+                      camera.index("    private void closeCaptureSession()")]
+    assert "releaseSessionsAndSurfaces();" in stop and "releaseCameraXSegment();" in teardown
+    release = camera[camera.index("    private void releaseCameraXSegment()"):
+                     camera.index("    private void closeDevices(")]
+    run_java(tmp_path, "Handler", """
+class Handler {
+    boolean useCameraX = true, cameraXOpening = true, cameraXConfigured = true;
+    int cameraXGeneration, rejected, removed, closed;
+    float cameraXPendingZoomRatio = .5f;
+    Handler cameraHandler = this, mainHandler = this, cameraXPendingStandby = this;
+    Handler cameraXActiveInput = this, cameraXStandbyInput = this;
+    Runnable cameraXStartTimeout;
+    void post(Runnable action) { action.run(); }
+    void removeCallbacks(Runnable action) { removed++; }
+    void willNotProvideSurface() { rejected++; }
+    void closeCameraXOnMainThread() { closed++; }
+    RELEASE
+    void verify() {
+        releaseCameraXSegment();
+        assert !cameraXOpening && !cameraXConfigured && cameraXGeneration == 1;
+        assert cameraXActiveInput == null && cameraXStandbyInput == null && cameraXPendingStandby == null;
+        assert Float.isNaN(cameraXPendingZoomRatio);
+        assert rejected == 1 && removed == 1 && closed == 1;
+        useCameraX = false;
+        releaseCameraXSegment();
+        assert rejected == 1 && removed == 1 && closed == 1;
+    }
+    public static void main(String[] args) { new Handler().verify(); }
+}
+""".replace("RELEASE", release))

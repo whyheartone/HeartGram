@@ -978,8 +978,9 @@ class Fixture {
 
 
 def test_speech_labels_center_on_font_metrics_and_keep_room_for_download(tmp_path):
-    source = (JAVA / "org/telegram/ui/Dictation/SpeechSettingsActivity.java").read_text()
-    methods = source[source.index("        private float fitName()"):source.index("        /** The name and its arrow")]
+    source = (JAVA / "org/telegram/ui/Dictation/SpeechSettingsActivity.java").read_text(encoding="utf-8")
+    methods = source[source.index("        private int lead()"):source.index("        /** The name and its arrow")]
+    state = source[source.index("// [LANG-TWO-LINE] the second line:"):source.index("final float done = downloadedT.set")]
     run_fixture(tmp_path, """
 class Fixture {
     static int dp(int d) {return d;}
@@ -991,36 +992,76 @@ class Fixture {
         void setTextSize(float s){size=s;}
         float measureText(String value){measures++; return value.length()*size*.5f;}
     }
-    int width=300, fittedWidth=-1;
-    float fittedNameWidth;
-    Object anchor, model;
-    String fittedName, name="Auto detection test";
+    static class TextUtils {
+        enum TruncateAt {END}
+        static String ellipsize(String s, TextPaint p, float available, TruncateAt at) {
+            return s.substring(0, Math.min(s.length(), (int)(available / (.5f*p.size))));
+        }
+    }
+    static class Theme {
+        static int key_windowBackgroundWhiteGrayText2;
+        static int getColor(int key){return 0;}
+    }
+    static class Canvas {
+        int depth, draws;
+        void save(){depth++;}
+        void restore(){if (--depth<0) throw new AssertionError("unbalanced restore");}
+    }
+    static class Subtitle {
+        TextPaint paint=new TextPaint();
+        TextPaint getPaint(){return paint;}
+        void setTextColor(int color){}
+        void setBounds(float l,float t,float r,float b){assert l<r && t>0 && b<=64;}
+        void draw(Canvas c){c.draws++;}
+    }
+    int width=300, fittedWidth=-1, subTop;
+    float fittedNameWidth, nameCy, pillRoom;
+    Object anchor, model, flagDrawable;
+    String fittedName, visibleName, name="Auto detection test";
     String SELECT="Select", DOWNLOAD="Download", UPDATE="Update";
     TextPaint namePaint=new TextPaint(), pillTextPaint=new TextPaint();
+    Subtitle subText=new Subtitle();
+    boolean pill(){return true;}
     int getWidth(){return width;}
     METHODS
+    void drawState(boolean rtl) {
+        Canvas canvas=new Canvas();
+        STATE
+        assert canvas.depth==0 && canvas.draws==(model==null?0:1);
+    }
     public static void main(String[] args) {
         Fixture row=new Fixture();
-        row.pillTextPaint.size=14;
+        row.namePaint.size=16;
+        row.pillTextPaint.size=row.subText.getPaint().size=14;
+        row.measureLines();
+        row.drawState(false);
+        assert row.nameCy==25;
         float normal=row.fitName();
         assert row.namePaint.size==16;
         row.model=new Object();
         row.name="Long language name (variant)";
         row.anchor=new Object();
+        row.flagDrawable=new Object();
+        row.measureLines();
+        row.drawState(false);
+        row.drawState(true);
+        assert row.nameCy+10<=row.subTop+12-14*.6f;
         assert row.fitName()<normal && row.namePaint.size<16;
+        assert 21+row.lead()+row.fitName()+18+row.pillRoom<=row.width;
+        assert !row.visibleName.equals(row.name);
         int count=row.namePaint.measures;
         for(int i=0;i<60;i++) row.fitName();
         assert row.namePaint.measures==count;
         row.width=480;
         row.fitName();
-        assert row.namePaint.size==16;
+        assert row.namePaint.size==16 && row.visibleName.equals(row.name);
         for(TextPaint paint : new TextPaint[]{row.namePaint,row.pillTextPaint}) {
             float y=centeredBaseline(paint,32);
             assert Math.abs(y+(paint.ascent()+paint.descent())*.5f-32)<.001f;
         }
     }
 }
-""".replace("METHODS",methods))
+""".replace("METHODS",methods).replace("STATE",state))
 
 
 def test_gift_actions_fit_long_labels_without_squeezing_ordinary_text(tmp_path):

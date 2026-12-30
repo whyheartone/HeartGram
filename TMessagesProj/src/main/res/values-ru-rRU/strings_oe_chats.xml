@@ -22,6 +22,8 @@
 
     <string name="OEChatsCameraType">Тип камеры</string>
     <string name="OEChatsCameraDiagnostics">Диагностика камер</string>
+    <string name="OECameraDiagnosticEffectsAvailable">Формы кружков и двойная камера доступны для этого аккаунта вне секретных чатов. Для двойной камеры нужна поддержка устройства.</string>
+    <string name="OECameraDiagnosticEffectsUnavailable">Формы кружков и двойная камера недоступны. В текущих настройках от Telegram для этого аккаунта они выключены.</string>
     <string name="OECameraDiagnosticDetected">Android показывает камер отдельно — %1$d, дополнительных модулей — %2$d</string>
     <string name="OECameraDiagnosticEmpty">Android не вернул ни одной камеры.</string>
     <string name="OECameraDiagnosticReadError">Не удалось прочитать данные камеры (%1$s)</string>
@@ -53,8 +55,9 @@
     <string name="OEChatsCameraMirrorMode">Зеркальный режим</string>
     <string name="OEChatsStartWithWideAngle">Начинать с широкоугольной</string>
     <string name="OEChatsExtendedFps">Расширенный диапазон FPS</string>
-    <string name="OEChatsZoomSlider">Плашка зума</string>
-    <string name="OEChatsZoomSliderInfo">Показывать управление зумом под камерой видеосообщений.</string>
+    <string name="OEChatsZoomSlider">Зум в кружках</string>
+    <string name="OEChatsZoomHeartGram">Плашка HeartGram</string>
+    <string name="OEChatsZoomTelegram">Дуга Telegram</string>
     <string name="OEChatsRoundVideoQuality">Качество кружков</string>
     <string name="OEChatsRoundVideoDefault">Обычное</string>
     <string name="OEChatsRoundVideoBalanced">Баланс · 576p</string>

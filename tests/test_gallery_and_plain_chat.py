@@ -93,6 +93,110 @@ def test_gallery_indices_and_deselection(tmp_path):
     """, "Gallery")
 
 
+def test_hidden_camera_is_only_opened_on_demand(tmp_path):
+    source = (UI / "Components/ChatAttachAlertPhotoLayout.java").read_text("utf8")
+    tile = section(source, "private boolean hasLiveCameraTile()", "private RecyclerListView cameraPhotoRecyclerView;")
+    preview = section(source, "private void showCameraIfNeeded()", "boolean cameraExpanded;")
+    shortcut = section(source, "public void onOpenAnimationEnd()", "@Override")
+    finish = section(source, "private void finishCameraClose()", "public void closeCamera(boolean animated)")
+    hide = section(source, "public void hideCamera(boolean async)", "private void saveLastCameraBitmap()")
+    run_java(tmp_path, [], {}, """
+    class CameraLifecycle {
+        static class View { static int SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN=4; }
+        static class NekoConfig {
+            static NekoConfig disableInstantCamera=new NekoConfig();
+            boolean disabled;
+            boolean Bool(){return disabled;}
+        }
+        static class CameraViewInternal {
+            int fps, visibility;
+            boolean destroyed;
+            void setSystemUiVisibility(int flags){}
+            void setVisibility(int value){visibility=value;}
+            void setFpsLimit(int value){fps=value;}
+            void setDelegate(Object delegate){}
+            void destroy(boolean async){destroyed=true;}
+        }
+        static class ChatActivity {}
+        static class AndroidUtilities {
+            static void runOnUIThread(Runnable r, int delay){r.run();}
+        }
+        final int INVISIBLE=4;
+        CameraLifecycle parentAlert=this, cameraViewItemDecoration=this, cameraInitAnimation;
+        CameraViewInternal cameraView;
+        Runnable afterCameraInitRunnable;
+        Object baseFragment=new ChatActivity();
+        boolean noCameraPermissions, hidden, cameraOpened, openCameraOnShow, canSaveCameraPreview, ready=true;
+        int opens, saves, decodes;
+        boolean showCameraTile(){return !hidden || noCameraPermissions;}
+        void onCameraStateChanged(){}
+        void end(){cameraInitAnimation=null;}
+        void cancel(){end();}
+        CameraLifecycle getContainer(){return this;}
+        void removeView(CameraViewInternal view){}
+        void updateBitmap(){decodes++;}
+        void releaseCameraGlassFrames(){}
+        void saveLastCameraBitmap(){saves++;}
+        void showCamera(){if(cameraView==null) cameraView=new CameraViewInternal();}
+        void checkCamera(boolean request){
+            if(openCameraOnShow && !request) throw new AssertionError("shortcut needs camera discovery");
+            if(ready && !cameraOpened) showCameraIfNeeded();
+        }
+        void openCamera(boolean animated){
+            if(cameraView==null || cameraInitAnimation!=null) throw new AssertionError("camera not ready");
+            cameraOpened=true;
+            opens++;
+        }
+    """ + tile + preview + shortcut + finish + hide + """
+        void verify(boolean delayed) {
+            onOpenAnimationEnd();
+            checkCamera(false);
+            boolean live=!hidden && !NekoConfig.disableInstantCamera.Bool();
+            if ((cameraView!=null)!=live || opens!=0) throw new AssertionError("idle preview");
+            ready=!delayed;
+            if(delayed) hideCamera(true);
+            else if(live) cameraInitAnimation=this;
+            openCameraOnShow();
+            onOpenAnimationEnd();
+            if(delayed){
+                if(cameraView!=null || opens!=0) throw new AssertionError("premature open");
+                ready=true;
+                checkCamera(false);
+            }
+            if(!cameraOpened || opens!=1 || afterCameraInitRunnable!=null) throw new AssertionError("shortcut");
+            CameraViewInternal opened=cameraView;
+            finishCameraClose();
+            if(cameraOpened || (cameraView!=null)!=live) throw new AssertionError("close");
+            if(live){
+                if(opened.destroyed || opened.fps!=30) throw new AssertionError("visible tile");
+            } else {
+                if(!opened.destroyed || opened.visibility!=INVISIBLE || saves!=0 || decodes!=0)
+                    throw new AssertionError("hidden camera retained");
+                checkCamera(false);
+                if(cameraView!=null) throw new AssertionError("hidden camera restarted");
+            }
+        }
+        public static void main(String[] args) {
+            for(int flags=0;flags<8;flags++){
+                CameraLifecycle row=new CameraLifecycle();
+                row.hidden=(flags&1)!=0;
+                NekoConfig.disableInstantCamera.disabled=(flags&2)!=0;
+                row.verify((flags&4)!=0);
+            }
+            CameraLifecycle row=new CameraLifecycle();
+            row.hidden=true;
+            row.ready=false;
+            row.openCameraOnShow();
+            row.onOpenAnimationEnd();
+            row.hideCamera(true);
+            row.ready=true;
+            row.checkCamera(false);
+            if(row.opens!=0 || row.cameraView!=null) throw new AssertionError("opened after dismissal");
+        }
+    }
+    """, "CameraLifecycle")
+
+
 def test_plain_palette_for_legacy_light_and_dark_themes(tmp_path):
     source = (UI / "ActionBar/Theme.java").read_text("utf8")
     body = section(source, "static void applyPlainChatDefaults(", "public static void refreshThemeColors()")

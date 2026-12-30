@@ -72,7 +72,6 @@ import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
-import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.messenger.utils.Choreographer60FpsContent;
@@ -103,7 +102,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     private final Delegate delegate;
     private final Theme.ResourcesProvider resourcesProvider;
-    private final int currentAccount = UserConfig.selectedAccount;
+    private final int currentAccount;
     private final int recordingGuid;
     private final boolean secretChat;
     /** Only the circle and one camera, no display metadata: a secret chat, or the server hasn't enabled them. Read once per recording. */
@@ -140,8 +139,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private VideoEditedInfo videoEditedInfo;
     private SendOptions pendingSend;
     private boolean finishRequested;
+    // The host can leave while the last encoded frames are still being uploaded.
+    private boolean sendDetached;
     private AnimatorSet visibilityAnimator;
     private final InstantCameraZoomSlider zoomSlider;
+    private boolean useHeartZoom = ChatsConfig.zoomSlider.Bool();
     private ValueAnimator zoomAnimator;
     private ValueAnimator cameraFlipAnimator;
     private boolean startedNotificationSent;
@@ -196,6 +198,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     ) {
         super(context);
         this.delegate = delegate;
+        currentAccount = delegate.getCurrentAccount();
         this.resourcesProvider = resourcesProvider;
         recordingGuid = delegate.getClassGuid();
         secretChat = delegate.isSecretChat();
@@ -342,6 +345,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             @Override
             public void setAlpha(float alpha) {
                 super.setAlpha(alpha);
+                // Both the genie and the scale animation drive this same alpha.
+                if (zoomSlider != null) zoomSlider.setOpenAlpha(alpha);
                 if (shapeIsland != null) shapeIsland.setAlpha(alpha * lockGateK); // the shapes island is in the row
             }
         };
@@ -395,7 +400,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         // shapes: an island before the stop, opening to the left into the shapes
         shapeIsland = new VideoMessageShapeIsland(context);
         if (resourcesProvider != null && resourcesProvider.isDark()) shapeIsland.setColors(0xFFD0D0D0, 0xFFF2F2F2);
-        currentShape = MessagesController.getGlobalMainSettings().getInt("vm_last_shape", 0);
+        currentShape = savedShape();
         shapeIsland.setSelected(currentShape);
         shapeIsland.setListener(new VideoMessageShapeIsland.Listener() {
             @Override
@@ -437,7 +442,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         addView(muteImageView, LayoutHelper.createFrame(48, 48, Gravity.CENTER));
 
         zoomSlider = new InstantCameraZoomSlider(context, resourcesProvider);
-        zoomSlider.setTextureViewSize(AndroidUtilities.roundPlayingMessageSize);
         zoomSlider.setOnCameraZoomChangeListener((ratio, fromUser) -> {
             if (!fromUser || session == null || capabilities == null || stateInfo == null || !stateInfo.canControlCamera()) {
                 return;
@@ -449,10 +453,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             float span = maxZ - minZ;
             if (span <= 0f) return;
             zoomPresetProgress = zoomProgress = clamp((ratio - minZ) / span, 0f, 1f);
-            syncZoomDial(minZ + zoomProgress * span);
-            session.setZoom(zoomProgress);
+            applyCameraZoom();
         });
-        addView(zoomSlider, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
+        addView(zoomSlider, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
 
         textureView.setOnTouchListener(this::handleZoomTouch);
         super.setVisibility(INVISIBLE);
@@ -476,6 +479,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             @Override public int getOutlineColor() { return dark ? 0x24FFFFFF : 0x17000000; }
             @Override public float getOutlineWidth() { return Math.max(1f, AndroidUtilities.dpf2(.5f)); }
         };
+        zoomSlider.setBlurBackground(factory.create(zoomSlider, colorProvider));
         shapeGlass = factory.create(shapeIsland, colorProvider);
         shapeGlass.setPadding(0);
         shapeIsland.setGlass(shapeGlass);
@@ -536,11 +540,16 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (zoomAnimator != null) zoomAnimator.cancel();
         zoomSliderCapabilities = null;
         if (zoomSlider != null) zoomSlider.unbindSession();
-        if (session != null) {
+        removeCallbacks(checkDualAfterZoom);
+        zoomCheckPosted = false;
+        if (isSendFinishing()) {
+            sendDetached = true;
+            session.release(); // releaseAfterCompletion keeps the final callback and upload alive
+        } else if (session != null) {
             session.release();
             session = null;
         }
-        if (upload != null) {
+        if (upload != null && !sendDetached) {
             upload.release(!sent);
             upload = null;
         }
@@ -688,7 +697,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         nextFacing = null;
         capabilities = zoomSliderCapabilities = null;
         zoomPresetProgress = zoomProgress = 0f;
-        zoomSlider.showRoundVideoStarting();
+        useHeartZoom = ChatsConfig.zoomSlider.Bool();
+        zoomDial.setVisibility(useHeartZoom ? GONE : VISIBLE);
+        anywhereZoom = false;
+        if (useHeartZoom) zoomSlider.showRoundVideoStarting();
+        else zoomSlider.unbindSession();
         session = new RoundVideoSession.Builder(getContext(), textureView)
                 // the media cache: a sent file is moved from it to the document's place, and clearing the cache reaches what a crash left
                 .setOutputDirectory(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE))
@@ -715,11 +728,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         cameraContainer.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
         resetDual();
         zoomRatioShown = 1f;
-        zoomDial.setShown(false);
+        zoomDial.resetGesture();
         zoomDial.setRatio(1f);
-        if (plainRound) {
-            currentShape = RoundVideoShapes.CIRCLE;
-        }
+        currentShape = savedShape();
         session.setDisplayShape(currentShape);
         shapeIsland.setVisibility(plainRound ? GONE : VISIBLE);
         shapeIsland.setOpen(false);
@@ -805,7 +816,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         visibilityAnimator = new AnimatorSet();
         visibilityAnimator.playTogether(
                 ObjectAnimator.ofFloat(buttonsLayout, View.ALPHA, open ? 1f : 0f),
-                ObjectAnimator.ofFloat(zoomSlider, InstantCameraZoomSlider.OPEN_ALPHA, open ? 1f : 0f),
                 ObjectAnimator.ofFloat(cameraContainer, View.ALPHA, open ? 1f : 0f),
                 ObjectAnimator.ofFloat(cameraContainer, View.SCALE_X, open ? 1f : 0.1f),
                 ObjectAnimator.ofFloat(cameraContainer, View.SCALE_Y, open ? 1f : 0.1f),
@@ -919,6 +929,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         finishPendingSend();
     }
 
+    private boolean isSendFinishing() {
+        return pendingSend != null && finishRequested && session != null
+                && session.getStateInfo().getState() == RoundVideoSession.State.FINISHING;
+    }
+
     /** Finishes a requested send once the session can finish: PAUSING and RESUMING defer it. */
     private void finishPendingSend() {
         if (pendingSend == null || finishRequested || session == null || stateInfo == null) return;
@@ -933,6 +948,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     @Override
     public void cancel(boolean byGesture) {
+        if (isSendFinishing()) return;
         // Refused once the result was delivered: the recording is being sent.
         final boolean fromPreview = isPaused(); // deleted from the preview (the trash), not cancelled
         if (session == null || !session.cancel()) return;
@@ -1004,7 +1020,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 && event.getY() > getMeasuredHeight() - getPaddingBottom()) {
             return false;
         }
-        vmAnywhereZoom(event);
+        if (!useHeartZoom) vmAnywhereZoom(event);
         return true;
     }
 
@@ -1124,15 +1140,17 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             rowTop = lockCy - anchorLoc[1] - dp(ISLAND) / 2;
             columnLeft = lockCx - anchorLoc[0] - dp(ISLAND) / 2;
         }
-        int roomBottom = controlsTop - dp(16);
+        // The HeartGram control needs a 64dp touch area below the progress arc.
+        final int zoomRoom = useHeartZoom && controlsTop - roomTop >= dp(260) ? dp(100) : dp(16);
+        int roomBottom = controlsTop - zoomRoom;
         int newSize = Math.max(dp(160), Math.min(dp(370), Math.min(width - dp(32), roomBottom - roomTop)));
         int top = Math.min(Math.max(roomTop, (int) (height * 0.4f) - newSize / 2), Math.max(roomTop, roomBottom - newSize));
         if (anchored) {
             // short of room (the keyboard is up): a circle narrow enough to clear the stop's column may reach down to
             // the islands' row, centred between the top and the row
-            final int rowRoomBottom = rowTop - dp(16);
+            final int rowRoomBottom = rowTop - zoomRoom;
             final int narrowSize = Math.min(Math.min(dp(370), width - dp(32)), Math.min(2 * (columnLeft - dp(16)) - width, rowRoomBottom - roomTop));
-            if (narrowSize > newSize) {
+            if (!useHeartZoom && narrowSize > newSize) {
                 newSize = narrowSize;
                 top = roomTop + (rowRoomBottom - roomTop - newSize) / 2;
             }
@@ -1259,6 +1277,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             dualButton.setScaleX(sc);
             dualButton.setScaleY(sc);
         }
+    }
+
+    private int savedShape() {
+        if (plainRound) return RoundVideoShapes.CIRCLE;
+        int shape = MessagesController.getGlobalMainSettings().getInt("vm_last_shape", RoundVideoShapes.CIRCLE);
+        return shape >= 0 && shape < RoundVideoShapes.COUNT ? shape : RoundVideoShapes.CIRCLE;
     }
 
     private void updatePlainRound() {
@@ -1646,7 +1670,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (previewContainer != null) previewContainer.invalidate();
         if (genieView != null) genieView.setShape(radii);
         if (progressView != null) progressView.setShapeRadii(radii);
-        if (zoomDial != null) zoomDial.setShape(radii);
+        if (!useHeartZoom && zoomDial != null) zoomDial.setShape(radii);
     }
     private long shapeLastMs;
 
@@ -1701,7 +1725,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private float zoomRatioShown = 1f;
     private ValueAnimator zoomDialAnimator;
 
-    // The dial displays 1x..10x, but the camera may cover e.g. 0.5x..30x.
+    // The camera range can extend beyond the dial, e.g. 0.5x..30x.
     private static float cameraZoomProgress(float ratio, float minimum, float maximum) {
         if (maximum <= minimum) return 0f;
         return Math.max(0f, Math.min(1f, (ratio - minimum) / (maximum - minimum)));
@@ -1712,44 +1736,57 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private void syncZoomDial(float ratio) {
-        zoomRatioShown = Math.max(1f, Math.min(10f, ratio));
+        zoomRatioShown = clampDialRatio(ratio);
         zoomDial.setRatio(zoomRatioShown);
+    }
+
+    private float clampDialRatio(float ratio) {
+        if (capabilities == null) return 1f;
+        return clamp(ratio, capabilities.getMinimumZoomRatio(), Math.min(10f, capabilities.getMaximumZoomRatio()));
+    }
+
+    private boolean zoomCheckPosted;
+    private final Runnable checkDualAfterZoom = () -> {
+        zoomCheckPosted = false;
+        updateDualAvailability();
+    };
+
+    private void applyCameraZoom() {
+        session.setZoom(zoomProgress);
+        // Switching lenses can end simultaneous capture. Do not enqueue work for every zoom frame.
+        if (!zoomCheckPosted && (dualButton.isEnabled() || dualOn)) {
+            zoomCheckPosted = true;
+            postDelayed(checkDualAfterZoom, 1500);
+        }
     }
 
     private void applyDialZoom() {
         if (session == null || capabilities == null || stateInfo == null || !stateInfo.canControlCamera()) return;
         zoomPresetProgress = zoomProgress = cameraZoomProgress(zoomRatioShown,
                 capabilities.getMinimumZoomRatio(), capabilities.getMaximumZoomRatio());
-        session.setZoom(zoomProgress);
-        zoomSlider.setRoundVideoZoomRatio(zoomRatioShown);
+        applyCameraZoom();
+        if (useHeartZoom) zoomSlider.setRoundVideoZoomRatio(zoomRatioShown);
     }
 
     /** The dial's lens / drag: to that ratio on a short spring in log scale. */
     private void zoomTo(float ratio) {
-        if (session == null || capabilities == null) return;
-        final float max = Math.max(1.01f, Math.min(10f, capabilities.getMaximumZoomRatio()));
+        if (useHeartZoom || session == null || capabilities == null) return;
         if (zoomAnimator != null) zoomAnimator.cancel();
         if (zoomDialAnimator != null) zoomDialAnimator.cancel();
         if (zoomDial != null && zoomDial.isDragging()) {
             // under the finger: at once (a fresh animator per move event, each cancelled before its first frame,
             // would hold the zoom where it was until the lift)
-            zoomRatioShown = Math.max(1f, Math.min(max, ratio));
+            zoomRatioShown = clampDialRatio(ratio);
             applyDialZoom();
             return;
         }
-        final float from = (float) Math.log(zoomRatioShown), to = (float) Math.log(Math.max(1f, Math.min(max, ratio)));
+        final float from = (float) Math.log(zoomRatioShown), to = (float) Math.log(clampDialRatio(ratio));
         zoomDialAnimator = ValueAnimator.ofFloat(from, to);
         zoomDialAnimator.addUpdateListener(a -> {
             zoomRatioShown = (float) Math.exp((float) a.getAnimatedValue());
             applyDialZoom();
         });
         zoomDialAnimator.setDuration(260);
-        zoomDialAnimator.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                postDelayed(InstantCameraView2.this::updateDualAvailability, 1500); // zoom may end dual-active
-            }
-        });
         zoomDialAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         zoomDialAnimator.start();
     }
@@ -1759,9 +1796,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (session == null || capabilities == null || stateInfo == null || !stateInfo.canControlCamera()) return;
         final float max = Math.max(1.01f, Math.min(10f, capabilities.getMaximumZoomRatio()));
         if (zoomDialAnimator != null) zoomDialAnimator.cancel();
-        zoomRatioShown = (float) Math.exp(k * Math.log(max));
+        zoomRatioShown = clampDialRatio((float) Math.exp(k * Math.log(max)));
         applyDialZoom();
-        if (!dualOn) zoomDial.holdDial(zoomRatioShown);
+        if (!useHeartZoom && !dualOn) zoomDial.holdDial(zoomRatioShown);
     }
 
     /** The video's bottom edge in window coordinates (NaN when not laid out). */
@@ -2174,31 +2211,40 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         }
     }
 
-    /** The row of islands sits on the stop's (lock's) centre line, from the composer's left edge. */
+    private static int cameraControlGap(int width, int count) {
+        return Math.max(dp(6), (width - count * dp(ISLAND)) / Math.max(1, count));
+    }
+
+    private static int zoomPanelBottom(int circleBottom, int controlsTop) {
+        // With the IME up there may be no space between the preview and the play-once button.
+        // In that case overlay the lower edge of the preview, never the buttons or the composer.
+        return controlsTop - circleBottom >= dp(96)
+                ? Math.min(circleBottom + dp(100), controlsTop)
+                : Math.min(circleBottom - dp(4), controlsTop);
+    }
+
+    /** Align the visible controls with the stop button, including after a late composer layout. */
     private void placeRow() {
-        if (!delegate.getRecordControlsAnchor(anchorLoc)) {
-            buttonsLayout.setTranslationX(dp(16) - dp(3));
-            buttonsLayout.setTranslationY(getMeasuredHeight() - getPaddingBottom() - dp(ISLAND + 3 + 40));
-            shapeIsland.setVisibility(GONE);
-            return;
+        int lockLeft = getMeasuredWidth() - dp(16 + ISLAND);
+        int y = getMeasuredHeight() - getPaddingBottom() - dp(ISLAND + 3 + 40);
+        if (delegate.getRecordControlsAnchor(anchorLoc)) {
+            final int lockCx = anchorLoc[0], lockCy = anchorLoc[1];
+            getLocationInWindow(anchorLoc);
+            lockLeft = lockCx - anchorLoc[0] - dp(ISLAND / 2f);
+            y = lockCy - anchorLoc[1] - dp(ISLAND / 2f + 3);
         }
-        final int lockCx = anchorLoc[0], lockCy = anchorLoc[1];
-        getLocationInWindow(anchorLoc);
-        final int y = lockCy - anchorLoc[1] - dp(ISLAND / 2f + 3);
+        shapeIsland.setVisibility(plainRound ? GONE : VISIBLE);
         final int rowLeft = dp(16);
         rowBaseX = rowLeft - dp(3);
         buttonsLayout.setTranslationX(rowBaseX + (shapeIsland.isOpen() ? -(dp(VideoMessageShapeIsland.OPEN_DP) - dp(VideoMessageShapeIsland.CLOSED_DP)) : 0));
         buttonsLayout.setTranslationY(y);
-        // equal gaps along the row up to the stop: the islands spread out when there are fewer of them
-        final int lockLeft = lockCx - anchorLoc[0] - dp(ISLAND / 2f);
-        int n = 0;
+        int count = plainRound ? 0 : 1;
         for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
-            if (buttonsLayout.getChildAt(i).getVisibility() != GONE) n++;
+            if (buttonsLayout.getChildAt(i).getVisibility() != GONE) count++;
         }
-        final int gap = Math.max(dp(12), (lockLeft - rowLeft - (n + 1) * dp(ISLAND)) / Math.max(1, n + 1));
-        // the shapes island's closed circle right before the stop, the view reaching left for the open one
+        final int gap = cameraControlGap(lockLeft - rowLeft, count);
         shapeIsland.setTranslationX(lockLeft - gap - shapeIsland.getLayoutParams().width + dp(3));
-        shapeIsland.setTranslationY(buttonsLayout.getTranslationY());
+        shapeIsland.setTranslationY(y);
         for (int i = 1; i < buttonsLayout.getChildCount(); i++) {
             final View child = buttonsLayout.getChildAt(i);
             final LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
@@ -2206,6 +2252,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 lp.leftMargin = gap - dp(6);
                 child.setLayoutParams(lp);
             }
+        }
+        if (useHeartZoom && zoomSlider.getVisibility() == VISIBLE) {
+            final int circleBottom = cameraContainer.getBottom() - dp(CONTAINER_INSET);
+            final int controlsTop = y + dp(3) - dp(ISLAND + ROW_GAP);
+            final int bottom = zoomPanelBottom(circleBottom, controlsTop);
+            zoomSlider.offsetTopAndBottom(bottom - zoomSlider.getBottom());
         }
     }
 
@@ -2240,7 +2292,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         );
         lastVisibleDurationMs = duration;
         progressView.setProgress(duration / (float) info.getMaximumDurationMs());
-        if (lockGateK < 1f && delegate.isRecordLocked()) setLockGate(true, true);
+        if (lockGateK < 1f && delegate.isRecordLocked()) {
+            placeRow(); // the composer may have acquired its lock anchor since the first layout
+            setLockGate(true, true);
+        }
         dispatchRecordingUiFrame(duration);
     }
 
@@ -2327,7 +2382,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         ) {
             clearExposureGesture();
             capabilities = cameraCapabilities;
-            zoomDial.setMaxRatio(Math.min(10f, cameraCapabilities.getMaximumZoomRatio()));
+            if (!useHeartZoom) {
+                zoomDial.setRatioRange(cameraCapabilities.getMinimumZoomRatio(),
+                        Math.min(10f, cameraCapabilities.getMaximumZoomRatio()));
+            }
             if (cameraCapabilities.getActiveFacing() != null) {
                 SharedSettings.roundVideoLastCamera.set(cameraCapabilities.getActiveFacing());
             }
@@ -2338,6 +2396,15 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
         @Override
         public void onCameraSwitchStarted(@NonNull RoundVideoSession.CameraFacing facing) {
+            if (zoomAnimator != null) zoomAnimator.cancel();
+            if (zoomDialAnimator != null) zoomDialAnimator.cancel();
+            pinchZoomActive = false;
+            zoomPointerId1 = zoomPointerId2 = -1;
+            zoomDial.resetGesture();
+            if (useHeartZoom) {
+                zoomSlider.endPinchZoomGesture();
+                zoomSlider.beginCameraSwitch();
+            }
             startCameraFlipAnimation(facing);
         }
 
@@ -2408,6 +2475,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             FileLog.e(error);
             if (upload != null) upload.release(true);
             upload = null;
+            if (sendDetached) {
+                sendDetached = false;
+                session = null;
+                return;
+            }
             MediaController.getInstance().requestRecordAudioFocus(false);
             if (startedNotificationSent) {
                 postRecordStopped(6);
@@ -2518,6 +2590,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (upload != null) upload.release(false);
         upload = null;
         MediaController.getInstance().requestRecordAudioFocus(false);
+        if (sendDetached) {
+            sendDetached = false;
+            session = null;
+        }
     }
 
     private VideoEditedInfo createVideoEditedInfo(
@@ -2833,7 +2909,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             }
             return;
         }
-        if (starting && stateChanged && zoomSlider.getVisibility() != VISIBLE) {
+        if (useHeartZoom && starting && stateChanged && zoomSlider.getVisibility() != VISIBLE) {
             zoomSlider.showRoundVideoStarting();
         }
         if (!stateChanged && cameraFlipInProgress) return;
@@ -2851,7 +2927,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         final float ratio = starting
                 ? RoundVideoSession.defaultZoomRatio(facing, minimum, maximum)
                 : minimum + zoomProgress * (maximum - minimum);
-        if (!zoomDial.isDragging()) syncZoomDial(ratio);
+        if (!useHeartZoom) {
+            if (!zoomDial.isDragging()) syncZoomDial(ratio);
+            return;
+        }
         if (previous != null
                 && TextUtils.equals(previous.getActiveCameraId(), capabilities.getActiveCameraId())
                 && previous.getActiveFacing() == facing
@@ -2928,13 +3007,22 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (session == null || stateInfo == null) {
             return false;
         }
-        exposureTouch(view, event);
-        if (handlePipTouch(view, event)) {
-            return true; // the PiP takes its own touches
+        if (handlePipTouch(view, event)) return true;
+        // A vertical exposure drag, a horizontal dial drag and a two-finger pinch are exclusive.
+        final boolean dial = !useHeartZoom && !dualOn && stateInfo.canControlCamera();
+        if (dial && event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) zoomDial.resetGesture();
+        if (!dial || !zoomDial.isDragging()) {
+            if (!(dial && event.getActionMasked() == MotionEvent.ACTION_UP
+                    && zoomDial.isShown2() && !adjustingExposure)) {
+                exposureTouch(view, event);
+            }
         }
-        if (event.getPointerCount() == 1 && !pinchZoomActive && !dualOn
-                && stateInfo.canControlCamera() && zoomDial.handleTouch(event)) {
-            return true;
+        if (dial && event.getPointerCount() == 1 && !pinchZoomActive) {
+            if (adjustingExposure) {
+                zoomDial.resetGesture();
+                return true;
+            }
+            if (zoomDial.handleTouch(event)) return true;
         }
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
             if (zoomAnimator != null) zoomAnimator.cancel();
@@ -2958,7 +3046,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             zoomPointerId2 = event.getPointerId(1);
             pinchStartDistance = pointerDistance(event, 0, 1);
             pinchZoomActive = pinchStartDistance > 0f;
-            if (pinchZoomActive && zoomSlider != null) {
+            if (pinchZoomActive && useHeartZoom) {
                 zoomSlider.beginPinchZoomGesture();
             }
             return true;
@@ -2979,10 +3067,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                     : capabilities.getMaximumZoomRatio();
             if (stateInfo.canControlCamera() && maximumZoomRatio > minimumZoomRatio) {
                 zoomProgress = cameraZoomProgress(pinchRatio(pinchStartRatio, scale), minimumZoomRatio, maximumZoomRatio);
-                session.setZoom(zoomProgress);
+                applyCameraZoom();
                 float ratio = minimumZoomRatio + zoomProgress * (maximumZoomRatio - minimumZoomRatio);
-                zoomSlider.setRoundVideoZoomRatio(ratio);
-                syncZoomDial(ratio);
+                if (useHeartZoom) zoomSlider.setRoundVideoZoomRatio(ratio);
+                else if (!dualOn) zoomDial.holdDial(clampDialRatio(ratio));
             }
             return true;
         }
@@ -3046,7 +3134,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                     : current <= baseline ? minimum : Math.max(baseline, current / factor);
             target = clamp(target, minimum, maximum);
             zoomPresetProgress = (target - minimum) / (maximum - minimum);
-            zoomSlider.beginSteppedZoomGesture();
+            if (useHeartZoom) zoomSlider.beginSteppedZoomGesture();
             animateZoomTo(target, 175);
         }
         return true;
@@ -3064,9 +3152,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         zoomAnimator.addUpdateListener(a -> {
             if (session != null && stateInfo != null && stateInfo.canControlCamera()) {
                 zoomProgress = (float) a.getAnimatedValue();
-                session.setZoom(zoomProgress);
-                zoomSlider.setRoundVideoZoomRatio(minimum + zoomProgress * span);
-                syncZoomDial(minimum + zoomProgress * span);
+                applyCameraZoom();
+                if (useHeartZoom) zoomSlider.setRoundVideoZoomRatio(minimum + zoomProgress * span);
+                else syncZoomDial(minimum + zoomProgress * span);
             }
         });
         zoomAnimator.start();
@@ -3093,9 +3181,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private void updateTranslationY() {
         float ty = animationTranslationY + panTranslationY;
         cameraContainer.setTranslationY(ty);
-        if (zoomSlider != null) {
-            zoomSlider.setBaseTranslationY(ty);
-        }
+        zoomSlider.setTranslationY(ty);
     }
 
     private void showInitialPlaceholder() {

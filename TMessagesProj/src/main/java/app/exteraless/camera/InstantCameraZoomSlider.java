@@ -20,7 +20,6 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.camera.CameraInfo;
 import org.telegram.messenger.camera.CameraSession;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Components.AnimationProperties;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 
@@ -46,19 +45,6 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     public interface OnCameraZoomChangeListener {
         void onCameraZoomChanged(float zoom, boolean fromUser);
     }
-
-    public static final AnimationProperties.FloatProperty<InstantCameraZoomSlider> OPEN_ALPHA =
-        new AnimationProperties.FloatProperty<InstantCameraZoomSlider>("openAlpha") {
-            @Override
-            public void setValue(InstantCameraZoomSlider slider, float value) {
-                slider.setOpenAlpha(value);
-            }
-
-            @Override
-            public Float get(InstantCameraZoomSlider slider) {
-                return slider.getOpenAlpha();
-            }
-        };
 
     public enum Backend {
         NONE,
@@ -101,8 +87,6 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     private ValueAnimator appearAnimator;
     private float appearProgress;
     private float openAlpha;
-    private float baseTranslationY;
-    private int textureViewSize;
 
     private boolean switchingCamera;
     private boolean animateNextConfiguration;
@@ -746,28 +730,6 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
         animator.start();
     }
 
-    private void applyPosition() {
-        setTranslationY(baseTranslationY + textureViewSize / 2f + AndroidUtilities.dp(80f) - getMeasuredHeight() / 2f);
-    }
-
-    public void setBaseTranslationY(float value) {
-        if (baseTranslationY != value) {
-            baseTranslationY = value;
-            applyPosition();
-        }
-    }
-
-    public void setTextureViewSize(int size) {
-        if (textureViewSize != size) {
-            textureViewSize = size;
-            applyPosition();
-        }
-    }
-
-    public float getOpenAlpha() {
-        return openAlpha;
-    }
-
     public void setOpenAlpha(float value) {
         if (openAlpha != value) {
             openAlpha = value;
@@ -824,12 +786,6 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
             cancelAppearAnimation();
             setAppearProgress(getVisibility() == VISIBLE ? 1f : 0f);
         }
-    }
-
-    @Override
-    protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
-        super.onSizeChanged(width, height, oldWidth, oldHeight);
-        applyPosition();
     }
 
     @Override

@@ -192,7 +192,7 @@ public class CameraXSession {
                 if (lifecycle.getLifecycle().getCurrentState() == Lifecycle.State.DESTROYED) {
                     return;
                 }
-                if (recorderControlsZoom) recorderUltrawide = findRearUltrawide(context);
+                if (recorderControlsZoom && (!isFrontface || dual)) recorderUltrawide = findRearUltrawide(context);
                 isDualMode = dual && !recorderUsePhysicalUltrawide && supportsConcurrentFrontBackPair();
                 rebindCamera();
                 if (!isReady() && recorderErrorListener != null) {
@@ -314,6 +314,8 @@ public class CameraXSession {
             CameraManager manager = context.getSystemService(CameraManager.class);
             if (manager == null) return null;
             CameraCharacteristics mainCharacteristics = manager.getCameraCharacteristics(mainId);
+            // Prefer a logical camera that already reaches its wide lens without rebinding.
+            if (CameraLensStops.supportsUltrawideZoom(mainCharacteristics)) return null;
             float mainFov = CameraLensStops.halfFieldOfViewTangent(mainCharacteristics);
             if (mainFov <= 0f) return null;
             Range<Float> mainRange = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R

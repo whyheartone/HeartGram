@@ -184,6 +184,10 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         return !app.exteraless.chats.ChatsConfig.hideCameraTile.Bool() || noCameraPermissions;
     }
 
+    private boolean hasLiveCameraTile() {
+        return !noCameraPermissions && showCameraTile() && !NekoConfig.disableInstantCamera.Bool();
+    }
+
     private RecyclerListView cameraPhotoRecyclerView;
     private LinearLayoutManager cameraPhotoLayoutManager;
     private PhotoAttachAdapter cameraAttachAdapter;
@@ -2660,8 +2664,20 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             adapter.notifyDataSetChanged();
             parentAlert.onCameraStateChanged();
         }
-        if (!parentAlert.destroyed && parentAlert.isShowing() && deviceHasGoodCamera && parentAlert.getBackDrawable().getAlpha() != 0 && !cameraOpened && !NekoConfig.disableInstantCamera.Bool()) {
-            showCamera();
+        if (!parentAlert.destroyed && parentAlert.isShowing() && deviceHasGoodCamera && parentAlert.getBackDrawable().getAlpha() != 0 && !cameraOpened) {
+            showCameraIfNeeded();
+        }
+    }
+
+    private void showCameraIfNeeded() {
+        if (!openCameraOnShow && afterCameraInitRunnable == null && !hasLiveCameraTile()) {
+            return;
+        }
+        showCamera();
+        // A lazy CameraView gets its texture from openCamera(), so waiting for its
+        // first frame before handling a pending shortcut would deadlock.
+        if (cameraView != null && afterCameraInitRunnable != null) {
+            afterCameraInitRunnable.run();
         }
     }
 
@@ -3032,9 +3048,6 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                         });
                         cameraInitAnimation.start();
                     }
-                    if (afterCameraInitRunnable != null) {
-                        afterCameraInitRunnable.run();
-                    }
                 }
             });
 
@@ -3067,11 +3080,13 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     public void hideCamera(boolean async) {
         openCameraOnShow = false;
         afterCameraInitRunnable = null;
-        if (!deviceHasGoodCamera || cameraView == null) {
+        if (cameraView == null) {
             return;
         }
-        saveLastCameraBitmap();
-        cameraViewItemDecoration.updateBitmap();
+        if (hasLiveCameraTile()) {
+            saveLastCameraBitmap();
+            cameraViewItemDecoration.updateBitmap();
+        }
         cameraViewItemDecoration.releaseCameraGlassFrames();
         final CameraViewInternal view = cameraView;
         // its late callbacks (the camera may still be opening) are not about the shown camera any more
@@ -3231,6 +3246,21 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         }
     }
 
+    private void finishCameraClose() {
+        cameraOpened = false;
+        if (cameraView != null) {
+            cameraView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+            if (hasLiveCameraTile()) {
+                cameraView.setFpsLimit(30);
+            } else {
+                // hideCamera detaches the old view after a delay.
+                cameraView.setVisibility(INVISIBLE);
+                hideCamera(true);
+            }
+        }
+        parentAlert.onCameraStateChanged();
+    }
+
     public void closeCamera(boolean animated) {
         if (takingPhoto || cameraView == null) {
             return;
@@ -3286,9 +3316,6 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                         cameraView.invalidateOutline();
                         cameraView.invalidate();
                     }
-                    cameraOpened = false;
-                    parentAlert.onCameraStateChanged();
-
                     if (cameraPanel != null) {
                         cameraPanel.setVisibility(View.GONE);
                     }
@@ -3299,10 +3326,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     if (cameraPhotoRecyclerView != null) {
                         cameraPhotoRecyclerView.setVisibility(View.GONE);
                     }
-                    if (cameraView != null) {
-                        cameraView.setFpsLimit(30);
-                        cameraView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
-                    }
+                    finishCameraClose();
                 }
             });
             animatorSet.start();
@@ -3326,12 +3350,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     break;
                 }
             }
-            cameraOpened = false;
-            parentAlert.onCameraStateChanged();
-            if (cameraView != null) {
-                cameraView.setFpsLimit(30);
-                cameraView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
-            }
+            finishCameraClose();
             if (gridView != null) {
                 gridView.invalidate();
             }
@@ -4357,15 +4376,15 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         isHidden = true;
         // the preview of the selected photos is still the gallery: the camera only pauses there; another tab releases it
         final boolean releaseCamera = !(parentAlert.getNextAttachLayout() instanceof ChatAttachAlertPhotoLayoutPreview) && !cameraOpened;
-        if (!releaseCamera) {
+        if (!releaseCamera && cameraView != null && hasLiveCameraTile()) {
             int count = gridView.getChildCount();
             for (int a = 0; a < count; a++) {
                 View child = gridView.getChildAt(a);
                 if (child instanceof PhotoAttachCameraCell) {
                     saveLastCameraBitmap();
+                    cameraViewItemDecoration.updateBitmap();
                     break;
                 }
-                cameraViewItemDecoration.updateBitmap();
             }
         }
 
@@ -4935,7 +4954,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     @Override
     public void onOpenAnimationEnd() {
-        checkCamera(parentAlert != null && parentAlert.baseFragment instanceof ChatActivity && !NekoConfig.disableInstantCamera.Bool());
+        checkCamera(openCameraOnShow || (parentAlert != null && parentAlert.baseFragment instanceof ChatActivity && !NekoConfig.disableInstantCamera.Bool()));
         if (openCameraOnShow) {
             openCameraOnShow = false;
             openCameraWhenReady();
@@ -4947,17 +4966,15 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     }
 
     private void openCameraWhenReady() {
-        openCamera(true);
-        if (cameraOpened) {
+        if (cameraView == null) {
+            afterCameraInitRunnable = this::openCameraWhenReady;
             return;
         }
-        afterCameraInitRunnable = () -> {
-            afterCameraInitRunnable = null;
-            if (cameraInitAnimation != null) {
-                cameraInitAnimation.end();
-            }
-            openCamera(true);
-        };
+        afterCameraInitRunnable = null;
+        if (cameraInitAnimation != null) {
+            cameraInitAnimation.end();
+        }
+        openCamera(true);
     }
 
     @Override

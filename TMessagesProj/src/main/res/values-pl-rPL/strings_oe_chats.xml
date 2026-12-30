@@ -22,8 +22,9 @@
     <string name="OEChatsCameraMirrorMode">Tryb lustrzany</string>
     <string name="OEChatsStartWithWideAngle">Zaczynaj od szerokiego kąta</string>
     <string name="OEChatsExtendedFps">Rozszerzony zakres FPS</string>
-    <string name="OEChatsZoomSlider">Suwak zoomu</string>
-    <string name="OEChatsZoomSliderInfo">Pokaż suwak zoomu pod aparatem wiadomości wideo.</string>
+    <string name="OEChatsZoomSlider">Zoom w wiadomościach wideo</string>
+    <string name="OEChatsZoomHeartGram">Pasek HeartGram</string>
+    <string name="OEChatsZoomTelegram">Łuk Telegrama</string>
     <string name="OEChatsStaticZoom">Stały zoom</string>
     <string name="OEChatsStaticZoomInfo">Podczas nagrywania wiadomości wideo poziom zoomu nie zresetuje się po oderwaniu palców.</string>
     <string name="OEChatsPhoto">Zdjęcia</string>

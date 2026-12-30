@@ -22,8 +22,9 @@
     <string name="OEChatsCameraMirrorMode">镜像模式</string>
     <string name="OEChatsStartWithWideAngle">默认使用广角</string>
     <string name="OEChatsExtendedFps">扩展帧率范围</string>
-    <string name="OEChatsZoomSlider">变焦滑块</string>
-    <string name="OEChatsZoomSliderInfo">在视频消息相机下方显示变焦控件。</string>
+    <string name="OEChatsZoomSlider">视频消息变焦</string>
+    <string name="OEChatsZoomHeartGram">HeartGram 变焦条</string>
+    <string name="OEChatsZoomTelegram">Telegram 弧形刻度</string>
     <string name="OEChatsStaticZoom">固定变焦</string>
     <string name="OEChatsStaticZoomInfo">录制视频消息时，松开手指也不会重置变焦倍数。</string>
     <string name="OEChatsPhoto">照片</string>

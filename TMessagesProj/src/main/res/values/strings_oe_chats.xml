@@ -23,6 +23,8 @@
 
     <string name="OEChatsCameraType">Camera Type</string>
     <string name="OEChatsCameraDiagnostics">Camera diagnostics</string>
+    <string name="OECameraDiagnosticEffectsAvailable">Shapes and dual camera are enabled for this account outside secret chats. Dual camera also requires device support.</string>
+    <string name="OECameraDiagnosticEffectsUnavailable">Shapes and dual camera are unavailable. Telegram has not enabled them in the current settings for this account.</string>
     <string name="OECameraDiagnosticDetected">Camera IDs Android exposes · %1$d standalone, %2$d additional modules</string>
     <string name="OECameraDiagnosticEmpty">Android returned no cameras.</string>
     <string name="OECameraDiagnosticReadError">Couldn’t read camera information (%1$s)</string>
@@ -54,8 +56,9 @@
     <string name="OEChatsCameraMirrorMode">Mirror Mode</string>
     <string name="OEChatsStartWithWideAngle">Start with Wide Angle</string>
     <string name="OEChatsExtendedFps">Extended FPS Range</string>
-    <string name="OEChatsZoomSlider">Zoom Slider</string>
-    <string name="OEChatsZoomSliderInfo">Show the zoom control under the video message camera.</string>
+    <string name="OEChatsZoomSlider">Video message zoom</string>
+    <string name="OEChatsZoomHeartGram">HeartGram bar</string>
+    <string name="OEChatsZoomTelegram">Telegram arc</string>
     <string name="OEChatsRoundVideoQuality">Video message quality</string>
     <string name="OEChatsRoundVideoDefault">Standard</string>
     <string name="OEChatsRoundVideoBalanced">Balanced · 576p</string>

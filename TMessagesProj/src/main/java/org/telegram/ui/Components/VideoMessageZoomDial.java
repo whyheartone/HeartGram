@@ -44,7 +44,7 @@ public class VideoMessageZoomDial extends View {
     private final Path tri = new Path();
     private final ArrayList<Float> lenses = new ArrayList<>();
     private Listener listener;
-    private float maxRatio = 1f;
+    private float minRatio = 1f, maxRatio = 1f;
     private float ratio = 1f;          // shown value
     private float shownK, dialK;       // the lenses row in; the dial (scale) in
     private boolean shown, dialing;
@@ -98,10 +98,21 @@ public class VideoMessageZoomDial extends View {
         this.listener = listener;
     }
 
-    public void setMaxRatio(float max) {
-        maxRatio = Math.max(1f, max);
+    public void resetGesture() {
+        down = moved = dialing = false;
+        removeCallbacks(endDialing);
+        removeCallbacks(hide);
+        setShown(false);
+    }
+
+    public void setRatioRange(float min, float max) {
+        minRatio = min > 0f && Float.isFinite(min) ? min : 1f;
+        maxRatio = Math.max(minRatio, max);
         lenses.clear();
-        for (float l = 1f; l <= maxRatio + 0.01f; l *= 2f) lenses.add(l);
+        if (minRatio < 0.99f) lenses.add(minRatio);
+        for (float l = 1f; l <= maxRatio; l *= 2f) {
+            if (l >= minRatio) lenses.add(l);
+        }
         invalidate();
     }
 
@@ -163,7 +174,7 @@ public class VideoMessageZoomDial extends View {
             shownK = targetShown;
             dialK = targetDial;
         }
-        if (shownK <= 0.004f || maxRatio <= 1.01f) {
+        if (shownK <= 0.004f || maxRatio <= minRatio) {
             if (moving) invalidate();
             return;
         }
@@ -224,7 +235,7 @@ public class VideoMessageZoomDial extends View {
             final float tickR = R - 5 * d;
             final float a = dialK * shownK;
             final float maxLog = log2(maxRatio);
-            for (int k = 0; k <= Math.round(maxLog * 10); k++) {
+            for (int k = (int) Math.ceil(log2(minRatio) * 10); k <= Math.round(maxLog * 10); k++) {
                 final float lg = k / 10f;
                 final float offset = (lg - logR) * OCTAVE_DP * d;
                 final float ang = (float) (Math.PI / 2 - offset / tickR);
@@ -290,7 +301,7 @@ public class VideoMessageZoomDial extends View {
 
     /** The circle's touches while the dial is on (the camera view routes single-finger touches here first). */
     public boolean handleTouch(MotionEvent e) {
-        if (maxRatio <= 1.01f) return false;
+        if (maxRatio <= minRatio) return false;
         final float d = AndroidUtilities.dp(1);
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
@@ -313,7 +324,7 @@ public class VideoMessageZoomDial extends View {
                 if (moved) {
                     // left: closer (the scale goes with the finger)
                     final float lg = log2(downRatio) - (e.getX() - downX) / (OCTAVE_DP * d);
-                    final float r = (float) Math.pow(2, Math.max(0f, Math.min(log2(maxRatio), lg)));
+                    final float r = (float) Math.pow(2, Math.max(log2(minRatio), Math.min(log2(maxRatio), lg)));
                     final float tickLog = (float) Math.floor(log2(r) * 10);
                     if (tickLog != lastTickLog) {
                         lastTickLog = tickLog;
@@ -328,8 +339,11 @@ public class VideoMessageZoomDial extends View {
                     invalidate();
                 }
                 return true;
-            case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
+                if (!down) return false;
+                resetGesture();
+                return true;
+            case MotionEvent.ACTION_UP:
                 if (!down) return false;
                 down = false;
                 if (moved) {
@@ -352,12 +366,17 @@ public class VideoMessageZoomDial extends View {
                         final float w = getWidth(), h = getHeight(), R = Math.min(w, h) / 2f;
                         final float rowR = R - 20 * d;
                         Float hit = null;
+                        double closest = 24 * d;
                         for (float l : lenses) {
                             final float offset = (log2(l) - log2(ratio)) * 34 * d;
                             final float ang = (float) (Math.PI / 2 - offset / rowR);
                             final float rr = edgeK(ang, 19 * d, rowR) * R - 20 * d;
                             final float x = w / 2f + (float) Math.cos(ang) * rr, y = h / 2f + (float) Math.sin(ang) * rr;
-                            if (Math.hypot(e.getX() - x, e.getY() - y) < 24 * d) hit = l;
+                            double distance = Math.hypot(e.getX() - x, e.getY() - y);
+                            if (distance < closest) {
+                                closest = distance;
+                                hit = l;
+                            }
                         }
                         if (hit != null) {
                             ratio = hit;

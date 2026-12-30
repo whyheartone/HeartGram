@@ -12,6 +12,7 @@ import android.widget.FrameLayout;
 
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MediaController;
+import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
@@ -30,6 +31,10 @@ public abstract class InstantCameraViewBase extends FrameLayout {
         Activity getParentActivity();
         int getClassGuid();
         long getDialogId();
+
+        default int getCurrentAccount() {
+            return UserConfig.selectedAccount;
+        }
 
         default boolean isSecretChat() {
             return false;

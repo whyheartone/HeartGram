@@ -22,8 +22,9 @@
     <string name="OEChatsCameraMirrorMode">Modo espejo</string>
     <string name="OEChatsStartWithWideAngle">Empezar con gran angular</string>
     <string name="OEChatsExtendedFps">Rango de FPS ampliado</string>
-    <string name="OEChatsZoomSlider">Control de zoom</string>
-    <string name="OEChatsZoomSliderInfo">Muestra el control de zoom debajo de la cámara de mensajes de video.</string>
+    <string name="OEChatsZoomSlider">Zoom en videomensajes</string>
+    <string name="OEChatsZoomHeartGram">Barra de HeartGram</string>
+    <string name="OEChatsZoomTelegram">Arco de Telegram</string>
     <string name="OEChatsStaticZoom">Zoom fijo</string>
     <string name="OEChatsStaticZoomInfo">Al grabar mensajes de video, el nivel de zoom no se restablecerá al soltar los dedos.</string>
     <string name="OEChatsPhoto">Fotos</string>

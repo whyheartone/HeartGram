@@ -12,7 +12,11 @@ import android.text.TextUtils;
 import android.util.Range;
 
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.UserConfig;
+
+import app.exteraless.chats.ChatsConfig;
 
 import java.text.NumberFormat;
 import java.util.ArrayList;
@@ -117,8 +121,17 @@ public final class CameraDiagnostics {
     }
 
     public static String describe(Context context) {
+        return describe(context, UserConfig.selectedAccount);
+    }
+
+    public static String describe(Context context, int currentAccount) {
+        boolean roundEffects = MessagesController.getInstance(currentAccount).config.roundVideoEffectsEnabled.get();
         StringBuilder report = new StringBuilder(Build.MANUFACTURER).append(' ').append(Build.MODEL)
-                .append(" · Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(')');
+                .append(" · Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(')')
+                .append("\n\n").append(getString(R.string.OEChatsZoomSlider)).append(" · ")
+                .append(getString(ChatsConfig.zoomSlider.Bool() ? R.string.OEChatsZoomHeartGram : R.string.OEChatsZoomTelegram))
+                .append('\n').append(getString(roundEffects ? R.string.OECameraDiagnosticEffectsAvailable
+                        : R.string.OECameraDiagnosticEffectsUnavailable));
         CameraManager manager = (CameraManager) context.getSystemService(Context.CAMERA_SERVICE);
         Set<String> standalone;
         try {

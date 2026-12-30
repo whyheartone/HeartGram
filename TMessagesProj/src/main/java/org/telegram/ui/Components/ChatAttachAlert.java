@@ -2408,7 +2408,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
                             searchImage.date = (int) (System.currentTimeMillis() / 1000);
                         }
-                        ((ChatActivity) baseFragment).didSelectSearchPhotos(media, notify, scheduleDate);
+                        ((ChatActivity) baseFragment).didSelectSearchPhotos(media, notify, scheduleDate, scheduleRepeatPeriod);
                     }
 
                     @Override
