@@ -115,7 +115,7 @@ def test_callback_update_packet(tmp_path):
         }
     """.replace("TYPE", name) for name in ("ForumTopic", "EncryptedMessage", "Chat", "User"))
     classes = ("AbstractSerializedData", "SerializedData", "InputSerializedData",
-               "OutputSerializedData", "TLDataSourceType", "Vector")
+               "OutputSerializedData", "TLDataSourceType", "TLEnum", "TLEnumObject", "Vector")
     run_java(tmp_path, [tl / (s + ".java") for s in classes], {
         "org.telegram.tgnet.NativeByteBuffer": "public class NativeByteBuffer {}",
         "org.telegram.messenger.BuildVars": "public class BuildVars {public static boolean LOGS_ENABLED=true;}",
