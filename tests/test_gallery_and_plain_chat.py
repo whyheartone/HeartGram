@@ -55,13 +55,13 @@ def test_gallery_indices_and_deselection(tmp_path):
     """ + grid + index + count.replace("@Override", "") + update + """
         void verify() {
             for(int flags=0;flags<64;flags++) for(itemsPerRow=2;itemsPerRow<=6;itemsPerRow++) for(int size=0;size<=13;size++){
-                items=new int[size];
                 cameraPhotos.clear();
                 if((flags&32)!=0) cameraPhotos.add(42);
                 hidden=(flags&1)!=0;
                 showAvatarConstructor=(flags&2)!=0;
                 noCameraPermissions=(flags&4)!=0;
                 selectedAlbumEntry=(flags&8)!=0 ? new Gallery() : this;
+                selectedAlbumEntry.items=new int[size];
                 needCamera=(flags&16)!=0;
                 int total=getItemCount(), seen=0;
                 for(int pos=0;pos<total;pos++){
@@ -72,7 +72,8 @@ def test_gallery_indices_and_deselection(tmp_path):
                     if(photoIndexOf(pos)!=seen || gridPositionOf(seen)!=pos) throw new AssertionError(flags+" / "+pos);
                     seen++;
                 }
-                if(seen!=items.length+cameraPhotos.size() || photoIndexOf(-1)!=-1) throw new AssertionError("missing photo");
+                if(seen!=size+cameraPhotos.size() || photoIndexOf(-1)!=-1)
+                    throw new AssertionError("flags="+flags+", columns="+itemsPerRow+", size="+size+", seen="+seen);
             }
             noGalleryPermissions=true;
             if(getItemCount()!=2 || photoIndexOf(0)!=-1) throw new AssertionError();
