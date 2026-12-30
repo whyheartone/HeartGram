@@ -1773,9 +1773,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (useHeartZoom || session == null || capabilities == null) return;
         if (zoomAnimator != null) zoomAnimator.cancel();
         if (zoomDialAnimator != null) zoomDialAnimator.cancel();
-        if (zoomDial != null && zoomDial.isDragging()) {
-            // under the finger: at once (a fresh animator per move event, each cancelled before its first frame,
-            // would hold the zoom where it was until the lift)
+        if (zoomDial.isDragging() || InstantCameraZoomSlider.crossesWideLens(zoomRatioShown, ratio)) {
+            // Drag directly, and request the final lens ratio before CameraX starts rebinding.
             zoomRatioShown = clampDialRatio(ratio);
             applyDialZoom();
             return;
@@ -2382,7 +2381,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         ) {
             clearExposureGesture();
             capabilities = cameraCapabilities;
-            if (!useHeartZoom) {
+            if (useHeartZoom) {
+                RoundVideoSession.FrameRate fps = cameraCapabilities.getActiveFrameRate();
+                zoomSlider.setRecordingFrameRate(fps != null ? fps.getValue() : 30);
+            } else {
                 zoomDial.setRatioRange(cameraCapabilities.getMinimumZoomRatio(),
                         Math.min(10f, cameraCapabilities.getMaximumZoomRatio()));
             }
@@ -3146,6 +3148,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         float span = capabilities.getMaximumZoomRatio() - minimum;
         float targetProgress = (ratio - minimum) / span;
         if (Math.abs(zoomProgress - targetProgress) < 0.0001f) return;
+        if (InstantCameraZoomSlider.crossesWideLens(minimum + zoomProgress * span, ratio)) {
+            zoomProgress = targetProgress;
+            applyCameraZoom();
+            if (useHeartZoom) zoomSlider.setRoundVideoZoomRatio(ratio);
+            else syncZoomDial(ratio);
+            return;
+        }
         zoomAnimator = ValueAnimator.ofFloat(zoomProgress, targetProgress);
         zoomAnimator.setDuration(duration);
         zoomAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);

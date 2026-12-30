@@ -330,6 +330,45 @@ class TimingTest {
 """.replace("DURATION", duration.replace("@NonNull ", "")).replace("PENDING", pending))
 
 
+def test_zoom_presets_cross_lenses_and_follow_recording_rate(tmp_path):
+    source = (JAVA / "app/exteraless/camera/InstantCameraZoomSlider.java").read_text()
+    policy = source[source.index("    public void setRecordingFrameRate("):
+                    source.index("    private void flushPendingZoom()")]
+    dial = (JAVA / "org/telegram/ui/Components/VideoMessageZoomDial.java").read_text()
+    stops = dial[dial.index("    public void setRatioRange("):dial.index("    public void setRatio(")]
+    run_java(tmp_path, "ZoomMode", """
+class ZoomMode {
+    enum Backend { ROUND_VIDEO, CAMERA_X }
+    Backend backend = Backend.ROUND_VIDEO;
+    boolean rvFrontFace;
+    int rvFrameRate;
+    ZoomMode cameraXSession;
+    int getRecordingFrameRate() { return 30; }
+    float minRatio, maxRatio;
+    java.util.List<Float> lenses = new java.util.ArrayList<>();
+    void invalidate() {}
+    POLICY
+    STOPS
+    void verify() {
+        setRecordingFrameRate(60);
+        assert getZoomUpdateIntervalMs() == 16;
+        setRecordingFrameRate(30);
+        assert getZoomUpdateIntervalMs() == 33;
+        assert !animateLensChange(1f, 0.5f);
+        assert !animateLensChange(0.6f, 1f);
+        assert animateLensChange(1f, 2f);
+        rvFrontFace = true;
+        assert animateLensChange(0.9f, 1f);
+        setRatioRange(0.6f, 10f);
+        assert lenses.equals(java.util.Arrays.asList(0.6f, 1f, 2f, 4f, 8f));
+        setRatioRange(1f, 3f);
+        assert lenses.equals(java.util.Arrays.asList(1f, 2f));
+    }
+    public static void main(String[] args) { new ZoomMode().verify(); }
+}
+""".replace("POLICY", policy.replace("@Override", "")).replace("STOPS", stops))
+
+
 def test_video_controls_follow_preview_and_visible_buttons(tmp_path):
     source = (JAVA / "org/telegram/ui/Components/InstantCameraView2.java").read_text()
     layout = source[source.index("    private static int cameraControlGap("):

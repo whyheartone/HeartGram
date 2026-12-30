@@ -1068,8 +1068,28 @@ def test_gift_actions_fit_long_labels_without_squeezing_ordinary_text(tmp_path):
     source = (JAVA / "org/telegram/ui/Stars/StarGiftSheet.java").read_text(encoding="utf-8")
     start = source.index("            private static float labelSize(")
     method = source[start:source.index("\n        }", start)]
+    layout = source[source.rindex("            protected void onLayout(", 0, start):
+                    source.index("            // Measure spans", start)]
     run_fixture(tmp_path, r"""
-class Fixture {
+class ButtonFrame {
+    static class LayoutParams { int topMargin=34, bottomMargin=8; }
+    static class Label {
+        LayoutParams params = new LayoutParams();
+        int top, height;
+        LayoutParams getLayoutParams(){ return params; }
+        void offsetTopAndBottom(int dy){ top += dy; }
+        int getHeight(){ return height; }
+    }
+    Label textView = new Label();
+    int height;
+    int getHeight(){ return height; }
+    protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        height=b-t;
+        textView.top=textView.params.topMargin;
+    }
+}
+class Fixture extends ButtonFrame {
+    LAYOUT
     static int dp(float d) {return (int)Math.ceil(d);}
     static class TextPaint {
         float size;
@@ -1094,9 +1114,20 @@ class Fixture {
         assert labelSize("Непомещающееся",paint,40,12)==9;
         assert labelSize("Передать",paint,80,11)==11;
         assert paint.size==12;
+        Fixture button = new Fixture();
+        button.textView.height=18;
+        button.onLayout(true,0,0,100,60);
+        assert button.textView.top==34;
+        button.onLayout(true,0,0,100,74);
+        assert button.textView.top==41;
+        button.onLayout(false,0,0,100,74);
+        assert button.textView.top==41;
+        button.textView.height=32;
+        button.onLayout(true,0,0,100,74);
+        assert button.textView.top+button.textView.height==66;
     }
 }
-""".replace("METHOD",method))
+""".replace("METHOD",method).replace("LAYOUT",layout))
 
 
 def test_settings_sections_keep_their_radius_during_glass_capture(tmp_path):

@@ -73,6 +73,7 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     private float rvMinZoom = 1f;
     private float rvMaxZoom = 1f;
     private boolean rvFrontFace;
+    private int rvFrameRate;
     private String rvCameraId;
     private float rvInitialZoom = 1f;
 
@@ -279,8 +280,23 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
         lastZoomAppliedAt = 0L;
     }
 
+    public void setRecordingFrameRate(int fps) {
+        rvFrameRate = fps;
+    }
+
+    public static boolean crossesWideLens(float from, float to) {
+        return (from < 1f) != (to < 1f);
+    }
+
+    @Override
+    protected boolean animateLensChange(float from, float to) {
+        // With a separate camera module the first request below 1x starts a rebind.
+        // Send the destination, not the first intermediate animation frame.
+        return backend != Backend.ROUND_VIDEO || rvFrontFace || !crossesWideLens(from, to);
+    }
+
     private long getZoomUpdateIntervalMs() {
-        int frameRate = 0;
+        int frameRate = backend == Backend.ROUND_VIDEO ? rvFrameRate : 0;
         if (backend == Backend.CAMERA_X && cameraXSession != null) {
             frameRate = cameraXSession.getRecordingFrameRate();
         }
@@ -465,6 +481,7 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
 
     public void setRoundVideoZoomRatio(float ratio) {
         if (backend == Backend.ROUND_VIDEO && Float.isFinite(ratio)) {
+            if (ratio != getZoom()) resetZoomThrottle();
             setZoom(clamp(ratio, rvMinZoom, rvMaxZoom));
         }
     }
@@ -512,6 +529,8 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     public void beginCameraSwitch() {
         if (backend != Backend.NONE && getVisibility() == VISIBLE && isLaidOut()) {
             switchingCamera = true;
+            resetZoomThrottle();
+            setZoom(getZoom());
             prepareZoomConfigurationTransition();
             setEnabled(false);
             setExpanded(false, true);
@@ -650,10 +669,8 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     // ---------- жесты снаружи ----------
 
     public void beginExternalZoomGesture() {
-        if (backend != Backend.CAMERA_X) {
-            return;
-        }
-        discardPendingZoom();
+        if (backend != Backend.CAMERA_X && backend != Backend.ROUND_VIDEO) return;
+        resetZoomThrottle();
         setZoom(getZoom());
     }
 

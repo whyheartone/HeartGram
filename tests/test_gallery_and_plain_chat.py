@@ -115,7 +115,7 @@ def test_hidden_camera_is_only_opened_on_demand(tmp_path):
             void setVisibility(int value){visibility=value;}
             void setFpsLimit(int value){fps=value;}
             void setDelegate(Object delegate){}
-            void destroy(boolean async){destroyed=true;}
+            void destroy(boolean async, Runnable beforeDestroyRunnable){destroyed=true;}
         }
         static class ChatActivity {}
         static class AndroidUtilities {

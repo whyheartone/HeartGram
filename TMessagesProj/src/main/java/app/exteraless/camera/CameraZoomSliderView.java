@@ -761,6 +761,10 @@ public abstract class CameraZoomSliderView extends View {
         animateZoomTo(target, notify, -1);
     }
 
+    protected boolean animateLensChange(float from, float to) {
+        return true;
+    }
+
     private void animateZoomTo(float target, boolean notify, int toggleIndex) {
         final boolean fromToggle = toggleIndex >= 0 && toggleIndex < toggleStops.length;
         if (fromToggle) {
@@ -774,7 +778,7 @@ public abstract class CameraZoomSliderView extends View {
             selectedShowsStopValue = true;
             animateSelectorTo(toggleIndex, true);
         }
-        if (Math.abs(clamped - zoom) < 1.0E-4f) {
+        if (Math.abs(clamped - zoom) < 1.0E-4f || (fromToggle && !animateLensChange(zoom, clamped))) {
             setZoomInternal(clamped, notify, !fromToggle);
             return;
         }
