@@ -415,8 +415,20 @@ def test_pinch_continuity_and_ultrawide_range(tmp_path):
     helpers = source[source.index("    private static float cameraZoomProgress("):
                      source.index("    private void syncZoomDial(")]
     effort = next(line for line in source.splitlines() if "float ZOOM_GESTURE_EFFORT =" in line)
-    run_java(tmp_path, "ZoomTest", "class ZoomTest {" + effort + helpers + """
+    sync = source[source.index("    private void syncZoomDial("):source.index("    private float clampDialRatio(")]
+    run_java(tmp_path, "ZoomTest", "class ZoomTest {" + effort + helpers + sync + """
+    boolean dualOn, held;
+    float zoomRatioShown=1f, displayed;
+    ZoomTest zoomDial=this;
+    float clampDialRatio(float r) { return Math.min(10f, Math.max(.5f, r)); }
+    void holdDial(float r) { held=true; displayed=r; }
+    void setRatio(float r) { held=false; displayed=r; }
     public static void main(String[] args) {
+        ZoomTest ui = new ZoomTest();
+        ui.syncZoomDial(.5f, true);
+        assert ui.held && ui.displayed == .5f && ui.zoomRatioShown == .5f;
+        ui.syncZoomDial(2f, false);
+        assert !ui.held && ui.displayed == 2f && ui.zoomRatioShown == 2f;
         assert pinchRatio(3f, 1f) == 3f;
         assert pinchRatio(1f, .8f) < 1f && pinchRatio(1f, 1.2f) > 1f;
         assert cameraZoomProgress(.25f, .5f, 10f) == 0f;

@@ -1735,9 +1735,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         return initial * (float) Math.pow(scale, 1f / ZOOM_GESTURE_EFFORT);
     }
 
-    private void syncZoomDial(float ratio) {
+    private void syncZoomDial(float ratio, boolean held) {
+        // The next lens tap starts from the actual pinch endpoint, even with static zoom.
         zoomRatioShown = clampDialRatio(ratio);
-        zoomDial.setRatio(zoomRatioShown);
+        if (held && !dualOn) zoomDial.holdDial(zoomRatioShown);
+        else zoomDial.setRatio(zoomRatioShown);
     }
 
     private float clampDialRatio(float ratio) {
@@ -2930,7 +2932,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 ? RoundVideoSession.defaultZoomRatio(facing, minimum, maximum)
                 : minimum + zoomProgress * (maximum - minimum);
         if (!useHeartZoom) {
-            if (!zoomDial.isDragging()) syncZoomDial(ratio);
+            if (!zoomDial.isDragging()) syncZoomDial(ratio, false);
             return;
         }
         if (previous != null
@@ -3072,7 +3074,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 applyCameraZoom();
                 float ratio = minimumZoomRatio + zoomProgress * (maximumZoomRatio - minimumZoomRatio);
                 if (useHeartZoom) zoomSlider.setRoundVideoZoomRatio(ratio);
-                else if (!dualOn) zoomDial.holdDial(clampDialRatio(ratio));
+                else syncZoomDial(ratio, true);
             }
             return true;
         }
@@ -3143,6 +3145,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private void animateZoomTo(float ratio, long duration) {
+        if (zoomDialAnimator != null) zoomDialAnimator.cancel();
         if (zoomAnimator != null) zoomAnimator.cancel();
         float minimum = capabilities.getMinimumZoomRatio();
         float span = capabilities.getMaximumZoomRatio() - minimum;
@@ -3152,7 +3155,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             zoomProgress = targetProgress;
             applyCameraZoom();
             if (useHeartZoom) zoomSlider.setRoundVideoZoomRatio(ratio);
-            else syncZoomDial(ratio);
+            else syncZoomDial(ratio, false);
             return;
         }
         zoomAnimator = ValueAnimator.ofFloat(zoomProgress, targetProgress);
@@ -3163,7 +3166,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 zoomProgress = (float) a.getAnimatedValue();
                 applyCameraZoom();
                 if (useHeartZoom) zoomSlider.setRoundVideoZoomRatio(minimum + zoomProgress * span);
-                else syncZoomDial(minimum + zoomProgress * span);
+                else syncZoomDial(minimum + zoomProgress * span, false);
             }
         });
         zoomAnimator.start();
