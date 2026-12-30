@@ -103,7 +103,7 @@ def test_callback_update_packet(tmp_path):
             {"TLGen_updates_Difference_difference" + x for x in ("", "Empty", "Slice", "TooLong")}):
         java = (generated / (name + ".java")).read_text("utf-8").split("package org.telegram.tlgen;", 1)[1]
         if name == "TLGen_Update":
-            java = re.sub(r"case (\\w+)\\.constructor:\\s*return new \\w+\\(\\);",
+            java = re.sub(r"case (\w+)\.constructor:\s*return new \w+\(\);",
                           lambda m: m[0] if m[1] in events else "", java)
         for stub in ("Chat", "User", "EncryptedMessage", "Peer", "GeoPoint", "InlineQueryPeerType", "ExportedChatInvite"):
             java = java.replace("TLGen_" + stub, "TLRPC." + stub)

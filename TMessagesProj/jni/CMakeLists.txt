@@ -124,7 +124,6 @@ add_library(tgnet STATIC
         tgnet/ProxyCheckInfo.cpp
         tgnet/DhPrime.cpp
         tgnet/Config.cpp
-        tgnet/TLSHello.cpp
         tgnet/EngineHost.cpp
         tgnet/ConnectionsManagerEngine.cpp)
 target_compile_options(tgnet PRIVATE

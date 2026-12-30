@@ -234,6 +234,7 @@ jobs:
           ./gradlew --stacktrace ${GRADLE_EXTRA:-} "${glow_args[@]}" "-PheartgramAdblockDir=$RUNNER_TEMP/hg-adblock" TMessagesProj:assembleDebug
           apks=(TMessagesProj/build/outputs/apk/debug/*.apk)
           python3 .github/scripts/verify_apk.py "$NATIVE_TARGET" "${apks[@]}"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "${apks[0]}"
           variant="$NATIVE_TARGET"
           if [[ -n "${TEST_PACKAGE:-}" ]]; then variant+="-test"; fi
           version=$(grep '^APP_VERSION_NAME=' gradle.properties | cut -d= -f2)
