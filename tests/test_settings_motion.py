@@ -1068,8 +1068,7 @@ def test_gift_actions_fit_long_labels_without_squeezing_ordinary_text(tmp_path):
     source = (JAVA / "org/telegram/ui/Stars/StarGiftSheet.java").read_text(encoding="utf-8")
     start = source.index("            private static float labelSize(")
     method = source[start:source.index("\n        }", start)]
-    layout = source[source.rindex("            protected void onLayout(", 0, start):
-                    source.index("            // Measure spans", start)]
+    layout = source[source.rindex("            protected void onLayout(", 0, start):start]
     run_fixture(tmp_path, r"""
 class ButtonFrame {
     static class LayoutParams { int topMargin=34, bottomMargin=8; }
