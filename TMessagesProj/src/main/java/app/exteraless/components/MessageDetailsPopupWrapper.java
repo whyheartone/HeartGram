@@ -34,6 +34,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -406,7 +407,7 @@ public abstract class MessageDetailsPopupWrapper {
     }
 
     private void resolveOwner(ActionBarMenuSubItem cell, Item item) {
-        TLRPC.User user = MessagesController.getInstance(fragment.getCurrentAccount()).getUser(ownerId);
+        TLGen_User user = MessagesController.getInstance(fragment.getCurrentAccount()).getUser(ownerId);
         if (user == null) {
             return;
         }

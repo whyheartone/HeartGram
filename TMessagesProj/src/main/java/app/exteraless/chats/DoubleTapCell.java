@@ -30,6 +30,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.MessageDrawable;
 import org.telegram.ui.ActionBar.Theme;
@@ -294,7 +295,7 @@ public class DoubleTapCell extends LinearLayout {
                 } catch (Exception ignore) {
                 }
             }
-            TLRPC.TL_availableReaction reaction = MediaDataController.getInstance(UserConfig.selectedAccount).getReactionsMap().get(reactionString);
+            TLGen_AvailableReaction reaction = MediaDataController.getInstance(UserConfig.selectedAccount).getReactionsMap().get(reactionString);
             if (reaction != null) {
                 imageDrawable.set(reaction.static_icon, animated);
             }
@@ -393,11 +394,11 @@ public class DoubleTapCell extends LinearLayout {
                 } catch (Exception ignored) {
                 }
             }
-            List<TLRPC.TL_availableReaction> availableReactions = MediaDataController.getInstance(UserConfig.selectedAccount).getReactionsList();
+            List<TLGen_AvailableReaction> availableReactions = MediaDataController.getInstance(UserConfig.selectedAccount).getReactionsList();
             ArrayList<ReactionsLayoutInBubble.VisibleReaction> reactions = new ArrayList<>(20);
             for (int i = 0; i < availableReactions.size(); ++i) {
                 ReactionsLayoutInBubble.VisibleReaction reaction = new ReactionsLayoutInBubble.VisibleReaction();
-                TLRPC.TL_availableReaction tlreaction = availableReactions.get(i);
+                TLGen_AvailableReaction tlreaction = availableReactions.get(i);
                 reaction.emojicon = tlreaction.reaction;
                 reactions.add(reaction);
             }

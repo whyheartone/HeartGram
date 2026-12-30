@@ -300,6 +300,7 @@ public class SharingLocationsAlert extends BottomSheet implements NotificationCe
                     textView = new TextView(context);
                     ThemeBind.textColor(textView, Theme.key_dialogIcon, SharingLocationsAlert.this.resourcesProvider);
                     textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+                    textView.setIncludeFontPadding(false);
                     textView.setGravity(Gravity.CENTER);
                     textView.setPadding(0, 0, 0, AndroidUtilities.dp(8));
                     frameLayout.addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40));

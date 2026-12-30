@@ -87,6 +87,7 @@ public class PickerBottomLayout extends FrameLayout {
         doneButtonBadgeTextView.setTypeface(AndroidUtilities.bold());
         doneButtonBadgeTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         ThemeBind.textColor(doneButtonBadgeTextView, Theme.key_picker_badgeText, resourcesProvider);
+        doneButtonBadgeTextView.setIncludeFontPadding(false);
         doneButtonBadgeTextView.setGravity(Gravity.CENTER);
         Drawable drawable = Theme.createRoundRectDrawable(AndroidUtilities.dp(11), Theme.getColor(Theme.key_picker_badge, resourcesProvider));
         ThemeBind.fillBackground(doneButtonBadgeTextView, drawable, ThemeBind.of(Theme.key_picker_badge), resourcesProvider);

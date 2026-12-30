@@ -75,8 +75,8 @@ public final class UIUtil {
             final app.heartgram.tiles.ChatTiles.MenuRipple tile = background instanceof app.heartgram.tiles.ChatTiles.MenuRipple
                     ? (app.heartgram.tiles.ChatTiles.MenuRipple) background : null;
             final Drawable bg = tile == null ? background : tile.getDrawable();
-            if (bg instanceof BaseCell.RippleDrawableSafe) {
-                final Drawable mask = ((BaseCell.RippleDrawableSafe) bg).mask;
+            if (bg instanceof org.telegram.ui.Cells.RippleDrawableSafe) {
+                final Drawable mask = ((org.telegram.ui.Cells.RippleDrawableSafe) bg).mask;
                 if (mask instanceof Theme.RippleRadMaskDrawable) {
                     final Theme.RippleRadMaskDrawable m = (Theme.RippleRadMaskDrawable) mask;
                     final float widthDp = view.getWidth() / AndroidUtilities.density;

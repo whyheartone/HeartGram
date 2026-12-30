@@ -6,7 +6,7 @@ import java.util.HashSet;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MessagesController;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 /**
  * Дозагружает старые посты каналов, у которых кончилась локальная история.
@@ -79,8 +79,8 @@ final class FeedBackfillCoordinator {
         }
         long dialogId = 0;
         Object request = args[1];
-        if (request instanceof TLRPC.TL_messages_getHistory) {
-            TLRPC.InputPeer peer = ((TLRPC.TL_messages_getHistory) request).peer;
+        if (request instanceof TLMethod_messages_getHistory) {
+            TLGen_InputPeer peer = ((TLMethod_messages_getHistory) request).peer;
             if (peer != null) {
                 long peerId = peer.channel_id != 0 ? peer.channel_id : peer.chat_id;
                 dialogId = -peerId;

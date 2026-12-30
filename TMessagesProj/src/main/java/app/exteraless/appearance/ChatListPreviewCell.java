@@ -22,7 +22,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
@@ -99,7 +99,7 @@ public class ChatListPreviewCell extends FrameLayout {
      */
     public void updateStatus(boolean animated) {
         final int account = UserConfig.selectedAccount;
-        final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+        final TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
 
         Drawable rightDrawable = null;
         if (user != null) {

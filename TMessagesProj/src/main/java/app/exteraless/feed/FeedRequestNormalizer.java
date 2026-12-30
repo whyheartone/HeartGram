@@ -3,7 +3,7 @@ package app.exteraless.feed;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -112,8 +112,8 @@ public abstract class FeedRequestNormalizer {
         }
         try {
             Object value = field.get(request);
-            if (value instanceof TLRPC.InputPeer) {
-                return DialogObject.getPeerDialogId((TLRPC.InputPeer) value);
+            if (value instanceof TLGen_InputPeer) {
+                return DialogObject.getPeerDialogId((TLGen_InputPeer) value);
             }
         } catch (Exception ignored) {
         }
@@ -122,13 +122,13 @@ public abstract class FeedRequestNormalizer {
 
     private static long getChannelDialogId(Field field, Object request) {
         Object value = getFieldValue(field, request);
-        if (value instanceof TLRPC.InputChannel) {
-            return getInputChannelDialogId((TLRPC.InputChannel) value);
+        if (value instanceof TLGen_InputChannel) {
+            return getInputChannelDialogId((TLGen_InputChannel) value);
         }
         return 0L;
     }
 
-    private static long getInputChannelDialogId(TLRPC.InputChannel inputChannel) {
+    private static long getInputChannelDialogId(TLGen_InputChannel inputChannel) {
         if (inputChannel == null || inputChannel.channel_id == 0) {
             return 0L;
         }
@@ -150,7 +150,7 @@ public abstract class FeedRequestNormalizer {
      * но с настоящими id сообщений и адресатом. Запросы, не относящиеся к ленте,
      * и любые не-TL объекты проходят насквозь без изменений.
      */
-    public static TLObject normalize(int currentAccount, TLObject request) {
+    public static <T extends TLObject> T normalize(int currentAccount, T request) {
         if (request == null) {
             return request;
         }
@@ -158,7 +158,7 @@ public abstract class FeedRequestNormalizer {
         if (feedController == null || feedController.hasNoSyntheticIds()) {
             return request;
         }
-        if (!request.getClass().getName().startsWith(TL_PACKAGE_PREFIX)) {
+        if (!request.getClass().getName().startsWith(TL_PACKAGE_PREFIX) && !request.getClass().getName().startsWith("org.telegram.tlgen.")) {
             return request;
         }
         ClassMetadata metadata = getMetadata(request);
@@ -170,7 +170,7 @@ public abstract class FeedRequestNormalizer {
     }
 
     private static void normalizeInvoice(int currentAccount, FeedController feedController, Object invoice) {
-        if (invoice instanceof TLRPC.TL_inputInvoiceMessage) {
+        if (invoice instanceof TLGen_InputInvoice_inputInvoiceMessage) {
             normalizeMessageIds(currentAccount, feedController, invoice);
         }
     }
@@ -254,7 +254,7 @@ public abstract class FeedRequestNormalizer {
             return;
         }
         try {
-            TLRPC.InputChannel inputChannel = MessagesController.getInstance(currentAccount).getInputChannel(-dialogId);
+            TLGen_InputChannel inputChannel = MessagesController.getInstance(currentAccount).getInputChannel(-dialogId);
             if (inputChannel != null) {
                 field.set(request, inputChannel);
             }
@@ -267,7 +267,7 @@ public abstract class FeedRequestNormalizer {
             return;
         }
         try {
-            TLRPC.InputPeer inputPeer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
+            TLGen_InputPeer inputPeer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             if (inputPeer != null) {
                 field.set(request, inputPeer);
             }

@@ -30,7 +30,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_iv;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 
 import java.util.ArrayList;
@@ -369,7 +369,7 @@ public final class MessageExportDocument {
         owner.entities = new ArrayList<>(source.messageOwner.entities);
         owner.voiceTranscriptionOpen = false;
         if (owner.rich_message != null) {
-            TL_iv.RichMessage richMessage = TLObject.deepCopy(owner.rich_message, TL_iv.RichMessage::TLdeserialize);
+            TLGen_RichMessage richMessage = TLObject.deepCopy(owner.rich_message, TLGen_RichMessage::TLdeserialize);
             if (richMessage != null) {
                 owner.rich_message = richMessage;
             }
@@ -444,12 +444,12 @@ public final class MessageExportDocument {
     }
 
     private static boolean isChannelRepost(MessageObject message) {
-        return message.getFromChatId() <= 0 && message.messageOwner.fwd_from != null && message.messageOwner.fwd_from.saved_from_peer instanceof TLRPC.TL_peerChannel;
+        return message.getFromChatId() <= 0 && message.messageOwner.fwd_from != null && message.messageOwner.fwd_from.saved_from_peer instanceof TLGen_Peer_peerChannel;
     }
 
     private static boolean sameImportedSender(MessageObject prev, MessageObject next) {
-        TLRPC.MessageFwdHeader a = prev.messageOwner.fwd_from;
-        TLRPC.MessageFwdHeader b = next.messageOwner.fwd_from;
+        TLGen_MessageFwdHeader a = prev.messageOwner.fwd_from;
+        TLGen_MessageFwdHeader b = next.messageOwner.fwd_from;
         if (Math.abs(a.date - b.date) > 5 * 60) {
             return false;
         }

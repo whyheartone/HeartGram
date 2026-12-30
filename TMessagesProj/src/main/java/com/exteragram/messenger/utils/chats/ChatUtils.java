@@ -4,7 +4,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.concurrent.atomic.AtomicReferenceArray;
 
@@ -102,20 +102,20 @@ public final class ChatUtils {
      * Сетевого запроса здесь нет намеренно: плагины зовут это из отрисовки, а
      * поход на сервер оттуда означал бы подвисания. Нет в кэше — null.
      */
-    public TLRPC.Chat resolveChannel(String username) {
+    public TLGen_Chat resolveChannel(String username) {
         if (username == null || username.isEmpty()) {
             return null;
         }
         Object cached = MessagesController.getInstance(currentAccount)
                 .getUserOrChat(stripAt(username));
-        return cached instanceof TLRPC.Chat ? (TLRPC.Chat) cached : null;
+        return cached instanceof TLGen_Chat ? (TLGen_Chat) cached : null;
     }
 
-    public void resolveChannel(String username, Utilities.Callback<TLRPC.Chat> callback) {
+    public void resolveChannel(String username, Utilities.Callback<TLGen_Chat> callback) {
         if (callback == null) {
             return;
         }
-        TLRPC.Chat cached = resolveChannel(username);
+        TLGen_Chat cached = resolveChannel(username);
         if (cached != null) {
             callback.run(cached);
             return;

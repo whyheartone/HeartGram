@@ -72,6 +72,7 @@ public class GiftedUserCell extends UserCell {
         badgeTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider)); // always overwritten by the fixed badge colors before shown
         badgeTextView.setTypeface(AndroidUtilities.bold());
         badgeTextView.setTextSize(12);
+        badgeTextView.setIncludeFontPadding(false);
         badgeTextView.setGravity(Gravity.CENTER);
         badgeLayout.addView(badgeTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 22));
         badgeLayout.setPadding(AndroidUtilities.dp(8), 0, AndroidUtilities.dp(8), 0);

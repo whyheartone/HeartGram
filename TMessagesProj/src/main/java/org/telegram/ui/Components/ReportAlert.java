@@ -120,7 +120,8 @@ public class ReportAlert extends BottomSheet {
         editText.setLines(1);
         editText.setPadding(0, 0, 0, 0);
         editText.setSingleLine(true);
-        editText.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
+        editText.setIncludeFontPadding(false);
+        editText.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         editText.setInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
         editText.setImeOptions(EditorInfo.IME_ACTION_DONE);
         editText.setHint(LocaleController.getString(R.string.ReportHint));

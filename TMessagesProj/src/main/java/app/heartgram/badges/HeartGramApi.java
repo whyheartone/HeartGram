@@ -13,6 +13,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -205,7 +206,7 @@ final class HeartGramApi {
 
     // ── вход по подписи Telegram (мини-приложение бота без показа окна) ─────────
 
-    private TLObject ask(TLObject request) throws Exception {
+    private TLObject ask(org.telegram.tgnet.TLMethod<?> request) throws Exception {
         if (!isCurrent()) return null;
         final TLObject[] out = new TLObject[1];
         final CountDownLatch latch = new CountDownLatch(1);
@@ -227,37 +228,36 @@ final class HeartGramApi {
             if (config.isNull("botUsername") || config.isNull("webAppUrl")) return null;
             String bot = config.optString("botUsername"), url = config.optString("webAppUrl");
             if (bot.isEmpty() || url.isEmpty()) return null;
-            TLRPC.TL_contacts_resolveUsername resolve = new TLRPC.TL_contacts_resolveUsername();
+            TLMethod_contacts_resolveUsername resolve = new TLMethod_contacts_resolveUsername();
             resolve.username = bot;
             TLObject peer = ask(resolve);
-            if (!(peer instanceof TLRPC.TL_contacts_resolvedPeer)) {
+            if (!(peer instanceof TLGen_contacts_ResolvedPeer)) {
                 return null;
             }
-            TLRPC.TL_contacts_resolvedPeer resolved = (TLRPC.TL_contacts_resolvedPeer) peer;
+            TLGen_contacts_ResolvedPeer resolved = (TLGen_contacts_ResolvedPeer) peer;
             if (resolved.users == null || resolved.users.isEmpty()) {
                 return null;
             }
-            TLRPC.InputUser botUser = MessagesController.getInstance(account).getInputUser(resolved.users.get(0));
+            TLGen_InputUser botUser = MessagesController.getInstance(account).getInputUser(resolved.users.get(0));
             // 1) главное мини-приложение бота (BotFather: Configure Mini App): адрес задаётся у бота
-            TLRPC.TL_messages_requestMainWebView main = new TLRPC.TL_messages_requestMainWebView();
+            TLMethod_messages_requestMainWebView main = new TLMethod_messages_requestMainWebView();
             main.peer = MessagesController.getInstance(account).getInputPeer(resolved.users.get(0).id);
             main.bot = botUser;
             main.platform = "android";
             TLObject res = ask(main);
-            if (!(res instanceof TLRPC.TL_webViewResultUrl) && !(res instanceof TLRPC.TL_simpleWebViewResultUrl)) {
+            if (!(res instanceof TLGen_WebViewResult) && !(res instanceof TLRPC.TL_simpleWebViewResultUrl)) {
                 // 2) кнопка меню бота с тем же адресом
-                TLRPC.TL_messages_requestSimpleWebView web = new TLRPC.TL_messages_requestSimpleWebView();
+                TLMethod_messages_requestSimpleWebView web = new TLMethod_messages_requestSimpleWebView();
                 web.bot = botUser;
                 web.url = url;
                 web.platform = "android";
-                web.flags |= 8;
                 res = ask(web);
-                if (!(res instanceof TLRPC.TL_webViewResultUrl) && !(res instanceof TLRPC.TL_simpleWebViewResultUrl)) {
+                if (!(res instanceof TLGen_WebViewResult) && !(res instanceof TLRPC.TL_simpleWebViewResultUrl)) {
                     return null;
                 }
             }
             String link = res instanceof TLRPC.TL_simpleWebViewResultUrl
-                    ? ((TLRPC.TL_simpleWebViewResultUrl) res).url : ((TLRPC.TL_webViewResultUrl) res).url;
+                    ? ((TLRPC.TL_simpleWebViewResultUrl) res).url : ((TLGen_WebViewResult) res).url;
             int i = link == null ? -1 : link.indexOf("tgWebAppData=");
             if (i < 0) {
                 return null;

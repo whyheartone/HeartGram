@@ -23,7 +23,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.BotAuthorization;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -37,13 +37,13 @@ public final class BotTokenLogin {
     private final ConnectionsManager connections;
     private final EditText input;
     private final AlertDialog dialog;
-    private final Utilities.Callback<TLRPC.TL_auth_authorization> success;
+    private final Utilities.Callback<TLGen_auth_Authorization_authorization> success;
     private final Runnable timeout = () -> fail(true);
     private int generation;
     private int pending;
     private boolean closed;
 
-    public BotTokenLogin(BaseFragment owner, Utilities.Callback<TLRPC.TL_auth_authorization> onSuccess) {
+    public BotTokenLogin(BaseFragment owner, Utilities.Callback<TLGen_auth_Authorization_authorization> onSuccess) {
         Activity activity = owner.getParentActivity();
         account = owner.getCurrentAccount();
         connections = ConnectionsManager.getInstance(account);
@@ -132,7 +132,7 @@ public final class BotTokenLogin {
         int attempt = ++generation;
         pending = connections.sendRequest(request, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (closed || generation != attempt || !dialog.isShowing()) return;
-            if (error != null || !(response instanceof TLRPC.TL_auth_authorization auth) || auth.user == null
+            if (error != null || !(response instanceof TLGen_auth_Authorization_authorization auth) || auth.user == null
                     || !auth.user.bot || auth.user.id != expectedId || !emptySlot() || alreadyActive(expectedId)) {
                 fail(false);
                 return;

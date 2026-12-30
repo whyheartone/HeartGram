@@ -290,6 +290,8 @@ public class ThemeEditorView {
                 searchEditText.setMaxLines(1);
                 searchEditText.setLines(1);
                 searchEditText.setSingleLine(true);
+                searchEditText.setIncludeFontPadding(false);
+                searchEditText.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
                 searchEditText.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
                 searchEditText.setHint(LocaleController.getString(R.string.Search));
                 searchEditText.setCursorColor(0xff50a8eb);

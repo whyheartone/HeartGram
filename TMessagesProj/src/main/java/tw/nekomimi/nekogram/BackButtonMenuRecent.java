@@ -30,7 +30,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.SerializedData;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -121,8 +121,8 @@ public class BackButtonMenuRecent {
         layout.addView(headerView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 0));
 
         for (Long dialogId : dialogs) {
-            final TLRPC.Chat chat;
-            final TLRPC.User user;
+            final TLGen_Chat chat;
+            final TLGen_User user;
             if (dialogId < 0) {
                 chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                 user = null;

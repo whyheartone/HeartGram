@@ -12,6 +12,7 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessageObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -191,8 +192,8 @@ public final class MenuInjector {
      * Дописать пункты плагинов в параллельные массивы меню сообщения.
      * Зовётся в конце {@code ChatActivity.fillMessageMenu}.
      */
-    public static void fillMessageMenu(BaseFragment fragment, MessageObject message, TLRPC.Chat chat,
-                                       TLRPC.User user, TLRPC.EncryptedChat encryptedChat,
+    public static void fillMessageMenu(BaseFragment fragment, MessageObject message, TLGen_Chat chat,
+                                       TLGen_User user, TLRPC.EncryptedChat encryptedChat,
                                        long dialogId, int account,
                                        ArrayList<Integer> icons, ArrayList<CharSequence> items,
                                        ArrayList<Integer> options) {

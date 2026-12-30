@@ -30,6 +30,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -310,7 +311,7 @@ public final class HeartGramEditor {
         long start = HeartGramBadges.numericDocument(emojiRef);
         if (start == 0) start = HeartGramBadges.documentFor(UserConfig.getInstance(api.account).getCurrentUser());
         final long original = start != 0 ? start : defaultDocument;
-        final TLRPC.User user = UserConfig.getInstance(api.account).getCurrentUser();
+        final TLGen_User user = UserConfig.getInstance(api.account).getCurrentUser();
         final HeartGramBadges.Info info = HeartGramBadges.infoFor(user);
         Theme.ResourcesProvider colors = fragment.getResourceProvider();
         final int ink = Theme.getColor(Theme.key_dialogTextBlack, colors);

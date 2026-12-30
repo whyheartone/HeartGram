@@ -21,7 +21,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.TypefaceSpan;
 
@@ -344,7 +344,7 @@ public class TypefaceHelper {
                 title = customTitle;
             }
         } else if (oeTitleText != 0) {
-            TLRPC.User self = UserConfig.getInstance(currentAccount).getCurrentUser();
+            TLGen_User self = UserConfig.getInstance(currentAccount).getCurrentUser();
             String username = oeTitleText == 1 ? UserObject.getPublicUsername(self) : null;
             if (!TextUtils.isEmpty(username)) {
                 title = username;

@@ -83,6 +83,7 @@ public class RichButtonRowCell extends RichBlockCell implements Theme.Colorable 
         emptyAddButton.setText(org.telegram.messenger.LocaleController.getString(R.string.RichEditorAddButton));
         emptyAddButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         emptyAddButton.setTypeface(AndroidUtilities.bold());
+        emptyAddButton.setIncludeFontPadding(false);
         emptyAddButton.setGravity(Gravity.CENTER);
         emptyAddButton.setCompoundDrawablePadding(dp(7));
         emptyAddButton.setPadding(dp(15), 0, dp(15), 0);

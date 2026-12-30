@@ -582,6 +582,7 @@ public class ColorPicker extends FrameLayout implements Theme.Colorable {
         resetButton = new TextView(context);
         resetButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         resetButton.setTypeface(AndroidUtilities.bold());
+        resetButton.setIncludeFontPadding(false);
         resetButton.setGravity(Gravity.CENTER);
         resetButton.setPadding(AndroidUtilities.dp(4), 0, AndroidUtilities.dp(4), 0);
         ThemeBind.textColor(resetButton, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);

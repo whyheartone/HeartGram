@@ -7,7 +7,7 @@ import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -95,7 +95,7 @@ final class FeedUnreadTracker {
      * Суммарный счётчик непрочитанного по каналам, попадающим в ленту.
      */
     public int getUnreadCount() {
-        ArrayList<TLRPC.Dialog> unreadDialogs = collectUnreadFeedDialogs();
+        ArrayList<TLGen_Dialog> unreadDialogs = collectUnreadFeedDialogs();
         int total = 0;
         for (int i = 0; i < unreadDialogs.size(); i++) {
             total += unreadDialogs.get(i).unread_count;
@@ -116,9 +116,9 @@ final class FeedUnreadTracker {
         MessagesController messagesController = MessagesController.getInstance(currentAccount);
         HashSet<Long> touchedDialogs = new HashSet<>();
 
-        ArrayList<TLRPC.Dialog> unreadDialogs = collectUnreadFeedDialogs();
+        ArrayList<TLGen_Dialog> unreadDialogs = collectUnreadFeedDialogs();
         for (int i = 0; i < unreadDialogs.size(); i++) {
-            TLRPC.Dialog dialog = unreadDialogs.get(i);
+            TLGen_Dialog dialog = unreadDialogs.get(i);
             messagesController.markMentionsAsRead(dialog.id, 0L);
             messagesController.markDialogAsRead(dialog.id, dialog.top_message, dialog.top_message,
                     dialog.last_message_date, false, 0L, 0, true, 0);
@@ -138,7 +138,7 @@ final class FeedUnreadTracker {
                 continue;
             }
             if (!includeArchived) {
-                TLRPC.Dialog dialog = messagesController.dialogs_dict.get(dialogId);
+                TLGen_Dialog dialog = messagesController.dialogs_dict.get(dialogId);
                 if (dialog != null && dialog.folder_id == ARCHIVE_FOLDER_ID) {
                     continue;
                 }
@@ -177,15 +177,15 @@ final class FeedUnreadTracker {
         }
     }
 
-    private ArrayList<TLRPC.Dialog> collectUnreadFeedDialogs() {
+    private ArrayList<TLGen_Dialog> collectUnreadFeedDialogs() {
         MessagesController messagesController = MessagesController.getInstance(currentAccount);
         FeedConfig feedConfig = FeedConfig.getInstance(currentAccount);
         boolean includeArchived = feedConfig.getIncludeArchived();
 
-        LongSparseArray<TLRPC.Dialog> dialogs = messagesController.dialogs_dict;
-        ArrayList<TLRPC.Dialog> result = new ArrayList<>();
+        LongSparseArray<TLGen_Dialog> dialogs = messagesController.dialogs_dict;
+        ArrayList<TLGen_Dialog> result = new ArrayList<>();
         for (int i = 0; i < dialogs.size(); i++) {
-            TLRPC.Dialog dialog = dialogs.valueAt(i);
+            TLGen_Dialog dialog = dialogs.valueAt(i);
             if (dialog == null || dialog.unread_count <= 0) {
                 continue;
             }

@@ -39,6 +39,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
 
 import app.exteraless.debug.PluginToggleTrace;
+import org.telegram.tlgen.*;
 
 /**
  * Реестр и фасад движка плагинов. Аналог PluginsController.java exteraGram (1842 строки),
@@ -2222,6 +2223,9 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
         String name = HOOK_NAMES.get(cls);
         if (name == null) {
             name = cls.getSimpleName();
+            if (name.startsWith("TLMethod_")) {
+                name = "TL_" + name.substring("TLMethod_".length());
+            }
             HOOK_NAMES.put(cls, name);
         }
         return name;
@@ -2356,7 +2360,7 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                 return r;
             }
             if (r.strategy != HookResult.Strategy.DEFAULT) {
-                Object replacement = r.replacement(org.telegram.tgnet.TLRPC.Update.class);
+                Object replacement = r.replacement(TLGen_Update.class);
                 if (replacement != null) {
                     update = replacement;
                 }
@@ -2387,7 +2391,7 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                 return r;
             }
             if (r.strategy != HookResult.Strategy.DEFAULT) {
-                Object replacement = r.replacement(org.telegram.tgnet.TLRPC.Updates.class);
+                Object replacement = r.replacement(TLGen_Updates.class);
                 if (replacement != null) {
                     updates = replacement;
                 }

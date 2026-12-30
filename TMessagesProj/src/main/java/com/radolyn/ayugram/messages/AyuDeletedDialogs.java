@@ -16,6 +16,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -39,7 +40,7 @@ public final class AyuDeletedDialogs {
         if (AyuSavePreferences.isSaveDeletedSkipped(dialogId, 0) || !AyuSavePreferences.saveInDialogFolder(account, dialogId)) {
             return false;
         }
-        final TLRPC.User user = MessagesController.getInstance(account).getUser(dialogId);
+        final TLGen_User user = MessagesController.getInstance(account).getUser(dialogId);
         return user == null || !user.bot || NaConfig.INSTANCE.getSaveDeletedMessageForBotUser().Bool();
     }
 
@@ -47,7 +48,7 @@ public final class AyuDeletedDialogs {
         if (!isEnabledFor(account, dialogId)) {
             return;
         }
-        final TLRPC.Dialog dialog = MessagesController.getInstance(account).dialogs_dict.get(dialogId);
+        final TLGen_Dialog dialog = MessagesController.getInstance(account).dialogs_dict.get(dialogId);
         final int folderId = dialog != null ? dialog.folder_id : 0;
         final long userId = UserConfig.getInstance(account).getClientUserId();
         Utilities.globalQueue.postRunnable(() -> {
@@ -140,7 +141,7 @@ public final class AyuDeletedDialogs {
             }
             final MessagesStorage storage = MessagesStorage.getInstance(account);
             storage.getStorageQueue().postRunnable(() -> {
-                final ArrayList<TLRPC.User> users = new ArrayList<>();
+                final ArrayList<TLGen_User> users = new ArrayList<>();
                 try {
                     storage.getUsersInternal(userIds, users);
                 } catch (Exception e) {
@@ -187,18 +188,18 @@ public final class AyuDeletedDialogs {
     private static boolean apply(int account, DeletedDialog deletedDialog, TLRPC.Message message) {
         final MessagesController controller = MessagesController.getInstance(account);
         final long dialogId = deletedDialog.dialogId;
-        TLRPC.Dialog dialog = controller.dialogs_dict.get(dialogId);
+        TLGen_Dialog dialog = controller.dialogs_dict.get(dialogId);
         final ArrayList<MessageObject> current = controller.dialogMessage.get(dialogId);
         if (dialog != null && current != null && !current.isEmpty() && current.get(0) != null && !current.get(0).isAyuDeleted()) {
             return false;
         }
         if (dialog == null) {
-            dialog = new TLRPC.TL_dialog();
+            dialog = new TLGen_Dialog_dialog();
             dialog.id = dialogId;
-            dialog.peer = new TLRPC.TL_peerUser();
+            dialog.peer = new TLGen_Peer_peerUser();
             dialog.peer.user_id = dialogId;
             dialog.folder_id = deletedDialog.folderId;
-            dialog.notify_settings = new TLRPC.TL_peerNotifySettings();
+            dialog.notify_settings = new TLGen_PeerNotifySettings_peerNotifySettings();
             controller.dialogs_dict.put(dialogId, dialog);
             controller.getAllDialogs().add(dialog);
         }

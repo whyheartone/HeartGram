@@ -46,6 +46,7 @@ import app.exteraless.drawer.MainMenuItem;
 import app.exteraless.drawer.MainMenuLayout;
 import app.exteraless.pillstack.PillStackConfig;
 import app.exteraless.pillstack.PillType;
+import org.telegram.tlgen.*;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.config.ConfigItem;
 import tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity;
@@ -257,7 +258,7 @@ public class OpenExteraAyuMomentsActivity extends BaseNekoSettingsActivity {
     @Override
     public void onResume() {
         super.onResume();
-        org.telegram.tgnet.tl.TL_account.contentSettings cached = getMessagesController().getContentSettings();
+        TLGen_account_ContentSettings cached = getMessagesController().getContentSettings();
         if (cached != null) {
             sensitiveEnabled = cached.sensitive_enabled;
             sensitiveCanChange = cached.sensitive_can_change;
@@ -700,8 +701,8 @@ public class OpenExteraAyuMomentsActivity extends BaseNekoSettingsActivity {
                 row.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(8), AndroidUtilities.dp(8), AndroidUtilities.dp(8));
                 row.setBackground(Theme.createRadSelectorDrawable(getThemedColor(Theme.key_listSelector), 12, 12));
 
-                org.telegram.tgnet.TLRPC.User user = mc.getUser(absId);
-                org.telegram.tgnet.TLRPC.Chat chat = user == null ? mc.getChat(absId) : null;
+                TLGen_User user = mc.getUser(absId);
+                TLGen_Chat chat = user == null ? mc.getChat(absId) : null;
 
                 org.telegram.ui.Components.BackupImageView avatar = new org.telegram.ui.Components.BackupImageView(activity);
                 avatar.setRoundRadius(AndroidUtilities.dp(20));

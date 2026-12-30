@@ -31,6 +31,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.WebFile;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
@@ -319,8 +320,8 @@ public class WeatherSettingsActivity extends BaseNekoSettingsActivity {
         LocationActivity fragment = new LocationActivity(LocationActivity.LOCATION_TYPE_SEND);
         if (PillStackConfig.hasCustomWeatherLocation()) {
             try {
-                TLRPC.TL_channelLocation initial = new TLRPC.TL_channelLocation();
-                TLRPC.TL_geoPoint point = new TLRPC.TL_geoPoint();
+                TLGen_ChannelLocation_channelLocation initial = new TLGen_ChannelLocation_channelLocation();
+                TLGen_GeoPoint_geoPoint point = new TLGen_GeoPoint_geoPoint();
                 point.lat = PillStackConfig.customWeatherLatitude();
                 point._long = PillStackConfig.customWeatherLongitude();
                 initial.geo_point = point;

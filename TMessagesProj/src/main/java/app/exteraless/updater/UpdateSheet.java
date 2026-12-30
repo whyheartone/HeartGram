@@ -179,6 +179,7 @@ public class UpdateSheet extends BottomSheet {
         skipButton.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         skipButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         skipButton.setTextColor(getThemedColor(Theme.key_dialogTextGray2));
+        skipButton.setIncludeFontPadding(false);
         skipButton.setGravity(Gravity.CENTER);
         skipButton.setText(getString(R.string.OEUpdateSkip));
         skipButton.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), Theme.RIPPLE_MASK_ROUNDRECT_6DP));

@@ -741,6 +741,7 @@ public class EditTextCaption extends EditTextBoldCursor implements FloatingToolb
         pasteTextView.setTypeface(AndroidUtilities.bold());
         pasteTextView.setText(getString(R.string.Paste));
         pasteTextView.setPadding(dp(10), 0, dp(10), 0);
+        pasteTextView.setIncludeFontPadding(false);
         pasteTextView.setGravity(Gravity.CENTER);
         int textColor = getThemedColor(Theme.key_windowBackgroundWhiteBlueText2);
         ThemeBind.textColor(pasteTextView, Theme.key_windowBackgroundWhiteBlueText2, resourcesProvider);

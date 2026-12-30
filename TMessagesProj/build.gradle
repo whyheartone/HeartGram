@@ -7,6 +7,7 @@ plugins {
     id 'com.google.firebase.crashlytics'
     id 'com.chaquo.python'
     id 'org.telegram.build-plugin'
+    id 'org.telegram.tl-methods'
     id 'org.telegram.build-app-plugin'
     id 'idea'
 }
@@ -29,7 +30,6 @@ idea {
             file('jni/third_party/sframe'),
             file('jni/third_party/xiph'),
             file('jni/third_party/libprisma'),
-            file('jni/third_party/boost-regex'),
             file('jni/tgcalls'),
             file('jni/tlottie'),
             file('jni/sqlite')
@@ -481,7 +481,7 @@ dependencies {
     implementation 'androidx.exifinterface:exifinterface:1.4.2'
     implementation 'androidx.dynamicanimation:dynamicanimation:1.0.0'
     implementation 'androidx.mediarouter:mediarouter:1.8.1'
-    implementation 'com.google.zxing:core:3.5.4'
+    implementation 'com.google.zxing:core:3.6.0'
     implementation 'com.neovisionaries:nv-websocket-client:2.14'
     implementation 'com.caverock:androidsvg-aar:1.4'
     implementation 'androidx.sharetarget:sharetarget:1.2.0'
@@ -578,6 +578,8 @@ dependencies {
     api "androidx.media3:media3-exoplayer-hls:$media3Version"
     api "androidx.media3:media3-decoder-ffmpeg:$media3Version"
     api "androidx.media3:media3-session:$media3Version"
+    api "androidx.media3:media3-effect:$media3Version"
+    api "androidx.media3:media3-transformer:$media3Version"
     api project(':TMessagesProj_Modules:jlatexmath')
     api project(':TMessagesProj_Modules:webrtc')
 

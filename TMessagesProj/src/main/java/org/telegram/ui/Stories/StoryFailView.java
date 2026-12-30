@@ -73,6 +73,7 @@ public class StoryFailView extends FrameLayout implements Theme.Colorable {
         button.setText(LocaleController.getString(R.string.TryAgain));
         button.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         button.setTextColor(Color.WHITE);
+        button.setIncludeFontPadding(false);
         button.setGravity(Gravity.CENTER);
         addView(button, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 32, Gravity.CENTER_VERTICAL | Gravity.RIGHT, 0, 0, 12, 0));
     }

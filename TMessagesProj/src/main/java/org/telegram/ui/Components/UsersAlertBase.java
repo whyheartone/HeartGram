@@ -598,6 +598,7 @@ public class UsersAlertBase extends BottomSheet {
             titleView.setLines(1);
             titleView.setMaxLines(1);
             titleView.setSingleLine(true);
+            titleView.setIncludeFontPadding(false);
             titleView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
             titleView.setEllipsize(TextUtils.TruncateAt.END);
             frameLayout.addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36, Gravity.TOP | Gravity.LEFT, 16, 0, 0, 0));

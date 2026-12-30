@@ -27,7 +27,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -51,7 +51,7 @@ public final class HeartGramBadgeSheet {
 
     static boolean opensSupport(BaseFragment fragment, TLObject peer, HeartGramBadges.Info info) {
         return "supporter".equals(info.kind) && TextUtils.isEmpty(info.text)
-                && !(peer instanceof TLRPC.User user && user.id == fragment.getUserConfig().getClientUserId());
+                && !(peer instanceof TLGen_User user && user.id == fragment.getUserConfig().getClientUserId());
     }
 
     public static boolean show(final BaseFragment fragment, TLObject peer) {
@@ -61,7 +61,7 @@ public final class HeartGramBadgeSheet {
         if (activity == null || info == null || document == 0) {
             return false;
         }
-        boolean isSelf = peer instanceof TLRPC.User user && user.id == fragment.getUserConfig().getClientUserId();
+        boolean isSelf = peer instanceof TLGen_User user && user.id == fragment.getUserConfig().getClientUserId();
         boolean supporter = "supporter".equals(info.kind);
         List<String[]> buttons = HeartGramBadges.buttonsFor(peer, info);
         if (opensSupport(fragment, peer, info)) {

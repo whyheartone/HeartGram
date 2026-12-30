@@ -39,6 +39,7 @@ public class StickerSetGroupInfoCell extends LinearLayout {
 
         addButton = new TextView(context);
         addButton.setPadding(AndroidUtilities.dp(17), 0, AndroidUtilities.dp(17), 0);
+        addButton.setIncludeFontPadding(false);
         addButton.setGravity(Gravity.CENTER);
         ThemeBind.textColor(addButton, Theme.key_featuredStickers_buttonText);
         addButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);

@@ -1,9 +1,10 @@
 package org.telegram.tgnet;
 
 import java.util.Arrays;
+import org.telegram.tlgen.TLGen_auth_Authorization;
 
 /** auth.importBotAuthorization. A one-use request, never part of stored login state. */
-public final class BotAuthorization extends TLObject {
+public final class BotAuthorization extends TLMethod<TLGen_auth_Authorization> {
     private static final int CONSTRUCTOR = 0x67a3ff2c;
     private final int apiId;
     private final transient String apiHash;
@@ -54,13 +55,18 @@ public final class BotAuthorization extends TLObject {
     }
 
     @Override
-    public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
-        return TLRPC.auth_Authorization.TLdeserialize(stream, constructor, exception);
+    public TLGen_auth_Authorization deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+        return TLGen_auth_Authorization.TLdeserialize(stream, constructor, exception);
     }
 
     @Override
     public void freeResources() {
         Arrays.fill(token, (byte) 0);
+    }
+
+    @Override
+    public String getName() {
+        return "auth.importBotAuthorization";
     }
 
     @Override

@@ -22,6 +22,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.BulletinFactory;
@@ -137,10 +138,10 @@ public final class HeartGramBadges {
     /** true, если для этого человека/канала задано своё кастомное эмодзи (отличное от стандартного значка). */
     public static boolean isCustomEmoji(TLObject object) {
         long id = 0;
-        if (object instanceof TLRPC.User) {
-            id = ((TLRPC.User) object).id;
-        } else if (object instanceof TLRPC.Chat) {
-            id = ((TLRPC.Chat) object).id;
+        if (object instanceof TLGen_User) {
+            id = ((TLGen_User) object).id;
+        } else if (object instanceof TLGen_Chat) {
+            id = ((TLGen_Chat) object).id;
         }
         if (id == 0) {
             return false;
@@ -321,13 +322,13 @@ public final class HeartGramBadges {
 
     /** Значок для человека или канала; проверенным (галочка), мошенникам и поддельным второй значок не рисуем. */
     public static BadgeDTO badgeFor(TLObject object) {
-        if (object instanceof TLRPC.User) {
-            TLRPC.User user = (TLRPC.User) object;
+        if (object instanceof TLGen_User) {
+            TLGen_User user = (TLGen_User) object;
             if (user.verified || user.scam || user.fake) {
                 return null;
             }
-        } else if (object instanceof TLRPC.Chat) {
-            TLRPC.Chat chat = (TLRPC.Chat) object;
+        } else if (object instanceof TLGen_Chat) {
+            TLGen_Chat chat = (TLGen_Chat) object;
             if (chat.verified || chat.scam || chat.fake) {
                 return null;
             }
@@ -415,10 +416,10 @@ public final class HeartGramBadges {
             return null;
         }
         String name = "";
-        if (object instanceof TLRPC.User) {
-            name = org.telegram.messenger.UserObject.getUserName((TLRPC.User) object);
-        } else if (object instanceof TLRPC.Chat) {
-            name = ((TLRPC.Chat) object).title;
+        if (object instanceof TLGen_User) {
+            name = org.telegram.messenger.UserObject.getUserName((TLGen_User) object);
+        } else if (object instanceof TLGen_Chat) {
+            name = ((TLGen_Chat) object).title;
         }
         return HeartGramMarkup.decodeCaption(text).replace("{name}", name == null ? "" : name)
                 .replace("{project}", info.project == null ? "" : info.project)
@@ -434,10 +435,10 @@ public final class HeartGramBadges {
         List<String[]> out = new ArrayList<>();
         Snapshot s = snapshot;
         long id = 0;
-        if (object instanceof TLRPC.User) {
-            id = ((TLRPC.User) object).id;
-        } else if (object instanceof TLRPC.Chat) {
-            id = ((TLRPC.Chat) object).id;
+        if (object instanceof TLGen_User) {
+            id = ((TLGen_User) object).id;
+        } else if (object instanceof TLGen_Chat) {
+            id = ((TLGen_Chat) object).id;
         }
         id = normalize(id);
         List<String[]> own = id == 0 ? null : s.personButtons.get(id);
@@ -484,10 +485,10 @@ public final class HeartGramBadges {
 
     public static Info infoFor(TLObject object) {
         long id;
-        if (object instanceof TLRPC.User) {
-            id = ((TLRPC.User) object).id;
-        } else if (object instanceof TLRPC.Chat) {
-            id = ((TLRPC.Chat) object).id;
+        if (object instanceof TLGen_User) {
+            id = ((TLGen_User) object).id;
+        } else if (object instanceof TLGen_Chat) {
+            id = ((TLGen_Chat) object).id;
         } else {
             return null;
         }
@@ -500,7 +501,7 @@ public final class HeartGramBadges {
         Integer n = s.supporterNo.get(id);
         info.number = n == null ? 0 : n;
         BadgeDTO badge = badgeFor(object);
-        Long selfId = object instanceof TLRPC.User ? (Long) ((TLRPC.User) object).id : object instanceof TLRPC.Chat ? (Long) ((TLRPC.Chat) object).id : null;
+        Long selfId = object instanceof TLGen_User ? (Long) ((TLGen_User) object).id : object instanceof TLGen_Chat ? (Long) ((TLGen_Chat) object).id : null;
         String own = selfId == null ? null : s.personProject.get(normalize(selfId));
         info.project = own != null ? own : s.project;
         info.text = badge == null ? null : substitute(badge.getText(), object, info);
@@ -600,10 +601,10 @@ public final class HeartGramBadges {
             return;
         }
         int account = UserConfig.selectedAccount;
-        if (object instanceof TLRPC.User) {
-            BadgesController.INSTANCE.showBadgeBulletin(fragment, badge, (TLRPC.User) object, fragment.getResourceProvider(), account);
-        } else if (object instanceof TLRPC.Chat) {
-            BadgesController.INSTANCE.showBadgeBulletin(fragment, badge, (TLRPC.Chat) object, fragment.getResourceProvider(), account);
+        if (object instanceof TLGen_User) {
+            BadgesController.INSTANCE.showBadgeBulletin(fragment, badge, (TLGen_User) object, fragment.getResourceProvider(), account);
+        } else if (object instanceof TLGen_Chat) {
+            BadgesController.INSTANCE.showBadgeBulletin(fragment, badge, (TLGen_Chat) object, fragment.getResourceProvider(), account);
         }
     }
 
@@ -983,8 +984,8 @@ public final class HeartGramBadges {
             if (packDocuments.remove(ref, ticket) && unresolvedPacks.contains(ref)) retryMissingPacks = true;
         }, 90, TimeUnit.SECONDS);
         final int number = Integer.parseInt(m.group(2));
-        TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
-        TLRPC.TL_inputStickerSetShortName shortName = new TLRPC.TL_inputStickerSetShortName();
+        TLMethod_messages_getStickerSet req = new TLMethod_messages_getStickerSet();
+        TLGen_InputStickerSet_inputStickerSetShortName shortName = new TLGen_InputStickerSet_inputStickerSetShortName();
         shortName.short_name = m.group(1);
         req.stickerset = shortName;
         req.hash = 0;

@@ -22,8 +22,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_account;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCell;
@@ -412,7 +411,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
     }
 
     private void checkSensitiveContent() {
-        TL_account.contentSettings cached = getMessagesController().getContentSettings();
+        TLGen_account_ContentSettings cached = getMessagesController().getContentSettings();
         if (cached != null) {
             applySensitiveContent(cached);
         } else {
@@ -426,7 +425,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
         });
     }
 
-    private void applySensitiveContent(TL_account.contentSettings settings) {
+    private void applySensitiveContent(TLGen_account_ContentSettings settings) {
         if (sensitiveEnabled == settings.sensitive_enabled && sensitiveCanChange == settings.sensitive_can_change) {
             return;
         }
@@ -571,7 +570,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
 
     /**
      * Удаление аккаунта: подтверждение с обратным отсчётом, затем
-     * TL_account.deleteAccount и локальный выход.
+     * TLMethod_account_deleteAccount_layer142 и локальный выход.
      */
     private void showDeleteAccountDialog() {
         if (getParentActivity() == null) {
@@ -630,7 +629,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
         progressDialog.show();
         // Пауза exteraGram перед запросом: спиннер успевает появиться, а не мигнуть.
         AndroidUtilities.runOnUIThread(() -> {
-            TL_account.deleteAccount req = new TL_account.deleteAccount();
+            TLMethod_account_deleteAccount_layer142 req = new TLMethod_account_deleteAccount_layer142();
             req.reason = "openExtera";
             getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 try {
@@ -638,7 +637,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
-                if (response instanceof TLRPC.TL_boolTrue) {
+                if (TLGen_Bool.boolTrue.is(response)) {
                     getMessagesController().performLogout(0);
                     return;
                 }

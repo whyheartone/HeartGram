@@ -34,6 +34,7 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.FileLog;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 
@@ -43,7 +44,7 @@ public class MessageContainsEmojiButton extends FrameLayout implements Notificat
 
     private int currentAccount;
     private final Theme.ResourcesProvider resourcesProvider;
-    private TLRPC.InputStickerSet inputStickerSet;
+    private TLGen_InputStickerSet inputStickerSet;
 
     private Rect emojiDrawableBounds = new Rect();
     private AnimatedEmojiDrawable emojiDrawable;
@@ -111,7 +112,7 @@ public class MessageContainsEmojiButton extends FrameLayout implements Notificat
         }
     }
 
-    public MessageContainsEmojiButton(int currentAccount, Context context, Theme.ResourcesProvider resourcesProvider, @NonNull ArrayList<TLRPC.InputStickerSet> inputStickerSets, int type) {
+    public MessageContainsEmojiButton(int currentAccount, Context context, Theme.ResourcesProvider resourcesProvider, @NonNull ArrayList<TLGen_InputStickerSet> inputStickerSets, int type) {
         super(context);
 
         this.currentAccount = currentAccount;
@@ -226,7 +227,7 @@ public class MessageContainsEmojiButton extends FrameLayout implements Notificat
     private TextView menuLabel, menuName;
     private Drawable menuIcon;
 
-    private void buildMenuPack(ArrayList<TLRPC.InputStickerSet> sets) {
+    private void buildMenuPack(ArrayList<TLGen_InputStickerSet> sets) {
         boolean single = sets.size() == 1;
         menuIcon = getContext().getDrawable(R.drawable.msg_emoji_smiles).mutate();
         menuLabel = menuLine(14, single ? -9 : 0);

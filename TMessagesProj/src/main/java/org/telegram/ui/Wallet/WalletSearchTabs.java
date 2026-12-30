@@ -68,6 +68,7 @@ class WalletSearchTabs extends FrameLayout {
         field.setHint(LocaleController.getString(R.string.WalletSearchGifts));
         field.setBackground(null);
         field.setPadding(0, 0, 0, 0);
+        field.setIncludeFontPadding(false);
         field.setGravity(Gravity.CENTER_VERTICAL);
         field.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         field.setVisibility(INVISIBLE);

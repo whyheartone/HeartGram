@@ -31,6 +31,7 @@ import java.util.Collections;
 import java.util.List;
 
 import app.heartgram.HeartGramLabels;
+import org.telegram.tlgen.*;
 
 /**
  * Окно «Поддержать HeartGram» (как на ПК): сердце, подпись, три шага (донат, чек, значок) и выбор уровня:
@@ -256,7 +257,7 @@ public final class HeartGramSupportSheet {
         root.addView(close, closeLp);
         HeartGramBadgeSheet.addButtons(root, sheet, badgeButtons);
 
-        org.telegram.tgnet.TLRPC.User selfUser = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
+        TLGen_User selfUser = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
         HeartGramBadges.Info selfInfo = HeartGramBadges.infoFor(selfUser);
         if ((canEdit || previewDocument == 0) && selfInfo != null && selfInfo.canOfferEdit()) {
             TextView edit = text(context, org.telegram.messenger.LocaleController.getString(R.string.HGBadgeEdit), 15, true,

@@ -137,6 +137,7 @@ public class IconPickerView extends FrameLayout {
         doneButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         doneButton.setTypeface(AndroidUtilities.bold());
         doneButton.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText));
+        doneButton.setIncludeFontPadding(false);
         doneButton.setGravity(Gravity.CENTER);
         doneButton.setText(getString(R.string.IconPickerFinish));
         doneButton.setPadding(dp(12), 0, dp(12), 0);

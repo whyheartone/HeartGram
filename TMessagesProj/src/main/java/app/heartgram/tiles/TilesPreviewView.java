@@ -18,7 +18,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.DialogCell;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -101,7 +101,7 @@ public final class TilesPreviewView extends LinearLayout {
             boolean forward = page > currentPage;
             currentPage = page;
             MessagesController.DialogFilter filter = pages.filter(page);
-            List<TLRPC.Dialog> items = pages.rows(page);
+            List<TLGen_Dialog> items = pages.rows(page);
             count = Math.min(items.size(), cells.length);
             // Keep the real order and text. Show both tile groups even if every sampled chat is pinned.
             boolean pinAvailable = true;

@@ -28,6 +28,7 @@ import app.exteraless.plugins.ui.components.PluginAiReview;
 import app.exteraless.plugins.ui.components.PluginFileViewer;
 import com.exteragram.messenger.plugins.ui.components.InstallPluginBottomSheet.PluginInstallParams;
 import java.util.Map;
+import org.telegram.tlgen.*;
 
 /**
  * Установка плагина из файла, открытого снаружи: тап по .plugin в чате, файловый
@@ -129,7 +130,7 @@ public final class PluginInstallHelper {
         }
         org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(account);
         if (dialogId < 0) {
-            org.telegram.tgnet.TLRPC.Chat chat = mc.getChat(-dialogId);
+            TLGen_Chat chat = mc.getChat(-dialogId);
             if (chat != null && org.telegram.messenger.ChatObject.isChannel(chat) && !chat.megagroup
                     && !org.telegram.messenger.ChatObject.canSendMessages(chat)) {
                 return true;
@@ -147,7 +148,7 @@ public final class PluginInstallHelper {
                 return true;
             }
         }
-        org.telegram.tgnet.TLRPC.Dialog dialog = mc.getDialog(dialogId);
+        TLGen_Dialog dialog = mc.getDialog(dialogId);
         return dialog != null && dialog.read_outbox_max_id > 0;
     }
 

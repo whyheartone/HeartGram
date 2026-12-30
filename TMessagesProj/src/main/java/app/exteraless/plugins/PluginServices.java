@@ -250,7 +250,7 @@ public final class PluginServices {
         }
     }
 
-    public static int sendRequest(int account, TLObject request, PyObject callback) {
+    public static int sendRequest(int account, org.telegram.tgnet.TLMethod<?> request, PyObject callback) {
         final RequestDelegate delegate = (response, error) -> {
             if (callback == null) {
                 return;

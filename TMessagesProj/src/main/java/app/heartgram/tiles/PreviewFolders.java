@@ -6,7 +6,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -20,7 +20,7 @@ public final class PreviewFolders {
     private String allIcon;
     private final MessagesController controller;
     private final ArrayList<MessagesController.DialogFilter> filters = new ArrayList<>();
-    private final ArrayList<List<TLRPC.Dialog>> categories = new ArrayList<>();
+    private final ArrayList<List<TLGen_Dialog>> categories = new ArrayList<>();
     private final int[] counts = new int[4];
 
     public PreviewFolders(int account) {
@@ -56,19 +56,19 @@ public final class PreviewFolders {
             counts[i] = 0;
             categories.get(i).clear();
         }
-        List<TLRPC.Dialog> source = controller.mainDialogsForPreview();
+        List<TLGen_Dialog> source = controller.mainDialogsForPreview();
         for (int i = 0; i < source.size(); i++) {
-            TLRPC.Dialog dialog = source.get(i);
-            if (!(dialog instanceof TLRPC.TL_dialog) || DialogObject.isEncryptedDialog(dialog.id)
+            TLGen_Dialog dialog = source.get(i);
+            if (!(dialog instanceof TLGen_Dialog_dialog) || DialogObject.isEncryptedDialog(dialog.id)
                     || ChatObject.isHiddenInCommunity(account, dialog.id)) continue;
             if (categories.get(ALL).size() < LIMIT) categories.get(ALL).add(dialog);
             int kind;
             if (dialog.id > 0) {
-                TLRPC.User user = controller.getUser(dialog.id);
+                TLGen_User user = controller.getUser(dialog.id);
                 if (user == null || !user.bot) continue;
                 kind = BOTS;
             } else {
-                TLRPC.Chat chat = controller.getChat(-dialog.id);
+                TLGen_Chat chat = controller.getChat(-dialog.id);
                 if (chat == null) continue;
                 kind = ChatObject.isChannelAndNotMegaGroup(chat) ? CHANNELS : GROUPS;
             }
@@ -120,7 +120,7 @@ public final class PreviewFolders {
         return filter(index) != null ? Math.max(0, filter(index).unreadCount) : counts[index];
     }
 
-    public List<TLRPC.Dialog> rows(int index) {
+    public List<TLGen_Dialog> rows(int index) {
         if (index < 0 || index >= size()) return Collections.emptyList();
         return categories.isEmpty() ? controller.topDialogsForPreview(filter(index), LIMIT) : categories.get(index);
     }

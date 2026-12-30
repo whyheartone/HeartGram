@@ -472,6 +472,7 @@ public class DataAutoDownloadActivity extends BaseFragment {
                     TextView textView = new TextView(getParentActivity());
                     textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
                     ThemeBind.textColor(textView, Theme.key_dialogTextBlue2);
+                    textView.setIncludeFontPadding(false);
                     textView.setGravity(Gravity.CENTER);
                     textView.setTypeface(AndroidUtilities.bold());
                     textView.setText(LocaleController.getString(R.string.Cancel).toUpperCase());
@@ -482,6 +483,7 @@ public class DataAutoDownloadActivity extends BaseFragment {
                     textView = new TextView(getParentActivity());
                     textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
                     ThemeBind.textColor(textView, Theme.key_dialogTextBlue2);
+                    textView.setIncludeFontPadding(false);
                     textView.setGravity(Gravity.CENTER);
                     textView.setTypeface(AndroidUtilities.bold());
                     textView.setText(LocaleController.getString(R.string.Save).toUpperCase());

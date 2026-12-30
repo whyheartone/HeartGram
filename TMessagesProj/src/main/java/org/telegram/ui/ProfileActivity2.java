@@ -57,7 +57,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_fragment;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.BackDrawable;
@@ -109,10 +109,10 @@ public class ProfileActivity2 extends BaseFragment implements
     private String vcardLastName;
 
     private TLRPC.EncryptedChat encryptedChat;
-    private TLRPC.User user;
-    private TLRPC.UserFull userInfo;
-    private TLRPC.Chat chat;
-    private TLRPC.ChatFull chatInfo;
+    private TLGen_User user;
+    private TLGen_UserFull userInfo;
+    private TLGen_Chat chat;
+    private TLGen_ChatFull chatInfo;
 
     public static ProfileActivity2 of(long dialogId) {
         final Bundle args = new Bundle();
@@ -540,13 +540,13 @@ public class ProfileActivity2 extends BaseFragment implements
                 }
             }
         } else if (chat != null) {
-            if (chatInfo != null && (!TextUtils.isEmpty(chatInfo.about) || chatInfo.location instanceof TLRPC.TL_channelLocation) || ChatObject.isPublic(chat)) {
+            if (chatInfo != null && (!TextUtils.isEmpty(chatInfo.about) || chatInfo.location instanceof TLGen_ChannelLocation_channelLocation) || ChatObject.isPublic(chat)) {
                 if (chatInfo != null) {
                     if (!TextUtils.isEmpty(chatInfo.about)) {
 //                        channelInfoRow = rowCount++;
                     }
-                    if (chatInfo.location instanceof TLRPC.TL_channelLocation) {
-                        final TLRPC.TL_channelLocation location = (TLRPC.TL_channelLocation) chatInfo.location;
+                    if (chatInfo.location instanceof TLGen_ChannelLocation_channelLocation) {
+                        final TLGen_ChannelLocation_channelLocation location = (TLGen_ChannelLocation_channelLocation) chatInfo.location;
                         items.add(TextDetailCell.Factory.of(ID_LOCATION, location.address, getString(R.string.AttachLocation)));
                     }
                 }
@@ -590,17 +590,17 @@ public class ProfileActivity2 extends BaseFragment implements
     private void addUsernameRow(ArrayList<UItem> items) {
         String username = null;
         CharSequence text, value;
-        ArrayList<TLRPC.TL_username> usernames;
+        ArrayList<TLGen_Username> usernames;
         if (user != null) {
             usernames = new ArrayList<>(user.usernames);
-            TLRPC.TL_username usernameObj = null;
+            TLGen_Username usernameObj = null;
             if (user != null && !TextUtils.isEmpty(user.username)) {
                 usernameObj = DialogObject.findUsername(user.username, usernames);
                 username = user.username;
             }
             if (TextUtils.isEmpty(username)) {
                 for (int i = 0; i < usernames.size(); ++i) {
-                    TLRPC.TL_username u = usernames.get(i);
+                    TLGen_Username u = usernames.get(i);
                     if (u != null && u.active && !TextUtils.isEmpty(u.username)) {
                         usernameObj = u;
                         username = u.username;
@@ -634,7 +634,7 @@ public class ProfileActivity2 extends BaseFragment implements
         items.add(TextDetailCell.Factory.of(ID_USERNAME, text, alsoUsernamesString(username, usernames, value)));
     }
 
-    private CharSequence alsoUsernamesString(String originalUsername, ArrayList<TLRPC.TL_username> alsoUsernames, CharSequence fallback) {
+    private CharSequence alsoUsernamesString(String originalUsername, ArrayList<TLGen_Username> alsoUsernames, CharSequence fallback) {
         if (alsoUsernames == null) {
             return fallback;
         }
@@ -650,7 +650,7 @@ public class ProfileActivity2 extends BaseFragment implements
         if (alsoUsernames.size() > 0) {
             SpannableStringBuilder usernames = new SpannableStringBuilder();
             for (int i = 0; i < alsoUsernames.size(); ++i) {
-                TLRPC.TL_username usernameObj = alsoUsernames.get(i);
+                TLGen_Username usernameObj = alsoUsernames.get(i);
                 final String usernameRaw = usernameObj.username;
                 SpannableString username = new SpannableString("@" + usernameRaw);
                 username.setSpan(makeUsernameLinkSpan(usernameObj), 0, username.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -672,8 +672,8 @@ public class ProfileActivity2 extends BaseFragment implements
             return fallback;
         }
     }
-    private final HashMap<TLRPC.TL_username, ClickableSpan> usernameSpans = new HashMap<TLRPC.TL_username, ClickableSpan>();
-    public ClickableSpan makeUsernameLinkSpan(TLRPC.TL_username usernameObj) {
+    private final HashMap<TLGen_Username, ClickableSpan> usernameSpans = new HashMap<TLGen_Username, ClickableSpan>();
+    public ClickableSpan makeUsernameLinkSpan(TLGen_Username usernameObj) {
         ClickableSpan span = usernameSpans.get(usernameObj);
         if (span != null) return span;
 
@@ -684,15 +684,15 @@ public class ProfileActivity2 extends BaseFragment implements
                 if (!usernameObj.editable) {
                     if (loadingSpan == this) return;
                     setLoadingSpan(this);
-                    final TL_fragment.TL_getCollectibleInfo req = new TL_fragment.TL_getCollectibleInfo();
-                    final TL_fragment.TL_inputCollectibleUsername input = new TL_fragment.TL_inputCollectibleUsername();
+                    final TLMethod_fragment_getCollectibleInfo req = new TLMethod_fragment_getCollectibleInfo();
+                    final TLGen_InputCollectible_inputCollectibleUsername input = new TLGen_InputCollectible_inputCollectibleUsername();
                     input.username = usernameObj.username;
                     req.collectible = input;
                     int reqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                         setLoadingSpan(null);
-                        if (res instanceof TL_fragment.TL_collectibleInfo) {
+                        if (res instanceof TLGen_fragment_CollectibleInfo) {
                             if (getContext() == null) return;
-                            FragmentUsernameBottomSheet.open(getContext(), FragmentUsernameBottomSheet.TYPE_USERNAME, usernameObj.username, user != null ? user : chat, (TL_fragment.TL_collectibleInfo) res, getResourceProvider());
+                            FragmentUsernameBottomSheet.open(getContext(), FragmentUsernameBottomSheet.TYPE_USERNAME, usernameObj.username, user != null ? user : chat, (TLGen_fragment_CollectibleInfo) res, getResourceProvider());
                         } else {
                             BulletinFactory.showError(err);
                         }
@@ -840,7 +840,7 @@ public class ProfileActivity2 extends BaseFragment implements
                 videoLocation = null;
                 ForumUtilities.setTopicIcon(getContext(), avatarImage.imageReceiver, topic, true, true, resourceProvider);
             } else if (ChatObject.isMonoForum(chat)) {
-                TLRPC.Chat channel = getMessagesController().getMonoForumLinkedChat(chat.id);
+                TLGen_Chat channel = getMessagesController().getMonoForumLinkedChat(chat.id);
                 avatarImage.avatarDrawable.setInfo(currentAccount, channel);
                 imageLocation = ImageLocation.getForUserOrChat(channel, ImageLocation.TYPE_BIG);
                 thumbLocation = ImageLocation.getForUserOrChat(channel, ImageLocation.TYPE_SMALL);
@@ -880,7 +880,7 @@ public class ProfileActivity2 extends BaseFragment implements
             final long uid = (Long) args[0];
             if (uid != dialogId) return;
 
-            userInfo = (TLRPC.UserFull) args[1];
+            userInfo = (TLGen_UserFull) args[1];
 
             updateInfo();
             if (sharedMediaLayout != null) {
@@ -888,7 +888,7 @@ public class ProfileActivity2 extends BaseFragment implements
             }
 
         } else if (id == NotificationCenter.chatInfoDidLoad) {
-            final TLRPC.ChatFull chatFull = (TLRPC.ChatFull) args[0];
+            final TLGen_ChatFull chatFull = (TLGen_ChatFull) args[0];
             if (chatFull.id != -dialogId) return;
 
             chatInfo = chatFull;
@@ -937,7 +937,7 @@ public class ProfileActivity2 extends BaseFragment implements
     }
 
     @Override
-    public TLRPC.Chat getCurrentChat() {
+    public TLGen_Chat getCurrentChat() {
         return chat;
     }
 

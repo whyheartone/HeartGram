@@ -5,7 +5,7 @@ import com.exteragram.messenger.ExteraConfig;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -43,7 +43,7 @@ public final class WidePosts {
             return false;
         }
         if (messageObject.messageOwner.peer_id != null && messageObject.messageOwner.peer_id.channel_id != 0) {
-            TLRPC.Chat chat = MessagesController.getInstance(messageObject.currentAccount).getChat(messageObject.messageOwner.peer_id.channel_id);
+            TLGen_Chat chat = MessagesController.getInstance(messageObject.currentAccount).getChat(messageObject.messageOwner.peer_id.channel_id);
             if (ChatObject.isChannelAndNotMegaGroup(chat)) {
                 return ExteraConfig.getWidePostsInChannels() || WIDE_PREVIEWS.containsKey(messageObject);
             }
@@ -59,7 +59,7 @@ public final class WidePosts {
             return false;
         }
         if (messageObject.messageOwner.peer_id != null && messageObject.messageOwner.peer_id.channel_id != 0) {
-            TLRPC.Chat chat = MessagesController.getInstance(messageObject.currentAccount).getChat(messageObject.messageOwner.peer_id.channel_id);
+            TLGen_Chat chat = MessagesController.getInstance(messageObject.currentAccount).getChat(messageObject.messageOwner.peer_id.channel_id);
             return chat != null && chat.signature_profiles && ChatObject.isChannelAndNotMegaGroup(chat);
         }
         return false;

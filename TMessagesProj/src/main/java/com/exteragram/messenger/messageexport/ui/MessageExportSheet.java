@@ -57,7 +57,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SavedMessagesController;
 import org.telegram.messenger.utils.ViewOutlineProviderImpl;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -686,7 +686,7 @@ public class MessageExportSheet extends BottomSheet implements MessageExportSess
         }
     }
 
-    private void onSent(LongSparseArray<TLRPC.Dialog> dialogs, boolean sticker) {
+    private void onSent(LongSparseArray<TLGen_Dialog> dialogs, boolean sticker) {
         dismiss();
         if (dialogs == null || dialogs.size() == 0) {
             return;

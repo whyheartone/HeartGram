@@ -8,8 +8,9 @@ import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
 import org.telegram.tgnet.TLRPC.TL_error
-import org.telegram.tgnet.TLRPC.TL_messages_translateResult
-import org.telegram.tgnet.TLRPC.TL_messages_translateText
+import org.telegram.tlgen.*
+import org.telegram.tlgen.TLGen_messages_TranslatedText as TL_messages_translateResult
+import org.telegram.tlgen.TLMethod_messages_translateText as TL_messages_translateText
 import org.telegram.ui.Components.TranslateAlert2
 import tw.nekomimi.nekogram.translate.HTMLKeeper
 import tw.nekomimi.nekogram.translate.Translator

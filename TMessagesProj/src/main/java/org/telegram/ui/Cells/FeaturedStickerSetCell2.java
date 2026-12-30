@@ -40,6 +40,7 @@ import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
@@ -70,7 +71,7 @@ public class FeaturedStickerSetCell2 extends FrameLayout implements Notification
     private final PremiumButtonView unlockButton;
 
     private AnimatorSet currentAnimation;
-    private TLRPC.StickerSetCovered stickersSet;
+    private TLGen_StickerSetCovered stickersSet;
     private boolean isInstalled;
     private boolean isLocked;
     private boolean needDivider;
@@ -116,6 +117,7 @@ public class FeaturedStickerSetCell2 extends FrameLayout implements Notification
         addView(addButton, LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, 28, Gravity.TOP | Gravity.END, 0, 18, 14, 0));
 
         delButton = new TextView(context);
+        delButton.setIncludeFontPadding(false);
         delButton.setGravity(Gravity.CENTER);
         ThemeBind.textColor(delButton, Theme.key_featuredStickers_removeButtonText);
         delButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
@@ -165,7 +167,7 @@ public class FeaturedStickerSetCell2 extends FrameLayout implements Notification
         measureChildWithMargins(textView, widthMeasureSpec, width, heightMeasureSpec, 0);
     }
 
-    public void setStickersSet(TLRPC.StickerSetCovered set, boolean divider, boolean unread, boolean forceInstalled, boolean animated) {
+    public void setStickersSet(TLGen_StickerSetCovered set, boolean divider, boolean unread, boolean forceInstalled, boolean animated) {
         if (currentAnimation != null) {
             currentAnimation.cancel();
             currentAnimation = null;
@@ -220,7 +222,7 @@ public class FeaturedStickerSetCell2 extends FrameLayout implements Notification
         valueTextView.setText(LocaleController.formatPluralString(set.set.emojis ? "EmojiCount" : "Stickers", set.set.count));
 
         TLRPC.Document sticker;
-        if (set instanceof TLRPC.TL_stickerSetNoCovered && set.set != null) {
+        if (set instanceof TLGen_StickerSetCovered_stickerSetNoCovered && set.set != null) {
             sticker = null;
             waitingForStickerSetId = set.set.id;
             if (!bindedObserver) {
@@ -249,8 +251,8 @@ public class FeaturedStickerSetCell2 extends FrameLayout implements Notification
                     }
                 }
             }
-        } else if ((set instanceof TLRPC.TL_stickerSetFullCovered && !((TLRPC.TL_stickerSetFullCovered) set).documents.isEmpty())) {
-            ArrayList<TLRPC.Document> documents = ((TLRPC.TL_stickerSetFullCovered) set).documents;
+        } else if ((set instanceof TLGen_StickerSetCovered_stickerSetFullCovered && !((TLGen_StickerSetCovered_stickerSetFullCovered) set).documents.isEmpty())) {
+            ArrayList<TLRPC.Document> documents = ((TLGen_StickerSetCovered_stickerSetFullCovered) set).documents;
             sticker = documents.get(0);
             for (int i = 0; i < documents.size(); ++i) {
                 if (documents.get(i).id == set.set.thumb_document_id) {
@@ -390,7 +392,7 @@ public class FeaturedStickerSetCell2 extends FrameLayout implements Notification
         }
     }
 
-    public TLRPC.StickerSetCovered getStickerSet() {
+    public TLGen_StickerSetCovered getStickerSet() {
         return stickersSet;
     }
 
@@ -490,7 +492,7 @@ public class FeaturedStickerSetCell2 extends FrameLayout implements Notification
             long setId = (long) args[0];
             if (waitingForStickerSetId != null && waitingForStickerSetId == setId) {
                 waitingForStickerSetId = null;
-                TLRPC.TL_stickerSetNoCovered setNoCovered = new TLRPC.TL_stickerSetNoCovered();
+                TLGen_StickerSetCovered_stickerSetNoCovered setNoCovered = new TLGen_StickerSetCovered_stickerSetNoCovered();
                 setNoCovered.set = ((TLRPC.TL_messages_stickerSet) args[1]).set;
                 setStickersSet(setNoCovered, needDivider, unread, forceInstalled, true);
             }
@@ -508,13 +510,13 @@ public class FeaturedStickerSetCell2 extends FrameLayout implements Notification
         @Override
         public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
             final FeaturedStickerSetCell2 cell = (FeaturedStickerSetCell2) view;
-            final TLRPC.StickerSetCovered set = (TLRPC.StickerSetCovered) item.object;
+            final TLGen_StickerSetCovered set = (TLGen_StickerSetCovered) item.object;
             cell.setStickersSet(set, divider, false, item.locked, false);
             cell.setDrawProgress(item.locked, false);
             cell.setAddOnClickListener(item.clickCallback);
         }
 
-        public static UItem of(TLRPC.StickerSetCovered set) {
+        public static UItem of(TLGen_StickerSetCovered set) {
             final UItem item = UItem.ofFactory(Factory.class);
             item.object = set;
             return item;

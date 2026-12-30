@@ -24,6 +24,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -63,7 +64,7 @@ public class FeedCategoryEditActivity extends BaseFragment {
     private final FeedConfig.Category initialCategory;
     private final boolean selectOnCreate;
     private final HashSet<Long> selectedChannels;
-    private final ArrayList<TLRPC.Chat> channels = new ArrayList<>();
+    private final ArrayList<TLGen_Chat> channels = new ArrayList<>();
 
     private long emojiId;
     private boolean channelsLoaded;
@@ -321,7 +322,7 @@ public class FeedCategoryEditActivity extends BaseFragment {
             channels.clear();
             channels.addAll(loaded);
             HashSet<Long> members = initialCategory != null ? new HashSet<>(initialCategory.getChannels()) : new HashSet<>();
-            channels.sort(Comparator.<TLRPC.Chat, Boolean>comparing(chat -> !members.contains(-chat.id))
+            channels.sort(Comparator.<TLGen_Chat, Boolean>comparing(chat -> !members.contains(-chat.id))
                     .thenComparing(chat -> chat.title == null ? "" : chat.title.toLowerCase(Locale.ROOT)));
             channelsLoaded = true;
             update();
@@ -344,7 +345,7 @@ public class FeedCategoryEditActivity extends BaseFragment {
         }
         ArrayList<UItem> shown = new ArrayList<>();
         ArrayList<UItem> hidden = new ArrayList<>();
-        for (TLRPC.Chat chat : channels) {
+        for (TLGen_Chat chat : channels) {
             if (!noQuery && (chat.title == null || !chat.title.toLowerCase(Locale.ROOT).contains(query))) {
                 continue;
             }
@@ -368,10 +369,10 @@ public class FeedCategoryEditActivity extends BaseFragment {
     }
 
     private void onClick(UItem item, View view, int position, float x, float y) {
-        if (!(item.object instanceof TLRPC.Chat)) {
+        if (!(item.object instanceof TLGen_Chat)) {
             return;
         }
-        long dialogId = -((TLRPC.Chat) item.object).id;
+        long dialogId = -((TLGen_Chat) item.object).id;
         boolean checked = !item.checked;
         if (checked) {
             selectedChannels.add(dialogId);
@@ -388,7 +389,7 @@ public class FeedCategoryEditActivity extends BaseFragment {
 
     private void setAllSelected(boolean selected) {
         if (selected) {
-            for (TLRPC.Chat chat : channels) {
+            for (TLGen_Chat chat : channels) {
                 selectedChannels.add(-chat.id);
             }
         } else {
@@ -454,7 +455,7 @@ public class FeedCategoryEditActivity extends BaseFragment {
         }
         HashSet<Long> members = new HashSet<>();
         if (channelsLoaded) {
-            for (TLRPC.Chat chat : channels) {
+            for (TLGen_Chat chat : channels) {
                 if (selectedChannels.contains(-chat.id)) {
                     members.add(-chat.id);
                 }

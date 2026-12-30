@@ -87,6 +87,8 @@ public class AiModelPicker extends BottomSheet {
         search.setHintColor(getThemedColor(Theme.key_groupcreate_hintText));
         search.setHintText(getString(R.string.OEAiModelSearchOrEnter));
         search.setSingleLine(true);
+        search.setIncludeFontPadding(false);
+        search.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         search.setBackground(null);
         search.setLineColors(getThemedColor(Theme.key_windowBackgroundWhiteInputField),
                 getThemedColor(Theme.key_windowBackgroundWhiteInputFieldActivated),

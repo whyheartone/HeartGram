@@ -14,6 +14,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -46,15 +47,15 @@ public final class ChatPreviewSource {
                 && text.indexOf('\n') < 0 && text.indexOf('\r') < 0 && !SENSITIVE.matcher(text).find();
     }
 
-    private static boolean eligible(MessagesController mc, int account, TLRPC.Dialog d) {
-        if (!(d instanceof TLRPC.TL_dialog) || !DialogObject.isUserDialog(d.id) || d.folder_id != 0
+    private static boolean eligible(MessagesController mc, int account, TLGen_Dialog d) {
+        if (!(d instanceof TLGen_Dialog_dialog) || !DialogObject.isUserDialog(d.id) || d.folder_id != 0
                 || d.top_message <= 0 || d.ttl_period != 0 || mc.isDialogUnreadForList(d)
                 || UserObject.isService(d.id) || UserObject.isReplyUser(d.id) || d.id == UserObject.VERIFY
                 || mc.isPeerNoForwards(d.id) || mc.isClearingDialog(d.id)
                 || ChatObject.isHiddenInCommunity(account, d.id) || mc.blockePeers.indexOfKey(d.id) >= 0
                 || AyuFilter.isCustomFilteredPeer(d.id)) return false;
-        TLRPC.User user = mc.getUser(d.id);
-        return user != null && !user.self && !user.bot && !user.deleted && !user.restricted;
+        TLGen_User user = mc.getUser(d.id);
+        return user != null && !user.self && !user.bot && !user.deleted && !(user instanceof TLGen_User_user full && full.restricted);
     }
 
     /** At most one ordinary, visible, fully read conversation. Only the local cache is queried. */
@@ -63,9 +64,9 @@ public final class ChatPreviewSource {
         long self = UserConfig.getInstance(account).getClientUserId();
         if (self == 0) return;
         MessagesController mc = MessagesController.getInstance(account);
-        List<TLRPC.Dialog> visible = mc.mainDialogsForPreview();
+        List<TLGen_Dialog> visible = mc.mainDialogsForPreview();
         for (int i = 0; i < Math.min(visible.size(), 32); i++) {
-            TLRPC.Dialog dialog = visible.get(i);
+            TLGen_Dialog dialog = visible.get(i);
             if (!eligible(mc, account, dialog)) continue;
             List<MessageObject> last = mc.dialogMessage.get(dialog.id);
             if (last == null || last.isEmpty()) continue;
@@ -81,7 +82,7 @@ public final class ChatPreviewSource {
                 AndroidUtilities.runOnUIThread(() -> {
                     if (!target.isAttachedToWindow() || SharedConfig.appLocked || account != UserConfig.selectedAccount
                             || self != UserConfig.getInstance(account).getClientUserId()) return;
-                    TLRPC.Dialog active = mc.dialogs_dict.get(id);
+                    TLGen_Dialog active = mc.dialogs_dict.get(id);
                     if (active == null || active.top_message != latest || !eligible(mc, account, active)
                             || !mc.mainDialogsForPreview().contains(active)) return;
                     lines.removeIf(line -> !line.outgoing && AyuFilter.isFilteredPreviewText(line.text, id));
@@ -134,13 +135,13 @@ public final class ChatPreviewSource {
     public static TLRPC.Message channelPost(int account) {
         if (SharedConfig.appLocked || account != UserConfig.selectedAccount) return null;
         MessagesController mc = MessagesController.getInstance(account);
-        List<TLRPC.Dialog> visible = mc.mainDialogsForPreview();
+        List<TLGen_Dialog> visible = mc.mainDialogsForPreview();
         for (int i = 0; i < Math.min(visible.size(), 48); i++) {
-            TLRPC.Dialog d = visible.get(i);
-            if (!(d instanceof TLRPC.TL_dialog) || d.id >= 0 || d.folder_id != 0 || d.ttl_period != 0
+            TLGen_Dialog d = visible.get(i);
+            if (!(d instanceof TLGen_Dialog_dialog) || d.id >= 0 || d.folder_id != 0 || d.ttl_period != 0
                     || ChatObject.isHiddenInCommunity(account, d.id) || mc.isDialogUnreadForList(d)
                     || mc.isPeerNoForwards(d.id) || AyuFilter.isBlockedChannel(d.id)) continue;
-            TLRPC.Chat chat = mc.getChat(-d.id);
+            TLGen_Chat chat = mc.getChat(-d.id);
             if (chat == null || !ChatObject.isChannelAndNotMegaGroup(chat) || chat.username == null || chat.username.isEmpty()
                     || chat.restricted || chat.left || chat.kicked) continue;
             List<MessageObject> last = mc.dialogMessage.get(d.id);

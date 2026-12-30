@@ -1081,12 +1081,8 @@ public class PlayerSettingsSheet extends BottomSheet {
         }
 
         @Override
-        public void applyServiceShaderMatrix(int w, int h, float translationX, float translationY) {
-            if (current != null) {
-                current.applyServiceShaderMatrix(w, h, translationX, translationY);
-            } else {
-                Theme.applyServiceShaderMatrix(w, h, translationX, translationY);
-            }
+        public org.telegram.ui.ActionBar.ServiceBackground getServiceBackground() {
+            return Theme.getServiceBackground(current);
         }
 
         @Override

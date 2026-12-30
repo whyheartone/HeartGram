@@ -14,7 +14,7 @@
 
 package com.exteragram.messenger.export.api;
 
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -26,7 +26,7 @@ public final class ExportData {
 
     public static class FileLocation {
         public int dcId;
-        public TLRPC.InputFileLocation data;
+        public TLGen_InputFileLocation data;
     }
 
     public static class File {
@@ -313,7 +313,7 @@ public final class ExportData {
         public ArrayList<Reaction> reactions = new ArrayList<>();
         public ArrayList<ArrayList<InlineButton>> inlineButtonRows = new ArrayList<>();
         public Media media = new Media();
-        public TLRPC.MessageAction action;
+        public TLGen_MessageAction action;
         public Photo actionPhoto;
 
         public File file() {
@@ -352,7 +352,7 @@ public final class ExportData {
         public boolean isSelf;
         public boolean isReplies;
         public boolean isVerifyCodes;
-        public TLRPC.InputUser input = new TLRPC.TL_inputUserEmpty();
+        public TLGen_InputUser input = new TLGen_InputUser_inputUserEmpty();
 
         public String name() {
             return info.name();
@@ -373,8 +373,8 @@ public final class ExportData {
         public boolean isMonoforumOfPublicBroadcast;
         public boolean hasMonoforumAdminRights;
         public long monoforumLinkId;
-        public TLRPC.InputPeer input = new TLRPC.TL_inputPeerEmpty();
-        public TLRPC.InputPeer monoforumBroadcastInput = new TLRPC.TL_inputPeerEmpty();
+        public TLGen_InputPeer input = new TLGen_InputPeer_inputPeerEmpty();
+        public TLGen_InputPeer monoforumBroadcastInput = new TLGen_InputPeer_inputPeerEmpty();
     }
 
     public static class Peer {
@@ -407,15 +407,15 @@ public final class ExportData {
             return user != null ? user.colorIndex : chat.colorIndex;
         }
 
-        public TLRPC.InputPeer input() {
+        public TLGen_InputPeer input() {
             if (user != null) {
-                if (user.input instanceof TLRPC.TL_inputUser inputUser) {
-                    TLRPC.TL_inputPeerUser peer = new TLRPC.TL_inputPeerUser();
+                if (user.input instanceof TLGen_InputUser_inputUser inputUser) {
+                    TLGen_InputPeer_inputPeerUser peer = new TLGen_InputPeer_inputPeerUser();
                     peer.user_id = inputUser.user_id;
                     peer.access_hash = inputUser.access_hash;
                     return peer;
                 }
-                return new TLRPC.TL_inputPeerEmpty();
+                return new TLGen_InputPeer_inputPeerEmpty();
             }
             return chat.input;
         }
@@ -430,15 +430,15 @@ public final class ExportData {
         public Type type = Type.Unknown;
         public String name = "";
         public String lastName = "";
-        public TLRPC.InputPeer input = new TLRPC.TL_inputPeerEmpty();
+        public TLGen_InputPeer input = new TLGen_InputPeer_inputPeerEmpty();
         public int topMessageId;
         public int topMessageDate;
         public long peerId;
         public int colorIndex;
-        public TLRPC.InputPeer migratedFromInput = new TLRPC.TL_inputPeerEmpty();
+        public TLGen_InputPeer migratedFromInput = new TLGen_InputPeer_inputPeerEmpty();
         public long migratedToChannelId;
         public boolean isMonoforum;
-        public TLRPC.InputPeer monoforumBroadcastInput = new TLRPC.TL_inputPeerEmpty();
+        public TLGen_InputPeer monoforumBroadcastInput = new TLGen_InputPeer_inputPeerEmpty();
 
         public ArrayList<Integer> splits = new ArrayList<>();
         public ArrayList<Integer> messagesCountPerSplit = new ArrayList<>();
@@ -529,7 +529,7 @@ public final class ExportData {
     }
 
     public static class SessionsList {
-        public ArrayList<TLRPC.TL_authorization> list = new ArrayList<>();
+        public ArrayList<TLGen_Authorization> list = new ArrayList<>();
         public ArrayList<WebSession> webList = new ArrayList<>();
     }
 
@@ -543,7 +543,7 @@ public final class ExportData {
         public long botId;
     }
 
-    public record FileOrigin(int split, TLRPC.InputPeer peer, int messageId, int storyId, long customEmojiId) {
+    public record FileOrigin(int split, TLGen_InputPeer peer, int messageId, int storyId, long customEmojiId) {
         public static final FileOrigin EMPTY = new FileOrigin(0, null, 0, 0, 0);
     }
 

@@ -2045,6 +2045,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         editorDone.setText(getString(R.string.Done));
         editorDone.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         editorDone.setTypeface(AndroidUtilities.bold());
+        editorDone.setIncludeFontPadding(false);
         editorDone.setGravity(Gravity.CENTER);
         editorDone.setPadding(dp(18), 0, dp(18), 0);
         editorDoneBackground.setCornerRadius(dp(20));
@@ -2055,6 +2056,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         editorReset.setText(getString(R.string.OEPlayerStyleReset));
         editorReset.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         editorReset.setTypeface(AndroidUtilities.bold());
+        editorReset.setIncludeFontPadding(false);
         editorReset.setGravity(Gravity.CENTER);
         editorReset.setPadding(dp(14), 0, dp(14), 0);
         editorReset.setOnClickListener(v -> {

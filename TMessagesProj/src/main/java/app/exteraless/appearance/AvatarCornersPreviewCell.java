@@ -15,7 +15,7 @@ import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AvatarDrawable;
 import org.telegram.ui.Components.BackupImageView;
 
@@ -53,7 +53,7 @@ public class AvatarCornersPreviewCell extends FrameLayout {
         avatar = new BackupImageView(context);
         avatar.getImageReceiver().setCurrentAccount(account);
         avatar.getImageReceiver().setAvatarCornersApplied(true);
-        TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+        TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
         if (user != null) {
             placeholder.setInfo(account, user);
             avatar.setForUserOrChat(user, placeholder);

@@ -10,7 +10,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 /** Reconnect the bot's existing MTProto session without touching its authorization or history. */
 public final class BotReconnect {
@@ -57,14 +57,14 @@ public final class BotReconnect {
         ConnectionsManager network = ConnectionsManager.getInstance(account);
         network.checkConnection();
         network.resumeNetworkMaybe();
-        network.discardConnection(network.getCurrentDatacenterId(), ConnectionsManager.ConnectionTypeGeneric);
+        network.reconnectMainSession();
         Utilities.stageQueue.postRunnable(timeout, 15000);
-        probe = network.sendRequest(new TLRPC.TL_updates_getState(), (response, error) -> {
+        probe = network.sendRequest(new TLMethod_updates_getState(), (response, error) -> {
             if (pending[account] != this) return;
             pending[account] = null;
             Utilities.stageQueue.cancelRunnable(timeout);
             if (!sameBot()) return;
-            if (error == null && response instanceof TLRPC.TL_updates_state) {
+            if (error == null && response instanceof TLGen_updates_State) {
                 // This was only a connectivity probe. Applying the remote pts here would skip missed events.
                 MessagesController.getInstance(account).restartBotDifference();
                 show(R.string.HGBotSyncing);

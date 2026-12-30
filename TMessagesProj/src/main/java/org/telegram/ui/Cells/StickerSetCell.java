@@ -149,6 +149,7 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
         ThemeBind.textColor(addButtonView, Theme.key_featuredStickers_buttonText, resourcesProvider);
         ThemeBind.selectorBackground(addButtonView, Theme.AdaptiveRipple.createRect(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider), Theme.getColor(Theme.key_featuredStickers_addButtonPressed, resourcesProvider), 14), ThemeBind.of(Theme.key_featuredStickers_addButton), ThemeBind.of(Theme.key_featuredStickers_addButtonPressed), resourcesProvider);
         addButtonView.setPadding(AndroidUtilities.dp(14), 0, AndroidUtilities.dp(14), 0);
+        addButtonView.setIncludeFontPadding(false);
         addButtonView.setGravity(Gravity.CENTER);
         addButtonView.setOnClickListener(e -> onAddButtonClick());
         sideButtons.addView(addButtonView, LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, 28, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL));
@@ -161,6 +162,7 @@ public class StickerSetCell extends FrameLayout implements Theme.Colorable {
         ThemeBind.textColor(removeButtonView, Theme.key_featuredStickers_removeButtonText, resourcesProvider);
         ThemeBind.selectorBackground(removeButtonView, Theme.AdaptiveRipple.createRect(0, Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider) & 0x1affffff, 14), null, ThemeBind.alpha(Theme.key_featuredStickers_addButton, 0x1a), resourcesProvider);
         removeButtonView.setPadding(AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12), 0);
+        removeButtonView.setIncludeFontPadding(false);
         removeButtonView.setGravity(Gravity.CENTER);
         removeButtonView.setOnClickListener(e -> onRemoveButtonClick());
         sideButtons.addView(removeButtonView, LayoutHelper.createFrameRelatively(LayoutHelper.WRAP_CONTENT, 32, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL, 0, -2, 0, 0));

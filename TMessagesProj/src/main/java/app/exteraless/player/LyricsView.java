@@ -161,6 +161,7 @@ public class LyricsView extends FrameLayout {
         actionButton = new TextView(context);
         actionButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         actionButton.setTypeface(AndroidUtilities.bold());
+        actionButton.setIncludeFontPadding(false);
         actionButton.setGravity(Gravity.CENTER);
         actionButton.setPadding(dp(20), 0, dp(20), 0);
         buttonBg.setCornerRadius(dp(22));

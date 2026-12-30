@@ -128,6 +128,7 @@ public class PlayerQueueSheet extends BottomSheet implements NotificationCenter.
         chip = new TextView(context);
         chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         chip.setTypeface(AndroidUtilities.bold());
+        chip.setIncludeFontPadding(false);
         chip.setGravity(Gravity.CENTER_VERTICAL);
         chip.setPadding(dp(12), 0, dp(16), 0);
         chip.setCompoundDrawablePadding(dp(8));

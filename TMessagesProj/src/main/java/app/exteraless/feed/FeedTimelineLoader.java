@@ -11,6 +11,7 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -50,7 +51,7 @@ final class FeedTimelineLoader {
     public static final class ChannelEnumeration {
         boolean hasChannels;
         final ArrayList<ChannelSnapshot> included = new ArrayList<>();
-        final ArrayList<TLRPC.Chat> channels = new ArrayList<>();
+        final ArrayList<TLGen_Chat> channels = new ArrayList<>();
     }
 
     public static final class ChannelSet {
@@ -58,7 +59,7 @@ final class FeedTimelineLoader {
         boolean hasChannels;
         final int sessionGen;
         final ArrayList<long[]> includedRows = new ArrayList<>();
-        final ArrayList<TLRPC.Chat> channels = new ArrayList<>();
+        final ArrayList<TLGen_Chat> channels = new ArrayList<>();
 
         public ChannelSet(int sessionGen, int configGen) {
             this.sessionGen = sessionGen;
@@ -106,8 +107,8 @@ final class FeedTimelineLoader {
     public static final class NewerPage {
         boolean hasMore;
         final ArrayList<TLRPC.Message> messages = new ArrayList<>();
-        final ArrayList<TLRPC.User> users = new ArrayList<>();
-        final ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+        final ArrayList<TLGen_User> users = new ArrayList<>();
+        final ArrayList<TLGen_Chat> chats = new ArrayList<>();
         final Cursor first = new Cursor();
     }
 
@@ -115,8 +116,8 @@ final class FeedTimelineLoader {
         boolean hasIncomplete;
         int lastChunkRowCount;
         final ArrayList<TLRPC.Message> messages = new ArrayList<>();
-        final ArrayList<TLRPC.User> users = new ArrayList<>();
-        final ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+        final ArrayList<TLGen_User> users = new ArrayList<>();
+        final ArrayList<TLGen_Chat> chats = new ArrayList<>();
         final ArrayList<long[]> backfillCandidates = new ArrayList<>();
         final Cursor last = new Cursor();
         final Cursor first = new Cursor();
@@ -125,8 +126,8 @@ final class FeedTimelineLoader {
     public static final class WindowPage {
         boolean truncated;
         final ArrayList<TLRPC.Message> messages = new ArrayList<>();
-        final ArrayList<TLRPC.User> users = new ArrayList<>();
-        final ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+        final ArrayList<TLGen_User> users = new ArrayList<>();
+        final ArrayList<TLGen_Chat> chats = new ArrayList<>();
     }
 
     public FeedTimelineLoader(int currentAccount) {
@@ -180,18 +181,18 @@ final class FeedTimelineLoader {
                 return channelSet;
             }
 
-            ArrayList<TLRPC.Chat> chats = new ArrayList<>();
+            ArrayList<TLGen_Chat> chats = new ArrayList<>();
             messagesStorage.getChatsInternal(TextUtils.join(",", chatIds), chats);
-            LongSparseArray<TLRPC.Chat> chatsById = new LongSparseArray<>(chats.size());
+            LongSparseArray<TLGen_Chat> chatsById = new LongSparseArray<>(chats.size());
             for (int i = 0; i < chats.size(); i++) {
-                TLRPC.Chat chat = chats.get(i);
+                TLGen_Chat chat = chats.get(i);
                 if (chat != null) {
                     chatsById.put(chat.id, chat);
                 }
             }
             for (int i = 0; i < rows.size(); i++) {
                 long[] row = rows.get(i);
-                TLRPC.Chat chat = chatsById.get(-row[0]);
+                TLGen_Chat chat = chatsById.get(-row[0]);
                 if (!FeedController.isEligibleChannel(chat)) {
                     continue;
                 }

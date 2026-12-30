@@ -38,6 +38,7 @@ import app.exteraless.icons.IconPackStorage;
 import app.exteraless.icons.IconPacksConfig;
 import app.exteraless.icons.IconPacksEditorActivity;
 import app.exteraless.icons.picker.IconPickerController;
+import org.telegram.tlgen.*;
 
 /**
  * Шторка создания пака иконок и правки его метаданных
@@ -259,7 +260,7 @@ public class NewIconPackBottomSheet extends BottomSheet {
     /** Автор по умолчанию — свой @username, если он есть. */
     private static String defaultAuthor() {
         try {
-            org.telegram.tgnet.TLRPC.User self = org.telegram.messenger.UserConfig
+            TLGen_User self = org.telegram.messenger.UserConfig
                     .getInstance(org.telegram.messenger.UserConfig.selectedAccount).getCurrentUser();
             String username = self == null ? null : org.telegram.messenger.UserObject.getPublicUsername(self);
             return TextUtils.isEmpty(username) ? "" : "@" + username;

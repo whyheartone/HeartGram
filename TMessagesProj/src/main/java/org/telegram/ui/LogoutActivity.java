@@ -34,7 +34,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -52,6 +52,7 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.Premium.LimitReachedBottomSheet;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Wallet.GramWallet;
+import org.telegram.ui.Wallet.GramWalletStaking;
 import org.telegram.ui.Wallet.GramWalletStorage;
 
 import java.util.ArrayList;
@@ -202,7 +203,7 @@ public class LogoutActivity extends BaseFragment {
     /** Bot sessions have no phone, SIM binding, secret chats or local user wallet. */
     public static boolean showBotLogoutDialog(BaseFragment fragment) {
         final int account = fragment.getCurrentAccount();
-        final TLRPC.User user = fragment.getUserConfig().getCurrentUser();
+        final TLGen_User user = fragment.getUserConfig().getCurrentUser();
         if (user == null || fragment.isFinished || account != UserConfig.selectedAccount || fragment.getParentActivity() == null) {
             return true;
         }
@@ -238,8 +239,9 @@ public class LogoutActivity extends BaseFragment {
             long localGramBalance = 0L;
             if (MessagesController.getInstance(currentAccount).config.walletAvailable.get()) {
                 final GramWallet wallet = GramWallet.getInstance(currentAccount);
-                if (wallet.getBalance() > 0 && !wallet.isBackupEnabled() && !wallet.cantAccessWallet()) {
-                    localGramBalance += wallet.getBalance();
+                final long funds = GramWalletStaking.getInstance(currentAccount).getAllFunds();
+                if (funds > 0 && !wallet.isBackupEnabled() && !wallet.cantAccessWallet()) {
+                    localGramBalance += funds;
                 }
                 for (GramWallet.PreviousWallet w : wallet.getPreviousWallets()) {
                     if (!w.outdated && !w.loading && w.balance > 0) {
@@ -254,7 +256,7 @@ public class LogoutActivity extends BaseFragment {
     public void showLogOutDialog(long grams) {
         new AlertDialog.Builder(getContext())
             .setTitle(getString(R.string.LogOut))
-            .setMessage(AndroidUtilities.replaceTags(grams > 0 ? formatString(R.string.AreYouSureLogoutGrams, GramWallet.formatGramsWithUnit(grams)) : getString(R.string.AreYouSureLogout)))
+            .setMessage(AndroidUtilities.replaceTags(grams > 0 ? formatString(R.string.AreYouSureLogoutGrams, GramWallet.formatGramsBalanceWithUnit(grams, false)) : getString(R.string.AreYouSureLogout)))
             .setPositiveButton(getString(R.string.LogOut), (dialogInterface, i) -> {
                 MessagesController.getInstance(currentAccount).performLogout(1);
             })

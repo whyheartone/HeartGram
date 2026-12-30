@@ -154,6 +154,7 @@ public class MaskPaintView extends FrameLayout {
         cancelButton.setPadding(dp(28), 0, dp(28), 0);
         cancelButton.setText(LocaleController.getString(R.string.Cancel).toUpperCase());
         cancelButton.setTextColor(Color.WHITE);
+        cancelButton.setIncludeFontPadding(false);
         cancelButton.setGravity(Gravity.CENTER);
         buttonsLayout.addView(cancelButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 44, Gravity.LEFT, -8, 0, 0, 0));
 
@@ -164,6 +165,7 @@ public class MaskPaintView extends FrameLayout {
         doneButton.setPadding(dp(28), 0, dp(28), 0);
         doneButton.setText(LocaleController.getString(R.string.Save).toUpperCase());
         ThemeBind.textColor(doneButton, Theme.key_chat_editMediaButton);
+        doneButton.setIncludeFontPadding(false);
         doneButton.setGravity(Gravity.CENTER);
         buttonsLayout.addView(doneButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 44, Gravity.RIGHT, 0, 0, -8, 0));
     }
