@@ -443,11 +443,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 return;
             }
             if (zoomAnimator != null) zoomAnimator.cancel();
+            if (zoomDialAnimator != null) zoomDialAnimator.cancel();
             float minZ = capabilities.getMinimumZoomRatio();
             float maxZ = capabilities.getMaximumZoomRatio();
             float span = maxZ - minZ;
             if (span <= 0f) return;
             zoomPresetProgress = zoomProgress = clamp((ratio - minZ) / span, 0f, 1f);
+            syncZoomDial(minZ + zoomProgress * span);
             session.setZoom(zoomProgress);
         });
         addView(zoomSlider, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
@@ -1699,25 +1701,47 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private float zoomRatioShown = 1f;
     private ValueAnimator zoomDialAnimator;
 
+    // The dial displays 1x..10x, but the camera may cover e.g. 0.5x..30x.
+    private static float cameraZoomProgress(float ratio, float minimum, float maximum) {
+        if (maximum <= minimum) return 0f;
+        return Math.max(0f, Math.min(1f, (ratio - minimum) / (maximum - minimum)));
+    }
+
+    private static float pinchRatio(float initial, float scale) {
+        return initial * (float) Math.pow(scale, 1f / ZOOM_GESTURE_EFFORT);
+    }
+
+    private void syncZoomDial(float ratio) {
+        zoomRatioShown = Math.max(1f, Math.min(10f, ratio));
+        zoomDial.setRatio(zoomRatioShown);
+    }
+
+    private void applyDialZoom() {
+        if (session == null || capabilities == null || stateInfo == null || !stateInfo.canControlCamera()) return;
+        zoomPresetProgress = zoomProgress = cameraZoomProgress(zoomRatioShown,
+                capabilities.getMinimumZoomRatio(), capabilities.getMaximumZoomRatio());
+        session.setZoom(zoomProgress);
+        zoomSlider.setRoundVideoZoomRatio(zoomRatioShown);
+    }
+
     /** The dial's lens / drag: to that ratio on a short spring in log scale. */
     private void zoomTo(float ratio) {
         if (session == null || capabilities == null) return;
         final float max = Math.max(1.01f, Math.min(10f, capabilities.getMaximumZoomRatio()));
+        if (zoomAnimator != null) zoomAnimator.cancel();
         if (zoomDialAnimator != null) zoomDialAnimator.cancel();
         if (zoomDial != null && zoomDial.isDragging()) {
             // under the finger: at once (a fresh animator per move event, each cancelled before its first frame,
             // would hold the zoom where it was until the lift)
             zoomRatioShown = Math.max(1f, Math.min(max, ratio));
-            zoomProgress = (zoomRatioShown - 1f) / (max - 1f);
-            session.setZoom(zoomProgress);
+            applyDialZoom();
             return;
         }
         final float from = (float) Math.log(zoomRatioShown), to = (float) Math.log(Math.max(1f, Math.min(max, ratio)));
         zoomDialAnimator = ValueAnimator.ofFloat(from, to);
         zoomDialAnimator.addUpdateListener(a -> {
             zoomRatioShown = (float) Math.exp((float) a.getAnimatedValue());
-            zoomProgress = (zoomRatioShown - 1f) / (max - 1f);
-            session.setZoom(zoomProgress);
+            applyDialZoom();
         });
         zoomDialAnimator.setDuration(260);
         zoomDialAnimator.addListener(new AnimatorListenerAdapter() {
@@ -1736,8 +1760,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         final float max = Math.max(1.01f, Math.min(10f, capabilities.getMaximumZoomRatio()));
         if (zoomDialAnimator != null) zoomDialAnimator.cancel();
         zoomRatioShown = (float) Math.exp(k * Math.log(max));
-        zoomProgress = (zoomRatioShown - 1f) / (max - 1f);
-        session.setZoom(zoomProgress);
+        applyDialZoom();
         if (!dualOn) zoomDial.holdDial(zoomRatioShown);
     }
 
@@ -2800,6 +2823,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (!starting && state != RoundVideoSession.State.RECORDING) {
             if (stateChanged) {
                 if (zoomAnimator != null) zoomAnimator.cancel();
+                if (zoomDialAnimator != null) zoomDialAnimator.cancel();
                 if (pinchZoomActive) {
                     pinchZoomActive = false;
                     zoomSlider.endPinchZoomGesture();
@@ -2827,6 +2851,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         final float ratio = starting
                 ? RoundVideoSession.defaultZoomRatio(facing, minimum, maximum)
                 : minimum + zoomProgress * (maximum - minimum);
+        if (!zoomDial.isDragging()) syncZoomDial(ratio);
         if (previous != null
                 && TextUtils.equals(previous.getActiveCameraId(), capabilities.getActiveCameraId())
                 && previous.getActiveFacing() == facing
@@ -2926,6 +2951,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 && stateInfo.canControlCamera()
                 && capabilities != null && capabilities.isZoomSupported()) {
             if (zoomAnimator != null) zoomAnimator.cancel();
+            if (zoomDialAnimator != null) zoomDialAnimator.cancel();
             float min = capabilities.getMinimumZoomRatio();
             pinchStartRatio = min + zoomProgress * (capabilities.getMaximumZoomRatio() - min);
             zoomPointerId1 = event.getPointerId(0);
@@ -2951,17 +2977,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             float maximumZoomRatio = capabilities == null
                     ? 1f
                     : capabilities.getMaximumZoomRatio();
-            float requestedZoomRatio = 1f
-                    + Math.max(0f, scale - 1f) / ZOOM_GESTURE_EFFORT;
-            zoomProgress = maximumZoomRatio <= 1f
-                    ? 0f
-                    : clamp(
-                            (requestedZoomRatio - 1f) / (maximumZoomRatio - 1f),
-                            0f,
-                            1f
-                    );
-            session.setZoom(zoomProgress);
-            if (!dualOn) zoomDial.holdDial(1f + zoomProgress * (Math.max(1.01f, maximumZoomRatio) - 1f));
+            if (stateInfo.canControlCamera() && maximumZoomRatio > minimumZoomRatio) {
+                zoomProgress = cameraZoomProgress(pinchRatio(pinchStartRatio, scale), minimumZoomRatio, maximumZoomRatio);
+                session.setZoom(zoomProgress);
+                float ratio = minimumZoomRatio + zoomProgress * (maximumZoomRatio - minimumZoomRatio);
+                zoomSlider.setRoundVideoZoomRatio(ratio);
+                syncZoomDial(ratio);
+            }
             return true;
         }
         if (event.getActionMasked() == MotionEvent.ACTION_POINTER_UP && pinchZoomActive) {
@@ -3044,6 +3066,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 zoomProgress = (float) a.getAnimatedValue();
                 session.setZoom(zoomProgress);
                 zoomSlider.setRoundVideoZoomRatio(minimum + zoomProgress * span);
+                syncZoomDial(minimum + zoomProgress * span);
             }
         });
         zoomAnimator.start();

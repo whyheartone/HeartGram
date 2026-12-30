@@ -328,3 +328,22 @@ class TimingTest {
     }
 }
 """.replace("DURATION", duration.replace("@NonNull ", "")).replace("PENDING", pending))
+
+
+def test_pinch_continuity_and_ultrawide_range(tmp_path):
+    source = (JAVA / "org/telegram/ui/Components/InstantCameraView2.java").read_text()
+    helpers = source[source.index("    private static float cameraZoomProgress("):
+                     source.index("    private void syncZoomDial(")]
+    effort = next(line for line in source.splitlines() if "float ZOOM_GESTURE_EFFORT =" in line)
+    run_java(tmp_path, "ZoomTest", "class ZoomTest {" + effort + helpers + """
+    public static void main(String[] args) {
+        assert pinchRatio(3f, 1f) == 3f;
+        assert pinchRatio(1f, .8f) < 1f && pinchRatio(1f, 1.2f) > 1f;
+        assert cameraZoomProgress(.25f, .5f, 10f) == 0f;
+        assert cameraZoomProgress(1f, .5f, 10f) == .5f / 9.5f;
+        assert cameraZoomProgress(10f, .5f, 30f) == 9.5f / 29.5f;
+        assert cameraZoomProgress(12f, .5f, 10f) == 1f;
+        assert cameraZoomProgress(1f, 1f, 1f) == 0f;
+    }
+}
+""")
