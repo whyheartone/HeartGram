@@ -349,7 +349,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             if (checkSendMediaEnabled(photoEntry)) {
                 return -1;
             }
-            if (selectedPhotos.size() + 1 > maxCount()) {
+            if (!selectedPhotos.containsKey(photoEntry.imageId) && selectedPhotos.size() >= maxCount()) {
                 return -1;
             }
             boolean add = true;
@@ -5202,11 +5202,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                         || checkSendMediaEnabled(photoEntry)) {
                     return;
                 }
-                if (selectedPhotos.size() + 1 > maxCount()) {
+                boolean added = !selectedPhotos.containsKey(photoEntry.imageId);
+                if (added && selectedPhotos.size() >= maxCount()) {
                     BulletinFactory.of(parentAlert.sizeNotifierFrameLayout, resourcesProvider).createErrorBulletin(AndroidUtilities.replaceTags(LocaleController.formatPluralString("BusinessRepliesToastLimit", parentAlert.baseFragment.getMessagesController().config.quickReplyMessagesLimit.get()))).show();
                     return;
                 }
-                boolean added = !selectedPhotos.containsKey(photoEntry.imageId);
                 if (added && parentAlert.maxSelectedPhotos >= 0 && selectedPhotos.size() >= parentAlert.maxSelectedPhotos) {
                     if (parentAlert.allowOrder && parentAlert.baseFragment instanceof ChatActivity) {
                         ChatActivity chatActivity = (ChatActivity) parentAlert.baseFragment;
