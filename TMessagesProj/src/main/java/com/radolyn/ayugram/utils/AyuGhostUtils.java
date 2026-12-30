@@ -107,7 +107,7 @@ public class AyuGhostUtils {
             if (readMessageContents) {
                 TLMethod_channels_readMessageContents request = new TLMethod_channels_readMessageContents();
                 request.channel = MessagesController.getInputChannel(inputPeer);
-                request.id.add(org.telegram.messenger.MessagesController.getInputMessage(messageId));
+                request.id.add(messageId);
                 req = request;
             } else {
                 TLMethod_channels_readHistory request = new TLMethod_channels_readHistory();
@@ -124,7 +124,7 @@ public class AyuGhostUtils {
             req = request;
         } else if (readMessageContents) {
             TLMethod_messages_readMessageContents request = new TLMethod_messages_readMessageContents();
-            request.id.add(org.telegram.messenger.MessagesController.getInputMessage(messageId));
+            request.id.add(messageId);
             req = request;
         } else {
             TLMethod_messages_readHistory request = new TLMethod_messages_readHistory();

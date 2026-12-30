@@ -172,7 +172,8 @@ def test_hd_upload_waits_for_known_file_class(tmp_path):
     run_java(tmp_path, "UploadTest", """
 import java.util.*;
 import java.io.File;
-class TLRPC { static class InputFile {} static class InputEncryptedFile {} }
+class TLGen_InputFile {}
+class TLGen_InputEncryptedFile {}
 class ConnectionsManager { static int FileTypeVideo; }
 class RoundVideoSession { enum OutputInvalidationReason { ERROR } }
 class NotificationCenter {

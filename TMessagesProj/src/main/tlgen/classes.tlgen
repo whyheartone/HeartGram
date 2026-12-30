@@ -201,7 +201,7 @@ type Update {
     ignore updateBotNewBusinessMessage#9ddb347c
     ignore updateBotPrecheckoutQuery#8caa9a96
     ignore updateBotShippingQuery#b5aefd7d
-    ignore updateBotStarsSubscription#6c0d8e23
+    constructor updateBotStarsSubscription#6c0d8e23
     ignore updateBotWebhookJSON#8317c0c3
     ignore updateBotWebhookJSONQuery#9b9240a6
     ignore updatePtsChanged#3354678f

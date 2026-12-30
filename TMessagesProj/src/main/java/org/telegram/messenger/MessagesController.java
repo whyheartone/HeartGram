@@ -16801,6 +16801,8 @@ public class MessagesController extends BaseController implements NotificationCe
             return participant.qts;
         } else if (update instanceof TLGen_Update_updateBotPurchasedPaidMedia purchase) {
             return purchase.qts;
+        } else if (update instanceof TLGen_Update_updateBotStarsSubscription subscription) {
+            return subscription.qts;
         } else if (update instanceof TLGen_Update_updateManagedBot managed) {
             return managed.qts;
         } else {

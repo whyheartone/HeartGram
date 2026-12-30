@@ -34,7 +34,7 @@ import org.telegram.ui.ActionBar.Theme;
 import java.util.HashMap;
 import java.util.Map;
 
-final class MessageExportThemeProvider implements Theme.ResourcesProvider {
+public final class MessageExportThemeProvider implements Theme.ResourcesProvider {
 
     private final SparseIntArray colors;
     private final boolean dark;

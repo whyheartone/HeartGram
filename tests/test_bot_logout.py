@@ -46,18 +46,16 @@ def test_bot_logout_account_and_response_guards(tmp_path):
 
     class LogoutProbe {
         static void check(boolean ok) { if (!ok) throw new AssertionError(); }
-        static class TLRPC {
-            static class User { boolean bot; long id; }
-            static class TL_auth_logOut {}
-            static class TL_auth_loggedOut {}
-        }
+        static class TLGen_User { boolean bot; long id; }
+        static class TLMethod_auth_logOut {}
+        static class TLGen_auth_LoggedOut {}
         static class UserConfig {
             static int selectedAccount = 1;
-            TLRPC.User user;
+            TLGen_User user;
             void login(long id, boolean bot) {
-                user = new TLRPC.User(); user.id = id; user.bot = bot;
+                user = new TLGen_User(); user.id = id; user.bot = bot;
             }
-            TLRPC.User getCurrentUser() { return user; }
+            TLGen_User getCurrentUser() { return user; }
             long getClientUserId() { return user == null ? 0 : user.id; }
             boolean isBotAccount() { return user != null && user.bot; }
         }
@@ -82,7 +80,7 @@ def test_bot_logout_account_and_response_guards(tmp_path):
             int calls;
             BiConsumer<Object,Object> reply;
             int getConnectionState() { return 3; }
-            void sendRequestSync(TLRPC.TL_auth_logOut req, BiConsumer<Object,Object> cb,
+            void sendRequestSync(TLMethod_auth_logOut req, BiConsumer<Object,Object> cb,
                     Object a, Object b, int flags, int dc, int type, boolean now) { calls++; reply = cb; }
         }
         static class MessagesController {
@@ -98,7 +96,7 @@ def test_bot_logout_account_and_response_guards(tmp_path):
             void performLogout(int type) { removed++; mode = type; config.user = null; cleanup(); }
             """ + request + reset + """}
         }
-        static class UserObject { static String getPublicUsername(TLRPC.User u) { return "demo_bot"; } }
+        static class UserObject { static String getPublicUsername(TLGen_User u) { return "demo_bot"; } }
         static class R { static class string { static int LogOut, HGBotLogoutConfirm, Cancel; } }
         static String getString(int resource) { return ""; }
         static String formatString(int resource,String arg) { return arg; }
@@ -169,7 +167,7 @@ def test_bot_logout_account_and_response_guards(tmp_path):
             Utilities.next.run();
             var late = network.reply;
             UserConfig.selectedAccount = 0; // confirmed bot only, even after switching
-            late.accept(new TLRPC.TL_auth_loggedOut(), null);
+            late.accept(new TLGen_auth_LoggedOut(), null);
             check(account.removed == 1 && account.mode == 0 && AndroidUtilities.timer == null && ui.confirm.ended);
             UserConfig.selectedAccount = 1;
             account.config.login(botId, true);
@@ -192,7 +190,7 @@ def test_bot_logout_account_and_response_guards(tmp_path):
             AndroidUtilities.timer.run();
             check(account.removed == 4 && account.mode == 2);
             account.config.login(botId, true);
-            network.reply.accept(new TLRPC.TL_auth_loggedOut(), null);
+            network.reply.accept(new TLGen_auth_LoggedOut(), null);
             check(account.removed == 4);
             showBotLogoutDialog(ui); ui.confirm.confirm();
             account.cleanup(); // slot reset before the queued send

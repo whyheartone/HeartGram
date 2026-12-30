@@ -1,5 +1,6 @@
 package com.exteragram.messenger.messageexport.render;
 
+import com.exteragram.messenger.messageexport.appearance.MessageExportThemeProvider;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.content.Context;
@@ -53,10 +54,10 @@ public final class MessageExportWatermark {
         }
         float left = (width - getPillWidth()) / 2f;
         float top = Math.round(contentBottom) + dp(TOP_GAP);
-        if (provider != null && provider.hasGradientService()) {
+        if (provider instanceof MessageExportThemeProvider export && export.hasGradientService()) {
             canvas.save();
             canvas.translate(left, top);
-            provider.applyServiceShaderMatrix(width, 0, left, top);
+            export.applyServiceShaderMatrix(width, 0, left, top);
             drawPill(canvas, 0, 0, provider);
             canvas.restore();
             pill.offset(left, top);

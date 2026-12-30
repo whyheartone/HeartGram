@@ -11,8 +11,8 @@ def test_bot_sync_recovery(tmp_path):
     difference = source[source.index("public void getDifference()"):source.index("public void markDialogAsUnread(")]
     # Keep dispatch, retry, and cursor application. Stand in for dialogs and queued message writes.
     start = difference.index("AndroidUtilities.runOnUIThread(", difference.index("finishBotDifferenceTooLong(res.pts)"))
-    end = difference.index("if (res instanceof TLRPC.TL_updates_difference) {", start)
-    assert "if (!bot && res instanceof TLRPC.TL_updates_differenceSlice)" in difference[start:end]
+    end = difference.index("if (res instanceof TLGen_updates_Difference_difference) {", start)
+    assert "if (!bot && res instanceof TLGen_updates_Difference_differenceSlice)" in difference[start:end]
     difference = difference[:start] + """
             throw new AssertionError("attempted to reset bot dialogs");
         } else {
@@ -30,18 +30,20 @@ def test_bot_sync_recovery(tmp_path):
             static class TLObject {}
             static class TLRPC {
                 static class TL_error { int code=-1000; }
-                static class TL_updates_getState extends TLObject {}
-                static class TL_updates_getDifference extends TLObject { int pts,date,qts,flags,pts_total_limit; }
-                static class TL_updates_state extends TLObject { int pts=20,seq=2,date=3,qts=4; }
-                static class updates_Difference extends TLObject {
-                    int pts=90,seq=6,date=7;
-                    TL_updates_state intermediate_state=new TL_updates_state(),state=new TL_updates_state();
-                }
-                static class TL_updates_difference extends updates_Difference {}
-                static class TL_updates_differenceTooLong extends updates_Difference {}
-                static class TL_updates_differenceSlice extends updates_Difference {}
-                static class TL_updates_differenceEmpty extends updates_Difference {}
             }
+            static class SimBindController {static boolean isFrozen(int account){return false;}}
+            static class TLMethod<T> extends TLObject {}
+            static class TLMethod_updates_getState extends TLMethod<TLObject> {}
+            static class TLMethod_updates_getDifference extends TLMethod<TLObject> { int pts,date,qts,flags,pts_total_limit; }
+            static class TLGen_updates_State extends TLObject { int pts=20,seq=2,date=3,qts=4; }
+            static class TLGen_updates_Difference extends TLObject {
+                int pts=90,seq=6,date=7;
+                TLGen_updates_State intermediate_state=new TLGen_updates_State(),state=new TLGen_updates_State();
+            }
+            static class TLGen_updates_Difference_difference extends TLGen_updates_Difference {}
+            static class TLGen_updates_Difference_differenceTooLong extends TLGen_updates_Difference {}
+            static class TLGen_updates_Difference_differenceSlice extends TLGen_updates_Difference {}
+            static class TLGen_updates_Difference_differenceEmpty extends TLGen_updates_Difference {}
             static class MessagesStorage {
                 int pts=10,seq=2,date=3,qts=4,saved;
                 int getLastSeqValue(){return seq;} void setLastSeqValue(int v){seq=v;}
@@ -82,9 +84,9 @@ def test_bot_sync_recovery(tmp_path):
             public static void main(String[] args) {
                 Sync s=new Sync();
                 s.restartBotDifference();
-                var large=new TLRPC.TL_updates_differenceTooLong();
+                var large=new TLGen_updates_Difference_differenceTooLong();
                 s.requests.get(0).run(large,null);
-                var retry=(TLRPC.TL_updates_getDifference)s.last;
+                var retry=(TLMethod_updates_getDifference)s.last;
                 check(retry.pts==10 && retry.pts_total_limit==0 && s.gettingDifference && s.updating);
                 s.storage.qts=6;
                 s.requests.get(1).run(large,null);
@@ -92,18 +94,18 @@ def test_bot_sync_recovery(tmp_path):
                 check(s.storage.saved==90 && s.storage.qts==6 && s.storage.seq==2 && s.storage.date==3);
                 s.restartBotDifference();
                 s.restartBotDifference();
-                check(s.cancelled==3 && ((TLRPC.TL_updates_getDifference)s.last).pts==90);
+                check(s.cancelled==3 && ((TLMethod_updates_getDifference)s.last).pts==90);
                 large.pts=500;
                 s.requests.get(2).run(large,null); // stale success
                 s.requests.get(2).run(null,new TLRPC.TL_error()); // stale failure
                 check(s.storage.pts==90 && s.botSyncRequestId==4 && s.updating && s.gettingDifference);
-                var slice=new TLRPC.TL_updates_differenceSlice();
+                var slice=new TLGen_updates_Difference_differenceSlice();
                 slice.intermediate_state.pts=101;
                 s.requests.get(3).run(slice,null);
                 s.restartBotDifference(); // don't cancel or replay a received, unapplied batch
                 check(s.requests.size()==4 && s.cancelled==3);
                 s.apply.run();
-                check(s.requests.size()==5 && ((TLRPC.TL_updates_getDifference)s.last).pts==101);
+                check(s.requests.size()==5 && ((TLMethod_updates_getDifference)s.last).pts==101);
                 large.pts=99;
                 s.requests.get(4).run(large,null);
                 check(!s.gettingDifference && s.storage.saved==101);
@@ -112,15 +114,15 @@ def test_bot_sync_recovery(tmp_path):
                 check(!s.updating && !s.gettingDifference);
                 s.storage.pts=0;
                 s.restartBotDifference();
-                check(s.last instanceof TLRPC.TL_updates_getState);
+                check(s.last instanceof TLMethod_updates_getState);
                 s.restartBotDifference();
-                s.requests.get(6).run(new TLRPC.TL_updates_state(),null);
+                s.requests.get(6).run(new TLGen_updates_State(),null);
                 check(s.updatingState && s.storage.pts==0);
                 s.requests.get(7).run(null,new TLRPC.TL_error());
                 check(!s.updatingState && s.requests.size()==8);
                 s.restartBotDifference();
                 s.userId++;
-                s.requests.get(8).run(new TLRPC.TL_updates_state(),null);
+                s.requests.get(8).run(new TLGen_updates_State(),null);
                 check(s.storage.pts==0);
                 s.bot=false; s.restartBotDifference();
                 check(s.requests.size()==9 && s.cancelled==7);
@@ -130,7 +132,7 @@ def test_bot_sync_recovery(tmp_path):
 
 def test_bot_gap_timer_and_qts_persistence(tmp_path):
     source = (MESSENGER / "MessagesController.java").read_text("utf-8")
-    tick = source[source.index("TLRPC.User accountUser =", source.index("public void updateTimerProc()")):]
+    tick = source[source.index("TLGen_User accountUser =", source.index("public void updateTimerProc()")):]
     tick = tick[:tick.index("if (!ignoreSetOnline")] + "status++; }" + tick[
         tick.index("if (accountUser != null) {"):tick.index("int currentServerTime =")]
     storage = (MESSENGER / "MessagesStorage.java").read_text("utf-8")
@@ -138,10 +140,10 @@ def test_bot_gap_timer_and_qts_persistence(tmp_path):
     run_java(tmp_path, [], {}, """
         import java.util.*;
         class Timer {
-            static class TLRPC { static class User {boolean bot=true;} }
+            static class TLGen_User {boolean bot=true;}
             static class BuildVars {static boolean LOGS_ENABLED=false;}
             static class FileLog {static void d(String s){}}
-            Timer getUserConfig(){return this;} TLRPC.User user=new TLRPC.User(); TLRPC.User getCurrentUser(){return user;}
+            Timer getUserConfig(){return this;} TLGen_User user=new TLGen_User(); TLGen_User getCurrentUser(){return user;}
             int status,queues;
             boolean gettingDifference=true,updatingState;
             Timer gettingDifferenceChannels=this;

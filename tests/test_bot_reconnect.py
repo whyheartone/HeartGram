@@ -43,9 +43,9 @@ def test_bot_reconnect_is_scoped_and_reuses_the_session(tmp_path):
             public static MessagesController getInstance(int a){return all[a];}
             public void restartBotDifference(){restarts++;}
         }""",
+        "org.telegram.tlgen.TLMethod_updates_getState": "public class TLMethod_updates_getState {}",
+        "org.telegram.tlgen.TLGen_updates_State": "public class TLGen_updates_State {}",
         "org.telegram.tgnet.TLRPC": """public class TLRPC {
-            public static class TL_updates_getState {}
-            public static class TL_updates_state {}
             public static class TL_error { public int code; public TL_error(int n){code=n;} }
         }""",
         "org.telegram.tgnet.ConnectionsManager": """public class ConnectionsManager {
@@ -58,8 +58,8 @@ def test_bot_reconnect_is_scoped_and_reuses_the_session(tmp_path):
             public void checkConnection(){ checks++; }
             public void resumeNetworkMaybe(){ resumes++; }
             public int getCurrentDatacenterId(){ return 4; }
-            public void discardConnection(int dc,int type){ if(dc!=4||type!=1) throw new AssertionError(); resets++; }
-            public int sendRequest(TLRPC.TL_updates_getState probe,Callback c,int flags){cb=c;return ++count;}
+            public void reconnectMainSession(){ resets++; }
+            public int sendRequest(org.telegram.tlgen.TLMethod_updates_getState probe,Callback c,int flags){cb=c;return ++count;}
             public void cancelRequest(int token,boolean notify){ if(token!=count || notify) throw new AssertionError(); cancels++; }
         }""",
     }, """
@@ -74,7 +74,7 @@ def test_bot_reconnect_is_scoped_and_reuses_the_session(tmp_path):
                 var b = ConnectionsManager.getInstance(2);
                 var first = MessagesController.getInstance(1);
                 var second = MessagesController.getInstance(2);
-                var state = new TLRPC.TL_updates_state();
+                var state = new org.telegram.tlgen.TLGen_updates_State();
                 BotReconnect.start(0); BotReconnect.start(1);
                 check(a.count==0 && Toast.last==null);
                 UserConfig.selectedAccount=1;
@@ -119,7 +119,7 @@ def test_parse_failure_completes_bot_sync_without_applying_partial_updates():
     source = (JAVA / "org/telegram/tgnet/ConnectionsManager.java").read_text(encoding="utf-8")
     catch = source.split("resp = normalizedObject.deserializeResponse", 1)[1].split("FileLog.fatal(e2)", 1)[0]
     assert "isBotAccount()" not in catch  # Any session must release its sync lock.
-    assert "TLRPC.TL_updates_getDifference" in catch and "TLRPC.TL_updates_getState" in catch
+    assert "TLMethod_updates_getDifference" in catch and "TLMethod_updates_getState" in catch
     assert "LOCAL_UPDATE_PARSE_FAILED" in catch
     assert "Utilities.stageQueue.postRunnable(() -> onComplete.run(null, failure))" in catch
 
