@@ -9932,7 +9932,13 @@ public class MessageObject {
                 width -= AndroidUtilities.dp(15);
             }
 
-            final boolean trimPlainCaption = canTrimPlainMediaText(messageObject, text, textPaint);
+            CharSequence originalCaption = text;
+            if (messageObject != null && textPaint == Theme.chat_msgTextPaint && !hasQuote && !hasCode
+                    && (messageObject.type == TYPE_PHOTO || messageObject.type == TYPE_VIDEO)
+                    && !messageObject.isVoiceTranscriptionOpen() && !messageObject.isRepostPreview) {
+                text = org.telegram.ui.Components.CaptionLineHeight.apply(text, textPaint);
+            }
+            final boolean trimPlainCaption = text != originalCaption || canTrimPlainMediaText(messageObject, text, textPaint);
             final boolean simpleBreak = messageObject != null && messageObject.isVoiceTranscriptionOpen();
             int textLayoutOriginalWidth;
             try {

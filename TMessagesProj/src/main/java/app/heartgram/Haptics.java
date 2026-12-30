@@ -266,8 +266,9 @@ public final class Haptics {
         if (!on && kind == Kind.TOGGLE) kind = Kind.RELEASE;
         boolean performed = power != 0 && Build.VERSION.SDK_INT >= 26
                 && TouchEffects.play(view, kind, profile, power);
-        if (!performed) {
-            int fallback = power == FAINT ? SOFT : profile > OFF ? profile() : profile;
+        // A system tick has no intensity cap. Keep faint feedback silent on failure.
+        if (!performed && power != FAINT) {
+            int fallback = profile > OFF ? profile() : profile;
             performed = view.performHapticFeedback(systemEffect(kind, fallback));
         }
         if (performed) lastPulse = now;

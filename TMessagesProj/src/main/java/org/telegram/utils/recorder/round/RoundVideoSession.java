@@ -38,7 +38,6 @@ public final class RoundVideoSession {
         P480(480),
         /** 360 x 360 output. */
         P360(360),
-        P720(720),
         P576(576);
 
         private final int size;
@@ -55,7 +54,7 @@ public final class RoundVideoSession {
 
     /** Preferred Camera2 source resolution relative to the encoded output. */
     public enum CameraResolution {
-        /** Uses a source crop up to twice the output size, capped at 1080. */
+        /** Uses an oversampled source crop for the selected output. */
         HIGH,
         /** Uses a 720 crop for 480 output or tries 540 then 480 for 360 output. */
         MEDIUM,
@@ -98,15 +97,17 @@ public final class RoundVideoSession {
     }
 
     private static final class HdEncoder {
-        static final int BALANCED = probe(OutputResolution.P576, 30, 2_000_000);
-        static final int BALANCED_FAST = probe(OutputResolution.P576, 60, 3_000_000);
-        static final int NORMAL = probe(OutputResolution.P720, 30, 4_000_000);
-        static final int FAST = probe(OutputResolution.P720, 60, 6_000_000);
+        // Keep both presets at the same interoperable size. Profile 2 used to send
+        // 720-square clips that some recipients saw as unsupported messages.
+        static final int BALANCED = probe(30, 2_000_000);
+        static final int BALANCED_FAST = probe(60, 3_000_000);
+        static final int NORMAL = probe(30, 3_000_000);
+        static final int FAST = probe(60, 4_500_000);
 
-        private static int probe(OutputResolution resolution, int fps, int bitrate) {
+        private static int probe(int fps, int bitrate) {
             try {
                 String mime = android.media.MediaFormat.MIMETYPE_VIDEO_AVC;
-                int size = resolution.getSize();
+                int size = OutputResolution.P576.getSize();
                 for (android.media.MediaCodecInfo info : new android.media.MediaCodecList(
                         android.media.MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
                     if (!info.isEncoder()) continue;

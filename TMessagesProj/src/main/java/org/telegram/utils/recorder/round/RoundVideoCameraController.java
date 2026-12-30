@@ -205,7 +205,7 @@ final class RoundVideoCameraController {
     private Surface previewSurface;
     private Surface recordingSurface;
     private Surface secondaryRecordingSurface;
-    private RoundVideoGlProcessor glProcessor;
+    private volatile RoundVideoGlProcessor glProcessor;
     private RoundVideoCodecRecorder recorder;
     private RoundVideoCodecRecorder commonStartRecorder;
     private CameraDevice cameraDevice;
@@ -246,7 +246,6 @@ final class RoundVideoCameraController {
     /** The GL processor reported the segment's first active camera frame; set on the GL thread. */
     private volatile boolean firstFrameReceived;
     private boolean firstFrameRecoveryAttempted;
-    private boolean frameRatePolicyResolved;
     private boolean force30Fps;
     private int encoderFrameRate;
     private CameraSelection frontSelection;
@@ -769,6 +768,8 @@ final class RoundVideoCameraController {
 
                 @Override
                 public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surfaceTexture) {
+                    RoundVideoGlProcessor processor = glProcessor;
+                    if (processor != null) processor.onPreviewConsumed();
                     if (awaitingSwitchPreviewFrame && !useCameraX) {
                         awaitingSwitchPreviewFrame = false;
                         diagnostics.log("camera switch first preview frame: path="
@@ -776,6 +777,7 @@ final class RoundVideoCameraController {
                                 + ", totalElapsedMs=" + elapsedMs(cameraSwitchStartedNs));
                         callback.onCameraSwitchFirstFrame();
                     }
+                    if (!diagnostics.isEnabled()) return;
                     long now = SystemClock.elapsedRealtimeNanos();
                     long timestampNs = surfaceTexture.getTimestamp();
                     if (previewFpsStartedNs == 0L) {
@@ -884,7 +886,7 @@ final class RoundVideoCameraController {
         final RoundVideoSession.CameraFacing facing = requestedFacing;
         final boolean prefer60 = encoderFrameRate == 60
                 || (encoderFrameRate == 0 && requestedFrameRate == RoundVideoSession.FrameRate.FPS_60);
-        final boolean warmSwitch = recorder == null && CameraXSession.isRoundDualAvailable(context);
+        final boolean warmSwitch = !prefer60 && recorder == null && CameraXSession.isRoundDualAvailable(context);
         final boolean useUltrawide = cameraXUseSeparateUltrawide && facing == RoundVideoSession.CameraFacing.BACK;
         cameraXOpening = true;
         cameraXActiveInput = cameraXStandbyInput = null;
@@ -1128,7 +1130,7 @@ final class RoundVideoCameraController {
         return Math.max(
                 1,
                 Math.min(
-                        PREVIEW_SHORT_SIDE,
+                        requestedFrameRate == RoundVideoSession.FrameRate.FPS_60 ? outputSize : PREVIEW_SHORT_SIDE,
                         Math.min(previewView.getWidth(), previewView.getHeight())
                 )
         );
@@ -2166,6 +2168,7 @@ final class RoundVideoCameraController {
                     if (session != captureSession) return;
                     stabilizationProbe.onCaptureCompleted(session, request, result);
                     verifyTorchResult(request, result);
+                    if (!diagnostics.isEnabled()) return;
                     Long timestampNs = result.get(CaptureResult.SENSOR_TIMESTAMP);
                     if (timestampNs == null || timestampNs <= captureFpsLastTimestampNs) return;
                     long callbackNs = SystemClock.elapsedRealtimeNanos();
@@ -2392,7 +2395,6 @@ final class RoundVideoCameraController {
                     + ", fps=" + cached.frameRate.getValue());
             return;
         }
-        resolveSessionFrameRatePolicy();
         int requiredFacing = facing == RoundVideoSession.CameraFacing.FRONT
                 ? CameraCharacteristics.LENS_FACING_FRONT
                 : CameraCharacteristics.LENS_FACING_BACK;
@@ -2578,6 +2580,8 @@ final class RoundVideoCameraController {
     }
 
     private void prepareDualActiveSupport() {
+        // Keep the entire camera bandwidth for the selected lens at 60 FPS.
+        if (requestedFrameRate == RoundVideoSession.FrameRate.FPS_60) return;
         // Concurrent capture always starts at 1x. Use the actual crop from the first frame.
         float ratio = minimumZoomRatio + zoomProgress * (maximumZoomRatio - minimumZoomRatio);
         if (dualDisabled || !DualCameraView.roundDualAvailableStatic(context)
@@ -2663,50 +2667,6 @@ final class RoundVideoCameraController {
         Set<Set<String>> concurrentSets = cameraManager.getConcurrentCameraIds();
         for (Set<String> ids : concurrentSets) {
             if (ids.contains(first) && ids.contains(second)) return true;
-        }
-        return false;
-    }
-
-    private void resolveSessionFrameRatePolicy() throws CameraAccessException {
-        if (frameRatePolicyResolved) return;
-        frameRatePolicyResolved = true;
-        if (requestedFrameRate != RoundVideoSession.FrameRate.FPS_60) return;
-        boolean front = supports60FpsForFacing(RoundVideoSession.CameraFacing.FRONT);
-        boolean back = supports60FpsForFacing(RoundVideoSession.CameraFacing.BACK);
-        force30Fps = !front || !back;
-        diagnostics.log("60 fps session capability: front=" + front
-                + ", back=" + back
-                + ", selected=" + (force30Fps ? 30 : 60));
-    }
-
-    private boolean supports60FpsForFacing(@NonNull RoundVideoSession.CameraFacing facing)
-            throws CameraAccessException {
-        int requiredFacing = facing == RoundVideoSession.CameraFacing.FRONT
-                ? CameraCharacteristics.LENS_FACING_FRONT
-                : CameraCharacteristics.LENS_FACING_BACK;
-        for (String id : cameraManager.getCameraIdList()) {
-            CameraCharacteristics candidate = cameraManager.getCameraCharacteristics(id);
-            Integer candidateFacing = candidate.get(CameraCharacteristics.LENS_FACING);
-            if (candidateFacing == null || candidateFacing != requiredFacing) continue;
-            StreamConfigurationMap map = candidate.get(
-                    CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP
-            );
-            if (map == null) continue;
-            Size[] sizes = map.getOutputSizes(SurfaceTexture.class);
-            if (sizes == null || sizes.length == 0) continue;
-            try {
-                OutputPair regularPair = chooseOutputPair(
-                        sizes,
-                        sensorAspectRatio(candidate),
-                        outputResolution,
-                        requestedCameraResolution
-                );
-                if (resolveFrameRate(id, candidate, map, sizes, regularPair).frameRate
-                        == RoundVideoSession.FrameRate.FPS_60) {
-                    return true;
-                }
-            } catch (RuntimeException ignore) {
-            }
         }
         return false;
     }
@@ -2800,7 +2760,9 @@ final class RoundVideoCameraController {
         Range<Integer>[] ranges = cameraCharacteristics.get(
                 CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES
         );
-        if (requestedFrameRate == RoundVideoSession.FrameRate.FPS_30 || force30Fps) {
+        // A slower front camera must not cap a recording started on the back lens.
+        // Once the encoder starts at 30, later segments must stay within its budget.
+        if (requestedFrameRate == RoundVideoSession.FrameRate.FPS_30 || force30Fps || encoderFrameRate == 30) {
             Range<Integer> range = findBestFpsRange(ranges, 30);
             diagnostics.log("fps selection: id=" + id
                     + ", requested=" + requestedFrameRate.getValue()
@@ -2860,7 +2822,8 @@ final class RoundVideoCameraController {
             int targetFps
     ) {
         long minimumDurationNs = map.getOutputMinFrameDuration(SurfaceTexture.class, size);
-        return minimumDurationNs <= 0L || minimumDurationNs <= 1_000_000_000L / targetFps;
+        // Camera HALs commonly round 1/60 s up to 16,666,667 ns.
+        return minimumDurationNs <= (1_000_000_000L + targetFps - 1) / targetFps;
     }
 
     private static long getMinimumFrameDurationNs(
@@ -3339,9 +3302,6 @@ final class RoundVideoCameraController {
         }
         if (outputResolution == RoundVideoSession.OutputResolution.P576) {
             return 720;
-        }
-        if (outputResolution == RoundVideoSession.OutputResolution.P720) {
-            return cameraResolution == RoundVideoSession.CameraResolution.HIGH ? 1080 : 960;
         }
         if (outputResolution == RoundVideoSession.OutputResolution.P480) {
             return cameraResolution == RoundVideoSession.CameraResolution.HIGH ? 960 : 720;

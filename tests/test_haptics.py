@@ -337,7 +337,9 @@ class Fixture {
             Haptics.setAction(seek,Haptics.DISTINCT,Haptics.FAINT);
             SystemClock.now+=100;
             drag.move(view,.5f);
-            assert view.events.size()==4;
+            // The mock motor refuses the impulse. Neither dragging nor preview may fall back.
+            Haptics.sample(view,seek);
+            assert view.events.size()==3;
             if (sdk>=26) assert TouchEffects.lastProfile==Haptics.DISTINCT && TouchEffects.lastPower==Haptics.FAINT;
             int before=prefs.reads;
             for(int i=0;i<1000;i++) drag.move(view, .5f+i/10000f);
@@ -484,8 +486,13 @@ class Fixture {
                 int previous=0;
                 long lastDuration=0;
                 for(int power:new int[]{4,1,2,3}){
+                    if (power==Haptics.FAINT && !amp) {
+                        assert !TouchEffects.play(v,Haptics.Kind.CONFIRM,style,power);
+                        continue;
+                    }
                     assert TouchEffects.play(v,Haptics.Kind.CONFIRM,style,power);
                     var e=m.last;
+                    if (power==Haptics.FAINT) assert e.times[0]==3 && e.amps[0]==14;
                     int last=e.times.length-1;
                     assert last==(style==2 && power!=4?2:0);
                     if(last==2) assert e.amps[1]==0 && e.times[1]>=20;
@@ -494,6 +501,7 @@ class Fixture {
                     previous=e.amps[last];
                     lastDuration=e.times[last];
                     assert TouchEffects.play(v,Haptics.Kind.TICK,style,power);
+                    if (power==Haptics.FAINT) assert m.last.times[0]==2 && m.last.amps[0]==9;
                     assert m.last.times.length==1 && m.last.times[0]<=9;
                 }
             }
@@ -503,6 +511,8 @@ class Fixture {
         m.calls=0;
         Arrays.fill(TouchEffects.CACHE,null);
         m.allowed.addAll(List.of(4,5));
+        m.amplitude=false;
+        TouchEffects.amplitudeControl=null;
         TouchEffects.supported=null;
         v.shown=false;
         assert !TouchEffects.play(v,tap,1,1);
@@ -518,7 +528,7 @@ class Fixture {
                 float prev=0;
                 for(int power:new int[]{Haptics.FAINT,1,2,3}){
                     assert TouchEffects.play(v,k,style,power);
-                    if(power==Haptics.FAINT) assert m.last.atoms.size()==1 && m.last.scales.get(0)<.1f;
+                    if(power==Haptics.FAINT) assert m.last.atoms.equals(List.of(4)) && m.last.scales.get(0)<=.012f;
                     else if(power!=1) assert m.last.scales.get(0)>prev;
                     prev=m.last.scales.get(0);
                     cache.add(m.last);
@@ -548,15 +558,18 @@ class Fixture {
                 assert TouchEffects.play(v,k,style,2);
                 assert usable == (m.last.times == null);
                 if (usable) assert m.allowed.containsAll(m.last.atoms);
-                assert TouchEffects.play(v,k,style,Haptics.FAINT);
-                assert usable == (m.last.times == null);
-                if (usable) assert m.allowed.containsAll(m.last.atoms) && m.last.atoms.size()==1;
+                boolean light = m.allowed.contains(4);
+                assert TouchEffects.play(v,k,style,Haptics.FAINT)==light;
+                if (light) assert m.last.atoms.equals(List.of(4));
             }
             int[] primitives={4,6,5,7,8,9,10};
             for(int i=0;i<primitives.length;i++){
                 boolean can=usable && m.allowed.contains(primitives[i]);
                 assert TouchEffects.play(v,tap,5+i,3)==can;
                 if (can) assert m.last.atoms.equals(List.of(primitives[i]));
+                boolean faint = can && m.allowed.contains(4);
+                assert TouchEffects.play(v,tap,5+i,Haptics.FAINT)==faint;
+                if (faint) assert m.last.atoms.equals(List.of(4)) && m.last.scales.get(0)<=.012f;
             }
         }
         assert m.checks==130;

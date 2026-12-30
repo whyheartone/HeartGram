@@ -1481,7 +1481,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         return new CharSequence[]{
                 getString(R.string.OEChatsRoundVideoDefault),
                 getString(R.string.OEChatsRoundVideoBalanced),
-                "HD · 720p"
+                getString(R.string.OEChatsRoundVideoHigh)
         };
     }
 

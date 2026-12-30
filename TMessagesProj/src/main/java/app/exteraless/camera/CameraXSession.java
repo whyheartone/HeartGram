@@ -696,6 +696,13 @@ public class CameraXSession {
         if (aBounded != bBounded) return aBounded ? -1 : 1;
         final boolean aFast = capable60.contains(a);
         if (aFast != capable60.contains(b)) return aFast ? -1 : 1;
+        // At high frame rates prefer a 720-line stream over a wider 1080-line
+        // stream. Both exceed the encoded square, but the latter costs much more.
+        if (comfortable == 720) {
+            boolean aCompact = aShort >= 720 && aLong <= 1280 && aShort <= 768;
+            boolean bCompact = bShort >= 720 && bLong <= 1280 && bShort <= 768;
+            if (aCompact != bCompact) return aCompact ? -1 : 1;
+        }
         int cmp = Long.compare(
                 calculateFieldOfViewPenalty(aShort, aLong, sensorShort, sensorLong) * bShort,
                 calculateFieldOfViewPenalty(bShort, bLong, sensorShort, sensorLong) * aShort);

@@ -437,12 +437,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         int profile = ChatsConfig.roundVideoQuality.Int();
         int bitrate = RoundVideoSession.profileBitrate(profile, sixtyFps);
         if (profile == 2 && bitrate == 0) {
-            profile = 1;
-            bitrate = RoundVideoSession.profileBitrate(profile, sixtyFps);
+            bitrate = RoundVideoSession.profileBitrate(1, sixtyFps);
         }
         upload = new TelegramRoundVideoUpload(currentAccount, secretChat, bitrate > 0);
         activeOutputResolution = bitrate == 0 ? SharedSettings.roundVideoOutputResolution.get()
-                : profile == 1 ? RoundVideoSession.OutputResolution.P576 : RoundVideoSession.OutputResolution.P720;
+                : RoundVideoSession.OutputResolution.P576;
         int cameraMode = NaConfig.INSTANCE.getCameraInVideoMessages().Int();
         RoundVideoSession.CameraFacing initialFacing = nextFacing != null ? nextFacing
                 : cameraMode == 1 ? RoundVideoSession.CameraFacing.BACK : RoundVideoSession.CameraFacing.FRONT;

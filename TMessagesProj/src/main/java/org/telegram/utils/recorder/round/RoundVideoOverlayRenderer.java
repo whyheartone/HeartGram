@@ -379,18 +379,23 @@ final class RoundVideoOverlayRenderer {
     ) {
         GLES20.glDisable(GLES20.GL_BLEND);
         if (compositionEnabled) {
-            renderTemporalBackground(
-                    cameraTexture,
-                    textureMatrix,
-                    historyWriteTexture,
-                    getHistoryWeight(frameTimeNs)
-            );
-            renderBackgroundBlur(historyWriteTexture);
-            int previousReadTexture = historyReadTexture;
-            historyReadTexture = historyWriteTexture;
-            historyWriteTexture = previousReadTexture;
-            historyValid = true;
-            lastHistoryFrameNs = frameTimeNs;
+            // Only the blurred surround can reuse the previous pass. The face
+            // and watermark still render for every encoded frame.
+            if (!historyValid || frameTimeNs <= lastHistoryFrameNs
+                    || frameTimeNs - lastHistoryFrameNs >= 25_000_000L) {
+                renderTemporalBackground(
+                        cameraTexture,
+                        textureMatrix,
+                        historyWriteTexture,
+                        getHistoryWeight(frameTimeNs)
+                );
+                renderBackgroundBlur(historyWriteTexture);
+                int previousReadTexture = historyReadTexture;
+                historyReadTexture = historyWriteTexture;
+                historyWriteTexture = previousReadTexture;
+                historyValid = true;
+                lastHistoryFrameNs = frameTimeNs;
+            }
             renderMix(cameraTexture, textureMatrix, historyReadTexture, outputWidth, outputHeight);
         } else {
             renderRawCameraToOutput(cameraTexture, textureMatrix, outputWidth, outputHeight);

@@ -238,7 +238,7 @@ class ProfileTest {
         VideoCapabilities getVideoCapabilities() { return new VideoCapabilities(); }
         static class VideoCapabilities {
             boolean areSizeAndRateSupported(int w, int h, int fps) {
-                return (w == 576 || w == 720) && h == w && fps <= 60;
+                return w == 576 && h == w && fps <= 60;
             }
             VideoCapabilities getBitrateRange() { return this; }
             boolean contains(int rate) { return rate <= 6000000; }
@@ -249,14 +249,15 @@ class ProfileTest {
         assert OutputResolution.P480.ordinal() == 0 && OutputResolution.P360.ordinal() == 1;
         assert profileBitrate(0, true) == 0;
         assert profileBitrate(1, false) == 2000000 && profileBitrate(1, true) == 3000000;
-        assert profileBitrate(2, false) == 4000000 && profileBitrate(2, true) == 6000000;
-        assert HdEncoder.probe(OutputResolution.P720, 90, 6000000) == 0;
-        assert HdEncoder.probe(OutputResolution.P720, 30, 7000000) == 0;
+        assert profileBitrate(2, false) == 3000000 && profileBitrate(2, true) == 4500000;
+        for (var output : OutputResolution.values()) assert output.getSize() <= 576;
+        assert HdEncoder.probe(90, 6000000) == 0;
+        assert HdEncoder.probe(30, 7000000) == 0;
         MediaCodecInfo.software = true;
-        assert HdEncoder.probe(OutputResolution.P720, 30, 4000000) == 0;
+        assert HdEncoder.probe(30, 4000000) == 0;
         MediaCodecInfo.software = false;
         MediaCodecInfo.failure = true;
-        assert HdEncoder.probe(OutputResolution.P720, 30, 4000000) == 0;
+        assert HdEncoder.probe(30, 4000000) == 0;
     }
 }
 """.replace("PROFILE", profile.replace("android.media.", "").replace("android.os.Build.VERSION.SDK_INT", "34")))
@@ -291,8 +292,38 @@ class FpsTest {
         var full = new Size(1440, 1080);
         var huge = new Size(3840, 2160);
         assert compareRoundPreviewSizes(hd, full, 576, 720, 3, 4, Set.of(hd)) < 0;
+        assert compareRoundPreviewSizes(hd, full, 576, 720, 3, 4, Set.of(hd, full)) < 0;
         assert compareRoundPreviewSizes(full, huge, 720, 1080, 9, 16, Set.of()) < 0;
         assert compareRoundPreviewSizes(hd, new Size(640, 480), 576, 720, 3, 4, Set.of()) < 0;
     }
 }
 """.replace("SELECTOR", selector).replace("COMPARE", compare))
+
+
+def test_round_frame_deadlines_and_preview_backpressure(tmp_path):
+    camera = ROUND.with_name("RoundVideoCameraController.java").read_text()
+    gl = ROUND.with_name("RoundVideoGlProcessor.java").read_text()
+    duration = camera[camera.index("    private static boolean supportsFrameDuration("):]
+    duration = duration[:duration.index("    private static long getMinimumFrameDurationNs")]
+    pending = gl[gl.index("    static boolean previewBacklogged("):]
+    pending = pending[:pending.index("\n    }") + 6]
+    run_java(tmp_path, "TimingTest", """
+class TimingTest {
+    static class Size {}
+    static class SurfaceTexture {}
+    record StreamConfigurationMap(long duration) {
+        long getOutputMinFrameDuration(Class<?> c, Size size) { return duration; }
+    }
+    DURATION
+    PENDING
+    public static void main(String[] args) {
+        assert supportsFrameDuration(new StreamConfigurationMap(16666667), new Size(), 60);
+        assert !supportsFrameDuration(new StreamConfigurationMap(33333333), new Size(), 60);
+        assert supportsFrameDuration(new StreamConfigurationMap(33333334), new Size(), 30);
+        assert !previewBacklogged(0, 0, 1);
+        assert previewBacklogged(1, 0, 33333334);
+        assert !previewBacklogged(1, 2, 33333334);
+        assert !previewBacklogged(1, 0, 66666668);
+    }
+}
+""".replace("DURATION", duration.replace("@NonNull ", "")).replace("PENDING", pending))

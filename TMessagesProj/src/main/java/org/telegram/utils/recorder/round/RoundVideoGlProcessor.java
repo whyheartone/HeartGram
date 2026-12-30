@@ -114,6 +114,18 @@ final class RoundVideoGlProcessor {
     private volatile long secondaryInputFrames;
     private long preOriginFrames;
     private long submittedFrames;
+    private volatile long previewConsumedNs;
+    private long previousPreviewNs, latestPreviewNs;
+
+    void onPreviewConsumed() {
+        previewConsumedNs = SystemClock.elapsedRealtimeNanos();
+    }
+
+    static boolean previewBacklogged(long previous, long consumed, long now) {
+        // Two pending swaps can block the encoder's GL thread. Retry after a
+        // short timeout even if TextureView stopped reporting consumption.
+        return previous > consumed && now >= previous && now - previous < 66_000_000L;
+    }
     private int syntheticFrames;
     private int largeFrameGaps;
     private long maximumFrameGapNs;
@@ -820,6 +832,11 @@ final class RoundVideoGlProcessor {
 
     private void renderPreview(int cameraTexture, @NonNull float[] matrix) {
         if (previewEglSurface == EGL14.EGL_NO_SURFACE || overlayRenderer == null) return;
+        long now = SystemClock.elapsedRealtimeNanos();
+        if (recordingStarted && switchState == SWITCH_NONE && dualSwitchFrameListener == null
+                && previewBacklogged(previousPreviewNs, previewConsumedNs, now)) return;
+        previousPreviewNs = latestPreviewNs;
+        latestPreviewNs = now;
         makePreviewCurrent();
         overlayRenderer.renderPreview(cameraTexture, matrix, previewOutputWidth, previewOutputHeight);
         submitPreviewFrame();

@@ -69,7 +69,7 @@ final class TouchEffects {
         return supports(Haptics.LIGHT_TICK) || supports(Haptics.DEEP_TICK) || supports(Haptics.CLICK);
     }
 
-    /** Return false for the standard Android fallback. A system opt-out must remain silent. */
+    /** Return false when unavailable. The caller decides whether a system fallback is safe. */
     @SuppressWarnings("deprecation")
     static boolean play(View view, Haptics.Kind kind, int profile, int power) {
         if (!view.isAttachedToWindow() || !view.isShown()) return false;
@@ -86,7 +86,18 @@ final class TouchEffects {
                     : Haptics.FAINT * (3 * kind.ordinal() + profile - 1)) + power - 1;
             VibrationEffect effect = CACHE[key];
             if (effect == null) {
-                if (Build.VERSION.SDK_INT >= 31 && primitives) {
+                if (power == Haptics.FAINT) {
+                    // A vendor click or long primitive can feel strong even at minimum scale.
+                    boolean frequent = kind == Haptics.Kind.TICK;
+                    if (hasAmplitudeControl()) {
+                        effect = VibrationEffect.createOneShot(frequent ? 2 : 3, frequent ? 9 : 14);
+                    } else if (Build.VERSION.SDK_INT >= 31 && supports(Haptics.LIGHT_TICK)) {
+                        effect = VibrationEffect.startComposition()
+                                .addPrimitive(TICK, frequent ? .005f : .012f).compose();
+                    } else {
+                        return false;
+                    }
+                } else if (Build.VERSION.SDK_INT >= 31 && primitives) {
                     effect = compose(kind, profile, power);
                 } else {
                     effect = pulse(kind, profile, power, hasAmplitudeControl());
@@ -106,15 +117,15 @@ final class TouchEffects {
     // Keep frequent ticks short and never queue a second hit while dragging.
     private static VibrationEffect pulse(Haptics.Kind kind, int profile, int power, boolean amplitude) {
         boolean tick = kind == Haptics.Kind.TICK;
-        boolean pair = profile == Haptics.EXPRESSIVE && power != Haptics.FAINT && switch (kind) {
+        boolean pair = profile == Haptics.EXPRESSIVE && switch (kind) {
             case CONFIRM, HOLD, REJECT, TOGGLE, RELEASE -> true;
             default -> false;
         };
-        int level = power == Haptics.FAINT ? 0 : power;
+        int level = power;
         int duration = (profile == Haptics.SOFT ? 3 : profile == Haptics.DISTINCT ? 6 : 4)
                 + level * (profile == Haptics.DISTINCT ? 4 : 2);
         if (tick) duration = Math.max(2, duration / 2);
-        if (profile == Haptics.EXPRESSIVE && level > 0) {
+        if (profile == Haptics.EXPRESSIVE) {
             duration += switch (kind) {
                 case TOUCH -> -1;
                 case HOLD, EDGE -> 3;
@@ -122,7 +133,7 @@ final class TouchEffects {
                 default -> 0;
             };
         }
-        int peak = level == 0 ? 32 : level == 1 ? 76 : level == 2 ? 152 : 240;
+        int peak = level == 1 ? 76 : level == 2 ? 152 : 240;
         if (profile == Haptics.SOFT || tick) peak /= 2;
         if (!amplitude) peak = VibrationEffect.DEFAULT_AMPLITUDE;
         if (!pair) return VibrationEffect.createOneShot(duration, peak);
@@ -135,7 +146,7 @@ final class TouchEffects {
 
     @RequiresApi(31)
     private static VibrationEffect compose(Haptics.Kind kind, int profile, int power) {
-        final float strength = power == Haptics.FAINT ? .10f : power == 1 ? .39f : power == 3 ? 1f : .70f;
+        final float strength = power == 1 ? .39f : power == 3 ? 1f : .70f;
         VibrationEffect.Composition builder = VibrationEffect.startComposition();
         if (profile >= Haptics.LIGHT_TICK) {
             return builder.addPrimitive(PRIMITIVES[profile - Haptics.LIGHT_TICK], strength).compose();
@@ -143,12 +154,6 @@ final class TouchEffects {
         // Never submit an unsupported primitive. Some devices report just one of click/tick.
         int tick = supports(Haptics.LIGHT_TICK) ? TICK : supports(Haptics.DEEP_TICK) ? LOW : CLICK;
         int click = supports(Haptics.CLICK) ? CLICK : tick;
-        if (power == Haptics.FAINT) {
-            // A single short texture, even for an expressive confirmation or long press.
-            float scale = kind == Haptics.Kind.TICK ? .022f : profile == Haptics.SOFT ? .04f
-                    : profile == Haptics.DISTINCT || kind == Haptics.Kind.EDGE ? .085f : .06f;
-            return builder.addPrimitive(tick, scale).compose();
-        }
         if (profile == Haptics.SOFT) {
             float scale = switch (kind) {
                 case TICK -> .15f;
