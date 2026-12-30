@@ -56,7 +56,8 @@
     <string name="OEChatsHideShareButton">隐藏侧边「%1$s」按钮</string>
     <string name="OEChatsHideMoneyButton">在附件菜单中隐藏「%1$s」</string>
     <string name="OEChatsShowResultsBeforeVoting">投票前查看结果</string>
-    <string name="OEChatsShowResultsBeforeVotingInfo">无需投票即可查看公开投票的结果。</string>
+    <string name="OEChatsShowResultsBeforeVotingInfo">如果 Telegram 提供各选项的票数，则显示百分比，包括匿名投票。不会提交你的投票。</string>
+    <string name="PollPreviewUnavailable">暂无投票数据</string>
     <string name="OEChatsHideReactions">隐藏回应</string>
     <string name="OEChatsHideReactionsChannels">频道</string>
     <string name="OEChatsHideReactionsGroups">群组</string>

@@ -58,7 +58,8 @@
     <string name="OEChatsHideSearchButton">إخفاء زر البحث في القنوات</string>
     <string name="OEChatsHideMoneyButton">إخفاء «%1$s» في قائمة المرفقات</string>
     <string name="OEChatsShowResultsBeforeVoting">إظهار النتائج قبل التصويت</string>
-    <string name="OEChatsShowResultsBeforeVotingInfo">ستكون نتائج الاستطلاعات العامة مرئية دون الإدلاء بصوت.</string>
+    <string name="OEChatsShowResultsBeforeVotingInfo">عرض النسب المئوية إذا أرسل تيليجرام تفاصيل الأصوات، حتى في الاستطلاعات المجهولة. لن يتم إرسال صوتك.</string>
+    <string name="PollPreviewUnavailable">النتائج غير متاحة</string>
     <string name="OEChatsHideReactions">إخفاء التفاعلات</string>
     <string name="OEChatsHideReactionsChannels">القنوات</string>
     <string name="OEChatsHideReactionsGroups">المجموعات</string>

@@ -148,6 +148,7 @@ import org.telegram.messenger.MediaDataController;
 import app.exteraless.chats.WideChannelPostLayout;
 import app.exteraless.feed.FeedMessageUtils;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.PollPreview;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
@@ -1466,6 +1467,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     boolean pollVoted;
     boolean pollClosed;
     boolean pollResultsPreview;
+    PollPreview lastPollPreview = PollPreview.OFF;
     boolean pollVoteInProgress;
     boolean vibrateOnPollVote;
     boolean pollUnvoteInProgress;
@@ -1491,32 +1493,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return app.exteraless.chats.ChatsConfig.removeMessageTail.Bool();
     }
 
-    /**
-     * openExtera: показывать результаты опроса до голосования
-     * (ChatsConfig.showResultsBeforeVoting). Перенесено из exteraGram 12.9.0,
-     * ChatMessageCell.isPollResultsPreviewEnabled().
-     */
-    static boolean isPollResultsPreviewEnabled(MessageObject messageObject, TLRPC.TL_messageMediaPoll media) {
-        if (messageObject == null || media == null) {
-            return false;
-        }
-        if (messageObject.forceShowPollResults) {
-            return true;
-        }
-        app.exteraless.chats.ChatsConfig.ensureLoaded();
-        if (!app.exteraless.chats.ChatsConfig.showResultsBeforeVoting.Bool()
-                || media.poll == null
-                || media.results == null
-                || media.results.total_voters <= 0
-                || media.results.results == null
-                || media.results.results.isEmpty()) {
-            return false;
-        }
-        if (media.poll.closed) {
-            return false;
-        }
-        return !media.poll.hide_results_until_close || media.poll.creator;
-    }
     private AnimatedFloat timerParticlesAlpha;
     int pollHintX;
     int pollHintY;
@@ -7408,7 +7384,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 newResults = mediaPoll.results.results;
                 newPoll = mediaPoll.poll;
                 newVoters = mediaPoll.results.total_voters;
-                newPollResultsPreview = isPollResultsPreviewEnabled(messageObject, mediaPoll);
+                PollPreview preview = PollPreview.resolve(messageObject, mediaPoll);
+                newPollResultsPreview = preview.percentages;
+                if (preview.total != lastPollPreview.total || (preview == PollPreview.OFF) != (lastPollPreview == PollPreview.OFF)) {
+                    pollChanged = true;
+                }
             }
             if (newResults != null && lastPollResults != null && newVoters != lastPollResultsVoters) {
                 pollChanged = true;

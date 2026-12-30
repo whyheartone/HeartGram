@@ -9202,11 +9202,11 @@ public class MessagesController extends BaseController implements NotificationCe
                                     b--;
                                 }
                             } else {
-                                messageObject.pollLastCheckTime = time;
                                 TLMethod_messages_getPollResults req = new TLMethod_messages_getPollResults();
                                 req.peer = getInputPeer(messageObject.getDialogId());
                                 req.msg_id = messageObject.getId();
-                                req.poll_hash = messageObject.getPollHash();
+                                req.poll_hash = PollPreview.refreshHash(messageObject, mediaPoll);
+                                messageObject.pollLastCheckTime = time;
                                 getConnectionsManager().sendRequest(req, (response, error) -> {
                                     if (error == null) {
                                         TLGen_Updates updates = (TLGen_Updates) response;
@@ -13099,9 +13099,11 @@ public class MessagesController extends BaseController implements NotificationCe
             }
             int id = messageObject.getId();
             MessageObject object = array.get(id);
-            if (object != null) {
-                object.pollVisibleOnScreen = true;
-            } else {
+            messageObject.pollVisibleOnScreen = true;
+            if (object != messageObject) {
+                if (object != null && object.getPollId() == mediaPoll.poll.id) {
+                    messageObject.pollLastCheckTime = Math.max(object.pollLastCheckTime, messageObject.pollLastCheckTime);
+                }
                 array.put(id, messageObject);
             }
         }

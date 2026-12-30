@@ -100,7 +100,8 @@
     <string name="OEChatsHideCallButton">Hide Call Button</string>
     <string name="OEChatsHideMoneyButton">Hide \"%1$s\" in Attach Menu</string>
     <string name="OEChatsShowResultsBeforeVoting">Show Results Before Voting</string>
-    <string name="OEChatsShowResultsBeforeVotingInfo">Results of public polls will be visible without casting a vote.</string>
+    <string name="OEChatsShowResultsBeforeVotingInfo">Show percentages if Telegram provides the breakdown, including in anonymous polls. No vote is sent.</string>
+    <string name="PollPreviewUnavailable">Results unavailable</string>
     <string name="OEChatsHideReactions">Hide Reactions</string>
     <string name="OEChatsHideReactionsChannels">Channels</string>
     <string name="OEChatsHideReactionsGroups">Groups</string>

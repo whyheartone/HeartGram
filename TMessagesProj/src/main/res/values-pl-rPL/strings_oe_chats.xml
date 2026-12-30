@@ -56,7 +56,8 @@
     <string name="OEChatsHideShareButton">Ukryj boczny przycisk „%1$s”</string>
     <string name="OEChatsHideMoneyButton">Ukryj „%1$s” w menu załączników</string>
     <string name="OEChatsShowResultsBeforeVoting">Pokaż wyniki przed głosowaniem</string>
-    <string name="OEChatsShowResultsBeforeVotingInfo">Wyniki jawnych ankiet będą widoczne bez oddawania głosu.</string>
+    <string name="OEChatsShowResultsBeforeVotingInfo">Pokazuj procenty, jeśli Telegram udostępnia wyniki dla poszczególnych odpowiedzi, także w anonimowych ankietach. Twój głos nie zostanie wysłany.</string>
+    <string name="PollPreviewUnavailable">Brak danych o głosach</string>
     <string name="OEChatsHideReactions">Ukryj reakcje</string>
     <string name="OEChatsHideReactionsChannels">Kanały</string>
     <string name="OEChatsHideReactionsGroups">Grupy</string>

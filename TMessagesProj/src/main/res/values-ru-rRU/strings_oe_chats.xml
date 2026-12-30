@@ -132,7 +132,8 @@
     <string name="OEChatsWideChannelPostsPreviewReply">Пересланный пост канала</string>
     <string name="OEChatsWideChannelPostsFooter">Посты и пересылки в каналах займут доступную ширину.</string>
     <string name="OEChatsUnmuteWithVolumeButtonsInfo">Кнопки громкости включат звук у беззвучного видео вместо изменения громкости.</string>
-    <string name="OEChatsShowResultsBeforeVotingInfo">Результаты публичных опросов видны, не отдавая голос.</string>
+    <string name="OEChatsShowResultsBeforeVotingInfo">Показывать проценты и в анонимных опросах, если Telegram передал голоса по вариантам. Ваш голос не отправляется.</string>
+    <string name="PollPreviewUnavailable">Нет данных о голосах</string>
     <string name="OEChatsRememberLastUsedCameraInfo">Следующее видеосообщение начнётся с той камеры, которой вы снимали в прошлый раз.</string>
     <string name="OEDetailsBitrate">Битрейт</string>
     <string name="OEDetailsBitrateValue">%1$d Кбит/с</string>

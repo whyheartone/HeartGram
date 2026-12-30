@@ -56,6 +56,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.PollPreview;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
@@ -153,6 +154,7 @@ class ChatMessagePoll {
             cell.timerParticles = new TimerParticles();
         }
         cell.pollResultsPreview = false;
+        cell.lastPollPreview = PollPreview.OFF;
         cell.createSelectorDrawable(0);
         cell.drawName = true;
         cell.drawForwardedName = !cell.isRepliesChat;
@@ -173,10 +175,12 @@ class ChatMessagePoll {
             quiz = media.poll.quiz;
             public_voters = media.poll.public_voters;
             multiple_choice = media.poll.multiple_choice;
-            total_voters = media.results.total_voters;
+            PollPreview preview = PollPreview.resolve(messageObject, media);
+            total_voters = preview.total >= 0 ? preview.total : media.results.total_voters;
             timerTransitionProgress = media.poll.close_date - ConnectionsManager.getInstance(cell.currentAccount).getCurrentTime() < 60 ? 0.0f : 1.0f;
             cell.pollClosed = media.poll.closed;
-            cell.pollResultsPreview = ChatMessageCell.isPollResultsPreviewEnabled(messageObject, media);
+            cell.pollResultsPreview = preview.percentages;
+            cell.lastPollPreview = preview;
             hideResults = media.poll.hide_results_until_close;
             title = media.poll.question;
             if (cell.pollClosed) {
@@ -254,6 +258,13 @@ class ChatMessagePoll {
             PollUtils.VOTE_RESTRICTED_NOT_SUBSCRIBED_FLAG |
             PollUtils.VOTE_RESTRICTED_NOT_SUBSCRIBED_24H_FLAG);
 
+        // Multi-select replaces the footer with the submit button.
+        if (multiple_choice && cell.lastPollPreview != PollPreview.OFF && !hasVoteRestrictions
+                && !showAuthorResultsButton(messageObject)) {
+            subtitle += " · " + (cell.lastPollPreview == PollPreview.UNAVAILABLE
+                    ? getString(R.string.PollPreviewUnavailable)
+                    : formatPluralString(quiz ? "Answer" : "Vote", total_voters));
+        }
         if (cell.pollVoted) {
             messageObject.checkedVotes.clear();
         }
@@ -306,6 +317,8 @@ class ChatMessagePoll {
                 } else {
                     votes = formatPluralStringComma("TodoCompleted", media.todo.list.size(), MessageObject.getCompletionsCount(media));
                 }
+            } else if (cell.lastPollPreview == PollPreview.UNAVAILABLE) {
+                votes = getString(R.string.PollPreviewUnavailable);
             } else if (quiz) {
                 votes = TextUtils.ellipsize(total_voters == 0 ? getString(R.string.NoVotesQuiz) : formatPluralString("Answer", total_voters), textPaint, w, TextUtils.TruncateAt.END);
             } else {
@@ -556,8 +569,8 @@ class ChatMessagePoll {
                             button.chosen = answer.chosen;
                             button.count = answer.voters;
                             button.correct = answer.correct;
-                            if ((cell.pollVoted || cell.pollClosed || cell.pollResultsPreview || (hasVoteRestrictions && (!hideResults || hasResults))) && media.results.total_voters > 0) {
-                                float percent = MathUtils.clamp(answer.voters / (float) media.results.total_voters, 0, 1);
+                            if ((cell.pollVoted || cell.pollClosed || cell.pollResultsPreview || (hasVoteRestrictions && (!hideResults || hasResults))) && total_voters > 0) {
+                                float percent = MathUtils.clamp(answer.voters / (float) total_voters, 0, 1);
                                 button.decimal = 100 * percent;
                                 button.percent = (int) button.decimal;
                                 button.decimal -= button.percent;
@@ -816,6 +829,15 @@ class ChatMessagePoll {
         }
     }
 
+    private boolean showAuthorResultsButton(MessageObject message) {
+        if (cell.pollVoted || cell.pollClosed || !hasResults || cell.lastPollResultsVoters <= 0
+                || cell.lastPoll == null || !cell.lastPoll.creator) {
+            return false;
+        }
+        // Public polls also have a list of voters. Anonymous polls only toggle percentages.
+        return cell.lastPoll.public_voters || !cell.pollResultsPreview || message.forceShowPollResults;
+    }
+
     void checkInstantButtonForPoll(boolean animated) {
         if (cell.currentMessageObject == null) {
             return;
@@ -843,7 +865,6 @@ class ChatMessagePoll {
         }
 
         final TLGen_PollResults results = media.results;
-        final boolean canViewHiddenResultsWithoutVote = !cell.pollVoted && !cell.pollClosed && hasResults && results != null && results.total_voters != 0 && media.poll.creator; //pollHideResults;
         final boolean canVote = !cell.pollVoted && !cell.pollClosed && !hasVoteRestrictions;
         final boolean isAnonymousPoll = !media.poll.public_voters;
 
@@ -852,7 +873,7 @@ class ChatMessagePoll {
             instantViewType = ChatMessageCell.INSTANT_BUTTON_TYPE_ADD_OPTION;
             instantViewText = getString(R.string.PollButtonSave);
         } else {
-            if (canViewHiddenResultsWithoutVote && !(media.poll.multiple_choice && canVote && hasCheckedCheckboxes)) {
+            if (showAuthorResultsButton(messageObject) && !(media.poll.multiple_choice && canVote && hasCheckedCheckboxes)) {
                 if (isAnonymousPoll) {
                     if (messageObject.forceShowPollResults) {
                         instantViewType = ChatMessageCell.INSTANT_BUTTON_TYPE_BACK_TO_VOTE;
