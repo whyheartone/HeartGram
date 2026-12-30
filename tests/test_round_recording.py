@@ -163,3 +163,136 @@ class EndTest {
     }
 }
 """.replace("LOOP", loop))
+
+
+def test_hd_upload_waits_for_known_file_class(tmp_path):
+    source = (JAVA / "org/telegram/ui/Components/TelegramRoundVideoUpload.java").read_text()
+    bridge = "class TelegramRoundVideoUpload {" + source.split("NotificationCenterDelegate {", 1)[1]
+    bridge = bridge.replace("@Override", "").replace("@NonNull", "").replace("@Nullable", "")
+    run_java(tmp_path, "UploadTest", """
+import java.util.*;
+import java.io.File;
+class TLRPC { static class InputFile {} static class InputEncryptedFile {} }
+class ConnectionsManager { static int FileTypeVideo; }
+class RoundVideoSession { enum OutputInvalidationReason { ERROR } }
+class NotificationCenter {
+    static int fileUploaded;
+    static NotificationCenter getInstance(int id) { return new NotificationCenter(); }
+    void addObserver(Object o, int id) {}
+    void removeObserver(Object o, int id) {}
+}
+class FileLoader {
+    static List<Long> estimates = new ArrayList<>();
+    static FileLoader getInstance(int id) { return new FileLoader(); }
+    void uploadFile(String path, boolean enc, boolean small, long size, int type, boolean force) {
+        estimates.add(size);
+    }
+    void checkUploadNewDataAvailable(String path, boolean enc, long bytes, long size) {}
+    void cancelFileUpload(String path, boolean enc) {}
+}
+class UploadTest {
+    public static void main(String[] args) {
+        var f = new File("clip");
+        long limit = 10L * 1024 * 1024;
+        var hd = new TelegramRoundVideoUpload(0, false, true);
+        hd.onOutputStarted(1, f);
+        hd.onBytesAvailable(1, f, 0, limit);
+        assert FileLoader.estimates.isEmpty();
+        hd.onOutputCompleted(1, f, limit, 20000, true);
+        assert FileLoader.estimates.equals(List.of(limit));
+        hd.onOutputStarted(2, f);
+        hd.onBytesAvailable(2, f, limit, 1);
+        assert FileLoader.estimates.equals(List.of(limit, limit + 1));
+        hd.onOutputCompleted(2, f, limit + 500, 22000, true);
+        assert FileLoader.estimates.size() == 2;
+        var standard = new TelegramRoundVideoUpload(0, false, false);
+        standard.onOutputStarted(3, f);
+        standard.onBytesAvailable(3, f, 0, 100);
+        assert FileLoader.estimates.equals(List.of(limit, limit + 1, 1L));
+    }
+}
+""" + bridge)
+
+
+def test_hd_profile_falls_back_on_unsupported_encoders(tmp_path):
+    source = ROUND.with_name("RoundVideoSession.java").read_text()
+    profile = source[source.index("    public enum OutputResolution"):source.index("    /** Preferred Camera2")]
+    profile += source[source.index("    public static int profileBitrate"):source.index("    /** High-level lifecycle")]
+    run_java(tmp_path, "ProfileTest", """
+class ProfileTest {
+    static class MediaFormat { static String MIMETYPE_VIDEO_AVC = "video/avc"; }
+    static class MediaCodecList {
+        static int REGULAR_CODECS;
+        MediaCodecList(int mode) {}
+        MediaCodecInfo[] getCodecInfos() { return new MediaCodecInfo[]{new MediaCodecInfo()}; }
+    }
+    static class MediaCodecInfo {
+        static boolean software, failure;
+        boolean isEncoder() { return true; }
+        String[] getSupportedTypes() { return new String[]{"video/avc"}; }
+        boolean isSoftwareOnly() { return software; }
+        MediaCodecInfo getCapabilitiesForType(String mime) {
+            if (failure) throw new IllegalArgumentException();
+            return this;
+        }
+        VideoCapabilities getVideoCapabilities() { return new VideoCapabilities(); }
+        static class VideoCapabilities {
+            boolean areSizeAndRateSupported(int w, int h, int fps) {
+                return (w == 576 || w == 720) && h == w && fps <= 60;
+            }
+            VideoCapabilities getBitrateRange() { return this; }
+            boolean contains(int rate) { return rate <= 6000000; }
+        }
+    }
+    PROFILE
+    public static void main(String[] args) {
+        assert OutputResolution.P480.ordinal() == 0 && OutputResolution.P360.ordinal() == 1;
+        assert profileBitrate(0, true) == 0;
+        assert profileBitrate(1, false) == 2000000 && profileBitrate(1, true) == 3000000;
+        assert profileBitrate(2, false) == 4000000 && profileBitrate(2, true) == 6000000;
+        assert HdEncoder.probe(OutputResolution.P720, 90, 6000000) == 0;
+        assert HdEncoder.probe(OutputResolution.P720, 30, 7000000) == 0;
+        MediaCodecInfo.software = true;
+        assert HdEncoder.probe(OutputResolution.P720, 30, 4000000) == 0;
+        MediaCodecInfo.software = false;
+        MediaCodecInfo.failure = true;
+        assert HdEncoder.probe(OutputResolution.P720, 30, 4000000) == 0;
+    }
+}
+""".replace("PROFILE", profile.replace("android.media.", "").replace("android.os.Build.VERSION.SDK_INT", "34")))
+
+
+def test_stable_camera_ranges_and_stream_cost(tmp_path):
+    camera = ROUND.with_name("RoundVideoCameraController.java").read_text()
+    selector = camera[camera.index("    private static Range<Integer> findBestFpsRange"):]
+    selector = selector[:selector.index("    @NonNull")].replace("@Nullable", "")
+    camerax = (JAVA / "app/exteraless/camera/CameraXSession.java").read_text()
+    compare = camerax[camerax.index("    private static int compareRoundPreviewSizes"):]
+    compare = compare[:compare.index("    @OptIn")]
+    run_java(tmp_path, "FpsTest", """
+import java.util.Set;
+class FpsTest {
+    record Range<T extends Comparable<T>>(T getLower, T getUpper) {
+        boolean contains(T fps) { return getLower.compareTo(fps) <= 0 && getUpper.compareTo(fps) >= 0; }
+    }
+    record Size(int getWidth, int getHeight) {}
+    SELECTOR
+    COMPARE
+    public static void main(String[] args) {
+        var low = new Range<>(8, 30);
+        var normal = new Range<>(30, 30);
+        var fast = new Range<>(60, 60);
+        var variable = new Range<>(30, 60);
+        assert findBestFpsRange(new Range[]{low, normal, variable}, 30) == normal;
+        assert findBestFpsRange(new Range[]{variable, fast}, 60) == fast;
+        assert findBestFpsRange(new Range[]{low, variable}, 60) == variable;
+        assert findBestFpsRange(new Range[]{low}, 60) == null;
+        var hd = new Size(1280, 720);
+        var full = new Size(1440, 1080);
+        var huge = new Size(3840, 2160);
+        assert compareRoundPreviewSizes(hd, full, 576, 720, 3, 4, Set.of(hd)) < 0;
+        assert compareRoundPreviewSizes(full, huge, 720, 1080, 9, 16, Set.of()) < 0;
+        assert compareRoundPreviewSizes(hd, new Size(640, 480), 576, 720, 3, 4, Set.of()) < 0;
+    }
+}
+""".replace("SELECTOR", selector).replace("COMPARE", compare))

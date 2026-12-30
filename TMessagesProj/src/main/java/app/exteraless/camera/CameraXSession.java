@@ -152,6 +152,7 @@ public class CameraXSession {
     private RearUltrawide recorderUltrawide;
     private boolean recorderUltrawideActive;
     private Boolean recorderPrefer60Fps;
+    private int recorderOutputSize;
     private java.util.function.Consumer<Exception> recorderErrorListener;
     private volatile int recordingFrameRate = 30;
 
@@ -163,11 +164,12 @@ public class CameraXSession {
         this.surfaceProviderPrimary = surfaceProvider;
     }
 
-    public void configureForRecorder(boolean prefer60Fps, boolean usePhysicalUltrawide,
+    public void configureForRecorder(boolean prefer60Fps, boolean usePhysicalUltrawide, int outputSize,
                                      java.util.function.Consumer<Exception> onError) {
         recorderControlsZoom = true;
         recorderUsePhysicalUltrawide = usePhysicalUltrawide;
         recorderPrefer60Fps = prefer60Fps;
+        recorderOutputSize = outputSize;
         recorderErrorListener = onError;
     }
 
@@ -465,7 +467,7 @@ public class CameraXSession {
 
     /**
      * Обе линзы сразу — ради переключения без паузы. Частота при двух камерах даётся
-     * тяжелее, поэтому 60 → 30 → как получится, и только потом откат на одну линзу.
+     * тяжелее. При запросе 60 FPS сначала пробуем одну камеру, если пара не справляется.
      */
     private void bindDualUseCases() {
         final boolean extendedFps = recorderPrefer60Fps != null
@@ -475,8 +477,9 @@ public class CameraXSession {
         RoundStabilization back = stabilizationFor(CameraSelector.DEFAULT_BACK_CAMERA);
         ConcurrentCamera concurrent = tryBindConcurrentCameras(range, front, back);
         if (concurrent == null && extendedFps) {
-            range = FPS_30_RANGE;
-            concurrent = tryBindConcurrentCameras(range, front, back);
+            isDualMode = false;
+            bindSingleUseCases();
+            return;
         }
         if (concurrent == null && range != null) {
             range = null;
@@ -630,7 +633,7 @@ public class CameraXSession {
                 .setResolutionSelector(new ResolutionSelector.Builder()
                         .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                         .setResolutionFilter((sizes, rotation) ->
-                                sortRoundPreviewSizes(sizes, sensorAspect, capable60))
+                                sortRoundPreviewSizes(sizes, sensorAspect, capable60, recorderOutputSize, prefer60))
                         .setAllowedResolutionMode(ResolutionSelector.PREFER_CAPTURE_RATE_OVER_HIGHER_RESOLUTION)
                         .build());
         if (range != null) {
@@ -659,11 +662,11 @@ public class CameraXSession {
      * Сначала то, что не меньше кружка; из них — умеющее 60 кадров; дальше меньше
      * обрезки по краям, и лишь потом просто ближе к нужной стороне.
      */
-    private static List<Size> sortRoundPreviewSizes(List<Size> sizes, Size sensorAspect, Set<Size> capable60) {
+    private static List<Size> sortRoundPreviewSizes(List<Size> sizes, Size sensorAspect, Set<Size> capable60, int outputSize, boolean prefer60) {
         List<Size> sorted = new ArrayList<>(sizes);
-        final int target = com.exteragram.messenger.utils.system.SystemUtils
+        final int target = outputSize > 0 ? outputSize : com.exteragram.messenger.utils.system.SystemUtils
                 .getRoundVideoResolution();
-        final int comfortable = target * 2;
+        final int comfortable = prefer60 || target == 576 ? 720 : Math.min(1080, target * 2);
         final int sensorShort = Math.min(sensorAspect.getWidth(), sensorAspect.getHeight());
         final int sensorLong = Math.max(sensorAspect.getWidth(), sensorAspect.getHeight());
         sorted.sort((a, b) -> compareRoundPreviewSizes(a, b, target, comfortable, sensorShort, sensorLong, capable60));
@@ -687,19 +690,16 @@ public class CameraXSession {
                 return cmp;
             }
         }
-        // Угол обзора важнее 60 кадров: 16:9 у Pixel — это кроп 4:3 (3840×2160 из
-        // 3840×2736), и кружок из него теряет ~20 % ширины. 60 fps берём только
-        // среди размеров с тем же углом.
+        // A 4K feed can have a better aspect ratio but stalls the square encoder.
+        final boolean aBounded = aShort <= 1088 && aLong <= 1920;
+        final boolean bBounded = bShort <= 1088 && bLong <= 1920;
+        if (aBounded != bBounded) return aBounded ? -1 : 1;
+        final boolean aFast = capable60.contains(a);
+        if (aFast != capable60.contains(b)) return aFast ? -1 : 1;
         int cmp = Long.compare(
                 calculateFieldOfViewPenalty(aShort, aLong, sensorShort, sensorLong) * bShort,
                 calculateFieldOfViewPenalty(bShort, bLong, sensorShort, sensorLong) * aShort);
-        if (cmp != 0) {
-            return cmp;
-        }
-        final boolean aFast = capable60.contains(a);
-        if (aFast != capable60.contains(b)) {
-            return aFast ? -1 : 1;
-        }
+        if (cmp != 0) return cmp;
         final boolean aComfortable = aShort >= comfortable;
         if (aComfortable != (bShort >= comfortable)) {
             return aComfortable ? -1 : 1;
@@ -714,7 +714,7 @@ public class CameraXSession {
         if (cmp != 0) {
             return cmp;
         }
-        return Long.compare((long) b.getWidth() * b.getHeight(), (long) a.getWidth() * a.getHeight());
+        return Long.compare((long) a.getWidth() * a.getHeight(), (long) b.getWidth() * b.getHeight());
     }
 
     /** Насколько кадр уже сенсора: чем шире — тем меньше штраф. */

@@ -321,6 +321,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     private int rememberLastUsedCameraRow = -1;
     private int zoomSliderRow = -1;
     private int roundNoiseSuppressionRow = -1;
+    private int roundVideoQualityRow = -1;
     private int staticZoomRow = -1;
     private int cameraDiagnosticsRow = -1;
     private int cameraDividerRow = -1;
@@ -655,6 +656,10 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     }
 
     private void updateMediaRows() {
+        if (roundVideoQualityRow < 0) {
+            org.telegram.messenger.Utilities.globalQueue.postRunnable(
+                    () -> org.telegram.utils.recorder.round.RoundVideoSession.profileBitrate(1, false));
+        }
         cameraHeaderRow = addRow("cameraHeader");
         cameraTypeRow = addRow("cameraType");
         seamlessSwitchingRow = extendedFpsRow = cameraStabilizationRow = stabilizationModeRow = -1;
@@ -693,6 +698,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         } else {
             rememberLastUsedCameraRow = -1;
         }
+        roundVideoQualityRow = addRow("roundVideoQuality", "OEChatsRoundVideoQuality");
         roundNoiseSuppressionRow = addRow("roundNoiseSuppression", "OEChatsRoundNoiseSuppression");
         zoomSliderRow = addRow("zoomSlider");
         staticZoomRow = addRow("staticZoom");
@@ -1471,6 +1477,14 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         };
     }
 
+    private CharSequence[] roundQualityOptions() {
+        return new CharSequence[]{
+                getString(R.string.OEChatsRoundVideoDefault),
+                getString(R.string.OEChatsRoundVideoBalanced),
+                "HD · 720p"
+        };
+    }
+
     private CharSequence[] cameraTypeOptions() {
         return new CharSequence[]{
                 getString(R.string.Default),
@@ -1848,6 +1862,9 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 listAdapter.notifyItemChanged(position);
                 rebuildChats();
             });
+            return;
+        } else if (position == roundVideoQualityRow) {
+            showOptions(view, position, roundQualityOptions(), ChatsConfig.roundVideoQuality);
             return;
         } else if (position == cameraTypeRow) {
             showOptions(view, cameraTypeOptions(), cameraTypeIndex(), index -> {
@@ -2976,6 +2993,10 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 CharSequence[] options = bottomButtonOptions();
                 cell.setTextAndValue(getString(R.string.OEChatsBottomButton),
                         options[clampIndex(ChatsConfig.bottomButton(), options.length)], true);
+            } else if (position == roundVideoQualityRow) {
+                CharSequence[] options = roundQualityOptions();
+                cell.setTextAndValue(getString(R.string.OEChatsRoundVideoQuality),
+                        options[clampIndex(ChatsConfig.roundVideoQuality.Int(), options.length)], true);
             } else if (position == cameraTypeRow) {
                 CharSequence[] options = cameraTypeOptions();
                 cell.setTextAndValue(getString(R.string.OEChatsCameraType),
@@ -3115,7 +3136,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
 
         private boolean isSettings(int position) {
             return position == stabilizationModeRow || position == waveRow || position == inputHeightRow || position == doubleTapIncomingRow || position == doubleTapOutgoingRow
-                    || position == bottomButtonRow || position == cameraTypeRow || position == stickerTimeRow
+                    || position == roundVideoQualityRow || position == bottomButtonRow || position == cameraTypeRow || position == stickerTimeRow
                     || position == cameraDiagnosticsRow || position == videoMessagesCameraRow || position == doubleTapSeekDurationRow
                     || position == videoPlayerDecoderRow
                     || position == searchHashtagChatRow || position == searchHashtagChannelRow

@@ -909,7 +909,7 @@ final class RoundVideoCameraController {
             }
             cameraXSession = session;
             cameraXBoundGeneration = generation;
-            session.configureForRecorder(prefer60, useUltrawide, error -> postToCameraThread(() -> {
+            session.configureForRecorder(prefer60, useUltrawide, outputSize, error -> postToCameraThread(() -> {
                 if (generation == cameraXGeneration && active && !stopping) onCameraXError(error);
             }));
             session.initCamera(context, facing == RoundVideoSession.CameraFacing.FRONT, warmSwitch, null);
@@ -2939,46 +2939,22 @@ final class RoundVideoCameraController {
         if (active && handler != null) handler.post(this::createCaptureSession);
     }
 
-    /**
-     * Picks the AE target range for the requested frame rate. A range topping out at the target
-     * that may drop to half of it is preferred, so auto exposure lengthens the exposure in low
-     * light instead of underexposing at a locked rate, without dropping to a choppy rate like
-     * 8 fps of [8,30]. Weak front sensors often advertise only [10,30]-like ranges besides a
-     * locked [30,30], so at 30 fps a range dropping lower is accepted next, the one with the
-     * highest lower bound. The narrowest range containing the target is only the fallback.
-     */
+    /** Prefer steady capture. If fixed FPS is missing, minimize exposure-driven drops. */
     @Nullable
     private static Range<Integer> findBestFpsRange(
-            @Nullable Range<Integer>[] ranges,
-            int targetFps
+            @Nullable Range<Integer>[] ranges, int targetFps
     ) {
         if (ranges == null) return null;
-        int minimumFps = targetFps / 2;
-        Range<Integer> variable = null;
-        Range<Integer> lowVariable = null;
-        Range<Integer> narrowest = null;
+        Range<Integer> best = null;
         for (Range<Integer> range : ranges) {
             if (!range.contains(targetFps)) continue;
-            if (range.getUpper() == targetFps
-                    && range.getLower() >= minimumFps
-                    && (variable == null || range.getLower() < variable.getLower())) {
-                variable = range;
-            }
-            if (targetFps <= 30
-                    && range.getUpper() == targetFps
-                    && range.getLower() < minimumFps
-                    && (lowVariable == null || range.getLower() > lowVariable.getLower())) {
-                lowVariable = range;
-            }
-            if (narrowest == null
-                    || range.getLower() > narrowest.getLower()
-                    || range.getLower().equals(narrowest.getLower())
-                    && range.getUpper() < narrowest.getUpper()) {
-                narrowest = range;
+            if (range.getLower() == targetFps && range.getUpper() == targetFps) return range;
+            if (best == null || range.getUpper() < best.getUpper()
+                    || range.getUpper().equals(best.getUpper()) && range.getLower() > best.getLower()) {
+                best = range;
             }
         }
-        if (variable != null) return variable;
-        return lowVariable != null ? lowVariable : narrowest;
+        return best;
     }
 
     @NonNull
@@ -3360,6 +3336,12 @@ final class RoundVideoCameraController {
     ) {
         if (cameraResolution == RoundVideoSession.CameraResolution.LOW) {
             return outputResolution.getSize();
+        }
+        if (outputResolution == RoundVideoSession.OutputResolution.P576) {
+            return 720;
+        }
+        if (outputResolution == RoundVideoSession.OutputResolution.P720) {
+            return cameraResolution == RoundVideoSession.CameraResolution.HIGH ? 1080 : 960;
         }
         if (outputResolution == RoundVideoSession.OutputResolution.P480) {
             return cameraResolution == RoundVideoSession.CameraResolution.HIGH ? 960 : 720;

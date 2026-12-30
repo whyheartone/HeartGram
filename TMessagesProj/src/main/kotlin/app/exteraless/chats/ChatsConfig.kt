@@ -119,6 +119,9 @@ object ChatsConfig {
     @JvmField
     val extendedFramesPerSecond = addConfig("OEChatsExtendedFps", ConfigItem.configTypeBool, false)
 
+    @JvmField
+    val roundVideoQuality = addConfig("OEChatsRoundVideoQuality", ConfigItem.configTypeInt, 0)
+
     /** Показывать плашку зума под камерой кружков. */
     @JvmField
     val zoomSlider = addConfig("OEChatsZoomSlider", ConfigItem.configTypeBool, true)

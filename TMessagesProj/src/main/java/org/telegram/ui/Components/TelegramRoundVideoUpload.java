@@ -64,10 +64,12 @@ final class TelegramRoundVideoUpload implements
 
     private final int currentAccount;
     private final boolean encrypted;
+    private final boolean hd;
     private final Map<Long, Generation> generations = new HashMap<>();
     private boolean released;
 
-    TelegramRoundVideoUpload(int currentAccount, boolean encrypted) {
+    TelegramRoundVideoUpload(int currentAccount, boolean encrypted, boolean hd) {
+        this.hd = hd;
         this.currentAccount = currentAccount;
         this.encrypted = encrypted;
         NotificationCenter.getInstance(currentAccount).addObserver(
@@ -91,8 +93,11 @@ final class TelegramRoundVideoUpload implements
     ) {
         Generation generation = generations.get(outputId);
         if (released || generation == null || generation.invalidated) return;
-        startUpload(generation);
         generation.availableSize = Math.max(generation.availableSize, offset + length);
+        // FileUploadOperation picks the small/big protocol only once. Wait until
+        // an HD clip crosses its threshold or completes before committing to one.
+        if (hd && generation.availableSize <= 10L * 1024 * 1024) return;
+        startUpload(generation);
         FileLoader.getInstance(currentAccount).checkUploadNewDataAvailable(
                 file.getAbsolutePath(),
                 encrypted,
@@ -127,9 +132,9 @@ final class TelegramRoundVideoUpload implements
     ) {
         Generation generation = generations.get(outputId);
         if (released || generation == null || generation.invalidated) return;
-        startUpload(generation);
         generation.availableSize = Math.max(generation.availableSize, finalSize);
         generation.finalSize = finalSize;
+        startUpload(generation);
         FileLoader.getInstance(currentAccount).checkUploadNewDataAvailable(
                 file.getAbsolutePath(),
                 encrypted,
@@ -205,7 +210,7 @@ final class TelegramRoundVideoUpload implements
                 generation.file.getAbsolutePath(),
                 encrypted,
                 false,
-                1,
+                hd ? generation.availableSize : 1,
                 ConnectionsManager.FileTypeVideo,
                 false
         );

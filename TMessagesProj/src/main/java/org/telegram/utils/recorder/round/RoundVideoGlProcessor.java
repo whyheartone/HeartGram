@@ -89,6 +89,7 @@ final class RoundVideoGlProcessor {
     private int gpuTimingFrame;
     private int outputSizeCheckFrame;
     private long lastFrameTime;
+    private long primaryTimestampNs, secondaryTimestampNs;
     private long firstCameraTimestamp = -1;
     private long firstPresentationTime;
     private long lastPresentationTime = -1;
@@ -204,7 +205,7 @@ final class RoundVideoGlProcessor {
         }
 
         CountDownLatch latch = new CountDownLatch(1);
-        thread = new HandlerThread("RoundVideoGlProcessor");
+        thread = new HandlerThread("RoundVideoGlProcessor", android.os.Process.THREAD_PRIORITY_DISPLAY);
         thread.start();
         glStartedNs = System.nanoTime();
         diagnostics.log("GL processor start requested: input=" + inputSize
@@ -683,8 +684,12 @@ final class RoundVideoGlProcessor {
             float[] matrix = secondary ? secondaryTextureMatrix : textureMatrix;
             int cameraTexture = secondary ? secondaryTextureId : textureId;
             surfaceTexture.updateTexImage();
-            surfaceTexture.getTransformMatrix(matrix);
             long timestamp = surfaceTexture.getTimestamp();
+            // updateTexImage latches the newest buffer. Queued callbacks may see it again.
+            if (timestamp > 0 && timestamp == (secondary ? secondaryTimestampNs : primaryTimestampNs)) return;
+            if (secondary) secondaryTimestampNs = timestamp;
+            else primaryTimestampNs = timestamp;
+            surfaceTexture.getTransformMatrix(matrix);
             inputFrames++;
             long inputCount;
             if (secondary) {

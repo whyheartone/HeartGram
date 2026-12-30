@@ -716,6 +716,7 @@ public final class EtgBackup {
         exteraBool(list, "updaterBannerHidden", GitHubUpdater::isBannerHidden, GitHubUpdater::setBannerHidden);
 
         bool(list, "zoomSlider", ChatsConfig.zoomSlider);
+        integer(list, "roundVideoQuality", ChatsConfig.roundVideoQuality, 0, 2);
         enumValue(list, "roundVideoOutputResolution", SharedSettings.roundVideoOutputResolution);
         enumValue(list, "roundVideoCameraResolution", SharedSettings.roundVideoCameraResolution);
         enumValue(list, "roundVideoFrameRate", SharedSettings.roundVideoFrameRate);

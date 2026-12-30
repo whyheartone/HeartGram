@@ -433,8 +433,16 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         lastVisibleDurationMs = 0L;
         progressView.setProgress(0f);
         showInitialPlaceholder();
-        upload = new TelegramRoundVideoUpload(currentAccount, secretChat);
-        activeOutputResolution = SharedSettings.roundVideoOutputResolution.get();
+        boolean sixtyFps = ChatsConfig.extendedFramesPerSecond.Bool();
+        int profile = ChatsConfig.roundVideoQuality.Int();
+        int bitrate = RoundVideoSession.profileBitrate(profile, sixtyFps);
+        if (profile == 2 && bitrate == 0) {
+            profile = 1;
+            bitrate = RoundVideoSession.profileBitrate(profile, sixtyFps);
+        }
+        upload = new TelegramRoundVideoUpload(currentAccount, secretChat, bitrate > 0);
+        activeOutputResolution = bitrate == 0 ? SharedSettings.roundVideoOutputResolution.get()
+                : profile == 1 ? RoundVideoSession.OutputResolution.P576 : RoundVideoSession.OutputResolution.P720;
         int cameraMode = NaConfig.INSTANCE.getCameraInVideoMessages().Int();
         RoundVideoSession.CameraFacing initialFacing = nextFacing != null ? nextFacing
                 : cameraMode == 1 ? RoundVideoSession.CameraFacing.BACK : RoundVideoSession.CameraFacing.FRONT;
@@ -446,9 +454,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 .setOutputDirectory(new File(ApplicationLoader.getFilesDirFixed(), "cache"))
                 .setInitialFacing(initialFacing)
                 .setOutputResolution(activeOutputResolution)
-                .setVideoBitrate(SharedSettings.roundVideoVideoBitrate.get())
-                .setCameraResolution(SharedSettings.roundVideoCameraResolution.get())
-                .setFrameRate(app.exteraless.chats.ChatsConfig.extendedFramesPerSecond.Bool() ? RoundVideoSession.FrameRate.FPS_60 : RoundVideoSession.FrameRate.FPS_30)
+                .setVideoBitrate(bitrate > 0 ? bitrate : SharedSettings.roundVideoVideoBitrate.get())
+                .setCameraResolution(bitrate > 0 ? RoundVideoSession.CameraResolution.HIGH
+                        : SharedSettings.roundVideoCameraResolution.get())
+                .setFrameRate(sixtyFps ? RoundVideoSession.FrameRate.FPS_60 : RoundVideoSession.FrameRate.FPS_30)
                 .setCompositionEnabled(SharedSettings.roundVideoComposition.get())
                 .setAppendOnlyOutput(secretChat)
                 .setListener(sessionListener)

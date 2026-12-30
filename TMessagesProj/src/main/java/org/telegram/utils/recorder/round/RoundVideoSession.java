@@ -37,7 +37,9 @@ public final class RoundVideoSession {
         /** 480 x 480 output. */
         P480(480),
         /** 360 x 360 output. */
-        P360(360);
+        P360(360),
+        P720(720),
+        P576(576);
 
         private final int size;
 
@@ -53,7 +55,7 @@ public final class RoundVideoSession {
 
     /** Preferred Camera2 source resolution relative to the encoded output. */
     public enum CameraResolution {
-        /** Uses a source crop twice the output size. */
+        /** Uses a source crop up to twice the output size, capped at 1080. */
         HIGH,
         /** Uses a 720 crop for 480 output or tries 540 then 480 for 360 output. */
         MEDIUM,
@@ -85,6 +87,43 @@ public final class RoundVideoSession {
         /** Returns the requested frames per second. */
         public int getValue() {
             return value;
+        }
+    }
+
+    /** Zero keeps the user's standard recording profile on unsupported encoders. */
+    public static int profileBitrate(int profile, boolean sixtyFps) {
+        if (profile == 1) return sixtyFps ? HdEncoder.BALANCED_FAST : HdEncoder.BALANCED;
+        if (profile == 2) return sixtyFps ? HdEncoder.FAST : HdEncoder.NORMAL;
+        return 0;
+    }
+
+    private static final class HdEncoder {
+        static final int BALANCED = probe(OutputResolution.P576, 30, 2_000_000);
+        static final int BALANCED_FAST = probe(OutputResolution.P576, 60, 3_000_000);
+        static final int NORMAL = probe(OutputResolution.P720, 30, 4_000_000);
+        static final int FAST = probe(OutputResolution.P720, 60, 6_000_000);
+
+        private static int probe(OutputResolution resolution, int fps, int bitrate) {
+            try {
+                String mime = android.media.MediaFormat.MIMETYPE_VIDEO_AVC;
+                int size = resolution.getSize();
+                for (android.media.MediaCodecInfo info : new android.media.MediaCodecList(
+                        android.media.MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
+                    if (!info.isEncoder()) continue;
+                    for (String type : info.getSupportedTypes()) {
+                        if (!mime.equalsIgnoreCase(type)) continue;
+                        // The recorder opens the default AVC encoder, not an arbitrary alternative.
+                        if (android.os.Build.VERSION.SDK_INT >= 29 && info.isSoftwareOnly()) return 0;
+                        android.media.MediaCodecInfo.VideoCapabilities video =
+                                info.getCapabilitiesForType(type).getVideoCapabilities();
+                        return video.areSizeAndRateSupported(size, size, fps)
+                                && video.getBitrateRange().contains(bitrate) ? bitrate : 0;
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Some vendors fail to enumerate codecs before camera initialization.
+            }
+            return 0;
         }
     }
 
