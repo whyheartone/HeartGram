@@ -11253,6 +11253,10 @@ public class ChatActivity extends BaseFragment implements
         if (themeDelegate != null) {
             themeDelegate.updateCompactResources();
         }
+        if (contentView != null) {
+            contentView.invalidateBackground();
+            contentView.syncVideoWallpaper.run();
+        }
         if (chatListView != null) {
             for (int i = 0; i < chatListView.getChildCount(); i++) {
                 final View child = chatListView.getChildAt(i);
@@ -20725,6 +20729,12 @@ public class ChatActivity extends BaseFragment implements
         }
 
         private final Runnable syncVideoWallpaper = () -> {
+            // Pausing preserves the last frame for a swipe back. Plain must discard it
+            // even while this chat is behind the settings screen.
+            if (isCompactMode()) {
+                showVideoWallpaper(null);
+                return;
+            }
             // A new chat is already on top at onResume. Start with its first visible surface,
             // without waiting for the end of the animation. A chat under a swipe is not on top.
             if (contentView != this || themeDelegate == null || ChatActivity.this.isPaused()
@@ -20733,7 +20743,7 @@ public class ChatActivity extends BaseFragment implements
                 pauseVideoWallpaper();
                 return;
             }
-            boolean useDefault = !inPreviewMode && !isCompactMode() && !isInsideContainer
+            boolean useDefault = !inPreviewMode && !isInsideContainer
                     && parentThemeDelegate == null && themeDelegate.backgroundDrawable == null
                     && !isWallpaperFullyDimmed();
             showVideoWallpaper(useDefault ? defaultVideo : null);

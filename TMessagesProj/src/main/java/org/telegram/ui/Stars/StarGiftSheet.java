@@ -2516,19 +2516,23 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
 
             public ImageView imageView;
             public TextView textView;
-            /** The one-line label's size; two tighter lines are a point smaller. */
             public float textSize = 12;
 
             private int fittedWidth = -1;
 
             public Button(Context context) {
+                this(context, 8);
+            }
+
+            // The fixed 56dp username card uses the same content with 6dp insets.
+            public Button(Context context, int insetDp) {
                 super(context);
-                setMinimumHeight(dp(56));
+                setMinimumHeight(dp(44 + 2 * insetDp));
 
                 imageView = new ImageView(context);
                 imageView.setScaleType(ImageView.ScaleType.CENTER);
                 imageView.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
-                addView(imageView, LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 6, 0, 0));
+                addView(imageView, LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, insetDp, 0, 0));
 
                 textView = new TextView(context);
                 textView.setTypeface(AndroidUtilities.bold());
@@ -2536,8 +2540,9 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                 textView.setTextColor(0xFFFFFFFF);
                 textView.setGravity(Gravity.CENTER);
                 textView.setIncludeFontPadding(false);
-                textView.setMinHeight(dp(19));
-                addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 4, 31, 4, 6));
+                textView.setMinHeight(dp(18));
+                addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                        Gravity.TOP, 6, insetDp + 24 + 2, 6, insetDp));
             }
 
             public void set(int iconResId, CharSequence text, boolean animated) {
@@ -2558,17 +2563,29 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                 int available = MeasureSpec.getSize(widthMeasureSpec) - margins.leftMargin - margins.rightMargin;
                 if (available > 0 && available != fittedWidth) {
                     fittedWidth = available;
-                    textView.setTextSize(TypedValue.COMPLEX_UNIT_PX, labelSize(textView.getText(), textView.getPaint(), available));
+                    textView.setTextSize(TypedValue.COMPLEX_UNIT_PX, labelSize(textView.getText(), textView.getPaint(), available, textSize));
                 }
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
             }
 
+            @Override
+            protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                super.onLayout(changed, left, top, right, bottom);
+                // All columns take the tallest label's height. Centre a shorter label in
+                // the remaining slot without moving the common row of icons.
+                final LayoutParams margins = (LayoutParams) textView.getLayoutParams();
+                final int extra = getHeight() - margins.topMargin - margins.bottomMargin - textView.getHeight();
+                if (extra > 0) textView.offsetTopAndBottom(extra / 2);
+            }
+
             // Measure spans (including the transfer lock) and let the row grow for wrapped labels.
-            private static float labelSize(CharSequence text, TextPaint source, int available) {
+            private static float labelSize(CharSequence text, TextPaint source, int available, float preferredDp) {
                 TextPaint paint = new TextPaint(source);
-                paint.setTextSize(dp(12));
-                if (Layout.getDesiredWidth(text, paint) <= available) return dp(12);
-                paint.setTextSize(dp(11));
+                final int preferred = dp(preferredDp);
+                paint.setTextSize(preferred);
+                if (Layout.getDesiredWidth(text, paint) <= available) return preferred;
+                final int smaller = dp(preferredDp - 1);
+                paint.setTextSize(smaller);
                 float widest = available;
                 for (int start = 0, end = 0; end <= text.length(); end++) {
                     if (end == text.length() || Character.isWhitespace(text.charAt(end))) {
@@ -2576,7 +2593,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                         start = end + 1;
                     }
                 }
-                return Math.max(dp(9), dp(11) * available / widest);
+                return Math.max(dp(9), smaller * available / widest);
             }
         }
 

@@ -440,8 +440,7 @@ public class FragmentUsernameBottomSheet {
          */
         static final int BUTTONS_HEIGHT_DP = 70;
         private static final float BUTTONS_SHIFT_DP = 9.67f, ASSIGNED_BUTTONS_SHIFT_DP = 1;
-        /** The buttons' labels are smaller and stand this much higher than on a gift's card. */
-        private static final float BUTTON_LABEL_SIZE_DP = 11, BUTTON_LABEL_DY_DP = -1;
+        private static final float BUTTON_LABEL_SIZE_DP = 11;
         private static final float RADIUS_DP = 20;
         /** The middle of the username's letters, where the gradient is centred. */
         private static final float USERNAME_CENTER_DP = 94;
@@ -669,10 +668,9 @@ public class FragmentUsernameBottomSheet {
             buttons = new StarGiftSheet.TopView.Button[icons.length];
             for (int i = 0; i < buttons.length; ++i) {
                 final Runnable action = actions[i];
-                buttons[i] = new StarGiftSheet.TopView.Button(getContext());
+                buttons[i] = new StarGiftSheet.TopView.Button(getContext(), 6);
                 buttons[i].set(icons[i], texts[i], false);
                 buttons[i].textSize = BUTTON_LABEL_SIZE_DP;
-                buttons[i].textView.setTranslationY(dp(BUTTON_LABEL_DY_DP));
                 buttons[i].setBackground(Theme.createRadSelectorDrawable(pillColor(colors), 0x10FFFFFF, 16, 16));
                 buttons[i].setOnClickListener(v -> action.run());
                 ScaleStateListAnimator.apply(buttons[i], .075f, 1.5f);

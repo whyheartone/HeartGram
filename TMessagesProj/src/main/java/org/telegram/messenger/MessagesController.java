@@ -9206,10 +9206,9 @@ public class MessagesController extends BaseController implements NotificationCe
                                 req.peer = getInputPeer(messageObject.getDialogId());
                                 req.msg_id = messageObject.getId();
                                 req.poll_hash = PollPreview.refreshHash(messageObject, mediaPoll);
-                                messageObject.pollLastCheckTime = time;
+                                PollPreview.FullRefresh fullRefresh = PollPreview.beginRefresh(messageObject, req.poll_hash, time);
                                 getConnectionsManager().sendRequest(req, (response, error) -> {
-                                    if (error == null) {
-                                        TLGen_Updates updates = (TLGen_Updates) response;
+                                    if (error == null && response instanceof TLGen_Updates updates) {
                                         if (expired) {
                                             for (int i = 0; i < updates.updates.size(); i++) {
                                                 TLGen_Update update = updates.updates.get(i);
@@ -9222,6 +9221,8 @@ public class MessagesController extends BaseController implements NotificationCe
                                             }
                                         }
                                         processUpdates(updates, false);
+                                    } else if (fullRefresh != null) {
+                                        fullRefresh.failed = true;
                                     }
                                 });
                             }
@@ -13101,8 +13102,9 @@ public class MessagesController extends BaseController implements NotificationCe
             MessageObject object = array.get(id);
             messageObject.pollVisibleOnScreen = true;
             if (object != messageObject) {
-                if (object != null && object.getPollId() == mediaPoll.poll.id) {
-                    messageObject.pollLastCheckTime = Math.max(object.pollLastCheckTime, messageObject.pollLastCheckTime);
+                if (object != null && object.getPollId() == mediaPoll.poll.id && object.pollLastCheckTime >= messageObject.pollLastCheckTime) {
+                    messageObject.pollLastCheckTime = object.pollLastCheckTime;
+                    messageObject.pollPreviewRefresh = object.pollPreviewRefresh;
                 }
                 array.put(id, messageObject);
             }

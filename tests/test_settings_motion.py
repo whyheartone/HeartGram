@@ -631,7 +631,11 @@ class Fixture {
         chat.top = false;
         v.syncVideoWallpaper.run();
         assert !v.playing && v.starts == 2;
-        v.frame = false;
+        v.frame = true;
+        v.compact = true;
+        v.syncVideoWallpaper.run(); // style changed while a different screen is on top
+        assert !v.frame && v.videoWallpaper == null && v.starts == 2;
+        v.compact = false;
         v.updateParallax();
         assert v.sensor;
         for (int i = 0; i < 4; i++) {
@@ -1025,7 +1029,7 @@ def test_gift_actions_fit_long_labels_without_squeezing_ordinary_text(tmp_path):
     method = source[start:source.index("\n        }", start)]
     run_fixture(tmp_path, r"""
 class Fixture {
-    static int dp(int d) {return d;}
+    static int dp(float d) {return (int)Math.ceil(d);}
     static class TextPaint {
         float size;
         TextPaint(TextPaint src) {size=src==null?12:src.size;}
@@ -1042,11 +1046,12 @@ class Fixture {
     METHOD
     public static void main(String[] args) {
         TextPaint paint = new TextPaint(null);
-        assert labelSize("Носить",paint,80)==12;
-        assert labelSize("Снять с карты",paint,60)==11;
-        assert labelSize("Поделиться",paint,50)==10;
-        assert labelSize("L\u00a0Передать",paint,50)==10;
-        assert labelSize("Непомещающееся",paint,40)==9;
+        assert labelSize("Носить",paint,80,12)==12;
+        assert labelSize("Снять с карты",paint,60,12)==11;
+        assert labelSize("Поделиться",paint,50,12)==10;
+        assert labelSize("L\u00a0Передать",paint,50,12)==10;
+        assert labelSize("Непомещающееся",paint,40,12)==9;
+        assert labelSize("Передать",paint,80,11)==11;
         assert paint.size==12;
     }
 }

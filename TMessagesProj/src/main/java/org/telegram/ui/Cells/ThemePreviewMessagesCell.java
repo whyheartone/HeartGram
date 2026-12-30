@@ -1091,8 +1091,12 @@ public class ThemePreviewMessagesCell extends LinearLayout {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (useChatWallpaper && overrideDrawable == null) chatWallpaper.draw(canvas, this, previewResources);
-        else drawThemeWallpaper(canvas);
+        // The style picker animates its own Plain background alongside the messages.
+        if (useChatWallpaper && overrideDrawable == null && !Theme.isCompactMode(previewResources)) {
+            chatWallpaper.draw(canvas, this, previewResources);
+        } else {
+            drawThemeWallpaper(canvas);
+        }
         // inside a section the preview has no shadow edge
         if (type != TYPE_FONT && !(getParent() instanceof RecyclerListView && ((RecyclerListView) getParent()).hasSections())) {
             shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());

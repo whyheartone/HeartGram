@@ -1,4 +1,4 @@
-"""Exercise secondary chat backgrounds with a delayed cover and a cold theme cache."""
+"""Exercise secondary chat backgrounds with a delayed cover, a cold theme cache and Plain mode."""
 from test_hg4_websupport import JAVA, run_java
 
 
@@ -10,11 +10,15 @@ def test_history_wallpaper(tmp_path):
         "android.net.Uri": "public class Uri {}",
         "android.graphics.drawable.Drawable": "public class Drawable {}",
         "android.graphics.drawable.ColorDrawable": """public class ColorDrawable extends Drawable {
+            public ColorDrawable(){} public ColorDrawable(int c){setColor(c);}
             int color; public void setColor(int c){color=c;} public int getColor(){return color;}
         }""",
         "org.telegram.ui.ActionBar.Theme": """public class Theme {
-            public static final int key_windowBackgroundGray=1, key_windowBackgroundWhiteBlueText4=2;
-            public static int getColor(int key){return key;}
+            public static final int key_windowBackgroundGray=1, key_windowBackgroundWhiteBlueText4=2, key_chat_compact_background=3;
+            public static boolean plain;
+            public static int surface=0xffeeeeee;
+            public static boolean isCompactMode(Object resources){return plain;}
+            public static int getColor(int key){return key==key_chat_compact_background ? surface : key;}
         }""",
         "org.telegram.ui.Components.SizeNotifierFrameLayout": """
             import android.graphics.drawable.Drawable;
@@ -64,6 +68,7 @@ def test_history_wallpaper(tmp_path):
     }, """
         import android.graphics.drawable.*;
         import app.heartgram.settings.*;
+        import org.telegram.ui.ActionBar.Theme;
         import static org.telegram.messenger.NotificationCenter.*;
         class Check {
             static void check(boolean ok){if(!ok)throw new AssertionError();}
@@ -89,6 +94,20 @@ def test_history_wallpaper(tmp_path):
                 ChatAppearance.dim=60;
                 observers[chatAppearanceChanged].didReceivedNotification(chatAppearanceChanged,0);
                 check(view.invalidations>n && view.wallpaperOverlayColor()==ChatAppearance.get().overlay(2));
+                Theme.plain=true;
+                WallpaperPoster.target=null;
+                observers[didSetNewWallpapper].didReceivedNotification(didSetNewWallpapper,0);
+                check(((ColorDrawable)view.shown).getColor()==Theme.surface && view.shown==view.getNewDrawable());
+                check(!view.getNewDrawableMotion() && view.wallpaperOverlayColor()==0 && WallpaperPoster.target==null);
+                Theme.surface=0xff181818;
+                ChatAppearance.dim=100;
+                observers[chatAppearanceChanged].didReceivedNotification(chatAppearanceChanged,0);
+                check(((ColorDrawable)view.shown).getColor()==Theme.surface && !view.isWallpaperFullyDimmed());
+                check(view.wallpaperOverlayColor()==0 && WallpaperPoster.target==null);
+                Theme.plain=false;
+                ChatAppearance.dim=60;
+                observers[didSetNewWallpapper].didReceivedNotification(didSetNewWallpapper,0);
+                check(view.shown==WallpaperPoster.cover && view.wallpaperOverlayColor()==ChatAppearance.get().overlay(2));
                 WallpaperPoster.cover=null;
                 check(view.getNewDrawable()==view.theme && view.getNewDrawableMotion() && view.wallpaperOverlayColor()==0);
                 ChatAppearance.dim=100;

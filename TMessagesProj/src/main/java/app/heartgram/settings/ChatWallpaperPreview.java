@@ -19,13 +19,14 @@ public final class ChatWallpaperPreview {
     }
 
     public void draw(Canvas canvas, View target, Theme.ResourcesProvider resources) {
+        int save = canvas.save();
+        canvas.clipRect(0, 0, target.getWidth(), target.getHeight());
         if (Theme.isCompactMode(resources)) {
-            drawTheme.accept(canvas);
+            canvas.drawColor(Theme.getColor(Theme.key_chat_compact_background, resources));
+            canvas.restoreToCount(save);
             return;
         }
         MessagePalette palette = ChatAppearance.get();
-        int save = canvas.save();
-        canvas.clipRect(0, 0, target.getWidth(), target.getHeight());
         if (palette.wallpaperDim() != 100 && !WallpaperPoster.draw(canvas, target)) {
             Drawable original = Theme.getCachedWallpaperNonBlocking();
             Drawable background = photo.resolve(target, original, palette.wallpaperBlur());

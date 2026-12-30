@@ -504,12 +504,16 @@ public class PhotoAlbumPickerActivity extends BaseFragment implements Notificati
                 sendPopupLayout.setShownFromBottom(false);
 
                 itemCells = new ActionBarMenuSubItem[3];
-                for (int a = 0; a < 3; a++) {
-                    if (a == 0 && !chatActivity.canScheduleMessage() || a == 1 && UserObject.isUserSelf(user)) {
+                final boolean canSchedule = chatActivity.canScheduleMessage();
+                final boolean self = UserObject.isUserSelf(user);
+                final int last = !self ? 2 : canSchedule ? 1 : 0;
+                for (int a = 0; a <= last; a++) {
+                    // Translate is always first. Scheduling and silent send are optional.
+                    if (a == 1 && !canSchedule) {
                         continue;
                     }
                     int num = a;
-                    itemCells[a] = new ActionBarMenuSubItem(getParentActivity(), a == 0, a == 2);
+                    itemCells[a] = new ActionBarMenuSubItem(getParentActivity(), a == 0, a == last);
                     if (num == 0) {
                         itemCells[a].setTextAndIcon(LocaleController.getString("Translate", R.string.Translate), R.drawable.ic_translate);
                     } else if (num == 1) {

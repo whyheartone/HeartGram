@@ -18,6 +18,8 @@ import app.heartgram.settings.WallpaperPoster;
 public class ChatHistoryFrameLayout extends SizeNotifierFrameLayout implements NotificationCenter.NotificationCenterDelegate {
     private final WallpaperPoster poster = new WallpaperPoster();
     private final ColorDrawable placeholder = new ColorDrawable();
+    private ColorDrawable compactBackground;
+    private int compactBackgroundColor;
     private Uri video;
     private MessagePalette palette;
     private boolean showingCover;
@@ -28,7 +30,7 @@ public class ChatHistoryFrameLayout extends SizeNotifierFrameLayout implements N
 
     public final void updateChatWallpaper() {
         palette = ChatAppearance.get();
-        video = VideoWallpaper.saved();
+        video = Theme.isCompactMode(null) ? null : VideoWallpaper.saved();
         boolean black = video != null && palette.wallpaperDim() == 100;
         placeholder.setColor(black ? 0xff000000 : Theme.getColor(Theme.key_windowBackgroundGray));
         if (video == null || black) poster.clear();
@@ -38,6 +40,16 @@ public class ChatHistoryFrameLayout extends SizeNotifierFrameLayout implements N
     }
 
     @Override protected Drawable getNewDrawable() {
+        if (Theme.isCompactMode(null)) {
+            showingCover = false;
+            int color = Theme.getColor(Theme.key_chat_compact_background);
+            // A crossfade changes the drawable's alpha. Compare the original theme color.
+            if (compactBackground == null || compactBackgroundColor != color) {
+                compactBackground = new ColorDrawable(color);
+                compactBackgroundColor = color;
+            }
+            return compactBackground;
+        }
         // BackgroundView rechecks the drawable on every draw, including after async extraction.
         Drawable cover = null;
         if (video != null) {
@@ -52,7 +64,7 @@ public class ChatHistoryFrameLayout extends SizeNotifierFrameLayout implements N
     }
 
     @Override protected boolean getNewDrawableMotion() {
-        return !showingCover && super.getNewDrawableMotion();
+        return !showingCover && !Theme.isCompactMode(null) && super.getNewDrawableMotion();
     }
 
     @Override protected boolean isWallpaperFullyDimmed() {

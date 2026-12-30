@@ -18,9 +18,25 @@ public final class PollPreview {
         this.percentages = percentages;
     }
 
+    // Shared across row replacements. A late network error can only mark its own attempt.
+    static final class FullRefresh {
+        volatile boolean failed;
+    }
+
+    static FullRefresh beginRefresh(MessageObject message, long requestHash, long time) {
+        message.pollLastCheckTime = time;
+        if (requestHash != 0 || message.getPollHash() == 0) {
+            // A regular check can run while the initial request is still waiting for a connection.
+            return null;
+        }
+        message.pollPreviewRefresh = new FullRefresh();
+        return message.pollPreviewRefresh;
+    }
+
     static long refreshHash(MessageObject message, TLRPC.TL_messageMediaPoll media) {
         long hash = message.getPollHash();
-        if (hash == 0 || !message.pollVisibleOnScreen || message.pollLastCheckTime != 0) {
+        boolean retry = message.pollPreviewRefresh != null && message.pollPreviewRefresh.failed;
+        if (hash == 0 || !message.pollVisibleOnScreen || (message.pollLastCheckTime != 0 && !retry)) {
             return hash;
         }
         // A hash from an incomplete cache entry can suppress the first response.

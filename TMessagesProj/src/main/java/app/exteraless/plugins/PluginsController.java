@@ -2223,8 +2223,13 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
         String name = HOOK_NAMES.get(cls);
         if (name == null) {
             name = cls.getSimpleName();
+            // Plugin registrations and callbacks use the original TL constructor names.
             if (name.startsWith("TLMethod_")) {
                 name = "TL_" + name.substring("TLMethod_".length());
+            } else if (name.startsWith("TLGen_Update_")) {
+                name = "TL_" + name.substring("TLGen_Update_".length());
+            } else if (name.startsWith("TLGen_Updates_")) {
+                name = "TL_" + name.substring("TLGen_Updates_".length());
             }
             HOOK_NAMES.put(cls, name);
         }

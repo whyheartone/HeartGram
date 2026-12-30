@@ -36,6 +36,7 @@ def test_channel_poll_before_voting(tmp_path):
             public class MessageObject {
                 boolean forceShowPollResults, pollVisibleOnScreen = true;
                 long pollLastCheckTime;
+                PollPreview.FullRefresh pollPreviewRefresh;
                 static boolean voted;
                 static boolean isVoted(org.telegram.tgnet.TLRPC.TL_messageMediaPoll m) { return voted; }
                 long getPollHash() { return 73; }
@@ -57,10 +58,39 @@ def test_channel_poll_before_voting(tmp_path):
                 check(PollPreview.resolve(message, poll) == PollPreview.OFF);
                 check(PollPreview.refreshHash(message, poll) == 73);
             }
+            static PollPreview.FullRefresh start(long time, long expectedHash) {
+                long hash = PollPreview.refreshHash(message, poll);
+                check(hash == expectedHash);
+                return PollPreview.beginRefresh(message, hash, time);
+            }
+            static void checkFailedRefresh() {
+                var first = start(5000, 0);
+                expect(-1, false, 73);  // Request in flight.
+                check(start(35000, 73) == null);  // Still offline after one interval.
+                first.failed = true;
+                check(message.pollLastCheckTime == 35000);
+                expect(-1, false, 0);
+                message.pollVisibleOnScreen = false;
+                expect(-1, false, 73);
+                message.pollVisibleOnScreen = true;
+                poll.hide_results_until_close = true;
+                off();
+                poll.hide_results_until_close = false;
+                poll.results.flags = 4;
+                expect(0, false, 73);
+                poll.results.flags = 0;
+                var retry = start(65000, 0);
+                check(retry != null && retry != first);
+                expect(-1, false, 73);  // Success, even if counts are still unavailable.
+                check(start(95000, 73) == null);
+                expect(-1, false, 73);
+                message = new MessageObject();
+            }
             public static void main(String[] args) {
                 poll.answers.add(new Answer(0,0));
                 poll.answers.add(new Answer(1,0));
                 Results r = poll.results;
+                checkFailedRefresh();
                 expect(-1,false,0);
                 message.pollLastCheckTime = 5000;
                 expect(-1,false,73);

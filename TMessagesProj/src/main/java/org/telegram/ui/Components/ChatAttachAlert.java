@@ -109,7 +109,6 @@ import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.SharedConfig;
-import org.telegram.messenger.camera.CameraController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
@@ -1536,16 +1535,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     // и снимок делать неоткуда; exteraGram вешает вместо неё плавающую кнопку поверх шторки.
     private FragmentFloatingButton cameraFloatingButton;
 
-    /**
-     * Мост к камере плитки. exteraGram зовёт публичный ChatAttachAlertPhotoLayout.openCamera(boolean)
-     * (ChatAttachAlertPhotoLayout.java:4593) прямо из клик-листенера; у нас этот метод private
-     * (ChatAttachAlertPhotoLayout.java:2490), а файл правит другой агент. Достаточно одной строки
-     * в конструкторе ChatAttachAlertPhotoLayout:
-     *     parentAlert.openInAppCameraAction = () -> openCamera(true);
-     * Пока хук не выставлен, тап по кнопке ведёт себя как долгий — уходит в системную камеру.
-     */
-    public Runnable openInAppCameraAction;
-
     protected RecyclerListView buttonsRecyclerView;
 
     private LinearLayoutManager buttonsLayoutManager;
@@ -2940,23 +2929,12 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         cameraFloatingButton = new FragmentFloatingButton(context, resourcesProvider);
         cameraFloatingButton.setImageResource(R.drawable.camera);
         cameraFloatingButton.setOnClickListener(v -> {
-            // ChatAttachAlert.java:4265-4274 (lambda$new$17) — тап открывает встроенную камеру.
-            if (currentAttachLayout != photoLayout || photoLayout == null) {
-                return;
-            }
-            photoLayout.checkCamera(false);
-            if (openInAppCameraAction != null) {
-                openInAppCameraAction.run();
-            } else if (delegate != null) {
-                // Хук не выставлен: openCamera() у нас private. Не молчим — уводим в системную камеру.
-                delegate.didPressedButton(0, false, true, 0, 0, 0, isCaptionAbove(), false, 0);
+            if (canUseFloatingCamera()) {
+                photoLayout.openFloatingCamera();
             }
         });
         cameraFloatingButton.setOnLongClickListener(v -> {
-            // ChatAttachAlert.java:4276-4284 (lambda$new$18) — долгий тап отдаёт съёмку системной камере.
-            // exteraGram передаёт invertMedia = false, хотя аналогичный лонг-тап по плитке
-            // (ChatAttachAlertPhotoLayout.java:2509) передаёт isCaptionAbove(); повторяем exteraGram.
-            if (delegate != null) {
+            if (canUseFloatingCamera()) {
                 delegate.didPressedButton(0, false, true, 0, 0, 0, false, false, 0);
             }
             return true;
@@ -4376,7 +4354,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (editingMessageObject == null && baseFragment instanceof ChatActivity && ((ChatActivity) baseFragment).isInScheduleMode()) {
             trackScheduleDatePicker(AlertsCreator.createScheduleDatePickerDialog(getContext(), ((ChatActivity) baseFragment).getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> {
                 if (currentAttachLayout == photoLayout || currentAttachLayout == photoPreviewLayout) {
-                    sendPressed(notify, scheduleDate, 0, effectId, isCaptionAbove());
+                    sendPressed(notify, scheduleDate, scheduleRepeatPeriod, effectId, isCaptionAbove());
                 } else {
                     if (!currentAttachLayout.sendSelectedItems(notify, scheduleDate, scheduleRepeatPeriod, 0, isCaptionAbove())) {
                         allowPassConfirmationAlert = true;
@@ -7646,13 +7624,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (cameraFloatingButton == null) {
             return;
         }
-        final boolean show = app.exteraless.chats.ChatsConfig.hideCameraTile.Bool()
-                && (nextAttachLayout != null ? nextAttachLayout == photoLayout : currentAttachLayout == photoLayout)
-                && photoLayout != null
-                && hasGoodCameraForFloatingButton()
-                && !photoLayout.cameraOpened
-                && !isPhotoPicker
-                && photoLayout.getSelectedItemsCount() == 0;
+        final boolean show = shouldShowFloatingCamera();
         float alpha = buttonsRecyclerViewWrapper.getAlpha();
         if (buttonsRecyclerViewWrapper.getVisibility() != View.VISIBLE) {
             alpha = 0f;
@@ -7672,15 +7644,16 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
     }
 
-    /**
-     * exteraGram читает package-private ChatAttachAlertPhotoLayout.deviceHasGoodCamera
-     * (ChatAttachAlertPhotoLayout.java:153). У нас поле приватное, а файл чужой, поэтому тот же
-     * признак собираем из публичного состояния: deviceHasGoodCamera выставляется ровно так же —
-     * false без inappCamera и false пока камера не инициализирована (в том числе когда
-     * не выдано разрешение), см. ChatAttachAlertPhotoLayout.checkCamera():2437.
-     */
-    private boolean hasGoodCameraForFloatingButton() {
-        return SharedConfig.inappCamera && CameraController.getInstance().isCameraInitied();
+    private boolean shouldShowFloatingCamera() {
+        return photoLayout != null && !isPhotoPicker
+                && (nextAttachLayout != null ? nextAttachLayout : currentAttachLayout) == photoLayout
+                && photoLayout.canShowFloatingCamera()
+                && photoLayout.getSelectedItemsCount() == 0;
+    }
+
+    private boolean canUseFloatingCamera() {
+        return !destroyed && !paused && isShowing() && !isDismissed() && delegate != null
+                && currentAttachLayout == photoLayout && shouldShowFloatingCamera();
     }
 
     /** exteraGram 12.9.0, ChatAttachAlert.java:6722 — вызывается из ChatAttachAlertPhotoLayout. */
