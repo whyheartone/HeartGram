@@ -12,6 +12,10 @@ on:
       - 'docs/**'
   workflow_dispatch:
     inputs:
+      compile_only:
+        description: 'Проверить компиляцию и тесты без дополнительного отладочного APK'
+        type: boolean
+        default: false
       package:
         description: 'Тестовый пакет (например org.telegram.messenger.hgtest): ставится рядом с основным приложением. Пусто = обычный'
         required: false
@@ -107,14 +111,15 @@ jobs:
           python -m pip install "pytest>=8,<10"
           python -m pytest -q tests/test_bot_authorization.py tests/test_bot_logout.py \
             tests/test_bot_sync.py tests/test_bot_reconnect.py tests/test_dialog_order.py \
-            tests/test_caption_lines.py tests/test_sheet_fonts.py tests/test_round_recording.py tests/test_poll_preview.py
+            tests/test_caption_lines.py tests/test_sheet_fonts.py tests/test_round_recording.py tests/test_poll_preview.py \
+            tests/test_gallery_and_plain_chat.py
 
   apk:
     # Full ABI matrix and universal APK belong to the Release workflow.
     name: APK (arm64-v8a)
     needs: [static, workflows]
     # на каждый пуш APK не собираем (это самая долгая часть): ручной запуск или [apk] в сообщении коммита
-    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[apk]') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && !inputs.compile_only) || contains(github.event.head_commit.message, '[apk]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:

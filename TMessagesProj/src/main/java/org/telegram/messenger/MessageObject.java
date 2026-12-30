@@ -1435,6 +1435,10 @@ public class MessageObject {
         }
 
         private int maxSizeWidth = 800;
+        private int plainListWidth;
+        private int plainAvatarWidth;
+        private int plainEdgeInset;
+        private boolean plainSideMenu;
         private boolean calculatedForWideChannelPosts;
         private int calculatedForWideChannelPostsSpanCount;
 
@@ -1550,6 +1554,11 @@ public class MessageObject {
             int count = messages.size();
             MessageObject firstMessage = count > 0 ? messages.get(reversed ? count - 1 : 0) : null;
             boolean wideChannelPost = firstMessage != null && firstMessage.isWideChannelPost();
+            boolean plain = firstMessage != null && firstMessage.isCompactMode() && !firstMessage.isOutOwner();
+            plainListWidth = plain ? getCompactListWidth() : 0;
+            plainAvatarWidth = plain ? firstMessage.getCompactAvatarColumnWidth() : 0;
+            plainEdgeInset = plain ? firstMessage.getCompactWideInset() : 0;
+            plainSideMenu = plain && firstMessage.sideMenuEnabled;
             calculatedForWideChannelPosts = wideChannelPost;
             if (wideChannelPost) {
                 maxSizeWidth = groupedMediaViewportWidth > 0
@@ -2038,6 +2047,22 @@ public class MessageObject {
             return width;
         }
 
+        // The grid asks for spans before binding cells. In Plain, those spans encode
+        // actual pixels, including the avatar column and the topics sidebar.
+        private boolean plainLayoutChanged() {
+            if (messages.isEmpty()) return false;
+            MessageObject first = messages.get(reversed ? messages.size() - 1 : 0);
+            if (!first.isCompactMode() || first.isOutOwner()) return plainListWidth != 0;
+            return plainListWidth != getCompactListWidth()
+                    || plainAvatarWidth != first.getCompactAvatarColumnWidth()
+                    || plainEdgeInset != first.getCompactWideInset()
+                    || plainSideMenu != first.sideMenuEnabled;
+        }
+
+        public void ensurePlainSpans() {
+            if (plainLayoutChanged()) calculate();
+        }
+
         public void ensureLayoutFor(MessageObject messageObject) {
             ensureLayoutFor(messageObject, 0);
         }
@@ -2056,7 +2081,7 @@ public class MessageObject {
                 expectedSpanCount = 800;
             }
             if (calculatedForWideChannelPosts != wideChannelPost
-                    || calculatedForWideChannelPostsSpanCount != expectedSpanCount) {
+                    || calculatedForWideChannelPostsSpanCount != expectedSpanCount || plainLayoutChanged()) {
                 calculate(groupedMediaViewportWidth);
             }
         }

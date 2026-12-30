@@ -495,6 +495,7 @@ public class EmojiThemes {
             currentColors = currentColorsNoAccent;
         }
 
+        Theme.applyPlainChatDefaults(currentColors);
         SparseIntArray fallbackKeys = Theme.getFallbackKeys();
         for (int i = 0; i < fallbackKeys.size(); i++) {
             int colorKey = fallbackKeys.keyAt(i);

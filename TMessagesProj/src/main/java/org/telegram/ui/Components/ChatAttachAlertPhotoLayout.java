@@ -367,8 +367,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             for (int a = 0; a < count; a++) {
                 View view = gridView.getChildAt(a);
                 if (view instanceof PhotoAttachPhotoCell) {
-                    int tag = (Integer) view.getTag();
-                    if (tag == index) {
+                    if (view.getTag() instanceof Integer tag && tag == index) {
                         if (parentAlert.baseFragment instanceof ChatActivity && parentAlert.allowOrder) {
                             ((PhotoAttachPhotoCell) view).setChecked(num, add, false);
                         } else {
@@ -382,8 +381,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             for (int a = 0; a < count; a++) {
                 View view = cameraPhotoRecyclerView.getChildAt(a);
                 if (view instanceof PhotoAttachPhotoCell) {
-                    int tag = (Integer) view.getTag();
-                    if (tag == index) {
+                    if (view.getTag() instanceof Integer tag && tag == index) {
                         if (parentAlert.baseFragment instanceof ChatActivity && parentAlert.allowOrder) {
                             ((PhotoAttachPhotoCell) view).setChecked(num, add, false);
                         } else {
@@ -708,79 +706,36 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     };
 
     protected void updateCheckedPhotoIndices() {
-        if (!(parentAlert.baseFragment instanceof ChatActivity)) {
-            return;
-        }
-        int count = gridView.getChildCount();
-        for (int a = 0; a < count; a++) {
-            View view = gridView.getChildAt(a);
-            if (view instanceof PhotoAttachPhotoCell) {
-                PhotoAttachPhotoCell cell = (PhotoAttachPhotoCell) view;
-                MediaController.PhotoEntry photoEntry = getPhotoEntryAtPosition((Integer) cell.getTag());
-                if (photoEntry != null) {
-                    cell.setNum(selectedPhotosOrder.indexOf(photoEntry.imageId));
-                }
-            }
-        }
-        count = cameraPhotoRecyclerView.getChildCount();
-        for (int a = 0; a < count; a++) {
-            View view = cameraPhotoRecyclerView.getChildAt(a);
-            if (view instanceof PhotoAttachPhotoCell) {
-                PhotoAttachPhotoCell cell = (PhotoAttachPhotoCell) view;
-                MediaController.PhotoEntry photoEntry = getPhotoEntryAtPosition((Integer) cell.getTag());
-                if (photoEntry != null) {
-                    cell.setNum(selectedPhotosOrder.indexOf(photoEntry.imageId));
-                }
-            }
-        }
+        refreshPhotoSelection(false);
     }
 
     protected void updateCheckedPhotos() {
+        refreshPhotoSelection(true);
+    }
+
+    private void refreshPhotoSelection(boolean updateChecks) {
         if (!(parentAlert.baseFragment instanceof ChatActivity)) {
             return;
         }
-        int count = gridView.getChildCount();
-        for (int a = 0; a < count; a++) {
-            View view = gridView.getChildAt(a);
-            if (view instanceof PhotoAttachPhotoCell) {
-                PhotoAttachPhotoCell cell = (PhotoAttachPhotoCell) view;
-                int position = gridView.getChildAdapterPosition(view);
-                if (adapter.hasCameraSpaceRow && position > itemsPerRow) {
-                    position--;
-                }
-                if (adapter.needCamera && selectedAlbumEntry == galleryAlbumEntry && showCameraTile()) {
-                    position--;
-                }
-                MediaController.PhotoEntry photoEntry = getPhotoEntryAtPosition(position);
-                cell.setHasSpoiler(photoEntry != null && photoEntry.hasSpoiler);
-                cell.setHighQuality(photoEntry != null && photoEntry.isHighQuality());
-                if (parentAlert.baseFragment instanceof ChatActivity && parentAlert.allowOrder) {
-                    cell.setChecked(photoEntry != null ? selectedPhotosOrder.indexOf(photoEntry.imageId) : -1, photoEntry != null && selectedPhotos.containsKey(photoEntry.imageId), true);
-                } else {
-                    cell.setChecked(-1, photoEntry != null && selectedPhotos.containsKey(photoEntry.imageId), true);
-                }
-            }
-        }
-        count = cameraPhotoRecyclerView.getChildCount();
-        for (int a = 0; a < count; a++) {
-            View view = cameraPhotoRecyclerView.getChildAt(a);
-            if (view instanceof PhotoAttachPhotoCell) {
-                PhotoAttachPhotoCell cell = (PhotoAttachPhotoCell) view;
-                int position = cameraPhotoRecyclerView.getChildAdapterPosition(view);
-                if (adapter.hasCameraSpaceRow && position > itemsPerRow) {
-                    position--;
-                }
-                if (adapter.needCamera && selectedAlbumEntry == galleryAlbumEntry && showCameraTile()) {
-                    position--;
-                }
-                MediaController.PhotoEntry photoEntry = getPhotoEntryAtPosition(position);
-                cell.setHasSpoiler(photoEntry != null && photoEntry.hasSpoiler);
-                cell.setHighQuality(photoEntry != null && photoEntry.isHighQuality());
-                if (parentAlert.baseFragment instanceof ChatActivity && parentAlert.allowOrder) {
-                    cell.setChecked(photoEntry != null ? selectedPhotosOrder.indexOf(photoEntry.imageId) : -1, photoEntry != null && selectedPhotos.containsKey(photoEntry.imageId), true);
-                } else {
-                    cell.setChecked(-1, photoEntry != null && selectedPhotos.containsKey(photoEntry.imageId), true);
-                }
+        refreshPhotoSelection(gridView, updateChecks);
+        refreshPhotoSelection(cameraPhotoRecyclerView, updateChecks);
+    }
+
+    private void refreshPhotoSelection(RecyclerListView list, boolean updateChecks) {
+        if (list == null) return;
+        for (int i = 0; i < list.getChildCount(); i++) {
+            if (!(list.getChildAt(i) instanceof PhotoAttachPhotoCell cell)
+                    || !(cell.getTag() instanceof Integer)) continue;
+            // Keep selection attached to the bound photo, including during moves and zoom.
+            MediaController.PhotoEntry entry = cell.getPhotoEntry();
+            if (entry == null) continue;
+            int number = parentAlert.allowOrder ? selectedPhotosOrder.indexOf(entry.imageId) : -1;
+            if (updateChecks) {
+                cell.setHasSpoiler(entry.hasSpoiler);
+                cell.setHighQuality(entry.isHighQuality());
+                cell.setChecked(number, selectedPhotos.containsKey(entry.imageId), true);
+            } else {
+                cell.setNum(number);
             }
         }
     }
@@ -1112,22 +1067,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             }
 
             if (position != 0 || !needCamera || selectedAlbumEntry != galleryAlbumEntry || !showCameraTile()) {
-                if (adapter.hasCameraSpaceRow && position > itemsPerRow) {
-                    position--;
+                if (showAvatarConstructor && view instanceof AvatarConstructorPreviewCell avatar) {
+                    showAvatarConstructorFragment(avatar, null);
+                    parentAlert.dismiss();
+                    return;
                 }
-                if (selectedAlbumEntry == galleryAlbumEntry && needCamera && showCameraTile()) {
-                    position--;
-                }
-                if (showAvatarConstructor) {
-                    if (position == 0) {
-                        if (!(view instanceof AvatarConstructorPreviewCell)) {
-                            return;
-                        }
-                        showAvatarConstructorFragment((AvatarConstructorPreviewCell) view, null);
-                        parentAlert.dismiss();
-                    }
-                    position--;
-                }
+                position = adapter.photoIndexOf(position);
                 List<Object> arrayList = getAllPhotosArray();
                 if (position < 0 || position >= arrayList.size()) {
                     return;
@@ -2613,7 +2558,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             }
             if (view instanceof PhotoAttachPhotoCell) {
                 PhotoAttachPhotoCell cell = (PhotoAttachPhotoCell) view;
-                if (cell.getImageView().getTag() != null && (Integer) cell.getImageView().getTag() == index) {
+                if (cell.getImageView().getTag() instanceof Integer photoIndex && photoIndex == index) {
                     return cell;
                 }
             }
@@ -3630,20 +3575,17 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             for (int i = 0; i < count; ++i) {
                 View child = gridView.getChildAt(i);
                 if (child instanceof PhotoAttachPhotoCell) {
-                    int position = gridView.getChildAdapterPosition(child);
-                    if (adapter.hasCameraSpaceRow && position > itemsPerRow) {
-                        position--;
-                    }
-                    if (adapter.needCamera && selectedAlbumEntry == galleryAlbumEntry && showCameraTile()) {
-                        position--;
-                    }
-
+                    int position = adapter.photoIndexOf(gridView.getChildAdapterPosition(child));
+                    if (position < 0) continue;
                     PhotoAttachPhotoCell cell = (PhotoAttachPhotoCell) child;
                     if (parentAlert.avatarPicker != 0 || parentAlert.isPollAttach) {
                         cell.getCheckBox().setVisibility(GONE);
                     }
                     MediaController.PhotoEntry photoEntry = getPhotoEntryAtPosition(position);
                     if (photoEntry != null) {
+                        cell.setTag(position);
+                        cell.getImageView().setTag(position);
+                        cell.setVisibility(VISIBLE);
                         cell.setPhotoEntry(photoEntry, selectedPhotos.size() > 1, adapter.needCamera && selectedAlbumEntry == galleryAlbumEntry && showCameraTile(), position == adapter.getItemCount() - 1, parentAlert != null && parentAlert.allowLivePhotos);
                         if (parentAlert.baseFragment instanceof ChatActivity && parentAlert.allowOrder) {
                             cell.setChecked(selectedPhotosOrder.indexOf(photoEntry.imageId), selectedPhotos.containsKey(photoEntry.imageId), false);
@@ -5228,14 +5170,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
         /** The cell's place in the grid: its photo position with the camera and avatar cells before it. */
         private int gridPositionOf(int photoPosition) {
-            int position = photoPosition;
-            if (needCamera && selectedAlbumEntry == galleryAlbumEntry && !noCameraPermissions && showCameraTile()) {
-                position++;
-            }
-            if (showAvatarConstructor) {
-                position++;
-            }
-            return position;
+            int position = photoPosition + photosStartRow;
+            return hasCameraSpaceRow && position >= itemsPerRow ? position + 1 : position;
         }
 
         private void bindCellOutline(PhotoAttachPhotoCell cell, int photoPosition) {
@@ -5259,9 +5195,11 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 if (!mediaEnabled || parentAlert.avatarPicker != 0 || parentAlert.isPollAttach) {
                     return;
                 }
-                int index = (Integer) v.getTag();
+                if (!(v.getTag() instanceof Integer index)) return;
                 MediaController.PhotoEntry photoEntry = v.getPhotoEntry();
-                if (checkSendMediaEnabled(photoEntry)) {
+                MediaController.PhotoEntry current = getPhotoEntryAtPosition(index);
+                if (photoEntry == null || current == null || current.imageId != photoEntry.imageId
+                        || checkSendMediaEnabled(photoEntry)) {
                     return;
                 }
                 if (selectedPhotos.size() + 1 > maxCount()) {
@@ -5292,17 +5230,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 }
                 Haptics.change(v, Haptics.Action.GALLERY, added);
                 addToSelectedPhotos(photoEntry, index);
-                int updateIndex = index;
-                if (PhotoAttachAdapter.this == cameraAttachAdapter) {
-                    if (adapter.needCamera && selectedAlbumEntry == galleryAlbumEntry && showCameraTile()) {
-                        updateIndex++;
-                    }
-                    if (adapter.hasCameraSpaceRow && updateIndex >= itemsPerRow) {
-                        updateIndex++;
-                    }
-                    adapter.notifyItemChanged(updateIndex);
-                } else {
-                    cameraAttachAdapter.notifyItemChanged(updateIndex);
+                PhotoAttachAdapter other = this == cameraAttachAdapter ? adapter : cameraAttachAdapter;
+                if (index < other.photosEndRow - other.photosStartRow) {
+                    other.notifyItemChanged(other.gridPositionOf(index));
                 }
                 parentAlert.updateCountButton(added ? 1 : 2);
                 cell.setHasSpoiler(photoEntry.hasSpoiler);
@@ -5323,16 +5253,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 final int type = getItemViewType(position);
                 Object key = null;
                 if (type == 0) {
-                    int index = position;
-                    if (hasCameraSpaceRow && index > itemsPerRow) {
-                        index--;
-                    }
-                    if (needCamera && selectedAlbumEntry == galleryAlbumEntry) {
-                        index--;
-                    }
-                    if (showAvatarConstructor) {
-                        index--;
-                    }
+                    int index = photoIndexOf(position);
                     if (index >= 0 && index < cameraPhotos.size()) {
                         key = cameraPhotos.get(index);
                     } else if (selectedAlbumEntry != null && index >= cameraPhotos.size() && index - cameraPhotos.size() < selectedAlbumEntry.items.length) {
@@ -5346,27 +5267,15 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
         /** The index of a photo cell's position among the photos (camera's, then the album's). */
         int photoIndexOf(int position) {
-            if (hasCameraSpaceRow && position > itemsPerRow) {
-                position--;
-            }
-            if (needCamera && selectedAlbumEntry == galleryAlbumEntry) {
-                position--;
-            }
-            if (showAvatarConstructor) {
-                position--;
-            }
-            return position;
+            // getItemCount accounts for the camera (including its permission tile) and
+            // avatar constructor once. The spacer interrupts the grid after row one.
+            if (hasCameraSpaceRow && position == itemsPerRow) return -1;
+            if (hasCameraSpaceRow && position > itemsPerRow) position--;
+            return position >= photosStartRow && position < photosEndRow ? position - photosStartRow : -1;
         }
 
         private MediaController.PhotoEntry getPhoto(int position) {
-            if (hasCameraSpaceRow && position > itemsPerRow) {
-                position--;
-            }
-            if (needCamera && selectedAlbumEntry == galleryAlbumEntry && showCameraTile()) {
-                position--;
-            }
-            if (showAvatarConstructor) position--;
-            return getPhotoEntryAtPosition(position);
+            return getPhotoEntryAtPosition(photoIndexOf(position));
         }
 
         @Override
@@ -5388,8 +5297,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
                     MediaController.PhotoEntry photoEntry = getPhotoEntryAtPosition(position);
                     if (photoEntry == null) {
+                        cell.setTag(null);
+                        cell.getImageView().setTag(null);
+                        cell.setVisibility(INVISIBLE);
                         return;
                     }
+                    cell.setVisibility(VISIBLE);
                     cell.setPhotoEntry(photoEntry, selectedPhotos.size() > 1, needCamera && selectedAlbumEntry == galleryAlbumEntry && showCameraTile(), position == getItemCount() - 1, parentAlert != null && parentAlert.allowLivePhotos);
                     if (parentAlert.baseFragment instanceof ChatActivity && parentAlert.allowOrder) {
                         cell.setChecked(selectedPhotosOrder.indexOf(photoEntry.imageId), selectedPhotos.containsKey(photoEntry.imageId), false);
@@ -5522,12 +5435,13 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         public int getItemCount() {
             hasCamera = false;
             hasCameraSpaceRow = false;
+            photosStartRow = photosEndRow = 0;
             if (!mediaEnabled) {
-                return 1;
+                return itemsCount = 1;
             }
 
             if (noGalleryPermissions && this == adapter) {
-                return 2;
+                return itemsCount = 2;
             }
 
             int count = 0;
@@ -5537,10 +5451,6 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             }
             if (showAvatarConstructor) {
                 count++;
-            }
-            if (noGalleryPermissions && this == adapter) {
-                count++;
-                count++; // NekoX: Additional Open In picker
             }
             photosStartRow = count;
             if (!noGalleryPermissions) {
@@ -5579,7 +5489,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             }
 
             int localPosition = position;
-            if (needCamera && position == 0 && selectedAlbumEntry == galleryAlbumEntry && showCameraTile()) {
+            if (hasCamera && position == 0) {
                 if (noCameraPermissions) {
                     return VIEW_TYPE_CAMERA_PERMISSION_BUTTON;
                 } else {
@@ -5592,7 +5502,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             if (hasCameraSpaceRow && position > itemsPerRow) {
                 localPosition--;
             }
-            if (needCamera && showCameraTile()) {
+            if (hasCamera) {
                 localPosition--;
             }
             if (showAvatarConstructor && localPosition == 0) {

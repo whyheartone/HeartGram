@@ -6078,6 +6078,69 @@ public class Theme {
         return hsv[1] > .02f ? adaptHue(baseColor, bubbleColor) : baseColor;
     }
 
+    // Older themes (including Monet) predate Plain. Resolve the missing palette once,
+    // from this table, before it is published or filled with the day-theme defaults.
+    static void applyPlainChatDefaults(SparseIntArray colors) {
+        if (colors.size() == 0) return;
+        int surface = ThemeAccent.colorInTable(colors, key_chat_compact_background) | 0xff000000;
+        int text = readablePlainColor(ThemeAccent.colorInTable(colors, key_chat_messageTextIn), surface);
+        int outgoing = ThemeAccent.colorInTable(colors, key_chat_messageTextOut) | 0xff000000;
+        int bubble = ThemeAccent.colorInTable(colors, key_chat_outBubble) | 0xff000000;
+        // A gradient may have been responsible for contrast in Bubbles. Plain uses a flat fill.
+        if (ColorUtils.calculateContrast(outgoing, bubble) < 4.5) {
+            bubble = readablePlainColor(bubble, outgoing);
+        }
+        plainDefault(colors, key_chat_compact_outBackground, bubble);
+        bubble = ColorUtils.compositeColors(colors.get(key_chat_compact_outBackground), surface);
+        int ink = readablePlainColor(outgoing, bubble);
+        int reply = readablePlainColor(ThemeAccent.colorInTable(colors, key_chat_outReplyLine), bubble);
+
+        plainDefault(colors, key_chat_compact_fadeEdge, surface);
+        plainDefault(colors, key_chat_compact_fadeMiddle, ColorUtils.setAlphaComponent(surface, 0xa3));
+        plainDefault(colors, key_chat_compact_actionBackground, ColorUtils.setAlphaComponent(text, 0x1b));
+        plainDefault(colors, key_chat_compact_actionText, text);
+        plainDefault(colors, key_chat_compact_actionIcon, text);
+        plainDefault(colors, key_chat_compact_topicSeparatorText, text);
+        plainDefault(colors, key_chat_compact_botButtonText, text);
+        plainDefault(colors, key_chat_compact_pullingDownText, text);
+        plainDefault(colors, key_chat_compact_topicEmptyText, text);
+        plainDefault(colors, key_chat_compact_progress, text);
+        plainDefault(colors, key_chat_compact_sideButtonIcon, text);
+        plainDefault(colors, key_chat_compact_replyText, ColorUtils.blendARGB(surface, text, .82f));
+        plainDefault(colors, key_chat_compact_inTimeText, ColorUtils.blendARGB(surface, text, .76f));
+        plainDefault(colors, key_chat_compact_inAudioDuration, text);
+        plainDefault(colors, key_chat_compact_inWaveform, text);
+        plainDefault(colors, key_chat_compact_inWaveformBackground, ColorUtils.setAlphaComponent(text, 0x4d));
+        plainDefault(colors, key_chat_compact_inTranscribeButton, text);
+        plainDefault(colors, key_chat_compact_spokenWord, text);
+        plainDefault(colors, key_chat_compact_outTimeText, ColorUtils.setAlphaComponent(ink, 0xc0));
+        plainDefault(colors, key_chat_compact_outCheck, ink);
+        plainDefault(colors, key_chat_compact_outReplyBackground, ColorUtils.setAlphaComponent(reply, 0x18));
+        plainDefault(colors, key_chat_compact_outReplyLine, reply);
+        plainDefault(colors, key_chat_compact_outReplyText, ink);
+        plainDefault(colors, key_chat_compact_outAccent, reply);
+        plainDefault(colors, key_chat_compact_outAccentFill, ink);
+        plainDefault(colors, key_chat_compact_outAccentIcon, bubble);
+        plainDefault(colors, key_chat_compact_outSecondaryText, ColorUtils.setAlphaComponent(ink, 0xc0));
+        plainDefault(colors, key_chat_compact_outAccentLight, ColorUtils.setAlphaComponent(ink, 0x20));
+        plainDefault(colors, key_chat_compact_outAccentBorder, ColorUtils.setAlphaComponent(ink, 0x34));
+        plainDefault(colors, key_chat_compact_outTranscribeButton, ink);
+        plainDefault(colors, key_chat_compact_reactionBackground, ColorUtils.setAlphaComponent(text, 0x1b));
+        plainDefault(colors, key_chat_compact_reactionText, text);
+        plainDefault(colors, key_chat_compact_reactionBackgroundSelected, text);
+        plainDefault(colors, key_chat_compact_reactionTextSelected, surface);
+    }
+
+    private static int readablePlainColor(int preferred, int background) {
+        int opaque = preferred | 0xff000000;
+        if (ColorUtils.calculateContrast(opaque, background) >= 4.5) return opaque;
+        return ColorUtils.calculateContrast(Color.WHITE, background) >= 4.5 ? Color.WHITE : Color.BLACK;
+    }
+
+    private static void plainDefault(SparseIntArray colors, int key, int value) {
+        if (colors.indexOfKey(key) < 0) colors.put(key, value);
+    }
+
     public static void refreshThemeColors() {
         refreshThemeColors(false, false);
     }
@@ -6093,6 +6156,7 @@ public class Theme {
         }
         applyCalculatedTableColors(currentColorsNoAccent, colors, currentTheme.isDark());
         applyCalculatedArticleCodeColors(currentColorsNoAccent, colors, currentTheme.isDark());
+        applyPlainChatDefaults(colors);
         shouldDrawGradientIcons = gradientIcons;
         currentColors = colors;
         if (!messages) {

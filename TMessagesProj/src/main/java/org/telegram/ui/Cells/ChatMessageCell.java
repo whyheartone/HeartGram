@@ -21709,11 +21709,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
                 canvas.save();
                 final float lineWidth = adminLayout.getLineWidth(0);
-                final float adminLayoutWidth = lineWidth + (adminLayoutIsAdmin ? dp(6) : 0);
+                final float adminLayoutWidth = lineWidth + (hasAdminPill() ? dp(6) : 0);
                 final float adminRight = end - dp(11) - bookmarkShift;
                 float ax = adminRight - adminLayoutWidth;
                 float ax2 = adminRight;
-                float ay = nameY + dp(0.5f);
+                float ay = isCompactIn() && nameLayout != null
+                        ? nameY + (nameLayout.getHeight() - adminLayout.getHeight()) / 2f : nameY + dp(0.5f);
                 final float adminStackAlpha = isCompactMode() ? 0 : avatarAlpha;
                 ax = lerp(ax, nx, adminStackAlpha);
                 ax2 = lerp(ax2, nx + adminLayoutWidth, adminStackAlpha);

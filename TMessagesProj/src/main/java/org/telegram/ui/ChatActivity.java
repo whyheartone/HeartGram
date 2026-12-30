@@ -7691,7 +7691,9 @@ public class ChatActivity extends BaseFragment implements
                         MessageObject message = chatAdapter.getMessages().get(idx);
                         MessageObject.GroupedMessages groupedMessages = getValidGroupedMessage(message);
                         if (groupedMessages != null) {
-                            return groupedMessages.getPosition(message).spanSize;
+                            groupedMessages.ensurePlainSpans();
+                            MessageObject.GroupedMessagePosition item = groupedMessages.getPosition(message);
+                            return item != null ? item.spanSize : 1000;
                         }
                     }
                 }
