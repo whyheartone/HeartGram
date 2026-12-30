@@ -16,6 +16,7 @@ import java.util.Set;
 
 import app.exteraless.chats.ChatsConfig;
 import app.exteraless.pillstack.ExchangeRates;
+import app.heartgram.HeartGramPrefs;
 
 /** Turns the settings into {@link InlineOptions} and feeds them cached exchange rates. */
 public final class InlineResults {
@@ -124,24 +125,64 @@ public final class InlineResults {
         return options(decimalSeparator, onRatesUpdated, everything, UserConfig.selectedAccount);
     }
 
+    private static final String HIGHLIGHT_TYPES = "inline_highlight_types";
+    public static final int CURRENCIES = 1, UNITS = 2, TIME_ZONES = 4, DISCOUNTS = 8;
+    private static final int ALL = CURRENCIES | UNITS | TIME_ZONES | DISCOUNTS;
+
+    private static int composerTypes() {
+        ChatsConfig.ensureLoaded();
+        return (ChatsConfig.inlineMathCurrency.Bool() ? CURRENCIES : 0)
+                | (ChatsConfig.inlineMathUnits.Bool() ? UNITS : 0)
+                | (ChatsConfig.inlineMathTimeZones.Bool() ? TIME_ZONES : 0)
+                | (ChatsConfig.inlineMathCalculator.Bool() ? DISCOUNTS : 0);
+    }
+
+    public static int highlightTypes() {
+        int saved = HeartGramPrefs.prefs().getInt(HIGHLIGHT_TYPES, -1);
+        return saved < 0 ? composerTypes() : saved & ALL;
+    }
+
+    public static void setHighlightTypes(int types) {
+        HeartGramPrefs.prefs().edit().putInt(HIGHLIGHT_TYPES, types & ALL).apply();
+    }
+
+    // Older versions shared the four switches. Snapshot them before the first composer change.
+    public static void preserveHighlightTypes() {
+        if (!HeartGramPrefs.prefs().contains(HIGHLIGHT_TYPES)) setHighlightTypes(composerTypes());
+    }
+
+    public static InlineOptions messageOptions(char decimalSeparator, int account) {
+        ChatsConfig.ensureLoaded();
+        int types = highlightTypes();
+        InlineOptions options = options(decimalSeparator, null, types, account);
+        options.highlightCurrencies = (types & CURRENCIES) != 0;
+        // Validate ISO codes for discounts without fetching rates or marking the price.
+        if (!options.highlightCurrencies && options.arithmetic) options.rates = new CachedRates(null, account);
+        return options;
+    }
+
     public static InlineOptions options(char decimalSeparator, Runnable onRatesUpdated, boolean everything, int account) {
         ChatsConfig.ensureLoaded();
+        return options(decimalSeparator, onRatesUpdated, everything ? ALL : composerTypes(), account);
+    }
+
+    private static InlineOptions options(char decimalSeparator, Runnable onRatesUpdated, int types, int account) {
         InlineOptions options = new InlineOptions();
         int format = ChatsConfig.inlineMathNumberFormat.Int();
         options.fixedSeparator = format == 1 || format == 2;
         options.decimalSeparator = format == 1 ? ',' : format == 2 ? '.' : decimalSeparator;
-        options.arithmetic = everything || ChatsConfig.inlineMathCalculator.Bool();
-        options.units = everything || ChatsConfig.inlineMathUnits.Bool();
+        options.arithmetic = (types & DISCOUNTS) != 0;
+        options.units = (types & UNITS) != 0;
         options.degrees = ChatsConfig.inlineMathDegrees.Bool();
         options.grouping = ChatsConfig.inlineMathGrouping.Bool();
         options.imperial = isImperial();
         options.cyrillicLabels = cyrillicLabels();
-        if (everything || ChatsConfig.inlineMathCurrency.Bool()) {
+        if ((types & CURRENCIES) != 0) {
             options.rates = new CachedRates(onRatesUpdated, account);
             options.localCurrency = localCurrency(account);
             options.rubTarget = ChatsConfig.inlineMathRubTarget.String();
         }
-        if (everything || ChatsConfig.inlineMathTimeZones.Bool()) {
+        if ((types & TIME_ZONES) != 0) {
             options.localZone = ZoneId.systemDefault();
         }
         return options;

@@ -77,6 +77,11 @@ public class LastSeenPill extends BasePill {
     }
 
     @Override
+    public boolean isRefreshDue() {
+        return TextUtils.isEmpty(textView.getText()) || super.isRefreshDue();
+    }
+
+    @Override
     public void onUpdateData(boolean force) {
         final int account = UserConfig.selectedAccount;
         final TLRPC.User self = UserConfig.getInstance(account).getCurrentUser();

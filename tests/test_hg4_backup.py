@@ -175,6 +175,7 @@ def test_portable_preference_wire_formats(tmp_path):
                 from.putInt("bubble_in_color",0xffeea114).putInt("bubble_in_opacity", 85).putInt("bubble_in_dim", -95).putInt("bubble_in_text",3);
                 from.putInt("bubble_out_color",0).putInt("bubble_out_opacity",20).putInt("bubble_out_dim",100).putInt("bubble_out_text",1);
                 from.putInt("haptic_profile",3).putInt("haptic_power",0).putInt("haptic_density",1);
+                from.putInt("inline_highlight_types",1);
                 String[] actions={"tab","folder","open","back","list","context","menu_item","menu","reaction","reply","select","send",
                         "record","emoji","text","gallery","viewer","camera","editor","story","call","play","skip","seek",
                         "options","switch","slider","picker","drag","dialog","key","error","web","effect","boundary"};
@@ -191,7 +192,8 @@ def test_portable_preference_wire_formats(tmp_path):
                 JsonObject roundTrip=exportedJson.getAsJsonObject(PortablePreferences.SECTION);
                 for(String key: privateKeys) yes(!roundTrip.has(key),"private setting exported: "+key);
                 yes(!roundTrip.has("wallpaper_video_uri") && !roundTrip.has("wallpaper_video_grant"), "local document leaked");
-                int expected=42+9+actions.length+2;
+                int expected=42+9+actions.length+3;
+                yes(roundTrip.get("inline_highlight_types").getAsInt()==1,"currency-only highlights lost");
                 yes(roundTrip.size()==expected,"known legacy and new values missing");
                 yes(!roundTrip.has("attachment_grid_actions") && !roundTrip.has("attachment_quick_grid"), "retired grid exported");
                 HeartGramPrefs.current = new Prefs();

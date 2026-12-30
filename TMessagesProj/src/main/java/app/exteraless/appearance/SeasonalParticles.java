@@ -8,7 +8,6 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
-import android.os.SystemClock;
 import android.view.View;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -33,15 +32,10 @@ public final class SeasonalParticles {
     private final float[] distance;
     private final int[] opacity;
     private final float[] transform;
-    private long last = -1, next;
+    private final ViewFrameClock clock;
+    private long last = -1;
     private long checkPowerAt;
     private boolean lite;
-    private View pending;
-    private final Runnable tick = () -> {
-        View host = pending;
-        pending = null;
-        if (host != null && host.isShown() && host.getWindowVisibility() == View.VISIBLE) host.invalidate();
-    };
     private int width, height, count;
     private float time;
 
@@ -55,6 +49,7 @@ public final class SeasonalParticles {
     private SeasonalParticles(SeasonalEffect kind, boolean wallpaper, boolean whiteSnow) {
         this.kind = kind;
         if (kind == SeasonalEffect.SNOW) {
+            clock = null;
             snow = new SnowflakesEffect(wallpaper ? 1 : 0);
             if (whiteSnow) snow.setForcedColor(0xffffffff);
             paint = null;
@@ -66,6 +61,7 @@ public final class SeasonalParticles {
             return;
         }
         snow = null;
+        clock = new ViewFrameClock();
         images = kind == SeasonalEffect.SAKURA ? PETALS : kind == SeasonalEffect.LEAVES ? LEAVES : LIGHTS;
         for (int i = 0; i < images.length; i++) {
             if (images[i] == null) images[i] = sprite(kind, i);
@@ -80,28 +76,22 @@ public final class SeasonalParticles {
     }
 
     public void draw(View host, Canvas canvas, boolean explicit, boolean video) {
-        if (!host.isShown() || host.getWindowVisibility() != View.VISIBLE) return;
         if (snow != null) {
             snow.onDraw(host, canvas, explicit, video);
             return;
         }
+        if (!host.isShown() || host.getWindowVisibility() != View.VISIBLE) return;
         int w = host.getWidth(), h = host.getHeight();
         if (w <= 0 || h <= 0) return;
-        // Use the display frame clock, shared by normal, blur and transition passes.
-        // An integer number of vsyncs avoids alternating short and long steps at 90 Hz.
         long now = host.getDrawingTime();
-        float rate = Math.max(30f, AndroidUtilities.screenRefreshRate);
-        float frame = 1000f / rate;
-        if (now >= next || now < last || w != width || h != height) {
-            if (now >= checkPowerAt || now < last) {
-                lite = !LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)
-                        || HeartGramPrefs.weakDeviceMode() || HeartGramPrefs.reduceHeavyEffects();
-                checkPowerAt = now + 1000;
-            }
-            int frames = Math.max(1, Math.round(Math.round(rate) / (lite ? 15f : 60f)));
+        if (now >= checkPowerAt || now < last) {
+            lite = !LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)
+                    || HeartGramPrefs.weakDeviceMode() || HeartGramPrefs.reduceHeavyEffects();
+            checkPowerAt = now + 1000;
+        }
+        if (clock.advance(host, now, lite ? 15 : 60, now < last || w != width || h != height)) {
             float dt = last >= 0 && now > last && now - last < 250 ? Math.min(64, now - last) * .001f : 0f;
             last = now;
-            next = now + Math.round((frames - .25f) * frame);
             time += dt;
             width = w;
             height = h;
@@ -111,12 +101,6 @@ public final class SeasonalParticles {
             float density = kind == SeasonalEffect.LEAVES ? .6f : .8f;
             count = Math.min(poses.length, Math.max(2, Math.round(base * density * (lite ? .4f : video ? .65f : 1f))));
             for (int i = 0; i < count; i++) layout(i, unit, dt);
-        }
-        if (pending == null) {
-            // Queue before the target vsync. Re-arm even if an early frame reused the poses.
-            pending = host;
-            long delay = next - now <= frame ? 0 : Math.max(0L, next - SystemClock.uptimeMillis() - (long) (frame * .45f));
-            host.postOnAnimationDelayed(tick, delay);
         }
         for (int i = 0; i < count; i++) {
             paint.setAlpha(opacity[i]);

@@ -223,6 +223,8 @@ final class RoundVideoCameraController {
     private OutputPair regularFallbackPair;
     private long timelineOffsetUs;
     private volatile float zoomProgress;
+    private volatile RoundExposure exposure = RoundExposure.NONE;
+    private volatile int exposureIndex;
     private RoundVideoSession.CameraFacing zoomFacing;
     private float minimumZoomRatio = 1f;
     private float maximumZoomRatio = 1f;
@@ -420,6 +422,45 @@ final class RoundVideoCameraController {
         if (!active || handler == null) return false;
         handler.post(() -> switchCameraIfNeeded(facing));
         return true;
+    }
+
+    float exposureEv() {
+        RoundExposure range = exposure;
+        return range.supported() ? exposureIndex * range.step() : Float.NaN;
+    }
+
+    float setExposureEv(float ev) {
+        RoundExposure range = exposure;
+        Handler handler = cameraHandler;
+        if (!active || stopping || handler == null || !range.supported()) return Float.NaN;
+        int next = range.index(ev);
+        if (next != exposureIndex) {
+            if (useCameraX) {
+                if (cameraXBoundGeneration != cameraXGeneration || cameraXSession == null
+                        || !cameraXSession.setRecorderExposure(next)) return Float.NaN;
+                exposureIndex = next;
+            } else {
+                exposureIndex = next;
+                handler.removeCallbacks(applyExposure);
+                handler.post(applyExposure);
+            }
+        }
+        return next * range.step();
+    }
+
+    private final Runnable applyExposure = this::applyExposureOnCameraThread;
+
+    private void applyExposureOnCameraThread() {
+        if (!active || stopping || switchingCamera || repeatingBuilder == null || captureSession == null) return;
+        int requested = exposureIndex;
+        try {
+            repeatingBuilder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, requested);
+            submitRepeatingRequest();
+        } catch (CameraAccessException | IllegalStateException | IllegalArgumentException rejected) {
+            // An optional control must never tear down an ongoing recording.
+            if (requested == exposureIndex) exposureIndex = 0;
+            repeatingBuilder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, null);
+        }
     }
 
     float getZoomProgress() {
@@ -1047,6 +1088,7 @@ final class RoundVideoCameraController {
                 if (generation != cameraXGeneration || cameraXSession == null || !active || stopping) return;
                 cameraXSession.setTorchEnabled(false);
                 cameraXSession.switchCamera();
+                cameraXSession.setRecorderExposure(0);
                 applyCameraXZoomOnMainThread();
             });
             return true;
@@ -2085,6 +2127,9 @@ final class RoundVideoCameraController {
         if (activeControls) {
             applyZoom(builder);
             applyTorch(builder);
+            if (exposureIndex != 0 && exposure.supported()) {
+                builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, exposureIndex);
+            }
         } else {
             int[] aeModes = selection.characteristics.get(
                     CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES
@@ -2520,6 +2565,11 @@ final class RoundVideoCameraController {
     }
 
     private void initializeZoomForSelectedCamera() {
+        exposureIndex = 0;
+        Range<Integer> rangeEv = characteristics == null ? null : characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE);
+        android.util.Rational step = characteristics == null ? null : characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP);
+        exposure = rangeEv == null || step == null ? RoundExposure.NONE
+                : new RoundExposure(rangeEv.getLower(), rangeEv.getUpper(), step.floatValue());
         if (zoomFacing == selectedFacing) return;
         zoomFacing = selectedFacing;
         float range = maximumZoomRatio - minimumZoomRatio;

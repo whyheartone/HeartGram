@@ -72,6 +72,7 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
     private static final int ID_HIGHLIGHTS = 11;
     private static final int ID_FORMAT = 12;
     private static final int ID_RUB_TARGET = 13;
+    private static final int ID_MARK_CURRENCY = 14, ID_MARK_UNITS = 15, ID_MARK_TIME = 16, ID_MARK_DISCOUNTS = 17;
     private static final int ID_GROUP_BASE = 50;
     private ExampleGroup[] exampleGroups;
 
@@ -187,7 +188,8 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
     }
 
     private void refreshRates() {
-        if (ChatsConfig.inlineMathCurrency.Bool() && (ChatsConfig.inlineMathResult.Bool() || HeartGramOption.INLINE_HIGHLIGHTS.checked())) {
+        if ((ChatsConfig.inlineMathCurrency.Bool() && ChatsConfig.inlineMathResult.Bool())
+                || (HeartGramOption.INLINE_HIGHLIGHTS.checked() && (InlineResults.highlightTypes() & InlineResults.CURRENCIES) != 0)) {
             ExchangeRates.fetch(state -> onRatesUpdated());
         }
     }
@@ -273,13 +275,21 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
         ChatsConfig.ensureLoaded();
         items.add(UItem.asRippleCheck(ID_MASTER, title(ID_MASTER)).setChecked(ChatsConfig.inlineMathResult.Bool()));
         items.add(UItem.asShadow(getString(R.string.OEChatsInlineMathInfo)));
-        items.add(UItem.asHeader(getString(R.string.OEInlineFeatures)));
+        items.add(UItem.asHeader(tr("При наборе текста", "While typing")));
         items.add(check(ID_CALCULATOR, ChatsConfig.inlineMathCalculator, ICONS[0]));
         items.add(check(ID_CURRENCIES, ChatsConfig.inlineMathCurrency, ICONS[2]));
         items.add(check(ID_UNITS, ChatsConfig.inlineMathUnits, ICONS[3]));
         items.add(check(ID_TIME_ZONES, ChatsConfig.inlineMathTimeZones, ICONS[4]));
         items.add(UItem.asShadow());
-        items.add(UItem.asCheck(ID_HIGHLIGHTS, title(ID_HIGHLIGHTS)).setChecked(HeartGramOption.INLINE_HIGHLIGHTS.checked()));
+        boolean highlights = HeartGramOption.INLINE_HIGHLIGHTS.checked();
+        items.add(UItem.asRippleCheck(ID_HIGHLIGHTS, title(ID_HIGHLIGHTS)).setChecked(highlights));
+        if (highlights) {
+            int types = InlineResults.highlightTypes();
+            items.add(UItem.asCheck(ID_MARK_CURRENCY, title(ID_CURRENCIES), ICONS[2]).accentIcon().setChecked((types & InlineResults.CURRENCIES) != 0));
+            items.add(UItem.asCheck(ID_MARK_UNITS, title(ID_UNITS), ICONS[3]).accentIcon().setChecked((types & InlineResults.UNITS) != 0));
+            items.add(UItem.asCheck(ID_MARK_TIME, title(ID_TIME_ZONES), ICONS[4]).accentIcon().setChecked((types & InlineResults.TIME_ZONES) != 0));
+            items.add(UItem.asCheck(ID_MARK_DISCOUNTS, tr("Скидки", "Discounts"), ICONS[1]).accentIcon().setChecked((types & InlineResults.DISCOUNTS) != 0));
+        }
         items.add(UItem.asShadow(HeartGramOption.INLINE_HIGHLIGHTS.description()));
 
         items.add(UItem.asHeader(getString(R.string.Settings)));
@@ -369,6 +379,7 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
     }
 
     private void toggle(ConfigItem item) {
+        InlineResults.preserveHighlightTypes();
         item.setConfigBool(!item.Bool());
         changed();
         if (item.Bool() && (item == ChatsConfig.inlineMathResult || item == ChatsConfig.inlineMathCurrency)) refreshRates();
@@ -383,6 +394,20 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
     }
 
     private void onClick(UItem item, View view, int position, float x, float y) {
+        int category = switch (item.id) {
+            case ID_MARK_CURRENCY -> InlineResults.CURRENCIES;
+            case ID_MARK_UNITS -> InlineResults.UNITS;
+            case ID_MARK_TIME -> InlineResults.TIME_ZONES;
+            case ID_MARK_DISCOUNTS -> InlineResults.DISCOUNTS;
+            default -> 0;
+        };
+        if (category != 0) {
+            int types = InlineResults.highlightTypes() ^ category;
+            InlineResults.setHighlightTypes(types);
+            changed();
+            if (category == InlineResults.CURRENCIES && (types & category) != 0) refreshRates();
+            return;
+        }
         switch (item.id) {
             case ID_MASTER:
                 toggle(ChatsConfig.inlineMathResult);

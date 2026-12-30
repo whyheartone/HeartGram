@@ -132,29 +132,29 @@ final class InlineTime {
 
     private static ZoneId zoneFor(List<String> words, int from, int to) {
         String joined = String.join(" ", words.subList(from, to));
-        for (String candidate : forms(normalize(joined))) {
-            String id = ZONES.get(candidate);
-            if (id == null) {
-                id = InlineZonePlaces.lookup(candidate);
-            }
-            if (id != null) {
-                try {
-                    return ZoneId.of(id);
-                } catch (DateTimeException e) {
-                    // older tzdata calls Kyiv Kiev
-                    if (id.equals("Europe/Kyiv")) {
-                        try {
-                            return ZoneId.of("Europe/Kiev");
-                        } catch (DateTimeException ignored) {
-                            return null;
-                        }
-                    }
-                    return null;
-                }
-            }
-        }
         Matcher matcher = OFFSET.matcher(joined);
         if (!matcher.matches()) {
+            for (String candidate : forms(normalize(joined))) {
+                String id = ZONES.get(candidate);
+                if (id == null) {
+                    id = InlineZonePlaces.lookup(candidate);
+                }
+                if (id != null) {
+                    try {
+                        return ZoneId.of(id);
+                    } catch (DateTimeException e) {
+                        // older tzdata calls Kyiv Kiev
+                        if (id.equals("Europe/Kyiv")) {
+                            try {
+                                return ZoneId.of("Europe/Kiev");
+                            } catch (DateTimeException ignored) {
+                                return null;
+                            }
+                        }
+                        return null;
+                    }
+                }
+            }
             return null;
         }
         boolean moscow = "msk".equals(matcher.group(1)) || "мск".equals(matcher.group(1));

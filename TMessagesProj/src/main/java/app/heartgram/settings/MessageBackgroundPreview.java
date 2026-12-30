@@ -128,6 +128,7 @@ final class MessageBackgroundPreview extends FrameLayout implements WallpaperPos
 
     void updateVideo(Uri source, WallpaperVideoEdit edit, boolean active, boolean play,
                      Runnable failed, Runnable ready, Runnable playFailed) {
+        boolean filterChanged = draftEdit.effect() != edit.effect() || draftEdit.intensity() != edit.intensity();
         boolean changed = !Objects.equals(draftVideo, source) || !draftEdit.equals(edit);
         draftVideo = source;
         draftEdit = edit;
@@ -145,7 +146,7 @@ final class MessageBackgroundPreview extends FrameLayout implements WallpaperPos
             post(() -> onPosterReady(source, false));
         }
         if (!comparing && changed) {
-            WallpaperVideoEffects.apply(wallpaper, edit);
+            if (filterChanged) WallpaperVideoEffects.apply(wallpaper, edit);
             wallpaper.invalidate();
         }
         updatePlayback();
@@ -242,7 +243,9 @@ final class MessageBackgroundPreview extends FrameLayout implements WallpaperPos
         if (comparing == on) return;
         comparing = on;
         wallpaper.invalidate();
-        WallpaperVideoEffects.apply(wallpaper, on ? originalEdit : draftEdit);
+        if (originalEdit.effect() != draftEdit.effect() || originalEdit.intensity() != draftEdit.intensity()) {
+            WallpaperVideoEffects.apply(wallpaper, on ? originalEdit : draftEdit);
+        }
         updatePlayback();
         show(on ? original : draft);
     }

@@ -86,10 +86,18 @@ public class WeatherPill extends BasePill implements PillStackEvents.Listener {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (PillStackEvents.checkAndClearPendingUpdate(getPillId()) || Weather.getCached() == null || isRefreshDue()) {
-            onUpdateData(false);
-        }
         PillStackEvents.addListener(this);
+    }
+
+    @Override
+    protected void onRefreshVisible() {
+        if (requestInFlight) return;
+        Weather.State cached = Weather.getCached();
+        if (PillStackEvents.checkAndClearPendingUpdate(getPillId()) || cached == null || isRefreshDue()) {
+            onUpdateData(false);
+        } else if (!showingWeather) {
+            setData(cached, false);
+        }
     }
 
     @Override
@@ -100,7 +108,7 @@ public class WeatherPill extends BasePill implements PillStackEvents.Listener {
 
     @Override
     public void onPillStackSettingsChanged(int[] pillIds) {
-        if (PillStackEvents.shouldUpdatePill(pillIds, getPillId())) {
+        if (canRefresh() && !requestInFlight && PillStackEvents.shouldUpdatePill(pillIds, getPillId())) {
             PillStackEvents.checkAndClearPendingUpdate(getPillId());
             onUpdateData(true);
         }
@@ -139,6 +147,10 @@ public class WeatherPill extends BasePill implements PillStackEvents.Listener {
 
     private void onWeatherFetched(Weather.State state) {
         requestInFlight = false;
+        if (canRefresh() && PillStackEvents.checkAndClearPendingUpdate(getPillId())) {
+            onUpdateData(true);
+            return;
+        }
         if (state == null) {
             setErrorState(true);
         } else {

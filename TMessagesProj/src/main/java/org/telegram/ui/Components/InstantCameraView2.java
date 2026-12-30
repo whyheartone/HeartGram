@@ -81,6 +81,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private final RoundVideoProgressView progressView;
     private final FrameLayout previewContainer;
     private final TextureView textureView;
+    private final android.widget.TextView exposureLabel;
+    private float exposureStart = Float.NaN, exposureX, exposureY, shownEv;
+    private boolean adjustingExposure;
+    private final Runnable hideExposure = () -> hideExposureLabel();
     private final BackupImageView textureOverlayView;
     private final LinearLayout buttonsLayout;
     private final FlashViews.ImageViewInvertable switchCameraButton;
@@ -217,6 +221,16 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 LayoutHelper.MATCH_PARENT,
                 Gravity.FILL
         ));
+        exposureLabel = new android.widget.TextView(context);
+        exposureLabel.setGravity(Gravity.CENTER);
+        exposureLabel.setTextColor(Color.WHITE);
+        exposureLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14);
+        exposureLabel.setTypeface(AndroidUtilities.bold());
+        exposureLabel.setPadding(dp(12), 0, dp(12), 0);
+        exposureLabel.setBackground(Theme.createRoundRectDrawable(dp(16), 0xAD101014));
+        exposureLabel.setVisibility(GONE);
+        previewContainer.addView(exposureLabel, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 32,
+                Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 24, 0, 0));
         progressView.addView(previewContainer, LayoutHelper.createFrame(
                 LayoutHelper.MATCH_PARENT,
                 LayoutHelper.MATCH_PARENT,
@@ -666,6 +680,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     @Override
     protected void onDetachedFromWindow() {
+        clearExposureGesture();
         super.onDetachedFromWindow();
         setScreenFlashEnabled(false);
     }
@@ -755,6 +770,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         public void onStateChanged(@NonNull RoundVideoSession.StateInfo info) {
             RoundVideoSession.State previous = stateInfo == null ? null : stateInfo.getState();
             stateInfo = info;
+            if (!info.canControlCamera()) clearExposureGesture();
             if (previous == RoundVideoSession.State.RECORDING
                     && info.getState() != RoundVideoSession.State.RECORDING) {
                 saveLastCameraBitmap(true);
@@ -812,6 +828,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         public void onCameraCapabilitiesChanged(
                 @NonNull RoundVideoSession.CameraCapabilities cameraCapabilities
         ) {
+            clearExposureGesture();
             capabilities = cameraCapabilities;
             if (cameraCapabilities.getActiveFacing() != null) {
                 SharedSettings.roundVideoLastCamera.set(cameraCapabilities.getActiveFacing());
@@ -1151,10 +1168,70 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         zoomSlider.setEnabled(controlsEnabled);
     }
 
+    private void hideExposureLabel() {
+        exposureLabel.animate().alpha(0f).setDuration(140).withEndAction(() -> exposureLabel.setVisibility(GONE)).start();
+    }
+
+    private void clearExposureGesture() {
+        exposureStart = Float.NaN;
+        exposureLabel.removeCallbacks(hideExposure);
+        exposureLabel.animate().cancel();
+        exposureLabel.setVisibility(GONE);
+    }
+
+    private void exposureTouch(View view, MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            exposureStart = session.exposureEv();
+            exposureX = event.getX();
+            exposureY = event.getY();
+            adjustingExposure = false;
+            return;
+        }
+        if (Float.isNaN(exposureStart)) return;
+        if (event.getPointerCount() != 1 || action == MotionEvent.ACTION_CANCEL || !stateInfo.canControlCamera()) {
+            clearExposureGesture();
+            return;
+        }
+        if (action != MotionEvent.ACTION_MOVE && action != MotionEvent.ACTION_UP) return;
+        float dy = exposureY - event.getY();
+        if (!adjustingExposure) {
+            float dx = Math.abs(event.getX() - exposureX);
+            int slop = android.view.ViewConfiguration.get(view.getContext()).getScaledTouchSlop();
+            if (dx > slop && dx > Math.abs(dy)) {
+                exposureStart = Float.NaN;
+                return;
+            }
+            if (Math.abs(dy) > slop) adjustingExposure = true;
+            else if (action != MotionEvent.ACTION_UP) return;
+        }
+        // Sliding half the preview changes the automatic exposure target by two stops.
+        float ev = session.setExposureEv(adjustingExposure ? exposureStart + dy * 4f / Math.max(1, view.getHeight()) : 0f);
+        if (Float.isNaN(ev)) {
+            clearExposureGesture();
+            return;
+        }
+        exposureLabel.removeCallbacks(hideExposure);
+        if (shownEv != ev || exposureLabel.getVisibility() != VISIBLE) {
+            shownEv = ev;
+            exposureLabel.setText(ev == 0 ? "☀  0 EV" : String.format(java.util.Locale.getDefault(), "☀  %+.1f EV", ev));
+        }
+        if (exposureLabel.getVisibility() != VISIBLE || exposureLabel.getAlpha() < 1f) {
+            exposureLabel.animate().cancel();
+            exposureLabel.setAlpha(1f);
+            exposureLabel.setVisibility(VISIBLE);
+        }
+        if (action == MotionEvent.ACTION_UP) {
+            exposureStart = Float.NaN;
+            exposureLabel.postDelayed(hideExposure, 1050);
+        }
+    }
+
     private boolean handleZoomTouch(View view, MotionEvent event) {
         if (session == null || stateInfo == null) {
             return false;
         }
+        exposureTouch(view, event);
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
             if (zoomAnimator != null) zoomAnimator.cancel();
             pinchZoomActive = false;

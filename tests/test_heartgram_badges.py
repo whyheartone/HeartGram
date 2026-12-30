@@ -2,7 +2,80 @@
 import subprocess
 from pathlib import Path
 
+from test_hg4_visuals import run_fixture
+
 SOURCE = Path("TMessagesProj/src/main/java/app/heartgram/badges/HeartGramBadges.java")
+
+
+def test_badges_only_poll_in_foreground_and_manual_edits_still_refresh(tmp_path):
+    source = SOURCE.read_text(encoding="utf-8")
+
+    def section(start, end):
+        begin = source.index(start)
+        return source[begin:source.index(end, begin)]
+
+    run_fixture(tmp_path, """
+import java.util.ArrayDeque;
+import java.util.concurrent.TimeUnit;
+class Fixture {
+    static int calls;
+    static long now, due;
+    static boolean fail;
+    static final long REFRESH_MINUTES=30;
+    static String etag="test", TAG="";
+    static class SystemClock {static long elapsedRealtime(){return now;}}
+    static class ForegroundDetector {
+        interface Listener {void onBecameForeground();void onBecameBackground();}
+    }
+    static class Log {static void w(String tag,String message){}}
+    static class Executor extends ArrayDeque<Runnable>{void execute(Runnable r){add(r);}}
+    static Executor executor=new Executor();
+    static class AndroidUtilities {
+        static Runnable pending;
+        static void cancelRunOnUIThread(Runnable r){if(pending==r)pending=null;}
+        static void runOnUIThread(Runnable r,long ms){assert pending==null;pending=r;due=now+ms;}
+        static void runOnUIThread(Runnable r){runOnUIThread(r,0);}
+        static void fire(){Runnable r=pending;pending=null;now=due;r.run();}
+    }
+    static void refresh() {calls++;if(fail)throw new RuntimeException();}
+""" + section("    private static volatile long nextRefreshAt", "    private static final String CACHE_KEY")
+        + section("    public static void refreshNow()", "\n    }") + "\n    }"
+        + section("    private static void refreshSafely()", "    private static void refresh()") + """
+    public static void main(String[] args) {
+        var refresh=new PeriodicRefresh();
+        refresh.onBecameForeground();refresh.onBecameForeground();
+        assert due==3000;
+        now=1000;
+        refresh.onBecameBackground();
+        assert AndroidUtilities.pending==null;
+        refresh.onBecameForeground();
+        assert due==3000;
+        AndroidUtilities.fire();
+        refresh.onBecameBackground();
+        executor.remove().run();
+        AndroidUtilities.fire();
+        assert calls==0 && AndroidUtilities.pending==null;
+        now=4000;
+        refresh.onBecameForeground(); AndroidUtilities.fire();
+        executor.remove().run();
+        refresh.onBecameBackground(); refresh.onBecameForeground();
+        AndroidUtilities.fire();
+        assert calls==1 && due==1804000;
+        now=8000;
+        refreshNow(); executor.remove().run();
+        assert calls==2 && etag.isEmpty();
+        AndroidUtilities.fire(); executor.remove().run(); AndroidUtilities.fire();
+        assert calls==2 && due==1808000;
+        refresh.onBecameBackground();
+        now=4_000_000;
+        assert AndroidUtilities.pending==null && executor.isEmpty();
+        refresh.onBecameForeground(); assert due==now;
+        fail=true;
+        AndroidUtilities.fire(); executor.remove().run(); AndroidUtilities.fire();
+        assert calls==3 && due==now+1800000;
+    }
+}
+""")
 
 
 def test_badge_snapshot_reload_and_invalid_document(tmp_path):

@@ -70,6 +70,9 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     private long duration;
     private SeekBarView timeline;
     private boolean pickedVideo;
+    private boolean visibleForOffer, checkCompression;
+    private WallpaperCompression compression;
+    private Uri compressedDraft;
     private TextView chooseVideo, removeVideo, videoHint, effectsHint;
     private ChatColorOptions paletteOptions;
     private TextCheckCell blurPhoto;
@@ -234,6 +237,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     }
 
     private void save() {
+        cancelCompression();
         if (videoChanged() && video == null) {
             VideoWallpaper.clear(preview.getContext());
         } else if (videoChanged()) {
@@ -247,6 +251,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
                 return;
             }
         }
+        compressedDraft = null;
         if (!originalPlayback.equals(playback)) playback.save();
         MessagePalette value = draft();
         if (!value.equals(original)) {
@@ -511,6 +516,18 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         super.onResume();
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.didSetNewWallpapper);
         updateVideo();
+        checkVideoSize();
+    }
+
+    @Override public void onBecomeFullyVisible() {
+        super.onBecomeFullyVisible();
+        visibleForOffer = true;
+        checkVideoSize();
+    }
+
+    @Override public void onBecomeFullyHidden() {
+        visibleForOffer = false;
+        super.onBecomeFullyHidden();
     }
 
     @Override public void onPause() {
@@ -520,6 +537,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     }
 
     @Override public void onFragmentDestroy() {
+        discardCompression();
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didSetNewWallpapper);
         stopVideo();
         if (filters != null) filters.setFrame(null);
@@ -536,6 +554,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         if (preview == null || isFinishing()) return;
         Toast.makeText(preview.getContext(), getString(R.string.HGVideoError), Toast.LENGTH_LONG).show();
         if (videoChanged()) {
+            discardCompression();
             WallpaperPoster.discardDraft(video);
             pickedVideo = false;
             playing = false;
@@ -607,6 +626,8 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
     }
 
     private void setPickedVideo(Uri uri) {
+        discardCompression();
+        checkCompression = !uri.equals(VideoWallpaper.lastVideo()) && !WallpaperCompression.managed(uri);
         WallpaperPoster.retry(uri);
         playing = false;
         if (!uri.equals(video)) {
@@ -619,6 +640,62 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         pickedVideo = true;
         video = uri;
         updateVideo();
+        checkVideoSize();
+    }
+
+    private void cancelCompression() {
+        checkCompression = false;
+        if (compression != null) compression.cancel();
+        compression = null;
+    }
+
+    private void discardCompression() {
+        cancelCompression();
+        WallpaperCompression.discard(compressedDraft);
+        compressedDraft = null;
+    }
+
+    private void checkVideoSize() {
+        if (!checkCompression || !visibleForOffer || isPaused() || video == null) return;
+        checkCompression = false;
+        WallpaperCompression job = compression = new WallpaperCompression(video);
+        job.probe(plan -> {
+            if (isPaused() || isFinishing() || getParentActivity() == null || tab != WALLPAPER || getVisibleDialog() != null) return;
+            showDialog(new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                    .setTitle(getString(R.string.HGVideoCompressTitle))
+                    .setMessage(org.telegram.messenger.LocaleController.formatString(R.string.HGVideoCompressInfo,
+                            plan.width(), plan.height(), plan.fps()))
+                    .setNegativeButton(getString(R.string.HGVideoOriginal), null)
+                    .setPositiveButton(getString(R.string.HGVideoCompress), (dialog, which) -> compress(job))
+                    .create());
+        });
+    }
+
+    private void compress(WallpaperCompression job) {
+        if (job != compression || isFinishing() || getParentActivity() == null) return;
+        AlertDialog loading = new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_LOADING, getResourceProvider());
+        loading.setMessage(getString(R.string.HGVideoCompressing));
+        loading.setButton(AlertDialog.BUTTON_NEGATIVE, getString(R.string.Cancel), (dialog, which) -> job.cancel());
+        if (showDialog(loading, dialog -> job.cancel()) == null) return;
+        loading.setCanceledOnTouchOutside(false);
+        stopVideo();
+        job.start(loading::setProgress, result -> {
+            loading.dismiss();
+            compression = null;
+            if (isFinishing() || getParentActivity() == null) {
+                WallpaperCompression.discard(result);
+                return;
+            }
+            if (result == null) {
+                Toast.makeText(getParentActivity(), getString(R.string.HGVideoCompressFailed), Toast.LENGTH_LONG).show();
+            } else {
+                WallpaperPoster.discardDraft(video);
+                compressedDraft = video = result;
+                lastDrawerFrame = -1;
+                if (filters != null) filters.setFrame(null);
+            }
+            updateVideo();
+        });
     }
 
     private TextView videoButton(LinearLayout card, int label, int key, Runnable action) {
@@ -665,6 +742,7 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
         videoIcon(cropVideo, R.drawable.msg_photo_crop);
         chooseVideo = videoButton(videoCard, R.string.HGVideoChoose, Theme.key_windowBackgroundWhiteBlueText4, () -> pickVideo(this, PICK_VIDEO));
         removeVideo = videoButton(videoCard, R.string.HGVideoRemove, Theme.key_text_RedRegular, () -> {
+            discardCompression();
             WallpaperPoster.discardDraft(video);
             pickedVideo = false;
             video = null;
@@ -924,7 +1002,8 @@ public final class MessageBackgroundActivity extends BaseFragment implements Act
             return;
         }
         editHost.setVisibility(View.VISIBLE);
-        videoHint.setText(getString(VideoWallpaper.motionAllowed() ? R.string.HGVideoHint : R.string.HGVideoPaused));
+        videoHint.setText(getString(!VideoWallpaper.motionAllowed() ? R.string.HGVideoPaused :
+                WallpaperCompression.managed(video) ? R.string.HGVideoCopy : R.string.HGVideoHint));
         videoIcon(playVideo, playing ? R.drawable.ic_action_pause : R.drawable.ic_action_play);
         playVideo.setText(getString(playing ? R.string.HGVideoStop : R.string.HGVideoPlay));
         loopCard.setVisibility(duration > 0 ? View.VISIBLE : View.GONE);

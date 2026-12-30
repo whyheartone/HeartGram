@@ -783,6 +783,18 @@ public final class RoundVideoSession {
         return cameraController.setZoom(zoomProgress);
     }
 
+    @MainThread
+    public float exposureEv() {
+        requireMainThread();
+        return state == State.RECORDING && !cameraSwitching ? cameraController.exposureEv() : Float.NaN;
+    }
+
+    @MainThread
+    public float setExposureEv(float ev) {
+        requireMainThread();
+        return state == State.RECORDING && !cameraSwitching ? cameraController.setExposureEv(ev) : Float.NaN;
+    }
+
     /** Enables the rear torch or requests front-camera screen flash. */
     @MainThread
     public boolean setFlashEnabled(boolean enabled) {

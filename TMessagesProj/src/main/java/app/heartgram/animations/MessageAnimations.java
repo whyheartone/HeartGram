@@ -47,7 +47,8 @@ public final class MessageAnimations {
     private static final float[] INTENSITY = {0.5f, 1f, 1.4f, 1.8f};
     private static final long RECENT_ACTION_WINDOW_MS = 350;
 
-    private static final LinkedHashSet<String> animatedIds = new LinkedHashSet<>();
+    private record Appearance(int account, long dialog, int id) {}
+    private static final LinkedHashSet<Appearance> animatedIds = new LinkedHashSet<>();
     private static final WeakHashMap<View, Long> recentAction = new WeakHashMap<>();
     private static final HashMap<String, int[]> chatRandom = new HashMap<>();
 
@@ -220,12 +221,14 @@ public final class MessageAnimations {
             if (m == null || v.getParent() instanceof ThemePreviewMessagesCell) {
                 return;
             }
+            Appearance key = appearance(m);
+            if (alreadySeen(v, key)) return;
             beforeFirstDraw(v, () -> {
                 // Layout can rebind the cell or start Telegram's own send/move.
                 if (v.getMessageObject() != m || HeartGramPrefs.reduceHeavyEffects() || !canStart(v) || v.hasNativeMessageTransition()) {
                     return;
                 }
-                if (firstAppearance(m)) animMessage(v);
+                if (firstAppearance(m, key)) animMessage(v);
             });
         } catch (Throwable t) {
             android.util.Log.w("HeartGramAnim", "анимация сообщения: " + t);
@@ -264,9 +267,23 @@ public final class MessageAnimations {
         });
     }
 
-    private static boolean firstAppearance(MessageObject message) {
-        if (message.getId() == 0 || b("am_replay", false)) return true;
-        String key = message.currentAccount + ":" + message.getDialogId() + ":" + message.getId();
+    private static Appearance appearance(MessageObject message) {
+        return message.getId() == 0 || b("am_replay", false) ? null
+                : new Appearance(message.currentAccount, message.getDialogId(), message.getId());
+    }
+
+    // Recycled rows should not register a pre-draw callback just to discover that
+    // their message has already animated. Only commit the ID once the row can draw.
+    private static boolean alreadySeen(View view, Appearance key) {
+        if (key == null || !animatedIds.contains(key)) return false;
+        cancelPending(view);
+        return true;
+    }
+
+    private static boolean firstAppearance(MessageObject message, Appearance key) {
+        // An outgoing message may have acquired its server ID since attachment.
+        if (key == null || message.getId() != key.id()) key = appearance(message);
+        if (key == null) return true;
         if (!animatedIds.add(key)) return false;
         if (animatedIds.size() > 600) animatedIds.remove(animatedIds.iterator().next());
         return true;
@@ -275,9 +292,11 @@ public final class MessageAnimations {
     // Pin notices can span nearly the full viewport. Keep their measured bounds
     // fixed instead of applying the date badge's spring to a multiline label.
     public static void onAttachPin(View v, MessageObject message) {
-        if (!enabled() || !b("am_dates", true)) return;
+        if (message == null || !enabled() || !b("am_dates", true)) return;
+        Appearance key = appearance(message);
+        if (alreadySeen(v, key)) return;
         beforeFirstDraw(v, () -> {
-            if (HeartGramPrefs.reduceHeavyEffects() || !canStart(v) || !firstAppearance(message)) return;
+            if (HeartGramPrefs.reduceHeavyEffects() || !canStart(v) || !firstAppearance(message, key)) return;
             float from = comfort() ? .85f : .45f;
             ObjectAnimator fade = of(v, "alpha", from, 1f);
             fade.setDuration(170);

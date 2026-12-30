@@ -180,6 +180,17 @@ public class GlassEngine {
 
     private final ReferenceList<RecyclerListView> recyclerListViews = new ReferenceList<>();
 
+    private void onRowsChanged(RecyclerListView list) {
+        // RecyclerView recycles rows before reporting the scroll delta. Include
+        // those in the same capture, but never postpone a data or idle update.
+        if (deferScrollCapture != null && list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE
+                && !list.hasPendingAdapterUpdates()) {
+            scrollGenerationId++;
+        } else {
+            otherGenerationId++;
+        }
+    }
+
     public void addScrolledView(RecyclerListView recyclerListView) {
         if (recyclerListView == null) {
             return;
@@ -191,16 +202,15 @@ public class GlassEngine {
             scrollEdgesGenerationId++;
             scrollEdgesCount += (isVisible ? 1 : -1);
         });
-        // rows that appear without a scroll, e.g. a loaded page, change what is under the glass too
         recyclerListView.addOnChildAttachStateChangeListener(new RecyclerView.OnChildAttachStateChangeListener() {
             @Override
             public void onChildViewAttachedToWindow(@NonNull View view) {
-                otherGenerationId++;
+                onRowsChanged(recyclerListView);
             }
 
             @Override
             public void onChildViewDetachedFromWindow(@NonNull View view) {
-                otherGenerationId++;
+                onRowsChanged(recyclerListView);
             }
         });
         recyclerListView.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -438,13 +448,15 @@ public class GlassEngine {
             }
 
             final boolean invalidateAll = BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_POSITIONS);
+            final boolean contentChanged = BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_OTHER);
             final boolean invalidateScroll = BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_SCROLL)
                 || BitwiseUtils.hasFlag(flags, FLAG_INVALIDATED_SCROLL_EDGES);
 
             Trace.beginSection("G.UpdateDisplayLists");
             for (int a = 0, N = viewPositionStates.size(); a < N; a++) {
                 final ViewPositionState state = viewPositionStates.get(a);
-                if (state.visible && (state.invalidated || invalidateAll || invalidateScroll)) {
+                if (state.visible && (state.invalidated || invalidateAll || invalidateScroll
+                        || contentChanged && !state.drawable.shouldHaveDisplayList())) {
                     state.invalidated = false;
                     if (state.drawable.shouldHaveDisplayList()) {
                         state.drawable.buildDisplayList();
@@ -494,7 +506,14 @@ public class GlassEngine {
 
         for (int a = 0, N = viewPositionStates.size(); a < N; a++) {
             final ViewPositionState state = viewPositionStates.get(a);
-            if (!ViewPositionWatcher.computeRectInParent(state.view, rootView, tmpPositionRect)) {
+            final View view = state.view;
+            if (!view.isAttachedToWindow() || state.drawable.getAlpha() <= 0
+                    || view.getScaleX() == 0 || view.getScaleY() == 0
+                    || !ViewPositionWatcher.computeRectInParent(view, rootView, tmpPositionRect, true)) {
+                if (state.visible) {
+                    state.visible = false;
+                    hasInvalidatedPositionsOrVisibility = true;
+                }
                 continue;
             }
 
@@ -546,24 +565,16 @@ public class GlassEngine {
                 captureInvalidated = true;
             }
 
-            final View view = state.view;
             final boolean isViewVisible = !state.drawableBoundsRelativeRoot.isEmpty()
-                && view.isAttachedToWindow()
-                && state.drawableBoundsRelativeRoot.intersects(0, 0, W, H)
-                && state.drawable.getAlpha() > 0
-                && isShownInRoot(view)
-                && view.getScaleX() != 0
-                && view.getScaleY() != 0;
+                && state.drawableBoundsRelativeRoot.intersects(0, 0, W, H);
 
-            final boolean hasDisplayList = isViewVisible && state.drawable.hasDisplayList();
-            final boolean visibilityInvalidated = state.visible != isViewVisible || isViewVisible && !hasDisplayList;
+            // Legacy glass paints directly. It never has a display list to recover.
+            final boolean visibilityInvalidated = state.visible != isViewVisible
+                    || isViewVisible && !state.drawable.hasDisplayList() && state.drawable.shouldHaveDisplayList();
             if (visibilityInvalidated) {
                 state.visible = isViewVisible;
                 state.invalidated = true;
                 invalidated = true;
-            }
-
-            if (visibilityInvalidated) {
                 captureInvalidated = true;
             }
             if ((isViewVisible || visibilityInvalidated) && captureInvalidated) {
@@ -590,19 +601,6 @@ public class GlassEngine {
         }
 
         return hasInvalidatedPositionsOrVisibility;
-    }
-
-    /** With the parents: a glass in a hidden container, e.g. the button of another page, needs no capture. */
-    private boolean isShownInRoot(View view) {
-        View current = view;
-        while (current != null && current != rootView) {
-            if (current.getVisibility() != View.VISIBLE || current.getAlpha() <= 0) {
-                return false;
-            }
-            final ViewParent parent = current.getParent();
-            current = parent instanceof View ? (View) parent : null;
-        }
-        return true;
     }
 
     public GlassPositionsArray getAllVisibleDrawablesWithDisplayListPositionsMerged() {

@@ -981,6 +981,18 @@ public class CameraXSession {
         }
     }
 
+    public boolean setRecorderExposure(int index) {
+        if (camera == null || cameraControl == null) return false;
+        try {
+            var state = camera.getCameraInfo().getExposureState();
+            if (!state.isExposureCompensationSupported() || !state.getExposureCompensationRange().contains(index)) return false;
+            cameraControl.setExposureCompensationIndex(index);
+            return true;
+        } catch (IllegalStateException | IllegalArgumentException unavailable) {
+            return false;
+        }
+    }
+
     public void setZoomRatio(float ratio) {
         if (cameraControl == null) {
             return;

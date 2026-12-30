@@ -46,6 +46,13 @@
     <string name="HGVideoSettings">Video wallpaper settings</string>
     <string name="HGWallpaperTypes">Photo, color or video</string>
     <string name="HGVideoChoose">Choose video</string>
+    <string name="HGVideoCompressTitle">Optimize video for wallpaper?</string>
+    <string name="HGVideoCompressInfo">HeartGram can make a silent copy (%1$d × %2$d, up to %3$d fps) on this device to reduce playback load. Quality may decrease. The original will stay unchanged.</string>
+    <string name="HGVideoOriginal">Keep original</string>
+    <string name="HGVideoCompress">Compress</string>
+    <string name="HGVideoCompressing">Compressing wallpaper…</string>
+    <string name="HGVideoCompressFailed">Could not compress the video. Keeping the original.</string>
+    <string name="HGVideoCopy">Chats with the default background use a silent copy saved in HeartGram.</string>
     <string name="HGVideoReplace">Replace video</string>
     <string name="HGVideoRemove">Restore regular wallpaper</string>
     <string name="HGVideoHint">The video loops silently in chats with the default background. Keep the original file on this device.</string>

@@ -10,13 +10,14 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 
 import androidx.annotation.NonNull;
+
+import org.telegram.messenger.LiteMode;
 
 public class WavySeekBar extends View {
 
@@ -86,9 +87,10 @@ public class WavySeekBar extends View {
     }
 
     public void setProgress(float value) {
+        value = value > 0f ? Math.min(value, 1f) : 0f;
         if (!dragging && progress != value) {
             progress = value;
-            invalidate();
+            if (!frozen) invalidate();
         }
     }
 
@@ -177,13 +179,15 @@ public class WavySeekBar extends View {
 
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
-        long now = SystemClock.elapsedRealtime();
+        long now = getDrawingTime();
         float dt = frozen ? 0f : lastFrame == 0 ? 0.016f : Math.min(0.05f, (now - lastFrame) / 1000f);
         lastFrame = frozen ? 0 : now;
-        float targetAmp = playing ? maxAmplitude : 0f;
-        amplitude += (targetAmp - amplitude) * (1f - (float) Math.pow(0.85, dt / 0.04f));
-        if (Math.abs(amplitude - targetAmp) < dpf2(0.05f)) {
-            amplitude = targetAmp;
+        float targetAmp = playing && maxAmplitude > 0 && !LiteMode.isPowerSaverApplied() ? maxAmplitude : 0f;
+        if (amplitude != targetAmp && !frozen) {
+            amplitude += (targetAmp - amplitude) * (1f - (float) Math.pow(0.85, dt / 0.04f));
+            if (Math.abs(amplitude - targetAmp) < dpf2(0.05f)) {
+                amplitude = targetAmp;
+            }
         }
         if (amplitude > 0f) {
             phase = (phase + 6f * dt) % TAU;
@@ -199,7 +203,9 @@ public class WavySeekBar extends View {
         float waveEnd = x - gap - thumbW / 2f;
         float lambda = dp(34);
         float step = dp(2);
-        if (waveEnd > left) {
+        if (waveEnd > left && amplitude == 0f) {
+            canvas.drawLine(left, cy, waveEnd, cy, wavePaint);
+        } else if (waveEnd > left) {
             path.rewind();
             boolean first = true;
             for (float px = left; ; px += step) {
@@ -227,7 +233,8 @@ public class WavySeekBar extends View {
         rect.set(x - thumbW / 2f, cy - dp(14), x + thumbW / 2f, cy + dp(14));
         canvas.drawRoundRect(rect, dpf2(1.5f), dpf2(1.5f), fillPaint);
 
-        if (!frozen && (amplitude > 0f || targetAmp != amplitude)) {
+        // Progress changes wake us once the wave extends past the thumb's gap.
+        if (!frozen && waveEnd > left && (amplitude > 0f || targetAmp != amplitude)) {
             postInvalidateOnAnimation();
         } else {
             lastFrame = 0;

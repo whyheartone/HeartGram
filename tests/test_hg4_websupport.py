@@ -262,6 +262,8 @@ def support_palettes(tmp_path_factory):
         "android.content.SharedPreferences": """public class SharedPreferences {
             public interface OnSharedPreferenceChangeListener {void onSharedPreferenceChanged(SharedPreferences prefs,String key);}
             public OnSharedPreferenceChangeListener listener;
+            public boolean weak;
+            public boolean getBoolean(String key,boolean fallback){return "weak_device_mode".equals(key)?weak:fallback;}
             public void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l){listener=l;}
             public void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l){if (l==listener) listener=null;}
             public void changed(String key){listener.onSharedPreferenceChanged(this,key);}
@@ -737,6 +739,12 @@ def support_palettes(tmp_path_factory):
                     fallback.getVisibility()==View.VISIBLE);
                 app.heartgram.HeartGramPrefs.reduce=false;
                 app.heartgram.HeartGramPrefs.store.changed("battery_saver_effects");
+                yes(mesh.getVisibility()==View.VISIBLE && !mesh.paused);
+                app.heartgram.HeartGramPrefs.store.weak=true;
+                app.heartgram.HeartGramPrefs.store.changed("weak_device_mode");
+                yes(mesh.paused && mesh.pending==null);
+                app.heartgram.HeartGramPrefs.store.weak=false;
+                app.heartgram.HeartGramPrefs.store.changed(null);
                 yes(mesh.getVisibility()==View.VISIBLE && !mesh.paused);
                 mesh.onVisibilityAggregated(false);
                 yes(mesh.paused && stars.pending==null);

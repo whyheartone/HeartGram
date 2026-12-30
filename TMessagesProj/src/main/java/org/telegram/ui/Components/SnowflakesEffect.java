@@ -25,6 +25,8 @@ import org.telegram.ui.ActionBar.Theme;
 
 import java.util.ArrayList;
 
+import app.exteraless.appearance.ViewFrameClock;
+
 public class SnowflakesEffect {
     private final BatchParticlesDrawHelper.BatchParticlesBuffer batchParticlesBuffer;
     private final Paint batchParticlesPaint;
@@ -39,8 +41,8 @@ public class SnowflakesEffect {
 
     Bitmap particleBitmap;
 
-    private long lastAnimationTime;
-    private long nextTick;
+    private final ViewFrameClock clock = new ViewFrameClock();
+    private long lastAnimationTime = -1;
     private int batchColor;
     private int batchCount;
 
@@ -155,6 +157,8 @@ public class SnowflakesEffect {
                     particle.alpha = AndroidUtilities.accelerateInterpolator.getInterpolation(particle.currentTime / 200.0f);
                 } else if (particle.lifeTime - particle.currentTime < 2000) {
                     particle.alpha = AndroidUtilities.decelerateInterpolator.getInterpolation((particle.lifeTime - particle.currentTime) / 2000);
+                } else {
+                    particle.alpha = 1f;
                 }
             }
             particle.x += particle.vx * particle.velocity * dt / 500.0f;
@@ -172,23 +176,20 @@ public class SnowflakesEffect {
     }
 
     public void onDraw(View parent, Canvas canvas, boolean explicitlyEnabled, boolean overVideo) {
+        if (parent == null || canvas == null || !parent.isShown() || parent.getWindowVisibility() != View.VISIBLE) return;
         boolean full = LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND);
-        if (parent == null || canvas == null || (!full && !explicitlyEnabled)) {
-            return;
-        }
+        if (!full && !explicitlyEnabled) return;
         // Video, scrolling and blur passes may all redraw the same frame. Advance
         // once per tick and reuse the packed vertices for the other draws.
-        long now = android.os.SystemClock.uptimeMillis();
-        int interval = !full ? 50 : overVideo ? 33 : 0;
-        boolean advance = now >= nextTick;
+        long now = parent.getDrawingTime();
+        int fps = !full ? 20 : overVideo ? 30 : 60;
+        boolean advance = clock.advance(parent, now, fps, now < lastAnimationTime);
         if (advance) {
-            long dt = Math.min(50L, now - lastAnimationTime);
+            long dt = lastAnimationTime >= 0 && now > lastAnimationTime && now - lastAnimationTime < 250
+                    ? Math.min(64L, now - lastAnimationTime) : 0;
             lastAnimationTime = now;
-            nextTick = now + Math.max(1, interval);
             updateParticles(dt);
             emit(parent, full, overVideo);
-            if (interval == 0) parent.postInvalidateOnAnimation();
-            else parent.postInvalidateDelayed(interval);
         }
 
         updateColors();

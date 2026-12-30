@@ -46,6 +46,13 @@
     <string name="HGVideoSettings">Настроить видеообои</string>
     <string name="HGWallpaperTypes">Фото, цвет или видео</string>
     <string name="HGVideoChoose">Выбрать видео</string>
+    <string name="HGVideoCompressTitle">Оптимизировать видео для обоев?</string>
+    <string name="HGVideoCompressInfo">Чтобы снизить нагрузку при воспроизведении, HeartGram может сохранить на устройстве копию без звука (%1$d × %2$d, до %3$d кадров/с). Качество может снизиться. Оригинал останется без изменений.</string>
+    <string name="HGVideoOriginal">Оставить оригинал</string>
+    <string name="HGVideoCompress">Сжать</string>
+    <string name="HGVideoCompressing">Сжимаем видео для обоев…</string>
+    <string name="HGVideoCompressFailed">Не удалось сжать видео. Оставили оригинал.</string>
+    <string name="HGVideoCopy">В чатах со стандартным фоном используется копия без звука, сохранённая в HeartGram.</string>
     <string name="HGVideoReplace">Заменить видео</string>
     <string name="HGVideoRemove">Вернуть обычные обои</string>
     <string name="HGVideoHint">Видео без звука повторяется в чатах со стандартным фоном. Храните оригинал на устройстве.</string>

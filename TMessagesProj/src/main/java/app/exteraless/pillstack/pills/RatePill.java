@@ -91,7 +91,8 @@ public class RatePill extends BasePill implements PillStackEvents.Listener {
         updateColors();
         ScaleStateListAnimator.apply(layout);
 
-        String cached = cache().cachedPrice.get();
+        RateCache cache = cache();
+        String cached = priceFor(cache, ExchangeRates.resolveTargetCurrency(getTargetSelection()));
         if (cached != null) {
             setData(cached, false);
         }
@@ -113,6 +114,10 @@ public class RatePill extends BasePill implements PillStackEvents.Listener {
 
     private RateCache cache() {
         return cacheFor(baseCurrency());
+    }
+
+    private static String priceFor(RateCache cache, String target) {
+        return TextUtils.equals(target, cache.cachedCurrency.get()) ? cache.cachedPrice.get() : null;
     }
 
     public String getTargetSelection() {
@@ -174,10 +179,15 @@ public class RatePill extends BasePill implements PillStackEvents.Listener {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (PillStackEvents.checkAndClearPendingUpdate(getPillId()) || cache().cachedPrice.get() == null || isRefreshDue()) {
-            onUpdateData(true);
-        }
         PillStackEvents.addListener(this);
+    }
+
+    @Override
+    protected void onRefreshVisible() {
+        if (requestInFlight) return;
+        boolean force = PillStackEvents.checkAndClearPendingUpdate(getPillId());
+        if (force) updateColors();
+        onUpdateData(force);
     }
 
     @Override
@@ -188,7 +198,7 @@ public class RatePill extends BasePill implements PillStackEvents.Listener {
 
     @Override
     public void onPillStackSettingsChanged(int[] pillIds) {
-        if (PillStackEvents.shouldUpdatePill(pillIds, getPillId())) {
+        if (canRefresh() && !requestInFlight && PillStackEvents.shouldUpdatePill(pillIds, getPillId())) {
             PillStackEvents.checkAndClearPendingUpdate(getPillId());
             updateColors();
             onUpdateData(true);
@@ -199,10 +209,7 @@ public class RatePill extends BasePill implements PillStackEvents.Listener {
     public void onUpdateData(boolean force) {
         final RateCache cache = cache();
         final String target = ExchangeRates.resolveTargetCurrency(getTargetSelection());
-        String cached = cache.cachedPrice.get();
-        if (!TextUtils.equals(target, cache.cachedCurrency.get())) {
-            cached = null;
-        }
+        String cached = priceFor(cache, target);
         if (!force && cached != null && !isRefreshDue()) {
             setData(cached, false);
             return;
@@ -215,7 +222,7 @@ public class RatePill extends BasePill implements PillStackEvents.Listener {
             animateSizeChange();
         }
         startLoading();
-        if (cached == null && cache.cachedPrice.get() == null) {
+        if (cached == null) {
             iconView.setVisibility(GONE);
             textView.setVisibility(GONE);
         } else {
@@ -225,8 +232,14 @@ public class RatePill extends BasePill implements PillStackEvents.Listener {
         }
         fetchRate(target, force, rate -> {
             requestInFlight = false;
+            // The pair can change while the provider is still answering the old request.
+            if (cache != cache() || !TextUtils.equals(target, ExchangeRates.resolveTargetCurrency(getTargetSelection()))) {
+                stopLoading();
+                if (canRefresh()) onRefreshVisible();
+                return;
+            }
             if (rate == null) {
-                String fallback = cache.cachedPrice.get();
+                String fallback = priceFor(cache, target);
                 if (fallback != null) {
                     setData(fallback, true);
                 } else {

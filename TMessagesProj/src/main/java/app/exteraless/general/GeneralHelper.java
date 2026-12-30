@@ -156,7 +156,7 @@ public final class GeneralHelper {
         Context context = ApplicationLoader.applicationContext;
         context.getSharedPreferences("nekocloud", Context.MODE_PRIVATE).edit().clear().commit();
         context.getSharedPreferences("nekox_config", Context.MODE_PRIVATE).edit().clear().commit();
-        context.getSharedPreferences("heartgram_ui", Context.MODE_PRIVATE).edit().clear().commit();
+        app.heartgram.HeartGramPrefs.resetAll();
         context.getSharedPreferences("exteraconfig", Context.MODE_PRIVATE).edit().clear().commit();
         context.getSharedPreferences("exteraless_updater", Context.MODE_PRIVATE).edit().clear().commit();
         SharedPreferences.Editor editor = NekoConfig.getPreferences().edit().clear();

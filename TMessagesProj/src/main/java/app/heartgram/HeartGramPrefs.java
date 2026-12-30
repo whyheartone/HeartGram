@@ -16,12 +16,43 @@ import java.util.Map;
 public final class HeartGramPrefs {
 
     private static final String FILE = "heartgram_ui";
+    private static final String WEAK_DEVICE = "weak_device_mode";
+    private static volatile SharedPreferences store;
+    private static volatile boolean weakDevice;
+
+    // LiteMode consults this flag throughout drawing, including for each animated emoji.
+    // Keep a strong reference to the listener so restoration from either backup format works too.
+    private static final SharedPreferences.OnSharedPreferenceChangeListener DEVICE_LISTENER = (prefs, key) -> {
+        if (key == null || WEAK_DEVICE.equals(key)) readDeviceMode(prefs);
+    };
+
+    private static synchronized void readDeviceMode(SharedPreferences prefs) {
+        weakDevice = prefs.getBoolean(WEAK_DEVICE, false);
+    }
 
     private HeartGramPrefs() {
     }
 
     public static SharedPreferences prefs() {
-        return ApplicationLoader.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+        SharedPreferences current = store;
+        if (current != null) return current;
+        synchronized (HeartGramPrefs.class) {
+            if (store == null) {
+                current = ApplicationLoader.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+                current.registerOnSharedPreferenceChangeListener(DEVICE_LISTENER);
+                readDeviceMode(current);
+                store = current;
+            }
+            return store;
+        }
+    }
+
+    @android.annotation.SuppressLint("ApplySharedPref")
+    public static void resetAll() {
+        SharedPreferences current = prefs();
+        current.edit().clear().commit();
+        // Android versions before R do not notify preference listeners for clear().
+        readDeviceMode(current);
     }
 
     public static void removeRetiredProxy() {
@@ -60,7 +91,8 @@ public final class HeartGramPrefs {
     }
 
     public static boolean weakDeviceMode() {
-        return prefs().getBoolean("weak_device_mode", false);
+        if (store == null) prefs();
+        return weakDevice;
     }
 
     public static int recordingWaveMode() {
@@ -74,7 +106,9 @@ public final class HeartGramPrefs {
     }
 
     public static void setWeakDeviceMode(boolean enabled) {
-        prefs().edit().putBoolean("weak_device_mode", enabled).apply();
+        SharedPreferences current = prefs();
+        current.edit().putBoolean(WEAK_DEVICE, enabled).apply();
+        readDeviceMode(current);
         org.telegram.messenger.LiteMode.getValue();
     }
 

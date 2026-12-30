@@ -163,8 +163,18 @@ public class CachePill extends BasePill implements PillStackEvents.Listener {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        onUpdateData(PillStackEvents.checkAndClearPendingUpdate(getPillId()));
         PillStackEvents.addListener(this);
+    }
+
+    @Override
+    protected void onRefreshVisible() {
+        boolean force = PillStackEvents.checkAndClearPendingUpdate(getPillId());
+        long cached = lastKnownCacheSize.get();
+        if (!force && cached >= 0 && !isRefreshDue()) {
+            setData(cached, lastKnownProgress, false);
+        } else {
+            onUpdateData(force);
+        }
     }
 
     @Override
@@ -175,7 +185,7 @@ public class CachePill extends BasePill implements PillStackEvents.Listener {
 
     @Override
     public void onPillStackSettingsChanged(int[] pillIds) {
-        if (PillStackEvents.shouldUpdatePill(pillIds, getPillId())) {
+        if (canRefresh() && PillStackEvents.shouldUpdatePill(pillIds, getPillId())) {
             PillStackEvents.checkAndClearPendingUpdate(getPillId());
             onUpdateData(true);
         }
@@ -199,6 +209,7 @@ public class CachePill extends BasePill implements PillStackEvents.Listener {
                         lastKnownProgress = progress;
                         calculating.set(false);
                         setData(cacheSize, progress, true);
+                        markDataUpdated();
                     });
                 }));
     }
@@ -213,7 +224,6 @@ public class CachePill extends BasePill implements PillStackEvents.Listener {
         progressDrawable.setProgress(progress, animated);
         iconView.setVisibility(VISIBLE);
         textView.setVisibility(VISIBLE);
-        markDataUpdated();
     }
 
     @Override

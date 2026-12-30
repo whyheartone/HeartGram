@@ -36,6 +36,8 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 
 public final class InlineValue extends ClickableSpan {
     private static volatile int revision;
+    private record Decimal(Locale locale, char separator) {}
+    private static volatile Decimal cachedDecimal;
     private final InlineHighlights.Hit hit;
     private final int account;
 
@@ -49,8 +51,13 @@ public final class InlineValue extends ClickableSpan {
 
     private static InlineOptions options(int account) {
         Locale locale = LocaleController.getInstance().getCurrentLocale();
-        char decimal = DecimalFormatSymbols.getInstance(locale == null ? Locale.US : locale).getDecimalSeparator();
-        return InlineResults.options(decimal, null, false, account);
+        if (locale == null) locale = Locale.US;
+        Decimal decimal = cachedDecimal;
+        if (decimal == null || !decimal.locale().equals(locale)) {
+            decimal = new Decimal(locale, DecimalFormatSymbols.getInstance(locale).getDecimalSeparator());
+            cachedDecimal = decimal;
+        }
+        return InlineResults.messageOptions(decimal.separator(), account);
     }
 
     public static boolean enabled() {
@@ -66,7 +73,7 @@ public final class InlineValue extends ClickableSpan {
         while (i < text.length() && !Character.isDigit(text.charAt(i))) i++;
         if (i == text.length()) return false;
         boolean marked = false;
-        for (InlineHighlights.Hit hit : InlineHighlights.find(text, options(account))) {
+        for (InlineHighlights.Hit hit : InlineHighlights.findLazy(text, () -> options(account))) {
             int a = hit.start(), b = hit.end();
             if (text.getSpans(a, b, ClickableSpan.class).length > 0 || text.getSpans(a, b, ReplacementSpan.class).length > 0
                     || text.getSpans(a, b, URLSpanMono.class).length > 0) continue;
@@ -136,7 +143,7 @@ public final class InlineValue extends ClickableSpan {
                 Toast.makeText(view.getContext(), tr("Курс недоступен", "Rate unavailable"), Toast.LENGTH_SHORT).show();
                 return;
             }
-            SpannableString tip = new SpannableString((hit.currency() == null ? "" : "≈ ") + value + "\n" + hit.raw());
+            SpannableString tip = new SpannableString((hit.currency() == null ? "" : "≈ ") + value + "\n" + hit.detail());
             int second = tip.toString().indexOf('\n') + 1;
             tip.setSpan(new RelativeSizeSpan(.78f), second, tip.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             tip.setSpan(new ForegroundColorSpan(0xAAFFFFFF), second, tip.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

@@ -1,5 +1,6 @@
 package app.heartgram.badges;
 
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.Base64;
 import android.util.Log;
@@ -24,6 +25,7 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.ForegroundDetector;
 import app.heartgram.HeartGramLabels;
 
 import java.io.ByteArrayOutputStream;
@@ -247,7 +249,49 @@ public final class HeartGramBadges {
         }
         started = true;
         executor.execute(HeartGramBadges::loadCache); // значки видны сразу, ещё до первой загрузки и без сети
-        executor.scheduleWithFixedDelay(HeartGramBadges::refreshSafely, 3, REFRESH_MINUTES * 60, TimeUnit.SECONDS);
+        ForegroundDetector detector = ForegroundDetector.getInstance();
+        PeriodicRefresh refresh = new PeriodicRefresh();
+        if (detector != null) detector.addListener(refresh);
+        if (detector == null || detector.isForeground()) refresh.onBecameForeground();
+    }
+
+    // Keep the cache available to all callers, but do not poll from a push-only process.
+    // All scheduling is on the UI thread. The existing serial worker owns the HTTP calls.
+    private static volatile long nextRefreshAt;
+
+    private static final class PeriodicRefresh implements ForegroundDetector.Listener, Runnable {
+        private volatile boolean visible;
+        private boolean running;
+
+        @Override public void onBecameForeground() {
+            visible = true;
+            if (nextRefreshAt == 0) nextRefreshAt = SystemClock.elapsedRealtime() + 3000;
+            schedule();
+        }
+
+        @Override public void onBecameBackground() {
+            visible = false;
+            AndroidUtilities.cancelRunOnUIThread(this);
+        }
+
+        private void schedule() {
+            if (!visible || running) return;
+            AndroidUtilities.cancelRunOnUIThread(this);
+            AndroidUtilities.runOnUIThread(this, Math.max(0, nextRefreshAt - SystemClock.elapsedRealtime()));
+        }
+
+        @Override public void run() {
+            if (!visible || running) return;
+            running = true;
+            executor.execute(() -> {
+                // A manual refresh after editing a badge may have just completed.
+                if (visible && SystemClock.elapsedRealtime() >= nextRefreshAt) refreshSafely();
+                AndroidUtilities.runOnUIThread(() -> {
+                    running = false;
+                    schedule();
+                });
+            });
+        }
     }
 
     private static final String CACHE_KEY = "badge_list_cache", CACHE_ETAG = "badge_list_etag";
@@ -574,6 +618,8 @@ public final class HeartGramBadges {
             refresh();
         } catch (Throwable t) {
             Log.w(TAG, "список не обновился: " + t.getClass().getSimpleName());
+        } finally {
+            nextRefreshAt = SystemClock.elapsedRealtime() + TimeUnit.MINUTES.toMillis(REFRESH_MINUTES);
         }
     }
 

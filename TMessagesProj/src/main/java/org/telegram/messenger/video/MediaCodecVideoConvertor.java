@@ -355,7 +355,9 @@ public class MediaCodecVideoConvertor {
                 checkConversionCanceled();
             } else {
                 extractor = new MediaExtractor();
-                if (convertVideoParams.videoOffset > 0) {
+                if (convertVideoParams.sourceUri != null) {
+                    extractor.setDataSource(org.telegram.messenger.ApplicationLoader.applicationContext, convertVideoParams.sourceUri, null);
+                } else if (convertVideoParams.videoOffset > 0) {
                     java.io.FileInputStream fis = new java.io.FileInputStream(videoPath);
                     try {
                         extractor.setDataSource(fis.getFD(), convertVideoParams.videoOffset, Long.MAX_VALUE);
@@ -823,7 +825,9 @@ public class MediaCodecVideoConvertor {
                                                 decoder.flush();
                                                 flushed = true;
                                             }
-                                            if (lastFramePts > 0 && info.presentationTimeUs - lastFramePts < frameDeltaFroSkipFrames && (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) == 0) {
+                                            if (convertVideoParams.frameFilter != null) {
+                                                doRender = doRender && convertVideoParams.frameFilter.test(info.presentationTimeUs);
+                                            } else if (lastFramePts > 0 && info.presentationTimeUs - lastFramePts < frameDeltaFroSkipFrames && (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) == 0) {
                                                 doRender = false;
                                             }
                                             trueStartTime = avatarStartTime >= 0 ? avatarStartTime : startTime;
@@ -1719,6 +1723,9 @@ public class MediaCodecVideoConvertor {
     }
 
     public static class ConvertVideoParams {
+        /** Optional content input for silent video conversions without a filesystem path. */
+        public android.net.Uri sourceUri;
+        public java.util.function.LongPredicate frameFilter;
         String videoPath;
         long videoOffset;
         File cacheFile;

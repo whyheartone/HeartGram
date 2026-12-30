@@ -66,6 +66,12 @@ public abstract class TelemetryPill extends BasePill {
     protected abstract String measureText();
 
     @Override
+    public boolean isRefreshDue() {
+        // A recreated view has no reading even if the previous instance just updated.
+        return TextUtils.isEmpty(textView.getText()) || super.isRefreshDue();
+    }
+
+    @Override
     public void onUpdateData(boolean force) {
         final int generation = ++measureGeneration;
         Utilities.globalQueue.postRunnable(() -> {

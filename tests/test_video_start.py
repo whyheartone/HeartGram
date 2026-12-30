@@ -2,6 +2,70 @@
 from test_hg4_visuals import JAVA, run_fixture
 
 
+def test_poster_replacement_and_interrupted_theme_fades(tmp_path):
+    source = (JAVA / "org/telegram/ui/Components/SizeNotifierFrameLayout.java").read_text(encoding="utf-8")
+    methods = source[source.index("    private void detachBackground("):source.index("    private void checkMotion()")]
+    fade = source[source.index("            if (oldBackgroundDrawable != null) {\n                // Multiple blur"):
+                  source.index("            // Once the first frame has faded")]
+    run_fixture(tmp_path, """
+class Fixture {
+    static class Drawable {}
+    static class MotionBackgroundDrawable extends Drawable {
+        int owners;
+        Object gift, listener;
+        void setParentView(Object o){}
+        void setGiftView(Object o){gift=o;}
+        void setOnStaticChangedListener(Object o){listener=o;}
+        void onAttachedToWindow(){assert ++owners==1;}
+        void onDetachedFromWindow(){assert --owners==0;}
+    }
+    static class ChatBackgroundDrawable extends Drawable {
+        int owners;
+        void onAttachedToWindow(Object view){assert ++owners==1;}
+        void onDetachedFromWindow(Object view){assert --owners==0;}
+    }
+    static class Utilities {static float clamp(float a,float max,float min){return Math.max(min, Math.min(max,a));}}
+    long now, themeAnimationStart;
+    float themeAnimationValue;
+    boolean attached=true, oldBackgroundMotion, backgroundMotion;
+    Fixture backgroundView=this, parentLayout=this, staticChangedListener=this, giftView=this;
+    Drawable backgroundDrawable, oldBackgroundDrawable;
+    long getDrawingTime(){return now;}
+    void onUpdateBackgroundDrawable(Drawable d){}
+    void checkMotion(){}
+""" + methods + """
+    float draw(long t){
+        now=t;
+""" + fade + """
+        return themeAnimationValue;
+    }
+    public static void main(String[] args) {
+        var host=new Fixture();
+        var chat=new ChatBackgroundDrawable();
+        var motion=new MotionBackgroundDrawable();
+        var poster=new Drawable();
+        host.replaceBackground(chat,false,false);
+        host.replaceBackground(poster,false,false);
+        assert chat.owners==0 && host.draw(100)==1 && host.oldBackgroundDrawable==null;
+        host.replaceBackground(motion,true,true);
+        assert motion.owners==1 && host.draw(100)==0;
+        for(int i=0;i<5;i++) assert host.draw(150)==.25f;
+        host.replaceBackground(chat,false,true);
+        assert host.oldBackgroundMotion && motion.gift==null && motion.owners==1;
+        host.replaceBackground(motion,true,true);
+        assert chat.owners==1 && motion.owners==1 && motion.gift==host;
+        assert host.draw(350)==1;
+        host.replaceBackground(poster,false,false);
+        assert motion.owners==0 && motion.listener==null && chat.owners==0;
+        assert host.oldBackgroundDrawable==null && !host.oldBackgroundMotion;
+        host.parentLayout=null;
+        host.replaceBackground(chat,false,true);
+        assert host.draw(351)==1 && chat.owners==1;
+    }
+}
+""")
+
+
 def test_clip_end_sentinel_and_effect_changes_reuse_the_decoder(tmp_path):
     source = (JAVA / "app/heartgram/settings/VideoWallpaper.java").read_text(encoding="utf-8")
     show = source[source.index("    public void show(Uri"):source.index("    public static boolean motionAllowed()")]
@@ -94,15 +158,23 @@ def test_unlock_keeps_poster_until_new_decoder_and_texture_are_ready(tmp_path):
     run_fixture(tmp_path, """
 class Fixture {
     static final int VISIBLE=0;
-    boolean active=true, interactive=true, shown=true, available=true, releasing, expired;
-    boolean hasFrame, preview, timerStarted;
+    boolean active=true, interactive=true, shown=true, available=true, releasing;
+    boolean hasFrame, preview;
     int visibility, starts, reveals, timers, videoWidth, videoHeight;
     float alpha;
     Object source=new Object(), failedUri;
     long retryAt;
     Playback playback;
-    Runnable onFrameChanged, autoStop=()->{};
+    Runnable onFrameChanged;
+""" + section("    private boolean timerStarted", "    void configure(") + """
     static class SurfaceTexture {}
+    static class BuildConfig {static final boolean DEBUG_TOOLS=true;}
+    static class JankProfiler {
+        static boolean collecting;
+        static int frames;
+        static boolean isRunning(){return collecting;}
+        static void onWallpaperFrame(Object player,int fps){assert fps==20; frames++;}
+    }
     SurfaceTexture texture=new SurfaceTexture();
     SurfaceTexture getSurfaceTexture(){return texture;}
     static class android {static class os {static class SystemClock {static long elapsedRealtime(){return 0;}}}}
@@ -113,7 +185,6 @@ class Fixture {
     boolean isShown(){return shown;}
     boolean isAvailable(){return available;}
     void crop(){}
-    void resetTimer(){timerStarted=expired=false;}
     void setFrame(boolean frame){hasFrame=frame;}
     void setAlpha(float value){alpha=value;}
     void removeCallbacks(Runnable callback){}
@@ -121,13 +192,17 @@ class Fixture {
     Fixture limits=this;
     int minutes(){return 10;}
     Fixture animate(){return this;}
-    Fixture alpha(float a){alpha=a;return this;}
+    Fixture alpha(float a){
+        if (a == 0) assert !hasFrame && playback == null : "fade needs a poster underneath";
+        alpha=a; return this;
+    }
     Fixture setDuration(int ms){return this;}
     Fixture withEndAction(Runnable task){return this;}
     void start(){reveals++;}
     void cancel(){}
     class Playback {
         boolean closed, rendered, textureUpdated;
+        int fps=20;
         Runnable timeout;
         Playback player=this;
         VideoSize getVideoSize(){return new VideoSize();}
@@ -159,9 +234,16 @@ class Fixture {
         assert v.starts==2 && !v.hasFrame && v.alpha>0 && v.alpha<.01f;
         first.revealIfReady(); // obsolete decoder
         v.playback.onRenderedFirstFrame();
+        assert JankProfiler.frames==0;
+        JankProfiler.collecting=true;
         v.onSurfaceTextureUpdated(new SurfaceTexture());
         assert !v.hasFrame && v.reveals==1 && v.timers==1;
         for(int i=0;i<30;i++) v.onSurfaceTextureUpdated(v.texture);
+        assert JankProfiler.frames==30;
+        v.preview=true;
+        v.onSurfaceTextureUpdated(v.texture);
+        v.preview=false;
+        assert JankProfiler.frames==30;
         assert v.hasFrame && v.reveals==2 && v.timers==2;
         v.visibility=4;
         v.updatePlayback();
@@ -176,6 +258,23 @@ class Fixture {
         v.onSurfaceTextureDestroyed(v.texture);
         v.onSurfaceTextureUpdated(v.texture);
         assert !v.hasFrame && v.reveals==2;
+        v.releasing=false;
+        v.updatePlayback();
+        Playback last=v.playback;
+        last.onRenderedFirstFrame();
+        v.onSurfaceTextureUpdated(v.texture);
+        assert v.hasFrame && v.timers==2;
+        v.autoStop.run();
+        assert v.expired && !v.hasFrame && last.closed;
+        v.releasing=false;
+        v.updatePlayback();
+        assert v.playback==null;
+        v.pause();
+        v.active=true;
+        v.updatePlayback();
+        assert v.playback!=null && !v.expired;
+        v.autoStop.run(); // obsolete timer before the first frame
+        assert v.playback!=null && !v.expired;
     }
 }
 """)

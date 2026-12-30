@@ -66,6 +66,74 @@ public class InlineResultsTest {
     }
 
     @Test
+    public void shortLocalTimesAndNetworkRates() {
+        var o = options();
+        o.localZone = ZoneId.of("Europe/Moscow");
+        assertEquals("15:00", highlighted("в 4 pst", o));
+        assertEquals("3:00 am (+1)", highlighted("4 PM PST", o));
+        o.now = o.now.withMonth(7);
+        assertEquals("15:00", highlighted("4 PST", o));
+        assertEquals("14:00", highlighted("4 PDT", o));
+        assertEquals("31.25 MB/s", highlighted("250 Мбит/с", o));
+        assertEquals("250 Mbps", highlighted("31.25 MB/s", o));
+        assertEquals("22.22 °C", highlighted("72 ° F", o));
+        assertEquals(0, InlineHighlights.find("25 pst, 13pm pst, 23:99 GMT", o).size());
+    }
+
+    @Test
+    public void highlightOnlyCurrencyOrOnlyDiscounts() {
+        var o = options();
+        String text = "100 USD (−20%), 4 PST, 72°F, 250 Mbps";
+        o.units = false;
+        o.localZone = null;
+        o.arithmetic = false;
+        var hits = InlineHighlights.find(text, o);
+        assertEquals(1, hits.size());
+        assertEquals("100 USD", hits.get(0).raw());
+        o.highlightCurrencies = false;
+        assertEquals(0, InlineHighlights.find(text, o).size());
+        o.arithmetic = true;
+        assertEquals("80 $", highlighted(text, o));
+    }
+
+    @Test
+    public void explicitDiscountsStaySeparateFromCurrencyConversion() {
+        var o = options();
+        var hits = InlineHighlights.find("Цена 4 990 ₽ (−20%)", o);
+        assertEquals(2, hits.size());
+        assertEquals("4 990 ₽", hits.get(0).raw());
+        assertEquals("−20%", hits.get(1).raw());
+        assertEquals("3992 ₽", hits.get(1).result(o));
+        assertEquals("−998 ₽ · 20%", hits.get(1).detail());
+        o.rates = null;
+        assertEquals("3992 ₽", highlighted("Скидка 20% от 4990 ₽", o));
+        assertEquals("800 ₽", highlighted("Цена: 1000 ₽\nСкидка: 20%", o));
+        assertEquals("8.75 $", highlighted("$10, discount 12.5%", o));
+        assertEquals(0, InlineHighlights.find("Со скидкой 3992 ₽ (−20%), 20% кешбэк, скидка 20%", o).size());
+        o.arithmetic = false;
+        assertEquals(0, InlineHighlights.find("4990 ₽ −20%", o).size());
+    }
+
+    @Test
+    public void optionsAreOnlyResolvedOnceForMessagesWithCandidates() {
+        int[] reads = {0};
+        java.util.function.Supplier<InlineOptions> factory = () -> {
+            reads[0]++;
+            return options();
+        };
+        assertEquals(0, InlineHighlights.findLazy("№1234, 17:20, 01.04.2026", factory).size());
+        assertEquals(0, reads[0]);
+        String text = "🙂 pay 138 SGD, 12 USD, 22:00 МСК";
+        var hits = InlineHighlights.findLazy(new StringBuilder(text), factory);
+        assertEquals(1, reads[0]);
+        assertEquals(3, hits.size());
+        for (var hit : hits) assertEquals(hit.raw(), text.substring(hit.start(), hit.end()));
+        assertEquals("138 SGD", hits.get(0).raw());
+        assertEquals(32, InlineHighlights.findLazy("12 USD, ".repeat(100), factory).size());
+        assertEquals(2, reads[0]);
+    }
+
+    @Test
     public void highlightedPriceUsesSameTargetAsInput() {
         InlineOptions o = options();
         o.localCurrency = "RUB";

@@ -29,7 +29,11 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
 import com.google.zxing.EncodeHintType
-import com.google.zxing.NotFoundException
+import com.google.zxing.ReaderException
+import com.google.zxing.common.HybridBinarizer
+import org.telegram.messenger.ImageLoader
+import org.telegram.messenger.Utilities
+import app.heartgram.HeartGramLabels.tr
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.WriterException
 import com.google.zxing.common.GlobalHistogramBinarizer
@@ -250,35 +254,61 @@ object ProxyUtil {
         }
     }
 
-    val qrReader = QRCodeReader()
-
     @JvmStatic
-    fun tryReadQR(ctx: Activity, bitmap: Bitmap) {
-
-        val intArray = IntArray(bitmap.width * bitmap.height)
-        bitmap.getPixels(intArray, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-        val source = RGBLuminanceSource(bitmap.width, bitmap.height, intArray)
-
-        try {
-
-            val result = try {
-                qrReader.decode(BinaryBitmap(GlobalHistogramBinarizer(source)), mapOf(
-                        DecodeHintType.TRY_HARDER to true
-                ))
-            } catch (_: NotFoundException) {
-                qrReader.decode(BinaryBitmap(GlobalHistogramBinarizer(source.invert())), mapOf(
-                        DecodeHintType.TRY_HARDER to true
-                ))
+    fun readMediaQR(ctx: Activity, file: File?, frame: Bitmap?, current: java.util.function.BooleanSupplier) {
+        Utilities.globalQueue.postRunnable {
+            val text = try {
+                val bitmap = frame ?: file?.let { ImageLoader.loadBitmap(it.path, null, 1440f, 1440f, true) }
+                try {
+                    bitmap?.let { decodeQR(it) }
+                } finally {
+                    bitmap?.recycle()
+                }
+            } catch (_: RuntimeException) {
+                null
             }
-
-            showLinkAlert(ctx, result.text)
-
-        } catch (_: Throwable) {
-
-            showToast(getString(R.string.NoQrFound))
-
+            AndroidUtilities.runOnUIThread {
+                if (ctx.isFinishing || ctx.isDestroyed || !current.asBoolean) return@runOnUIThread
+                if (text.isNullOrBlank()) {
+                    showToast(getString(R.string.NoQrFound))
+                    return@runOnUIThread
+                }
+                val uri = android.net.Uri.parse(text)
+                val link = !text.any { it.isWhitespace() || it.isISOControl() } &&
+                        uri.scheme?.lowercase() in listOf("https", "http", "tg") && !uri.host.isNullOrBlank()
+                BottomBuilder(ctx).apply {
+                    addTitle(if (link) tr("Ссылка из QR-кода", "QR link") else tr("Текст из QR-кода", "QR text"), true)
+                    addPreview(text)
+                    if (link) addItem(getString(R.string.Open), R.drawable.web_browser) { Browser.openUrl(ctx, text) }
+                    addItem(getString(R.string.Copy), R.drawable.msg_copy) {
+                        AndroidUtilities.addToClipboard(text)
+                        showToast(getString(R.string.TextCopied))
+                    }
+                    addItem(getString(R.string.ShareQRCode), R.drawable.msg_qrcode) { showQrDialog(ctx, text) }
+                    show()
+                }
+            }
         }
+    }
 
+    private fun decodeQR(bitmap: Bitmap): String? {
+        val w = bitmap.width
+        val h = bitmap.height
+        val pixels = IntArray(w * h)
+        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+        val source = RGBLuminanceSource(w, h, pixels)
+        val reader = QRCodeReader()
+        val hints = mapOf(DecodeHintType.TRY_HARDER to true)
+        for (image in listOf(source, source.invert())) {
+            for (method in listOf(HybridBinarizer(image), GlobalHistogramBinarizer(image))) {
+                try {
+                    return reader.decode(BinaryBitmap(method), hints).text
+                } catch (_: ReaderException) {
+                    // Retry uneven lighting and inverted codes.
+                }
+            }
+        }
+        return null
     }
 
     @JvmStatic

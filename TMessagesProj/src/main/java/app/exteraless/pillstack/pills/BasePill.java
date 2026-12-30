@@ -35,9 +35,19 @@ public abstract class BasePill extends FrameLayout {
 
     private final RectF rectF = new RectF();
     private boolean stackVisible = true;
+    private boolean attached;
 
     private final Runnable autoRefreshRunnable = () -> {
+        if (!canRefresh()) return;
         onUpdateData(false);
+        scheduleNextUpdate();
+    };
+
+    // The stack restores the chosen index after adding all its children. Wait for
+    // that synchronous rebuild to finish before starting a request for the first one.
+    private final Runnable activate = () -> {
+        if (!canRefresh()) return;
+        onRefreshVisible();
         scheduleNextUpdate();
     };
 
@@ -90,14 +100,23 @@ public abstract class BasePill extends FrameLayout {
         scheduleNextUpdate();
     }
 
+    protected final boolean canRefresh() {
+        return attached && stackVisible;
+    }
+
+    protected void onRefreshVisible() {
+        if (getRefreshInterval() > 0 && isRefreshDue()) onUpdateData(false);
+    }
+
     private void scheduleNextUpdate() {
         removeCallbacks(autoRefreshRunnable);
-        if (!stackVisible) {
-            return;
-        }
+        if (!canRefresh()) return;
         long interval = getRefreshInterval();
         if (interval > 0) {
-            postDelayed(autoRefreshRunnable, interval);
+            long last = globalLastUpdateTimes.get(getPillId(), 0L);
+            long elapsed = SystemClock.elapsedRealtime() - last;
+            postDelayed(autoRefreshRunnable, last != 0 && elapsed >= 0 && elapsed < interval
+                    ? interval - elapsed : interval);
         }
     }
 
@@ -106,14 +125,13 @@ public abstract class BasePill extends FrameLayout {
             return;
         }
         stackVisible = visible;
-        if (!visible) {
-            removeCallbacks(autoRefreshRunnable);
-        } else if (getRefreshInterval() > 0) {
-            if (isRefreshDue()) {
-                onUpdateData(false);
-            }
-            scheduleNextUpdate();
-        }
+        if (canRefresh()) post(activate);
+        else stopRefresh();
+    }
+
+    private void stopRefresh() {
+        removeCallbacks(activate);
+        removeCallbacks(autoRefreshRunnable);
     }
 
     public void animateSizeChange() {
@@ -196,28 +214,15 @@ public abstract class BasePill extends FrameLayout {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (!stackVisible) {
-            return;
-        }
-        long interval = getRefreshInterval();
-        if (interval <= 0) {
-            return;
-        }
-        long last = globalLastUpdateTimes.get(getPillId(), 0L);
-        if (last != 0) {
-            long passed = SystemClock.elapsedRealtime() - last;
-            if (passed < interval) {
-                postDelayed(autoRefreshRunnable, interval - passed);
-                return;
-            }
-        }
-        autoRefreshRunnable.run();
+        attached = true;
+        if (stackVisible) post(activate);
     }
 
     @Override
     protected void onDetachedFromWindow() {
+        attached = false;
+        stopRefresh();
         super.onDetachedFromWindow();
-        removeCallbacks(autoRefreshRunnable);
     }
 
     @Override

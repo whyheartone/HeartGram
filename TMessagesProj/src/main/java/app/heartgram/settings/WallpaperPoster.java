@@ -101,6 +101,15 @@ public final class WallpaperPoster {
             if (ready) return; // A seek can supersede an in-flight native extraction.
             Bitmap original = result == null ? raw : result.bitmap();
             Bitmap processed = original == null ? null : WallpaperVideoEffects.still(original, edit);
+            if (ready) return;
+            // Schedule the first texture upload off the chat's opening frame.
+            if (processed != null) {
+                try {
+                    processed.prepareToDraw();
+                } catch (RuntimeException | OutOfMemoryError ignored) {
+                    // Upload is only a hint. Still publish a valid frame on a busy GPU.
+                }
+            }
             AndroidUtilities.runOnUIThread(() -> complete(result, processed));
         }
 

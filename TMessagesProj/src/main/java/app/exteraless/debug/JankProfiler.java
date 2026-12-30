@@ -18,6 +18,7 @@ import android.view.ViewTreeObserver;
 import android.view.Window;
 
 import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -27,6 +28,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ChatActivity;
 import org.telegram.ui.LaunchActivity;
 
 import java.io.File;
@@ -65,7 +67,7 @@ public final class JankProfiler {
     private static final int REPORT_FOLDED = 4000;
     private static final String REPORT_PREFIX = "jank-";
     private static final String[] APP_PACKAGES = {
-            "org.telegram.", "app.exteraless.", "tw.nekomimi.", "xyz.nextalone.",
+            "org.telegram.", "app.heartgram.", "app.exteraless.", "tw.nekomimi.", "xyz.nextalone.",
             "com.exteragram.", "com.radolyn.", "me.vkryl."
     };
 
@@ -73,6 +75,17 @@ public final class JankProfiler {
 
     public static boolean isRunning() {
         return instance != null;
+    }
+
+    public static void onWallpaperFrame(Object player, int fpsLimit) {
+        JankProfiler profiler = instance;
+        if (profiler == null) return;
+        if (LaunchActivity.getLastFragmentIncludeMainTabs() instanceof ChatActivity chat) {
+            RecyclerView list = chat.getChatListView();
+            if (list == null) return;
+            profiler.wallpaper.frame(System.identityHashCode(player), fpsLimit,
+                    list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE, System.nanoTime());
+        }
     }
 
     public static void start(Activity activity) {
@@ -172,6 +185,7 @@ public final class JankProfiler {
     private final PriorityQueue<SlowEntry> slowest = new PriorityQueue<>((a, b) -> Long.compare(a.durationNs, b.durationNs));
     private final Object frameLock = new Object();
     private final FrameStats frameTotals = new FrameStats();
+    private final WallpaperFrameStats wallpaper = new WallpaperFrameStats();
     private final HashMap<String, FrameStats> frameByScreen = new HashMap<>();
     private final HashSet<Window> windows = new HashSet<>();
     private final HashMap<Window, RedrawTracker> redrawTrackers = new HashMap<>();
@@ -645,6 +659,7 @@ public final class JankProfiler {
                 .append(", liquid glass: ").append(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? "on" : "off")
                 .append(", chat blur: ").append(LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR) ? "on" : "off").append('\n');
         appendPlugins(out);
+        wallpaper.appendTo(out);
 
         final long messages = messageCount;
         final long busy = busyNs;

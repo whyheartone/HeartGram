@@ -243,11 +243,20 @@ public final class ViewPositionWatcher implements
     public static boolean computeRectInParent(@NonNull View view,
                                                @NonNull View parentView,
                                                @NonNull RectF out) {
+        return computeRectInParent(view, parentView, out, false);
+    }
+
+    /** Glass captures also need visibility. Check the same ancestors in one pass. */
+    public static boolean computeRectInParent(@NonNull View view, @NonNull View parentView,
+                                               @NonNull RectF out, boolean visibleOnly) {
         float left = 0f;
         float top = 0f;
 
         View current = view;
         while (current != null && current != parentView) {
+            if (visibleOnly && (current.getVisibility() != View.VISIBLE || current.getAlpha() <= 0)) {
+                return false;
+            }
             left += current.getX();
             top  += current.getY();
 

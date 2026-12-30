@@ -243,8 +243,37 @@ def test_playback_caps_and_preferences(tmp_path):
                 check(discontinuity.render(0) && discontinuity.render(4_000_000));
                 check(!discontinuity.render(4_000_000) && !discontinuity.render(4_000_500));
                 check(discontinuity.render(0));
+                for(int cap : new int[]{10,15,20,30,60}) {
+                    var shaky = new FrameGate(cap);
+                    var jitter = new java.util.Random(459);
+                    // Ten minutes at 60 fps with small PTS errors. No 33/67 ms alternation at 20 fps.
+                    for(int i=0;i<600*60;i++) {
+                        long us=Math.round(i*1_000_000d/60)+jitter.nextInt(4001)-2000;
+                        check(shaky.render(us)==(i%(60/cap)==0));
+                    }
+                }
+                var delayed = new FrameGate(20);
+                check(delayed.render(0) && delayed.render(95_000));
+                check(!delayed.render(101_000) && delayed.render(130_000));
+                check(delayed.render(0) && !delayed.render(10_000));
                 check(new WallpaperPlayback(-1,500).equals(DEFAULT));
                 for(int limit:RATES) {
+                    // Non-divisible rates can reach the next deadline while the
+                    // previous buffer is too close. Keep the long-term rate anyway.
+                    for(double rate:new double[]{23.976,29.97,48,59.94,75,90,120}) {
+                        var gate = new FrameGate(limit);
+                        var jitter = new java.util.Random(459);
+                        int kept = 0;
+                        long lastShown = Long.MIN_VALUE;
+                        for(int i=0;i<Math.round(600*rate);i++) {
+                            long us = Math.round(i*1_000_000d/rate)+jitter.nextInt(4001)-2000;
+                            if(!gate.render(us)) continue;
+                            if(limit>0 && kept>0) check((us-lastShown)*limit >= 500_000L);
+                            lastShown=us;
+                            kept++;
+                        }
+                        check(Math.abs(kept-Math.round(600*(limit==0?rate:Math.min(limit,rate)))) <= 1);
+                    }
                     for(int minutes:TIMERS) {
                         var settings=new WallpaperPlayback(limit,minutes);
                         settings.save();

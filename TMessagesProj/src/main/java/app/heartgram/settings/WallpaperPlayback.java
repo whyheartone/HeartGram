@@ -32,6 +32,7 @@ record WallpaperPlayback(int fps, int minutes) {
         private static final long FRAME = 1_000_000L;
         private final int fps;
         private long last = Long.MIN_VALUE;
+        private long presented;
         private long credit;
 
         FrameGate(int fps) {
@@ -40,25 +41,25 @@ record WallpaperPlayback(int fps, int minutes) {
 
         boolean render(long timeUs) {
             if (fps == 0) return true;
-            if (last == Long.MIN_VALUE || timeUs < last) {
-                last = timeUs;
+            // Restart the cadence on a loop/seek or large gap. Never bank missed frames.
+            if (last == Long.MIN_VALUE || timeUs < last || timeUs - last >= (2 * FRAME + fps - 1) / fps) {
+                last = presented = timeUs;
                 credit = 0;
                 return true;
             }
             if (timeUs == last) return false;
             long elapsed = timeUs - last;
             last = timeUs;
-            // Gallery clips often alternate 16 and 17 ms at 60 fps. Allow up to
-            // 1 ms early, but charge it to the next frame so the cap cannot drift.
-            long tolerance = 1000L * fps;
-            // Start a new cadence after a gap instead of banking missed frames.
-            if (elapsed >= (2 * FRAME + fps - 1) / fps) {
-                credit = 0;
-                return true;
-            }
+            // A recording can jitter +/-2 ms around each nominal timestamp. Charge
+            // early presentation to the next frame instead of alternating 2/4 ticks at 60 -> 20.
+            long tolerance = Math.min(4000L * fps, FRAME / 4);
             credit += elapsed * fps;
-            if (credit < FRAME - tolerance) return false;
-            credit = Math.min(credit - FRAME, FRAME - tolerance - 1);
+            // After a late buffer, avoid presenting a second frame back to back.
+            if (credit < FRAME - tolerance || (timeUs - presented) * fps < FRAME / 2) return false;
+            presented = timeUs;
+            // A buffer held back by the spacing guard may already have crossed
+            // the next deadline. Preserve that small overshoot (e.g. 90 -> 60).
+            credit = Math.min(credit - FRAME, FRAME + tolerance);
             return true;
         }
     }

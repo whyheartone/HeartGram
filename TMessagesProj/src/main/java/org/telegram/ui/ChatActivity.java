@@ -5485,14 +5485,22 @@ public class ChatActivity extends BaseFragment implements
 
         chatListView = new ChatListRecyclerView(context, themeDelegate) {
             @Override public boolean dispatchTouchEvent(MotionEvent event) {
-                if (android.os.Build.VERSION.SDK_INT >= 30) {
-                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) keyboardDragY = event.getRawY();
-                    if (keyboardDrag != null) {
-                        keyboardDrag.touch(event);
-                        if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) keyboardDrag = null;
-                    }
+                if (android.os.Build.VERSION.SDK_INT < 30) return super.dispatchTouchEvent(event);
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    if (keyboardDrag != null) keyboardDrag.cancel();
+                    keyboardDrag = null;
+                    keyboardDragY = event.getRawY();
+                    keyboardDragTime = event.getEventTime();
                 }
-                return super.dispatchTouchEvent(event);
+                // RecyclerView starts dragging inside dispatch. Include that very first MOVE.
+                boolean handled = super.dispatchTouchEvent(event);
+                if (keyboardDrag != null) keyboardDrag.touch(event);
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    keyboardDrag = null;
+                    keyboardDragTime = 0;
+                }
+                return handled;
             }
 
             private int lastWidth;
@@ -7804,11 +7812,14 @@ public class ChatActivity extends BaseFragment implements
                     } else if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
                         if (readingPositions.request(postponedScrollToLastMessageQueryIndex) != null) cancelReadingMove();
                         if (NekoConfig.hideKeyboardOnChatScroll.Bool()) {
-                            if (isKeyboardVisible() && android.os.Build.VERSION.SDK_INT >= 30) {
+                            if (isKeyboardVisible() && android.os.Build.VERSION.SDK_INT >= 30 && keyboardDragTime != 0) {
                                 keyboardDrag = new app.heartgram.chat.KeyboardDrag(chatListView);
-                                if (!keyboardDrag.begin(keyboardDragY)) AndroidUtilities.hideKeyboard(chatListView);
+                                if (!keyboardDrag.begin(keyboardDragY, keyboardDragTime)) {
+                                    keyboardDrag = null;
+                                    AndroidUtilities.hideKeyboard(chatListView);
+                                }
                             } else if (isKeyboardVisible()) {
-                                AndroidUtilities.hideKeyboard(getParentActivity().getCurrentFocus());
+                                AndroidUtilities.hideKeyboard(chatListView);
                             } else if (chatActivityEnterView != null) {
                                 chatActivityEnterView.hidePopup(true);
                             }
@@ -12264,16 +12275,8 @@ public class ChatActivity extends BaseFragment implements
         tagSelector.setTranslationY(contentPanTranslation + (actionBarSearchTags != null ? actionBarSearchTags.getCurrentHeight() : 0));
     }
 
-    private ArrayList<Pair<String, TLRPC.MessagesFilter>> searchFilters = new ArrayList<>() {{
-        add(Pair.create(getString(R.string.FilterAllChatsShort), null));
-        add(Pair.create(getString(R.string.SharedMediaTab2), new TLRPC.TL_inputMessagesFilterPhotoVideo()));
-        add(Pair.create(getString(R.string.SharedVoiceTab2), new TLRPC.TL_inputMessagesFilterVoice()));
-        add(Pair.create(getString(R.string.SharedFilesTab2), new TLRPC.TL_inputMessagesFilterDocument()));
-        add(Pair.create(getString(R.string.SharedMusicTab2), new TLRPC.TL_inputMessagesFilterMusic()));
-        add(Pair.create(getString(R.string.SharedGIFsTab2), new TLRPC.TL_inputMessagesFilterGif()));
-        add(Pair.create(getString(R.string.ChatLocation), new TLRPC.TL_inputMessagesFilterGeo()));
-        add(Pair.create(getString(R.string.Mention), new TLRPC.TL_inputMessagesFilterMyMentions()));
-    }};
+    private record SearchFilterItem(int title, int icon, TLRPC.MessagesFilter type) {}
+    private SearchFilterItem[] searchFilters;
 
     private void createSearchContainer() {
         if (searchContainer != null || getContext() == null) {
@@ -12312,7 +12315,7 @@ public class ChatActivity extends BaseFragment implements
         searchCountText.setTypeface(AndroidUtilities.bold());
         ThemeBind.textColor(searchCountText, Theme.key_chat_searchPanelText, getResourceProvider());
         searchCountText.setGravity(Gravity.LEFT);
-        searchContainer.addView(searchCountText, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 30, Gravity.CENTER_VERTICAL, 0, -1, 97.33f, 0));
+        searchContainer.addView(searchCountText, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER_VERTICAL, 0, 0, 97.33f, 0));
         chatInputBubbleContainer.addView(searchContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, searchContainerHeight, Gravity.BOTTOM, 7, 0, 7, 0));
 
         searchExpandList = new AnimatedTextView(getContext(), true, false, true);
@@ -12402,7 +12405,7 @@ public class ChatActivity extends BaseFragment implements
             searchFilterButton.setImageResource(R.drawable.ic_filter_list);
             searchFilterButton.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_chat_searchPanelIcons), PorterDuff.Mode.MULTIPLY));
             searchFilterButton.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_actionBarActionModeDefaultSelector), 1));
-            searchContainer.addView(searchFilterButton, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.TOP, searchUserButton != null ? (96 - 2.66f) : 48, 0, 0, 0));
+            searchContainer.addView(searchFilterButton, LayoutHelper.createFrame(48, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.CENTER_VERTICAL, searchUserButton != null ? (96 - 2.66f) : 48, 0, 0, 0));
             searchFilterButton.setOnClickListener(view -> {
                 if (getParentActivity() == null) {
                     return;
@@ -12415,12 +12418,24 @@ public class ChatActivity extends BaseFragment implements
                     filterPopup.setMenuGlassLook(GlassMenuHelper.scrimMenuBackground(themeDelegate)).setMenuGlassRadius(dp(24));
                 }
                 filterPopup.setDimAlpha(0);
+                if (searchFilters == null) {
+                    searchFilters = new SearchFilterItem[] {
+                        new SearchFilterItem(R.string.FilterAllChatsShort, R.drawable.msg_list, null),
+                        new SearchFilterItem(R.string.SharedMediaTab2, R.drawable.search_media_filled, new TLRPC.TL_inputMessagesFilterPhotoVideo()),
+                        new SearchFilterItem(R.string.SharedVoiceTab2, R.drawable.search_voice_filled, new TLRPC.TL_inputMessagesFilterVoice()),
+                        new SearchFilterItem(R.string.SharedFilesTab2, R.drawable.search_files_filled, new TLRPC.TL_inputMessagesFilterDocument()),
+                        new SearchFilterItem(R.string.SharedMusicTab2, R.drawable.search_music_filled, new TLRPC.TL_inputMessagesFilterMusic()),
+                        new SearchFilterItem(R.string.SharedGIFsTab2, R.drawable.msg_gif, new TLRPC.TL_inputMessagesFilterGif()),
+                        new SearchFilterItem(R.string.ChatLocation, R.drawable.msg_location, new TLRPC.TL_inputMessagesFilterGeo()),
+                        new SearchFilterItem(R.string.Mention, R.drawable.msg_mention, new TLRPC.TL_inputMessagesFilterMyMentions())
+                    };
+                }
                 for (var filter : searchFilters) {
-                    filterPopup.add(0, filter.first, () -> {
-                        if (searchingType == filter.second) {
+                    filterPopup.add(filter.icon(), getString(filter.title()), () -> {
+                        if (searchingType == filter.type()) {
                             return;
                         }
-                        searchingType = filter.second;
+                        searchingType = filter.type();
                         getMediaDataController().clearFoundMessageObjects();
                         updateSearchButtons(0, 0, -1);
                         updateSearchUpDownButtonVisibility(true);
@@ -12429,7 +12444,8 @@ public class ChatActivity extends BaseFragment implements
                         getMediaDataController().setHeartGramSearchSnapshot(classGuid, ChatActivity.this.messages);
                         getMediaDataController().searchMessagesInChat(searchingQuery, dialog_id, mergeDialogId, classGuid, 0, threadMessageId, searchingUserMessages, searchingChatMessages, searchingReaction, searchingType);
                     });
-                    if (searchingType == filter.second) {
+                    filterPopup.makeMultiline(false);
+                    if (searchingType == filter.type()) {
                         filterPopup.putCheck();
                     }
                 }
@@ -34467,6 +34483,9 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onPause() {
+        if (android.os.Build.VERSION.SDK_INT >= 30 && keyboardDrag != null) keyboardDrag.cancel();
+        keyboardDrag = null;
+        keyboardDragTime = 0;
         cancelScrollHints();
         cancelReadingMove();
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
@@ -39539,6 +39558,7 @@ public class ChatActivity extends BaseFragment implements
 
     private app.heartgram.chat.KeyboardDrag keyboardDrag;
     private float keyboardDragY;
+    private long keyboardDragTime;
 
     private int processSelectedOptionLongClick(ActionBarMenuSubItem cell, int option) {
         if (app.exteraless.plugins.menus.MenuInjector.handleMessageMenuOption(option, true)) return 2;

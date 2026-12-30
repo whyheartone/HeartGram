@@ -7,7 +7,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.os.SystemClock;
 import android.view.View;
 
 import androidx.annotation.NonNull;
@@ -15,15 +14,17 @@ import androidx.annotation.NonNull;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.MessageObject;
 
+import app.exteraless.appearance.ViewFrameClock;
+
 public class RingPlayButton extends View {
 
     private static final float TAU = (float) (Math.PI * 2);
-    private static final long WAVE_FRAME_MS = 33;
+    private static final float MIN_SWEEP = 0.5f;
 
     private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
-    private final Runnable waveFrame = this::invalidate;
+    private final ViewFrameClock waveClock = new ViewFrameClock();
     private final PlayerIcon playIcon;
     private final PlayerIcon pauseIcon;
     private final Spring alt = new Spring(0, 520f, 0.6f, 0.002f);
@@ -72,6 +73,10 @@ public class RingPlayButton extends View {
             return;
         }
         ringVisible = visible;
+        if (!visible) {
+            waveClock.stop();
+            amplitude = 0f;
+        }
         lastFrame = 0;
         invalidate();
     }
@@ -91,32 +96,47 @@ public class RingPlayButton extends View {
     }
 
     public void progressChanged() {
-        if (!ringVisible || amplitude > 0f) {
+        if (!ringVisible || (amplitude > 0f && drawnProgress * 360f > MIN_SWEEP)) {
             return;
         }
-        MessageObject mo = message;
-        float progress = mo != null ? Math.max(0f, Math.min(1f, mo.audioProgress)) : 0f;
-        if (Math.abs(progress - drawnProgress) * TAU * radius >= 1f) {
+        float progress = progress();
+        if ((drawnProgress * 360f <= MIN_SWEEP && progress * 360f > MIN_SWEEP)
+                || Math.abs(progress - drawnProgress) * TAU * radius >= 1f) {
             invalidate();
         }
+    }
+
+    private float progress() {
+        return message != null && message.audioProgress > 0f ? Math.min(1f, message.audioProgress) : 0f;
+    }
+
+    @Override
+    public void onVisibilityAggregated(boolean visible) {
+        super.onVisibilityAggregated(visible);
+        lastFrame = 0;
+        if (visible) invalidate();
+        else waveClock.stop();
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
-        removeCallbacks(waveFrame);
+        waveClock.stop();
+        lastFrame = 0;
     }
 
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
-        long now = SystemClock.elapsedRealtime();
+        long now = getDrawingTime();
         float dt = lastFrame == 0 ? 0.016f : Math.min(0.05f, (now - lastFrame) / 1000f);
         lastFrame = now;
         boolean animating = alt.step(dt);
         float targetAmp = ringVisible && playing && !LiteMode.isPowerSaverApplied() ? maxAmplitude : 0f;
-        amplitude += (targetAmp - amplitude) * (1f - (float) Math.pow(0.85, dt / 0.04f));
-        if (Math.abs(amplitude - targetAmp) < dpf2(0.03f)) {
-            amplitude = targetAmp;
+        if (targetAmp != amplitude) {
+            amplitude += (targetAmp - amplitude) * (1f - (float) Math.pow(0.85, dt / 0.04f));
+            if (Math.abs(amplitude - targetAmp) < dpf2(0.03f)) {
+                amplitude = targetAmp;
+            }
         }
         if (amplitude > 0f) {
             phase = (phase + 6f * dt) % TAU;
@@ -126,11 +146,12 @@ public class RingPlayButton extends View {
         if (ringVisible) {
             canvas.drawCircle(cx, cy, radius, trackPaint);
         }
-        MessageObject mo = message;
-        float progress = mo != null ? Math.max(0f, Math.min(1f, mo.audioProgress)) : 0f;
-        drawnProgress = progress;
-        float sweep = ringVisible ? 360f * progress : 0f;
-        if (sweep > 0.5f) {
+        drawnProgress = progress();
+        float sweep = ringVisible ? 360f * drawnProgress : 0f;
+        ringPaint.setColor(ringColor);
+        if (sweep > MIN_SWEEP && amplitude == 0f) {
+            canvas.drawArc(cx - radius, cy - radius, cx + radius, cy + radius, -90f, sweep, false, ringPaint);
+        } else if (sweep > MIN_SWEEP) {
             path.rewind();
             boolean first = true;
             for (float deg = 0; ; deg += 3f) {
@@ -150,18 +171,18 @@ public class RingPlayButton extends View {
                     break;
                 }
             }
-            ringPaint.setColor(ringColor);
             canvas.drawPath(path, ringPaint);
         }
         float t = Math.max(0f, Math.min(1f, alt.value));
         drawIcon(canvas, playIcon, 1f - t, 1f - 0.4f * alt.value);
         drawIcon(canvas, pauseIcon, t, 0.6f + 0.4f * alt.value);
-        removeCallbacks(waveFrame);
-        if (animating || targetAmp != amplitude) {
+        if (animating || (sweep > MIN_SWEEP && targetAmp != amplitude)) {
+            waveClock.stop();
             postInvalidateOnAnimation();
-        } else if (amplitude > 0f) {
-            postDelayed(waveFrame, WAVE_FRAME_MS);
+        } else if (sweep > MIN_SWEEP && amplitude > 0f) {
+            waveClock.advance(this, now, 30, false);
         } else {
+            waveClock.stop();
             lastFrame = 0;
         }
     }

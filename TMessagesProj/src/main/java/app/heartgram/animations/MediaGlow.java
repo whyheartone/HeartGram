@@ -41,7 +41,7 @@ public final class MediaGlow {
     private static final int[] PADS = {12, 22, 36, 56, 76};
     private static final int CORE = 64;
     /** Как часто брать кадр видео; за сколько ореол «дотекает» до нового кадра; как часто перерисовывать, мс. */
-    private static final long SAMPLE_MS = 160, IDLE_MS = 500, FLOW_MS = 260, FRAME_MS = 33;
+    private static final long SAMPLE_MS = 160, FLOW_MS = 260, FRAME_MS = 33;
 
     private static final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
     private static final RectF rect = new RectF();
@@ -553,6 +553,7 @@ public final class MediaGlow {
         if (motionContent.get() == content) return;
         motionContent = new WeakReference<>(content);
         motionVersion++;
+        pausedSampled = false;
         dynOwner.clear();
     }
 
@@ -737,7 +738,6 @@ public final class MediaGlow {
         if (videoHost.get() != host) {
             videoHost = new WeakReference<>(host);
             copyingFrame = null;
-            pausedSampled = false;
         }
         selectMotion(host);
         startTicker();
@@ -748,40 +748,49 @@ public final class MediaGlow {
 
     private static final Runnable ticker = MediaGlow::tick;
 
+    /** A SurfaceView can resume or show a new paused frame after seeking without redrawing its parent. */
+    public static void onVideoFrameChanged() {
+        View host = videoHost.get();
+        if (host == null || motionContent.get() != host) return;
+        pausedSampled = false;
+        startTicker();
+    }
+
     private static void startTicker() {
-        if (tickerOn) {
+        if (tickerOn || pausedSampled) {
             return;
         }
         tickerOn = true;
         main.post(ticker);
     }
 
+    private static boolean visibleVideo(View host) {
+        return host != null && motionContent.get() == host && host.isAttachedToWindow()
+                && host.getWindowVisibility() == View.VISIBLE && host.isShown();
+    }
+
     private static void tick() {
         View host = videoHost.get();
-        if (host == null || motionContent.get() != host || !host.isAttachedToWindow() || !host.isShown() || !enabled() || !videoEnabled()) {
+        if (!visibleVideo(host) || !enabled() || !videoEnabled()) {
             tickerOn = false;
             return;
         }
-        boolean playing = true;
-        try {
-            PhotoViewer v = viewer();
-            if (v != null) {
-                playing = v.hgIsPlaying();
-            }
-        } catch (Throwable ignored) {
-        }
+        PhotoViewer v = viewer();
+        boolean playing = v != null && v.hgIsPlaying();
         try {
             if (playing) {
                 pausedSampled = false;
                 sample(host);
-            } else if (!pausedSampled && !dynBusy) {
-                pausedSampled = true; // на паузе: один кадр, чтобы ореол совпал со стоп-кадром, и больше не считаем
+            } else if (!pausedSampled && !dynBusy && copyingFrame == null) {
+                pausedSampled = true;
                 sample(host);
             }
         } catch (Throwable t) {
             android.util.Log.w("HeartGramGlow", "свечение видео: " + t);
         }
-        main.postDelayed(ticker, playing ? SAMPLE_MS : IDLE_MS);
+        // After the final sample the player callback restarts us. No polling at rest.
+        if (pausedSampled) tickerOn = false;
+        else main.postDelayed(ticker, SAMPLE_MS);
     }
 
     private static View find(View v, Class<?> type) {
@@ -830,7 +839,8 @@ public final class MediaGlow {
         try {
             android.view.PixelCopy.request((SurfaceView) sv, frame, result -> {
                 if (copyingFrame == frame) copyingFrame = null;
-                if (result == android.view.PixelCopy.SUCCESS && requestVersion == motionVersion && videoHost.get() == host) {
+                if (result == android.view.PixelCopy.SUCCESS && requestVersion == motionVersion
+                        && videoHost.get() == host && visibleVideo(host)) {
                     push(host, frame, invalidate);
                 } else {
                     frame.recycle();

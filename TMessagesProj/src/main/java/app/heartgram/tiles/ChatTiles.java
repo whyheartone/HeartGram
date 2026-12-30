@@ -43,6 +43,8 @@ public final class ChatTiles {
     private static final Path path = new Path();
     // UI thread only. Path.addRoundRect copies the values synchronously.
     private static final float[] cornerRadii = new float[8];
+    private static boolean baseReady;
+    private static int baseSurface, baseText, baseColor;
 
     private ChatTiles() {
     }
@@ -103,13 +105,21 @@ public final class ChatTiles {
     private static int baseTileColor() {
         int surface = Theme.getColor(Theme.key_windowBackgroundWhite);
         int text = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
+        // The list decoration, pin handles and the drawer can all draw in the same frame.
+        // Key by actual colors so a running theme transition still updates immediately.
+        if (baseReady && surface == baseSurface && text == baseText) return baseColor;
+        baseSurface = surface;
+        baseText = text;
         double lum = ColorUtils.calculateLuminance(surface);
         boolean dark = lum < 0.5;
         if (dark && lum > 0.012) {
             // серая тёмная тема: плитка чуть темнее фона, а не светлее (на чёрном фоне темнить некуда, там светлее)
-            return ColorUtils.blendARGB(surface, 0xFF000000, 0.10f);
+            baseColor = ColorUtils.blendARGB(surface, 0xFF000000, 0.10f);
+        } else {
+            baseColor = ColorUtils.blendARGB(surface, text, dark ? 0.06f : 0.035f);
         }
-        return ColorUtils.blendARGB(surface, text, dark ? 0.06f : 0.035f);
+        baseReady = true;
+        return baseColor;
     }
 
     public static int rippleColor(int foreground, int selector) {
@@ -278,20 +288,24 @@ public final class ChatTiles {
         card.setColor(tileColor());
         for (int i = 0; i < parent.getChildCount(); i++) {
             View v = parent.getChildAt(i);
-            if (!(v instanceof DialogCell) || v.getVisibility() == View.GONE) {
+            if (!(v instanceof DialogCell) || v.getVisibility() != View.VISIBLE || v.getAlpha() <= 0f) {
                 continue;
             }
             Shape shape = v.getOutlineProvider() instanceof Shape current ? current : null;
             float upper = shape != null ? shape.upper : AndroidUtilities.dp(radius());
-            float lower = shape != null ? shape.lower : AndroidUtilities.dp(radius());
+            float lower = shape != null ? shape.lower : upper;
             // при свайпе («прочитать», «закрепить») содержимое строки уезжает влево: плитка уезжает вместе с ним,
             // а справа остаётся цвет действия, который рисует сама строка
             float swipe = Math.min(0f, ((DialogCell) v).hgSwipeTranslationX());
             float x = v.getLeft() + swipe, y = v.getTop() + v.getTranslationY();
-            path.reset();
-            roundPath(path, x, y, x + v.getWidth(), y + v.getHeight(), upper, lower);
             card.setAlpha(Math.round(255 * v.getAlpha()));
-            c.drawPath(path, card);
+            if (upper == lower) {
+                c.drawRoundRect(x, y, x + v.getWidth(), y + v.getHeight(), upper, upper, card);
+            } else {
+                path.rewind();
+                roundPath(path, x, y, x + v.getWidth(), y + v.getHeight(), upper, lower);
+                c.drawPath(path, card);
+            }
         }
     }
 

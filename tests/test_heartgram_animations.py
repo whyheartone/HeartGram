@@ -31,13 +31,17 @@ class Regression {
         static boolean reduceHeavyEffects() { return saver; }
     }
     static class SharedPreferences {
-        boolean getBoolean(String key, boolean fallback) { return key.equals("am_enabled") || fallback; }
+        static boolean replay;
+        boolean getBoolean(String key, boolean fallback) {
+            return key.equals("am_replay") ? replay : key.equals("am_enabled") || fallback;
+        }
         int getInt(String key, int fallback) { return fallback; }
     }
     static class MessageObject {
         int currentAccount;
         long dialog;
-        int getId() { return 7; }
+        int id = 7;
+        int getId() { return id; }
         long getDialogId() { return dialog; }
         boolean isOutOwner() { return false; }
     }
@@ -167,8 +171,10 @@ class Regression {
         assert Animator.last.ended;
         v.y = 0; // the animator stub doesn't apply the final translation
         Animator.last = null;
-        MessageAnimations.onAttachMessage(v);
-        v.tick();
+        for (int i=0; i<1000; i++) {
+            MessageAnimations.onAttachMessage(v);
+            assert v.pending == null : "An already seen message scheduled pre-draw";
+        }
         assert Animator.last == null : "Duplicate animation";
         v.m.dialog++;
         MessageAnimations.onAttachMessage(v);
@@ -211,8 +217,26 @@ class Regression {
         Animator previous = Animator.last;
         View second = new View();
         MessageAnimations.onAttachPin(second, pin);
-        second.tick();
+        assert second.pending == null;
         assert Animator.last == previous && second.alpha == 1 : "Replayed pin on chat re-entry";
+        SharedPreferences.replay = true;
+        MessageAnimations.onAttachPin(second, pin);
+        second.tick();
+        assert Animator.last != previous;
+        MessageAnimations.onDetach(second);
+        SharedPreferences.replay = false;
+        ChatMessageCell sent = new ChatMessageCell();
+        sent.m.id = -1;
+        MessageAnimations.onAttachMessage(sent);
+        sent.m.id = 99;
+        sent.tick();
+        MessageAnimations.onDetach(sent);
+        MessageAnimations.onAttachMessage(sent);
+        assert sent.pending == null : "Lost the ID assigned while laying out the message";
+        sent.m.id = -1;
+        MessageAnimations.onAttachMessage(sent);
+        assert sent.pending != null : "Stored a stale local ID";
+        MessageAnimations.onDetach(sent);
         View date = new View();
         MessageAnimations.onAttachDate(date);
         date.tick();
@@ -391,6 +415,11 @@ class Regression {
 """.replace("RIPPLE\n", ripple + "\n").replace("UPDATE", update.replace("app.heartgram.tiles.ChatTiles.", "")))
 
 
+def particle_clock():
+    source = (JAVA / "app/exteraless/appearance/ViewFrameClock.java").read_text(encoding="utf-8")
+    return "static " + source[source.index("public final class ViewFrameClock"):]
+
+
 def test_snow_reuses_one_batch_and_one_wakeup_for_duplicate_draws(tmp_path):
     source=(JAVA / "org/telegram/ui/Components/SnowflakesEffect.java").read_text()
     draw=source[source.index("    public void onDraw(View parent, Canvas canvas, boolean explicitlyEnabled, boolean overVideo)"):
@@ -398,15 +427,38 @@ def test_snow_reuses_one_batch_and_one_wakeup_for_duplicate_draws(tmp_path):
     run_java(tmp_path, """
 class Regression {
     static long now;
+    static class SystemClock { static long uptimeMillis(){return now+3;} }
+    static class AndroidUtilities { static float screenRefreshRate; }
+    CLOCK
     static class LiteMode {
         static int FLAG_CHAT_BACKGROUND;
         static boolean full=true;
         static boolean isEnabled(int key) {return full;}
     }
     static class View {
+        static int VISIBLE=0;
         int wakeups;
-        void postInvalidateOnAnimation(){wakeups++;}
-        void postInvalidateDelayed(long delay){assert delay==33 || delay==50; wakeups++;}
+        boolean shown=true;
+        Runnable task;
+        long due;
+        boolean isShown(){return shown;}
+        int getWindowVisibility(){return VISIBLE;}
+        long getDrawingTime(){return now;}
+        void invalidate(){wakeups++;}
+        void removeCallbacks(Runnable r){if(task == r)task=null;}
+        void postOnAnimationDelayed(Runnable r,long delay){
+            assert task==null && delay>=0;
+            task=r;
+            due=SystemClock.uptimeMillis()+delay;
+        }
+        void vsync(long t){
+            now=t;
+            if(task != null && due<=now){
+                Runnable r=task;
+                task=null;
+                r.run();
+            }
+        }
     }
     static class Canvas {}
     static class BatchParticlesDrawHelper {
@@ -416,37 +468,54 @@ class Regression {
     static class Particle {void draw(Canvas c){}}
     java.util.List<Particle> particles = new java.util.ArrayList<>();
     Object batchParticlesBuffer=new Object(),batchParticlesPaint;
-    long nextTick,lastAnimationTime;
+    ViewFrameClock clock=new ViewFrameClock();
+    long lastAnimationTime=-1;
     int batchColor,color=1,batchCount=1,updates,packed;
-    void updateParticles(long dt){assert dt>=0 && dt<=50; updates++;}
+    long lastDelta;
+    void updateParticles(long dt){assert dt>=0 && dt<=64;lastDelta=dt;updates++;}
     void emit(View v,boolean full,boolean video){}
     void updateColors(){}
     void updateBatch(){batchColor=color; packed++;}
     DRAW
     public static void main(String[] args) {
-        var snow=new Regression();
-        View parent=new View();
         Canvas canvas=new Canvas();
-        for (int i=0;i<1200;i++) {
-            now=i*1000L/120;
+        for (int hz : new int[]{60,90,120}) for(int fps : new int[]{20,30,60}) {
+            LiteMode.full=fps!=20;
+            AndroidUtilities.screenRefreshRate=hz;
+            int stride=Math.round(hz/(float)fps);
+            var snow=new Regression();
+            View parent=new View();
+            BatchParticlesDrawHelper.draws=0;
+            for(int i=0;i<10*hz;i++) {
+                parent.vsync(i*1000L/hz);
+                snow.onDraw(parent,canvas,true,fps!=60);
+                snow.onDraw(parent,canvas,true,fps!=60);
+                assert snow.updates==i/stride+1 && snow.packed==snow.updates;
+            }
+            assert BatchParticlesDrawHelper.draws==20*hz;
+            assert parent.wakeups==snow.updates-1;
+            snow.color++;
+            snow.onDraw(parent,canvas,true,fps!=60);
+            assert snow.packed==snow.updates+1;
+            int updated=snow.updates;
+            parent.shown=false;
+            parent.vsync(12000);
             snow.onDraw(parent,canvas,true,true);
+            assert parent.task==null && snow.updates==updated && parent.wakeups==updated-1;
+            parent.shown=true;
+            LiteMode.full=false;
+            snow.onDraw(parent,canvas,false,false);
+            assert parent.task==null && snow.updates==updated;
             snow.onDraw(parent,canvas,true,true);
+            assert snow.updates==updated+1 && snow.lastDelta==0;
+            snow.clock.stop();
+            assert parent.task == null;
+            snow.onDraw(parent,canvas,true,true);
+            assert snow.updates==updated+2 && parent.task != null;
         }
-        assert BatchParticlesDrawHelper.draws==2400;
-        assert snow.packed==300 && snow.updates==300 && parent.wakeups==300;
-        snow.color++;
-        snow.onDraw(parent,canvas,true,true);
-        assert snow.packed==301 && parent.wakeups==300;
-        LiteMode.full=false;
-        for (now=10000;now<11000;now++) snow.onDraw(parent,canvas,true,true);
-        assert snow.updates==320 && parent.wakeups==320;
-        now=12000;
-        snow.onDraw(parent,canvas,false,false);
-        assert snow.updates==320;
     }
 }
-""".replace("DRAW",draw.replace("android.os.SystemClock.uptimeMillis()", "nowTime()")
-           + "long nowTime(){return now;}"))
+""".replace("CLOCK",particle_clock()).replace("DRAW",draw))
 
 
 def test_seasonal_decorations_and_legacy_choices(tmp_path):
@@ -504,6 +573,7 @@ class Regression {
         long due;
         long getDrawingTime() {return SystemClock.now;}
         void invalidate() {wakeups++;}
+        void removeCallbacks(Runnable r) {if (pending == r) pending = null;}
         void postOnAnimationDelayed(Runnable task, long delay) {
             assert pending == null && delay >= 0;
             pending = task;
@@ -524,6 +594,7 @@ class Regression {
         void onDraw(View v, Canvas c, boolean explicit, boolean video) {}
     }
     MODES
+    CLOCK
     static RENDERER
         static int built;
         private static Bitmap sprite(SeasonalEffect kind, int variant) { built++; return new Bitmap(); }
@@ -581,7 +652,7 @@ class Regression {
         assert SeasonalParticles.built == 7;
     }
 }
-""".replace("MODES", modes).replace("RENDERER", renderer))
+""".replace("MODES", modes).replace("CLOCK", particle_clock()).replace("RENDERER", renderer))
 
 
 def test_emoji_row_press_during_background_draw(tmp_path):

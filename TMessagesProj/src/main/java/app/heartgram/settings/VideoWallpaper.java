@@ -28,12 +28,14 @@ import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
 
 import java.util.Objects;
 
+import app.exteraless.debug.JankProfiler;
 import app.heartgram.HeartGramPrefs;
 
 /** One silent decoder per visible wallpaper. The system picker retains the original video. */
@@ -81,7 +83,7 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
         boolean same = Objects.equals(old, next);
         ContentResolver resolver = context.getContentResolver();
         boolean own = false;
-        if (next != null) {
+        if (next != null && !WallpaperCompression.managed(next)) {
             if (!ContentResolver.SCHEME_CONTENT.equals(next.getScheme())) return false;
             try {
                 own = true;
@@ -106,6 +108,7 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
         WallpaperVideoEdit.store(prefs.edit().putBoolean(PAUSED, false).putString(KEY, next == null ? null : next.toString())
                 .putBoolean(OWNED, own), next, next == null ? WallpaperVideoEdit.DEFAULT : edit).apply();
         WallpaperPoster.selected(next);
+        if (!same) WallpaperCompression.discard(old);
         if (release) {
             try {
                 resolver.releasePersistableUriPermission(old, READ);
@@ -174,11 +177,10 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
         if (!timerStarted || !active) return;
         expired = true;
         releasePlayer();
-        // Keep the selected cover underneath the last frame for a short crossfade.
+        // The host skips its poster while the video is opaque. Restore it before fading.
         animate().cancel();
-        animate().alpha(0f).setDuration(180).withEndAction(() -> {
-            if (expired) setFrame(false);
-        }).start();
+        setFrame(false);
+        animate().alpha(0f).setDuration(180).start();
     };
 
     private void resetTimer() {
@@ -332,7 +334,11 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
 
     @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {
         Playback current = playback;
-        if (current == null || current.textureUpdated || texture != getSurfaceTexture()) return;
+        if (current == null) return;
+        boolean profile = BuildConfig.DEBUG_TOOLS && !preview && JankProfiler.isRunning();
+        if ((current.textureUpdated && !profile) || texture != getSurfaceTexture()) return;
+        if (profile) JankProfiler.onWallpaperFrame(current, current.fps);
+        if (current.textureUpdated) return;
         current.textureUpdated = true;
         current.revealIfReady();
     }
@@ -389,24 +395,21 @@ public final class VideoWallpaper extends TextureView implements TextureView.Sur
                         .setTargetBufferBytes(6 * 1024 * 1024)
                         .setPrioritizeTimeOverSizeThresholds(false)
                         .build();
-                var builder = fps == 0 ? new ExoPlayer.Builder(context)
-                        : new ExoPlayer.Builder(context, new WallpaperRenderers(context, fps));
-                player = builder.setLooper(Looper.myLooper())
+                // Keep clipping support and restrict all reads to the picked document.
+                var sources = new DefaultMediaSourceFactory(() -> new ContentDataSource(context));
+                player = new ExoPlayer.Builder(context, new WallpaperRenderers(context, fps), sources)
+                        .setLooper(Looper.myLooper())
+                        // A background video must not set the refresh rate of the scrolling chat.
+                        .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
                         .setLoadControl(buffers)
                         .setUsePlatformDiagnostics(false)
                         .build();
                 if (closed) return;
                 player.setVolume(0f);
-                player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
-                        .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
-                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                        .build());
                 player.setRepeatMode(Player.REPEAT_MODE_ONE);
                 player.setVideoSurface(surface);
                 player.addListener(this);
-                // ProgressiveMediaSource.Factory alone does not wrap the source in a clip.
-                player.setMediaSource(new DefaultMediaSourceFactory(() -> new ContentDataSource(context))
-                        .createMediaSource(mediaItem(uri, clip)));
+                player.setMediaItem(mediaItem(uri, clip));
                 if (closed) return;
                 player.prepare();
                 if (!closed) player.play();

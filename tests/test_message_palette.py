@@ -310,6 +310,10 @@ def test_local_video_grants_preserve_existing_access_and_last_good_choice(tmp_pa
     run_java(tmp_path, [], {}, """
         import java.util.*;
         class VideoCheck {
+            static class WallpaperCompression {
+                static boolean managed(Uri uri) { return uri != null && uri.value.equals("content:copy"); }
+                static void discard(Uri uri) {}
+            }
             record WallpaperVideoEdit(int startMs) {
                 static final WallpaperVideoEdit DEFAULT = new WallpaperVideoEdit(0);
                 static HeartGramPrefs store(HeartGramPrefs editor, Uri uri, WallpaperVideoEdit edit) {
@@ -385,6 +389,11 @@ def test_local_video_grants_preserve_existing_access_and_last_good_choice(tmp_pa
                 if (lastVideo()!=null) throw new AssertionError("forgotten video retained");
                 if (!"0".equals(HeartGramPrefs.data.get("clip"))) throw new AssertionError("clip not cleared");
                 if (saved()!=null || WallpaperPoster.current!=null || !r.grants.equals(Set.of(existing))) throw new AssertionError();
+                var copy = Uri.parse("content:copy");
+                if (!save(c,copy) || !copy.equals(saved())) throw new AssertionError("private copy required a grant");
+                clear(c);
+                if (!copy.equals(lastVideo()) || !save(c,lastVideo())) throw new AssertionError("copy not restored");
+                if (!r.grants.equals(Set.of(existing))) throw new AssertionError("unrelated grant changed");
             }
         }
     """, "app.heartgram.settings.VideoCheck")

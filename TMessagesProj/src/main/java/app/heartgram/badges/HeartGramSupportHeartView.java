@@ -128,7 +128,9 @@ final class HeartGramSupportHeartView extends FrameLayout implements Theme.Color
     }
 
     private void refreshMotionSettings() {
-        boolean reduced = HeartGramPrefs.reduceHeavyEffects() || HeartGramPrefs.weakDeviceMode();
+        // A restore can notify the view before the shared device-mode cache.
+        boolean reduced = HeartGramPrefs.reduceHeavyEffects() || (observedPrefs == null
+                ? HeartGramPrefs.weakDeviceMode() : observedPrefs.getBoolean("weak_device_mode", false));
         boolean animatorEnabled;
         try {
             animatorEnabled = Settings.Global.getFloat(getContext().getContentResolver(),

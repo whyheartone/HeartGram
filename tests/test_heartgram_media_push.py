@@ -143,7 +143,8 @@ class Regression {
     static class RLottieDrawable extends Drawable {}
     static class View {
         static int VISIBLE=0;
-        int invalidations, delayed;
+        int invalidations, delayed, windowVisibility;
+        int getWindowVisibility() { return windowVisibility; }
         int getWidth() { return 200; } int getHeight() { return 100; } int getVisibility() { return VISIBLE; }
         void invalidate() { invalidations++; }
         View getParent() { return null; } boolean isShown() { return true; } boolean isAttachedToWindow() { return true; }
@@ -169,7 +170,8 @@ class Regression {
         static PhotoViewer v = new PhotoViewer();
         int retries;
         static boolean hasInstance() { return true; } static PhotoViewer getInstance() { return v; }
-        boolean hgIsPlaying() { return true; } boolean hgIsAnimatingView(View view) { return true; }
+        boolean playing=true;
+        boolean hgIsPlaying() { return playing; } boolean hgIsAnimatingView(View view) { return true; }
         float hgClipGlowAlpha(View v) { return 1f; } void hgInvalidate() { retries++; }
     }
     static class HeartGramPrefs {
@@ -255,6 +257,40 @@ class Regression {
         MediaGlow.startTicker();
         MediaGlow.main.remove().run();
         assert !MediaGlow.tickerOn && PixelCopy.calls==1;
+        MediaGlow.selectMotion(surface);
+        PhotoViewer.v.playing=false;
+        MediaGlow.startTicker();
+        MediaGlow.main.remove().run();
+        assert PixelCopy.calls==2 && !MediaGlow.tickerOn && MediaGlow.main.isEmpty();
+        for(int i=0;i<120;i++) MediaGlow.startTicker();
+        assert MediaGlow.main.isEmpty();
+        surface.windowVisibility=4;
+        Bitmap hiddenFrame=MediaGlow.copyingFrame;
+        PixelCopy.pending.accept(0);
+        assert hiddenFrame.dead && q.jobs.isEmpty();
+        surface.windowVisibility=0;
+        // A paused seek wakes a single capture even if the SurfaceView does not redraw its parent.
+        MediaGlow.onVideoFrameChanged();
+        MediaGlow.onVideoFrameChanged();
+        MediaGlow.main.remove().run();
+        assert PixelCopy.calls==3 && !MediaGlow.tickerOn && MediaGlow.main.isEmpty();
+        surface.windowVisibility=4;
+        PixelCopy.pending.accept(0);
+        assert q.jobs.isEmpty();
+        PhotoViewer.v.playing=true;
+        MediaGlow.onVideoFrameChanged();
+        MediaGlow.main.remove().run();
+        assert !MediaGlow.tickerOn && PixelCopy.calls==3;
+        surface.windowVisibility=0;
+        MediaGlow.onVideoFrameChanged();
+        MediaGlow.onVideoFrameChanged();
+        assert MediaGlow.main.size()==1;
+        MediaGlow.main.remove().run();
+        assert PixelCopy.calls==4 && MediaGlow.tickerOn;
+        MediaGlow.onViewerClosed();
+        PixelCopy.pending.accept(0);
+        MediaGlow.onVideoFrameChanged();
+        assert MediaGlow.main.isEmpty() && q.jobs.isEmpty();
         for (int from=0; from<=255; from++) for (int to=0; to<=255; to++) {
             for (int k: new int[]{1,8,16,30,82,256}) {
                 int next=MediaGlow.toward(from,to-from,k);

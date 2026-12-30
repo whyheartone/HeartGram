@@ -655,7 +655,12 @@ def test_wallpaper_still_is_shared_and_rejects_late_frames(tmp_path):
 import java.util.*;
 class Fixture {
     record Uri(String name) {}
-    record Bitmap(Uri uri, long time, int effect) {}
+    static int uploads;
+    record Bitmap(Uri uri, long time, int effect) {
+        void prepareToDraw() {
+            if (++uploads == 1) throw new IllegalStateException("upload unavailable");
+        }
+    }
     record WallpaperVideoEdit(long posterMs, int effect, int intensity, long drawerMs) {
         WallpaperVideoEdit(long posterMs,int effect,int intensity) {this(posterMs,effect,intensity,-1);}
         WallpaperVideoEdit drawerPoster() {
@@ -710,6 +715,7 @@ class Fixture {
         }
         assert jobs.size() == 1;
         jobs.remove().run();
+        assert uploads == 1 && chat.draws == 0;
         events.remove().run();
         var first = get(chat, VideoWallpaper.saved());
         assert first != null && first == get(preview, VideoWallpaper.saved()) && chat.draws == 1 && preview.success == 1;
@@ -1104,7 +1110,9 @@ def test_scroll_capture_pacing_and_idle_hints(tmp_path):
     engine = (JAVA / "org/telegram/utils/glass/GlassEngine.java").read_text(encoding="utf-8")
     pace = chat[chat.index("    private long lastVideoScrollCapture"):chat.index("    private void invalidateBlurCaptures")]
     hints = chat[chat.index("    private long scrollHintsDue"):chat.index("    private boolean savedMessagesTagHintShown")]
-    update = engine[engine.index("        if (lastScrollGenerationId != scrollGenerationId"):
+    rows = engine[engine.index("    private void onRowsChanged("):
+                  engine.index("    public void addScrolledView(RecyclerListView")]
+    update = engine[engine.index("        if (lastOtherGenerationId != otherGenerationId"):
                     engine.index("        if (flags != 0 || hasInvalidatedDrawables)")]
     run_fixture(tmp_path, """
 class Fixture {
@@ -1124,20 +1132,25 @@ class Fixture {
         static final int SCROLL_STATE_IDLE = 0;
         int state = 1;
         boolean edge, video = true;
+        boolean data;
+        boolean hasPendingAdapterUpdates() {return data;}
         boolean hasVideoWallpaper() {return video;}
         boolean hasActiveEdgeEffects() {return edge;}
         int getScrollState() {return state;}
         long getDrawingTime() {return now;}
     }
-    RecyclerView chatListView = new RecyclerView(), contentView = chatListView;
+    static class RecyclerListView extends RecyclerView {}
+    RecyclerListView chatListView = new RecyclerListView(), contentView = chatListView;
     int botChecks, tagChecks, scrollGenerationId, lastScrollGenerationId;
+    int lastOtherGenerationId, otherGenerationId, lastScrollEdgesGenerationId, scrollEdgesGenerationId;
     boolean paused, bizbothint;
     Object botMessageHint;
     boolean isPaused() {return paused;}
     void checkBotMessageHint() {botChecks++;}
     void checkSavedMessagesTagHint() {tagChecks++;}
-    static final int FLAG_INVALIDATED_SCROLL = 1;
+    static final int FLAG_INVALIDATED_SCROLL = 1, FLAG_INVALIDATED_SCROLL_EDGES = 2, FLAG_INVALIDATED_OTHER = 8;
     java.util.function.BooleanSupplier deferScrollCapture = this::deferVideoScrollCapture;
+    ROWS
     HINTS
     PACE
     int update(int flags) {
@@ -1158,6 +1171,8 @@ class Fixture {
                 now = 1000L*frame/hz;
                 if (pending != null && now >= due) fire();
                 f.scheduleScrollHints();
+                f.onRowsChanged(f.chatListView);
+                f.onRowsChanged(f.chatListView);
                 f.scrollGenerationId++;
                 if (f.update(0) != 0) captures++;
             }
@@ -1166,6 +1181,8 @@ class Fixture {
             assert f.lastScrollGenerationId != f.scrollGenerationId;
             f.chatListView.state = 0;
             assert f.update(0) == 1 && f.update(0) == 0;
+            f.onRowsChanged(f.chatListView);
+            assert f.update(0) == 8;
             now += 2000;
             fire();
             assert f.botChecks == 1 && f.tagChecks == 1 && pending == null;
@@ -1177,6 +1194,11 @@ class Fixture {
             assert f.update(0) == 1;
             f.scrollGenerationId++;
             assert f.update(4) == 5;
+            f.chatListView.data = true;
+            f.onRowsChanged(f.chatListView);
+            f.scrollGenerationId++;
+            assert f.update(0) == 9;
+            f.chatListView.data = false;
             f.chatListView.edge = true;
             f.scrollGenerationId++;
             assert f.update(0) == 1;
@@ -1186,7 +1208,10 @@ class Fixture {
                 f.scrollGenerationId++;
                 assert f.update(0) == 1;
             }
+            f.deferScrollCapture = null;
+            f.onRowsChanged(f.chatListView);
+            assert f.update(0) == 8;
         }
     }
 }
-""".replace("HINTS", hints).replace("PACE", pace).replace("UPDATE", update))
+""".replace("HINTS", hints).replace("PACE", pace).replace("ROWS", rows).replace("UPDATE", update))

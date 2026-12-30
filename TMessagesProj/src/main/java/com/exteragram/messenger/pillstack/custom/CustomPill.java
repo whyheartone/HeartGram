@@ -206,8 +206,11 @@ public class CustomPill extends BasePill implements NotificationCenter.Notificat
         CustomPillFetcher.fetch(spec, CustomPillStore.getSecrets(pillId), response -> {
             requestInFlight = false;
             CustomPillSpec current = getSpec();
-            if (current == null) {
+            // Saving an edited widget replaces its spec. Never cache the previous
+            // endpoint's response under the replacement's configuration.
+            if (current != spec) {
                 stopLoading();
+                if (current != null && canRefresh()) onRefreshVisible();
                 return;
             }
             CustomPillResult newResult = CustomPillResult.build(current, response);
@@ -277,9 +280,16 @@ public class CustomPill extends BasePill implements NotificationCenter.Notificat
             return;
         }
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pillStackSettingsChanged);
+    }
+
+    @Override
+    protected void onRefreshVisible() {
+        if (previewSpec != null || requestInFlight) return;
         boolean force = PillStackConfig.checkAndClearPendingUpdate(pillId);
-        if (!requestInFlight && (force || CustomPillStore.getResult(pillId) == null || !contentVisible)) {
+        if (force || CustomPillStore.getResult(pillId) == null || !contentVisible) {
             onUpdateData(true);
+        } else {
+            super.onRefreshVisible();
         }
     }
 
@@ -293,7 +303,7 @@ public class CustomPill extends BasePill implements NotificationCenter.Notificat
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.pillStackSettingsChanged) {
+        if (id == NotificationCenter.pillStackSettingsChanged && canRefresh() && !requestInFlight) {
             if (!PillStackConfig.shouldUpdatePill(args, pillId)) {
                 return;
             }

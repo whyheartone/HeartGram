@@ -13,6 +13,26 @@ def run_java(tmp_path, name, source, *files):
     subprocess.run(["java", "-ea", "-cp", str(tmp_path), name], check=True)
 
 
+def test_exposure_steps_and_limits(tmp_path):
+    source = ROUND.with_name("RoundExposure.java").read_text()
+    run_java(tmp_path, "ExposureTest", source.split(";", 1)[1] + """
+class ExposureTest {
+    public static void main(String[] args) {
+        var third = new RoundExposure(-6, 3, 1f / 3);
+        assert third.supported();
+        assert third.index(-1f) == -3;
+        assert third.index(-4f) == -6;
+        assert third.index(4f) == 3;
+        assert third.index(0) == 0;
+        assert new RoundExposure(-4, 4, .5f).index(-.9f) == -2;
+        assert !new RoundExposure(0, 0, .5f).supported();
+        assert !new RoundExposure(-2, 2, Float.NaN).supported();
+        assert !RoundExposure.NONE.supported();
+    }
+}
+""")
+
+
 def test_lens_stabilization_matrix(tmp_path):
     run_java(tmp_path, "LensTest", """
 import static app.exteraless.camera.RoundStabilization.*;

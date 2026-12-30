@@ -2053,6 +2053,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private Paint videoFrameBitmapPaint = new Paint();
     private Bitmap videoFrameBitmap = null;
     private int currentIndex;
+    private int qrRequest;
     private int switchingToIndex;
     private boolean editing;
     private boolean fancyShadows;
@@ -5356,16 +5357,20 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         isVideo = false;
                     }
                     try {
-                        Bitmap bitmap;
+                        Bitmap bitmap = null;
                         if (isVideo) {
-                            bitmap = videoTextureView.getBitmap();
-                        } else if (f != null && f.exists()) {
-                            bitmap = ImageLoader.loadBitmap(f.getPath(), null, -1f, -1f, false);
-                        } else {
+                            int w = videoTextureView.getWidth(), h = videoTextureView.getHeight();
+                            float scale = Math.min(1f, 1440f / Math.max(w, h));
+                            bitmap = videoTextureView.getBitmap(Math.round(w * scale), Math.round(h * scale));
+                        } else if (f == null || !f.exists()) {
                             showDownloadAlert();
                             return;
                         }
-                        ProxyUtil.tryReadQR(parentActivity, bitmap);
+                        int request = ++qrRequest;
+                        int index = currentIndex;
+                        MessageObject source = currentMessageObject;
+                        ProxyUtil.readMediaQR(parentActivity, isVideo ? null : f, bitmap,
+                                () -> request == qrRequest && isVisible() && currentIndex == index && currentMessageObject == source);
                     } catch (Exception ignored) {
                         AlertUtil.showToast(LocaleController.getString("NoQrFound", R.string.NoQrFound));
                     }
@@ -10897,6 +10902,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if ((videoPlayer != null ? videoPlayer.isPlaying() : photoViewerWebView.isPlaying()) && playbackState != ExoPlayer.STATE_ENDED) {
             if (!isPlaying) {
                 isPlaying = true;
+                if (this == Instance) app.heartgram.animations.MediaGlow.onVideoFrameChanged();
                 photoProgressViews[0].setBackgroundState(isCurrentVideo ? PROGRESS_NONE : PROGRESS_PAUSE, false, true);
                 photoProgressViews[0].setIndexedAlpha(1, !isCurrentVideo && (!isAccessibilityEnabled() || playerWasPlaying) && ((playerAutoStarted && !playerWasPlaying) || !isActionBarVisible) ? 0f : 1f, false);
                 playerWasPlaying = true;
@@ -11220,6 +11226,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
                 @Override
                 public void onRenderedFirstFrame() {
+                    if (PhotoViewer.this == Instance && !isPlaying) {
+                        app.heartgram.animations.MediaGlow.onVideoFrameChanged();
+                    }
                     if (!textureUploaded) {
                         textureUploaded = true;
                         containerView.invalidate();

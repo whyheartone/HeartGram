@@ -80,6 +80,18 @@ class BottomBuilder(val ctx: Context, val needFocus: Boolean = true, val bgColor
 
     }
 
+    fun addPreview(text: String) {
+        rootView.addView(TextView(ctx).apply {
+            setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+            textSize = 16f
+            val inset = dp(16f)
+            setPadding(inset, inset, inset, inset)
+            background = Theme.createRoundRectDrawable(dp(16f), Theme.getColor(Theme.key_dialogBackgroundGray))
+            setText(text)
+            setTextIsSelectable(true)
+        }, LayoutHelper.createLinear(-1, -2, 20f, 4f, 20f, 8f))
+    }
+
     @JvmOverloads
     fun addTitle(title: CharSequence, bigTitle: Boolean = false): HeaderCell {
         return addTitle(title, bigTitle, null)

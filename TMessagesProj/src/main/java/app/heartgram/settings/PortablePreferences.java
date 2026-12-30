@@ -39,6 +39,7 @@ public final class PortablePreferences {
     private static final Range HAPTIC_ACTION = new Range(0, 11);
     private static final Range ACTION_STRENGTH = new Range(1, 4);
     private static final Map<String, Range> INTEGERS = Map.ofEntries(
+            integer("inline_highlight_types", 0, 15),
             integer("haptic_profile", 1, 3), integer("haptic_power", 0, 4), integer("haptic_density", 1, 3),
             Map.entry("haptic_tab", HAPTIC_ACTION), Map.entry("haptic_folder", HAPTIC_ACTION), Map.entry("haptic_open", HAPTIC_ACTION),
             Map.entry("haptic_back", HAPTIC_ACTION), Map.entry("haptic_list", HAPTIC_ACTION), Map.entry("haptic_context", HAPTIC_ACTION),
