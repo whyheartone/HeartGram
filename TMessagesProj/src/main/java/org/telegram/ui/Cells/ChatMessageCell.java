@@ -15792,7 +15792,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     Theme.chat_msgGameTextPaint.linkColor =
                     Theme.chat_replyTextPaint.linkColor =
                     Theme.chat_quoteTextPaint.linkColor =
-                    Theme.chat_msgTextPaint.linkColor = currentMessageObject.isOutOwner() ? Theme.getColor(Theme.key_chat_messageLinkOut, resourcesProvider) : quoteLine.getColor();
+                    Theme.chat_msgTextPaint.linkColor = currentMessageObject.isOutOwner() ? getThemedColor(Theme.key_chat_messageLinkOut) : quoteLine.getColor();
 
                     if (block.quoteCollapse && block.height > block.collapsedHeight) {
                         collapsed = block.collapsed(transitionParams);

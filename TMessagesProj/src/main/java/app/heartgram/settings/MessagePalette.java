@@ -64,15 +64,45 @@ public record MessagePalette(boolean incomingEnabled, boolean incomingOtherTheme
             return text == TEXT_THEME;
         }
 
-        /** Prefer the profile accent when it remains legible on this bubble. */
+        /** Keep the profile link on dark bubbles and find the nearest readable tone on light ones. */
         public int linkForeground(int base, int profileLink) {
             double fill = luminance(fill(base, false)) + .05;
             boolean light = fill < .22913;
+            if (text == TEXT_LIGHT && !light) return 0xffa7d9ff;
+            if (text == TEXT_DARK && light) return 0xff004a94;
             if (readable(profileLink, fill, light)) return profileLink | 0xff000000;
-            if (light) return readable(0xffbbdfff, fill, true) ? 0xffbbdfff : 0xffffffff;
-            if (readable(0xff086d94, fill, false)) return 0xff086d94;
-            if (readable(0xff005373, fill, false)) return 0xff005373;
-            return readable(0xff003248, fill, false) ? 0xff003248 : 0xff000000;
+            // Scaling a pastel directly towards black gives a muddy gray. Restore its
+            // hue first. On dark bubbles prefer a pale tint even in a light app theme.
+            int accent = linkAccent(profileLink);
+            if (light) {
+                accent = mix(accent, 0xffffff, 72, 100);
+                if (readable(accent, fill, true)) return 0xff000000 | accent;
+            }
+            // Find the lightest readable blue on light fills, or the nearest
+            // readable tint to the pastel on dark fills.
+            int ink = light ? 0xffffff : 0;
+            int other = accent;
+            if (!light && readable(accent, fill, false)) {
+                ink = accent;
+                other = 0xffffff;
+            }
+            int lo = 0, hi = 256;
+            while (hi - lo > 1) {
+                int mid = (lo + hi) >>> 1;
+                if (readable(mix(ink, other, mid, 256), fill, light)) lo = mid;
+                else hi = mid;
+            }
+            return 0xff000000 | mix(ink, other, lo, 256);
+        }
+
+        private static int linkAccent(int color) {
+            int r = color >>> 16 & 255, g = color >>> 8 & 255, b = color & 255;
+            int low = Math.min(r, Math.min(g, b));
+            int range = Math.max(r, Math.max(g, b)) - low;
+            // A neutral Monet palette can give links a very pale, almost gray blue.
+            if (range < 12 || (b > g && g >= r && r > 120)) return 0x1895ed;
+            return ((r - low) * 255 / range) << 16 | ((g - low) * 255 / range) << 8
+                    | (b - low) * 255 / range;
         }
 
         /** Opacity affects only the bubble. Even at 20%, text, links and timestamps keep their ink. */

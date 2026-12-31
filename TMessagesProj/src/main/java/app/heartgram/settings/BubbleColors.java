@@ -14,6 +14,7 @@ import app.heartgram.settings.MessagePalette.Bubble;
 public final class BubbleColors {
     public interface Source extends Theme.ResourcesProvider {
         BubbleColors bubbleColors();
+        default boolean useAppLinkPalette() { return isMonet(); }
     }
 
     /** Match the global chat drawables in settings samples, leaving scoped chat themes alone. */
@@ -65,6 +66,23 @@ public final class BubbleColors {
 
     private final Theme.ResourcesProvider provider;
     private MessagePalette draft;
+    private final LinkInk incomingLink = new LinkInk(), outgoingLink = new LinkInk();
+
+    // Text, caption, URL preview and code paints can all ask for the same link on each draw.
+    private static final class LinkInk {
+        private Bubble style;
+        private int background, profile, ink;
+
+        int resolve(Bubble bubble, int base, int link) {
+            if (style != bubble || background != base || profile != link) {
+                style = bubble;
+                background = base;
+                profile = link;
+                ink = bubble.linkForeground(base, link);
+            }
+            return ink;
+        }
+    }
 
     public BubbleColors(Theme.ResourcesProvider provider) {
         this.provider = provider;
@@ -84,6 +102,12 @@ public final class BubbleColors {
         if (key < 0 || key >= roles.length || roles[key] == 0) return original;
         boolean out = roles[key] < 0;
         Bubble bubble = style(out);
+        // Stock Monet also uses light outgoing bubbles in dark mode. Leave peer themes,
+        // compact chats and an explicit "theme text" selection under their own control.
+        if (bubble == null && key == key_chat_messageLinkOut && !provider.isCompactMode()
+                && provider instanceof Source source && source.useAppLinkPalette()) {
+            bubble = MessagePalette.DEFAULT_BUBBLE;
+        }
         if (bubble == null || bubble.usesThemeText()) return original;
         // The first stop alone cannot tell us which ink is readable across a theme gradient.
         if (out && bubble.text() == MessagePalette.TEXT_AUTO && bubble.color() == 0 && bubble.dim() == 0
@@ -92,8 +116,10 @@ public final class BubbleColors {
         }
         int role = Math.abs(roles[key]);
         int base = bubble.color() != 0 ? bubble.color() : provider.getColor(out ? key_chat_outBubble : key_chat_inBubble);
-        if (bubble.text() == MessagePalette.TEXT_AUTO && (key == key_chat_messageLinkIn || key == key_chat_messageLinkOut)) {
-            return bubble.linkForeground(base, provider.getColor(key_windowBackgroundWhiteLinkText));
+        if (key == key_chat_messageLinkIn || key == key_chat_messageLinkOut) {
+            // AboutLinkCell draws profile URLs with the incoming chat link, not the settings link.
+            int profile = out ? provider.getColor(key_chat_messageLinkIn) : original;
+            return (out ? outgoingLink : incomingLink).resolve(bubble, base, profile);
         }
         return bubble.foreground(base, original, role == DETAIL, role == LINK);
     }

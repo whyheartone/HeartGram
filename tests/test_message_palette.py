@@ -80,6 +80,17 @@ def test_theme_defaults_direction_opacity_contrast_and_overlay(tmp_path):
                 check(out.withText(-5).text() == MessagePalette.TEXT_AUTO);
                 check(out.withText(3).withOpacity(45).withBrightness(50).withColor(0x887766)
                         .equals(new Bubble(0xff887766,45,-50,MessagePalette.TEXT_DARK)));
+                // A pale bio link and a light outgoing bubble from the same dark theme.
+                int profile = 0xffd4e3f5, surface = 0xffdfdad9, oldTeal = 0xff235165;
+                check(in.linkForeground(0xff222222, profile) == profile);
+                int sky = in.linkForeground(surface, profile);
+                check((sky >>> 24) == 255 && luma(sky) > luma(oldTeal));
+                check((sky & 255) > ((sky >> 8) & 255) && ((sky >> 8) & 255) > ((sky >> 16) & 255));
+                double ratio = luma(surface) / luma(sky);
+                check(ratio >= 4.5 && ratio < 4.6);
+                check(luma(white.linkForeground(0, profile)) > luma(sky));
+                check(in.withText(MessagePalette.TEXT_DARK).linkForeground(surface, profile) == sky);
+                check(luma(in.linkForeground(0xff222222, oldTeal)) > .65);
                 var cache = new MessagePalette.FillCache();
                 var random = new java.util.Random(417);
                 for (int i = 0; i < 2048; ++i) {
@@ -116,6 +127,7 @@ def test_preview_and_chat_use_the_same_visible_direction_ink(tmp_path):
     run_java(tmp_path, [SETTINGS / "MessagePalette.java", SETTINGS / "BubbleColors.java"], {
         "org.telegram.ui.ActionBar.Theme": "public class Theme {" + constants + """
             public static int colorsCount = 256, gradient;
+            public static int profile = 0xffd4e3f5, outgoingFill = 0xffdfdad9;
             public static boolean compact, monet = true;
             public interface ResourcesProvider {
                 int getColor(int key);
@@ -124,7 +136,11 @@ def test_preview_and_chat_use_the_same_visible_direction_ink(tmp_path):
                 default boolean isCompactMode() { return compact; }
                 default boolean isMonet() { return monet; }
             }
-            public static int getColor(int key) { return key == key_windowBackgroundWhiteLinkText ? 0xffbbdfff : key == key_chat_outBubble ? -1 : 0xff171717; }
+            public static int getColor(int key) {
+                if (key == key_chat_messageLinkIn) return profile;
+                if (key == key_windowBackgroundWhiteLinkText) return 0xffcc88aa;
+                return key == key_chat_outBubble ? outgoingFill : 0xff171717;
+            }
             public static int getCurrentColor(int key) { return key == key_chat_outBubbleGradient1 ? gradient : 0; }
             public static boolean hasGradientService() { return true; }
         }""",
@@ -153,24 +169,50 @@ def test_preview_and_chat_use_the_same_visible_direction_ink(tmp_path):
                 int gray = 0xff303030;
                 check(preview.color(out, gray) == gray);
                 var bubble = MessagePalette.DEFAULT_BUBBLE.withOpacity(65);
+                int urlOut = key_chat_messageLinkOut, teal = 0xff235165;
+                int sky = bubble.linkForeground(outgoingFill, profile);
+                check(preview.color(urlOut, teal) == sky && chat.color(urlOut, teal) == sky);
+                outgoingFill = 0xff222222;
+                check(chat.color(urlOut, teal) == profile);
+                profile = 0xfffdd4eb;
+                check(chat.color(urlOut, teal) == profile);
+                profile = 0xffd4e3f5;
+                outgoingFill = 0xffdfdad9;
+                check(chat.color(urlOut, teal) == sky);
+                var peer = new BubbleColors.Source() {
+                    public BubbleColors bubbleColors() { return new BubbleColors(this); }
+                    public boolean useAppLinkPalette() { return false; }
+                    public int getColor(int key) { return provider.getColor(key); }
+                    public int getCurrentColor(int key) { return provider.getCurrentColor(key); }
+                    public boolean hasGradientService() { return false; }
+                };
+                check(peer.bubbleColors().color(urlOut, teal) == teal);
                 var draft = new MessagePalette(false, false, true, false, bubble, bubble, 0, 0, false);
                 preview.preview(draft);
                 check(preview.color(out, gray) == 0xff121418 && preview.color(in, gray) == gray);
                 check(chat.color(out, gray) == gray);
                 ChatAppearance.saved = draft;
                 check(chat.color(out, gray) == preview.color(out, gray));
+                check(chat.color(urlOut, teal) == sky && preview.color(urlOut, teal) == sky);
                 compact = true;
                 check(preview.color(out, gray) == gray);
+                check(preview.color(urlOut, teal) == teal);
                 compact = false;
                 monet = false;
                 check(chat.color(out, gray) == gray);
+                check(chat.color(urlOut, teal) == teal);
                 monet = true;
                 gradient = 0xff111111;
                 check(chat.color(out, 0x88eeeeee) == 0xffeeeeee);
+                check(chat.color(urlOut, teal) == teal);
                 preview.preview(new MessagePalette(true, true, bubble, bubble.withColor(0xffffffff), 0, 0, false));
                 check(preview.color(out, gray) == 0xff121418 && preview.color(in, gray) == -1);
-                check(preview.color(key_chat_messageLinkIn, gray) == 0xffbbdfff);
-                check(preview.color(key_chat_messageLinkOut, gray) == 0xff086d94);
+                check(preview.color(key_chat_messageLinkIn, profile) == profile);
+                check(preview.color(urlOut, teal) == bubble.linkForeground(0xffffffff, profile));
+                gradient = 0;
+                preview.preview(new MessagePalette(true, true, bubble,
+                        bubble.withText(MessagePalette.TEXT_THEME), 0, 0, false));
+                check(preview.color(urlOut, teal) == teal);
             }
         }
     """, "app.heartgram.settings.Ink")

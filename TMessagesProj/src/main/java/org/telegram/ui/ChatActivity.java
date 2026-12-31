@@ -49854,6 +49854,9 @@ public class ChatActivity extends BaseFragment implements
             return localBubbles;
         }
 
+        @Override public boolean useAppLinkPalette() {
+            return (chatTheme == null || chatTheme.showAsDefaultStub) && isMonet();
+        }
 
         private final HashMap<String, Drawable> currentDrawables = new HashMap<>();
         private final HashMap<String, Paint> currentPaints = new HashMap<>();
