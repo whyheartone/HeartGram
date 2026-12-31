@@ -50,6 +50,7 @@ public class CaptionPhotoViewer extends CaptionContainerView {
     private static final int AI_END = 10 + ACTION_SIZE + 2;
     private AiButtonDrawable aiButtonIcon;
     private ImageView aiButton;
+    private boolean shownAiButton;
     public HintView2 aiHint;
 
     private int timer = 0;
@@ -554,7 +555,6 @@ public class CaptionPhotoViewer extends CaptionContainerView {
         editText.setLayoutParams(lp);
     }
 
-    private boolean shownAiButton;
     private void showAiButton(boolean show_) {
         final boolean show = show_ && !app.exteraless.appearance.AiFeaturesHelper.isAiEditorHidden();
 

@@ -120,7 +120,7 @@ def test_photo_caption_height_and_scroll(tmp_path):
 def test_photo_caption_buttons_have_separate_slots(tmp_path):
     source = (JAVA / "org/telegram/ui/Components/CaptionPhotoViewer.java").read_text("utf8")
     constants = source[source.index("    private static final int ACTION_SIZE"):source.index("    private AiButtonDrawable")]
-    geometry = source[source.index("    private static int captionEndMargin("):source.index("    private boolean shownAiButton;")]
+    geometry = source[source.index("    private static int captionEndMargin("):source.index("    private void showAiButton(")]
     assert "isAtTop() ? 8 : 0, AI_END, isAtTop() ? 0 : 8" in source
     assert "aiButton.setTranslation" not in source
     run_java(tmp_path, [], {}, """
