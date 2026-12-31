@@ -18,6 +18,8 @@ def test_gallery_indices_and_deselection(tmp_path):
     grid = section(adapter, "private int gridPositionOf(", "private void bindCellOutline(")
     index = section(adapter, "int photoIndexOf(", "private MediaController.PhotoEntry getPhoto(")
     count = section(adapter, "public int getItemCount()", "public void notifyDataSetChanged()")
+    empty_state = section(adapter, "private void updateEmptyState()", "@Override")
+    assert "adapter.updateEmptyState();" in section(source, "public void onInit(", "public boolean canScheduleMessages(")
     update = section(source, "private void refreshPhotoSelection(RecyclerListView", "private MediaController.PhotoEntry getPhotoEntryAtPosition")
     run_java(tmp_path, [], {}, """
     import java.util.*;
@@ -52,7 +54,11 @@ def test_gallery_indices_and_deselection(tmp_path):
             int getChildCount(){return size();}
             Object getChildAt(int i){return get(i);}
         }
-    """ + grid + index + count.replace("@Override", "") + update + """
+        Gallery progressView=this;
+        static class View { static int VISIBLE=0, INVISIBLE=4; }
+        int visibility;
+        void setVisibility(int value){visibility=value;}
+    """ + grid + index + count.replace("@Override", "") + empty_state + update + """
         void verify() {
             for(int flags=0;flags<64;flags++) for(itemsPerRow=2;itemsPerRow<=6;itemsPerRow++) for(int size=0;size<=13;size++){
                 cameraPhotos.clear();
@@ -64,6 +70,8 @@ def test_gallery_indices_and_deselection(tmp_path):
                 selectedAlbumEntry.items=new int[size];
                 needCamera=(flags&16)!=0;
                 int total=getItemCount(), seen=0;
+                updateEmptyState();
+                if((visibility==View.VISIBLE)!=(total==1)) throw new AssertionError("gallery overlay");
                 for(int pos=0;pos<total;pos++){
                     if(getItemViewType(pos)!=0){
                         if(photoIndexOf(pos)!=-1) throw new AssertionError("non-photo "+pos);
@@ -76,6 +84,12 @@ def test_gallery_indices_and_deselection(tmp_path):
                     throw new AssertionError("flags="+flags+", columns="+itemsPerRow+", size="+size+", seen="+seen);
             }
             noGalleryPermissions=true;
+            mediaEnabled=false;
+            updateEmptyState();
+            if(visibility!=View.VISIBLE) throw new AssertionError("restricted");
+            mediaEnabled=true;
+            updateEmptyState();
+            if(visibility!=View.INVISIBLE) throw new AssertionError("permission");
             if(getItemCount()!=2 || photoIndexOf(0)!=-1) throw new AssertionError();
             RecyclerListView list=new RecyclerListView();
             PhotoAttachPhotoCell empty=new PhotoAttachPhotoCell(), valid=new PhotoAttachPhotoCell();

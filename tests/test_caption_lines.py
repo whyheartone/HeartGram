@@ -72,3 +72,40 @@ def test_multiline_media_caption(tmp_path):
             }
         }
     }""", "org.telegram.ui.Components.CaptionTest")
+
+
+def test_quote_cursor_and_filtered_marker(tmp_path):
+    source = (JAVA / "org/telegram/ui/Components/QuoteSpan.java").read_text("utf8")
+    method = source[source.index("public static int putQuoteToEditable("):source.index("public static ArrayList<Block> updateQuoteBlocks(")]
+    run_java(tmp_path, [], {}, """
+    public class QuoteSpan {
+        int start, end;
+        QuoteSpan(boolean edit,boolean collapse,QuoteStyleSpan style){}
+        static class QuoteStyleSpan {QuoteSpan span;}
+        static class Spanned {static final int SPAN_EXCLUSIVE_EXCLUSIVE=33;}
+        static class Utilities {static int clamp(int x,int max,int min){return Math.min(max,Math.max(x,min));}}
+        static class Editable {
+            StringBuilder s;
+            int limit;
+            Editable(String value,int limit){s=new StringBuilder(value);this.limit=limit;}
+            int length(){return s.length();}
+            char charAt(int pos){return s.charAt(pos);}
+            void insert(int pos,String text){if(length()<limit)s.insert(pos,text);}
+            void delete(int a,int b){s.delete(a,b);}
+            void setSpan(Object span,int a,int b,int flags){
+                if(a<0 || b>length() || b<=a)throw new AssertionError();
+            }
+        }
+    """ + method + r"""
+        static void check(String original,int limit,int start,int end,String expected,int cursor){
+            var value=new Editable(original,limit);
+            int next=putQuoteToEditable(value,start,end,false);
+            if(!value.s.toString().equals(expected) || next!=cursor || next>value.length())throw new AssertionError();
+        }
+        public static void main(String[] args){
+            check("x".repeat(1431),1431,0,1431,"x".repeat(1431),1431);
+            check("abc\nx",5,0,3,"abc\nx",4);
+            check("abc",3,1,3,"abc",-1);
+            check("abc",8,1,3,"a\nbc\n",5);
+        }
+    }""", "sample.QuoteSpan")

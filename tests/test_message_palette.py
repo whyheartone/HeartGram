@@ -96,6 +96,8 @@ def test_theme_defaults_direction_opacity_contrast_and_overlay(tmp_path):
                         check(bubble.withOpacity(20).foreground(color, fg, j == 1, j == 2) == ink);
                         check(bubble.withOpacity(100).foreground(color, fg, j == 1, j == 2) == ink);
                         double a = luma(bubble.fill(color, false)), b = luma(ink);
+                        double link = luma(bubble.linkForeground(color, fg));
+                        check(Math.max(a, link) / Math.min(a, link) >= 4.5 - 1e-10);
                         check(Math.max(a, b) / Math.min(a, b) >= 4.5 - 1e-10);
                     }
                 }

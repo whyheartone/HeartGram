@@ -83,6 +83,24 @@ def test_bot_does_not_use_plugin_request_hooks_or_persist_credentials():
         assert secret_sink not in form
 
 
+def test_bot_event_coverage():
+    """A missing decoder aborts the entire difference, even for an event the UI ignores."""
+    config = (JAVA.parent / "tlgen/classes.tlgen").read_text("utf-8")
+    assert not re.findall(r"^\s*ignore updateBot\w+", config, re.M)
+    generated = JAVA.parents[2] / "build/generated/java/generateTlMethods/org/telegram/tlgen"
+    if not generated.is_dir():
+        import pytest
+        pytest.skip("Generate TL classes to check QTS routing")
+    controller = (JAVA / "org/telegram/messenger/MessagesController.java").read_text("utf-8")
+    routing = controller.split("private static int getUpdateQts(", 1)[1].split("public static long getUpdateChannelId(", 1)[0]
+    dispatch = (generated / "TLGen_Update.java").read_text("utf-8")
+    for event in re.findall(r"constructor (updateBot\w+)#", config):
+        name = "TLGen_Update_" + event
+        assert "return new " + name + "();" in dispatch
+        if "public int qts;" in (generated / (name + ".java")).read_text("utf-8"):
+            assert re.search(r"instanceof " + name + r"\b", routing), name
+
+
 def test_callback_update_packet(tmp_path):
     """Parse bot updates in live packets and in both updates.getDifference variants."""
     tl = JAVA / "org/telegram/tgnet"
@@ -408,9 +426,10 @@ def test_bot_stop_qts_sequence(tmp_path):
                 var events=new TLGen_Updates_updates();
                 var reaction=new TLGen_Update_updateBotMessageReaction(); reaction.qts=16;
                 var aggregate=new TLGen_Update_updateBotMessageReactions(); aggregate.qts=17;
-                java.util.Collections.addAll(events.updates,joined,media,sub,managed,reaction,aggregate,stop(18));
+                var business=new TLGen_Update_updateBotBusinessConnect(); business.qts=18;
+                java.util.Collections.addAll(events.updates,joined,media,sub,managed,reaction,aggregate,business,stop(19));
                 mixed.processUpdatesInternal(events,false);
-                check(mixed.last==18 && mixed.delivered.size()==8 && mixed.updatesQueueQts.isEmpty() && !mixed.needReceivedQueue);
+                check(mixed.last==19 && mixed.delivered.size()==9 && mixed.updatesQueueQts.isEmpty() && !mixed.needReceivedQueue);
                 var encrypted=new TLGen_Update_updateNewEncryptedMessage();
                 encrypted.qts=14;
                 var user=new TLGen_Updates_updates(); user.updates.add(encrypted);

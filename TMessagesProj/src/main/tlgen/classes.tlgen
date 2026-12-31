@@ -180,30 +180,30 @@ type Update {
     constructor updateWebViewResultSent#1592b79d
 
     # HeartGram also logs in as a bot account.
+    constructor updateBotBusinessConnect#8ae5c97a
     constructor updateBotCallbackQuery#b9cfc48d
-    constructor updateBotChatInviteRequester#7cb34d79
-    constructor updateBotInlineQuery#496f379c
-    constructor updateBotInlineSend#12f12a07
     constructor updateBotChatBoost#904dd49c
+    constructor updateBotChatInviteRequester#7cb34d79
     constructor updateBotDeleteBusinessMessage#a02a982e
     constructor updateBotEditBusinessMessage#7df587c
     constructor updateBotGuestChatQuery#cdd4093d
+    constructor updateBotInlineQuery#496f379c
+    constructor updateBotInlineSend#12f12a07
     constructor updateBotMessageReaction#ac21d3ce
     constructor updateBotMessageReactions#9cb7759
     constructor updateBotNewBusinessMessage#9ddb347c
+    constructor updateBotPrecheckoutQuery#8caa9a96
+    constructor updateBotShippingQuery#b5aefd7d
     constructor updateBotStarsSubscription#6c0d8e23
     constructor updateBotStopped#c4870a49
+    constructor updateBotWebhookJSON#8317c0c3
+    constructor updateBotWebhookJSONQuery#9b9240a6
     constructor updateBusinessBotCallbackQuery#1ea2fda7
     constructor updateChatParticipant#d087663a
     constructor updateInlineBotCallbackQuery#691e9052
 
     # not parsed by the app
     ignore updateAutoSaveSettings#ec05b097
-    ignore updateBotBusinessConnect#8ae5c97a
-    ignore updateBotPrecheckoutQuery#8caa9a96
-    ignore updateBotShippingQuery#b5aefd7d
-    ignore updateBotWebhookJSON#8317c0c3
-    ignore updateBotWebhookJSONQuery#9b9240a6
     ignore updatePtsChanged#3354678f
 }
 
@@ -3343,6 +3343,7 @@ constructor bankCardOpenUrl#f568028a
 constructor birthday#6c8e1e06 {
     public flags
 }
+constructor botBusinessConnection#8f34b2f5
 constructor botPreviewMedia#23e91ba3
 constructor botProfileWidget#7c1a8022 {
     flag flags.2 = public_data != null
