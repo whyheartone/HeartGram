@@ -537,3 +537,119 @@ class Handler {
     public static void main(String[] args) { new Handler().verify(); }
 }
 """.replace("RELEASE", release))
+
+
+def test_round_preview_resolution_and_delivery(tmp_path):
+    controller = ROUND.with_name("RoundVideoCameraController.java").read_text()
+    side = controller[controller.index("    static int previewSide("):controller.index("    private void createRecordingPipeline(")]
+    limit = next(line for line in controller.splitlines() if "static final int PREVIEW_SHORT_SIDE =" in line)
+    run_java(tmp_path, "PreviewSizeTest", """
+class PreviewSizeTest {
+""" + limit + side + """
+    public static void main(String[] args) {
+        assert previewSide(1050, 1050, true) == 720;
+        assert previewSide(1180, 1440, false) == 1080;
+        assert previewSide(1050, 1050, false) == 1050;
+        assert previewSide(360, 800, true) == 360;
+        assert previewSide(780, 500, true) == 500;
+        assert previewSide(0, 0, true) == 1;
+    }
+}
+""")
+    gl = ROUND.with_name("RoundVideoGlProcessor.java").read_text()
+    preview = gl[gl.index("    private void renderPreview(int "):]
+    assert preview.index("previewBacklogged(") < preview.index("drawPreview(")
+    assert "previewConsumedNs =" in gl[gl.index("void onPreviewShown("):].split("}", 1)[0]
+    new_frame = gl[gl.index("if (!newCameraSessionReady)"):]
+    assert new_frame.index("probeCameraFrameMax(") < new_frame.index("captureSwitchFrame(") < new_frame.index("notifySelectedFrame()")
+    assert "onCameraSessionConfigured(wasSwitch ? callback::onCameraSwitchFirstFrame : null)" in controller
+
+
+def test_round_flips_coalesce_taps_until_camera_is_ready(tmp_path):
+    src = (JAVA / "org/telegram/ui/Components/InstantCameraView2.java").read_text()
+    switch = src[src.index("    private void switchCamera()"):src.index("    private void toggleFlash()")]
+    flip = src[src.index("    private void beginCameraFlip("):src.index("    private long getCameraFlipElapsedMs()")]
+    assert "resetCameraFlip();" in src[src.index("public void onStateChanged("):src.index("public void onCameraCapabilitiesChanged(")]
+    run_java(tmp_path, "FlipTest", """
+class FlipTest {
+    class RoundVideoSession {
+        enum State { RECORDING, PAUSING }
+        enum CameraFacing { FRONT, BACK }
+        void armFlip() { armed++; }
+        void setCameraFacing(CameraFacing target) {
+            assert !busy && target != facing;
+            busy = true;
+            facing = target;
+            opens++;
+            applyPendingCameraFlip(); // setCameraFacing synchronously publishes the requested side
+        }
+    }
+    static class SystemClock { static long elapsedRealtime() {return 100;} }
+    static class FileLog {static void d(String s) {}}
+    class Glyph {void spin() {spins++;}}
+    Glyph flipGlyph = new Glyph();
+    RoundVideoSession session = new RoundVideoSession();
+    RoundVideoSession.State state = RoundVideoSession.State.RECORDING;
+    RoundVideoSession.CameraFacing facing = RoundVideoSession.CameraFacing.FRONT;
+    FlipTest stateInfo = this, capabilities = this;
+    RoundVideoSession.State getState() {return state;}
+    RoundVideoSession.CameraFacing getRequestedFacing() {return facing;}
+    boolean canControlCamera() {return state == RoundVideoSession.State.RECORDING && !busy;}
+    boolean cameraFlipQueued, cameraFlipInProgress, cameraFlipSessionReady, cameraFlipFirstFrameReady, busy, dualOn;
+    int opens, spins, armed, swaps;
+    float pipK;
+    long cameraFlipStartedRealtimeMs;
+    long getCameraFlipElapsedMs() {return 0;}
+    void updateButtons() {}
+    void updateRoundVideoZoomSlider(boolean v) {}
+    void startSwap() {swaps++;}
+""" + switch + flip.replace("@NonNull ", "") + """
+    void configured() {
+        cameraFlipSessionReady = true;
+        maybeFinishCameraFlip();
+        busy = false;
+        applyPendingCameraFlip();
+    }
+    void frame() {
+        cameraFlipFirstFrameReady = true;
+        maybeFinishCameraFlip();
+    }
+    void check() {
+        switchCamera();
+        switchCamera(); // even a second tap before onCameraSwitchStarted counts
+        assert opens == 1 && cameraFlipQueued && spins == 2;
+        beginCameraFlip(facing);
+        configured();
+        assert opens == 1;
+        frame();
+        assert opens == 2 && facing == RoundVideoSession.CameraFacing.FRONT;
+        beginCameraFlip(facing);
+        switchCamera();
+        switchCamera(); // even number of extra taps
+        frame();
+        configured();
+        assert !cameraFlipQueued && opens == 2 && !cameraFlipInProgress;
+        switchCamera();
+        beginCameraFlip(facing);
+        switchCamera();
+        frame(); // the other order, no timer needed
+        assert opens == 3;
+        configured();
+        assert opens == 4 && armed == 4 && busy;
+        beginCameraFlip(facing);
+        switchCamera();
+        state = RoundVideoSession.State.PAUSING;
+        resetCameraFlip();
+        configured();
+        frame();
+        switchCamera();
+        assert !cameraFlipQueued && opens == 4;
+        state = RoundVideoSession.State.RECORDING;
+        dualOn = true;
+        pipK = 1;
+        switchCamera();
+        assert swaps == 1 && opens == 4;
+    }
+    public static void main(String[] args) {new FlipTest().check();}
+}
+""")

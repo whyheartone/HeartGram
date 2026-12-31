@@ -1,5 +1,7 @@
 package org.telegram.utils.recorder.round;
 
+import app.heartgram.performance.Perf;
+
 import android.graphics.Bitmap;
 import android.graphics.SurfaceTexture;
 import android.opengl.EGL14;
@@ -115,8 +117,8 @@ final class RoundVideoGlProcessor {
     private volatile boolean secondaryInputActive;
     private int outputWidth;
     private int outputHeight;
-    private int previewOutputWidth;
-    private int previewOutputHeight;
+    private volatile int previewOutputWidth;
+    private volatile int previewOutputHeight;
     private final int[] eglSurfaceValue = new int[1];
     private final float[] textureMatrix = new float[16];
     private final float[] secondaryTextureMatrix = new float[16];
@@ -204,10 +206,6 @@ final class RoundVideoGlProcessor {
     private long submittedFrames;
     private volatile long previewConsumedNs;
     private long previousPreviewNs, latestPreviewNs;
-
-    void onPreviewConsumed() {
-        previewConsumedNs = SystemClock.elapsedRealtimeNanos();
-    }
 
     static boolean previewBacklogged(long previous, long consumed, long now) {
         // Two pending swaps can block the encoder's GL thread. Retry after a
@@ -736,6 +734,8 @@ final class RoundVideoGlProcessor {
 
     /** The view took a new preview frame (UI thread). */
     void onPreviewShown(long timestampNs) {
+        previewConsumedNs = SystemClock.elapsedRealtimeNanos();
+        Perf.roundPreview(previewConsumedNs, Math.min(previewOutputWidth, previewOutputHeight));
         final long first = pipCutFirstNs;
         if (first != 0L && timestampNs >= first) pipCutShown = true;
         if (!swapTickPosted) return;
@@ -973,7 +973,11 @@ final class RoundVideoGlProcessor {
             if (!pipOn && secondary != secondaryInputActive && recordingStarted
                     && flipArmed && primaryInputFrames > 0 && secondaryInputFrames > 0) {
                 flipArmed = false;
-                liveFlipStartNs = SystemClock.elapsedRealtimeNanos();
+                long now = SystemClock.elapsedRealtimeNanos();
+                long duration = (long) (RoundVideoTurnRenderer.DURATION_MS * 1_000_000L);
+                // Both feeds are live. A second tap can reverse the turn at its current progress.
+                long remaining = liveFlipStartNs == 0 ? 0 : Math.max(0, duration - (now - liveFlipStartNs));
+                liveFlipStartNs = now - remaining;
                 liveFlipOldSecondary = secondaryInputActive;
             }
             secondaryInputActive = secondary;
@@ -1010,9 +1014,17 @@ final class RoundVideoGlProcessor {
             return;
         }
         currentHandler.post(() -> {
-            if (!started || switchState != SWITCH_NONE || !hasCameraFrame) {
-                return;
+            if (!started || !hasCameraFrame) return;
+            if (switchState != SWITCH_NONE) {
+                if (!hasNewCameraFrame) return;
+                // The device is ready before the visual turn ends. Start the next
+                // turn from the selected input instead of losing the second tap.
+                overlayRenderer.finishCameraSwitch(SystemClock.elapsedRealtimeNanos());
             }
+            liveFlipStartNs = 0L;
+            turnFramesOnScreen = 0;
+            switchBlackSinceNs = 0L;
+            this.switchPreview = switchPreview;
             overlayRenderer.captureSwitchFrame(
                     secondaryInputActive ? secondaryTextureId : textureId,
                     secondaryInputActive ? secondaryTextureMatrix : textureMatrix,
@@ -1051,9 +1063,14 @@ final class RoundVideoGlProcessor {
     }
 
     public void onCameraSessionConfigured() {
+        onCameraSessionConfigured(null);
+    }
+
+    void onCameraSessionConfigured(@Nullable Runnable firstFrame) {
         Handler currentHandler = handler;
         if (!started || currentHandler == null) return;
         currentHandler.post(() -> {
+            if (firstFrame != null) dualSwitchFrameListener = firstFrame;
             if (switchState != SWITCH_NONE) {
                 newCameraSessionReady = true;
             }
@@ -1354,7 +1371,7 @@ final class RoundVideoGlProcessor {
         if (!started || surfaceTexture == null) {
             return;
         }
-        try {
+        try (var timing = Perf.ROUND_GL.start()) {
             float[] matrix = secondary ? secondaryTextureMatrix : textureMatrix;
             int cameraTexture = secondary ? secondaryTextureId : textureId;
             surfaceTexture.updateTexImage();
@@ -1379,6 +1396,7 @@ final class RoundVideoGlProcessor {
                         + ", elapsedMs=" + elapsedMs(glStartedNs));
             }
             if (secondary != secondaryInputActive) return;
+            Perf.roundInput(timestamp);
             if (!recordingStarted) {
                 Runnable listener = firstFrameListener;
                 if (!firstFrameReported && listener != null && !isStartupBlackFrame(cameraTexture, matrix)) {
@@ -1414,7 +1432,6 @@ final class RoundVideoGlProcessor {
                 return;
             }
             if (switchState != SWITCH_NONE) {
-                if (!switchPreview) renderPreviewAndNotify(cameraTexture, matrix);
                 if (!newCameraSessionReady) {
                     return;
                 }
@@ -1433,6 +1450,7 @@ final class RoundVideoGlProcessor {
                 overlayRenderer.captureSwitchFrame(cameraTexture, matrix, true);
                 hasNewCameraFrame = true;
                 if (firstNewFrame) {
+                    notifySelectedFrame();
                     long now = SystemClock.elapsedRealtimeNanos();
                     long waitNs = now - cameraSwitchStartNs;
                     int updatedAverageMs = RoundVideoSwitchTimingStore.recordAndGetAverageMs(
@@ -1529,6 +1547,14 @@ final class RoundVideoGlProcessor {
             lastPreviewTexture = cameraTexture;
             System.arraycopy(matrix, 0, lastPreviewMatrix, 0, 16);
         }
+        long now = SystemClock.elapsedRealtimeNanos();
+        if (recordingStarted && switchState == SWITCH_NONE && dualSwitchFrameListener == null
+                && !previewTicking() && previewBacklogged(previousPreviewNs, previewConsumedNs, now)) {
+            Perf.roundSkipped();
+            return;
+        }
+        previousPreviewNs = latestPreviewNs;
+        latestPreviewNs = now;
         if (!EGL14.eglMakeCurrent(
                 eglDisplay,
                 previewEglSurface,
@@ -1540,7 +1566,9 @@ final class RoundVideoGlProcessor {
         }
         try {
             drawPreview(cameraTexture, matrix);
-            if (!EGL14.eglSwapBuffers(eglDisplay, previewEglSurface)) dropPreview("swap");
+            try (var timing = Perf.ROUND_PREVIEW_SWAP.start()) {
+                if (!EGL14.eglSwapBuffers(eglDisplay, previewEglSurface)) dropPreview("swap");
+            }
         } finally {
             makeCurrent();
         }
@@ -1661,10 +1689,7 @@ final class RoundVideoGlProcessor {
             if (switchState == SWITCH_UNBLUR_NEW && elapsed >= revealDurationNs) {
                 overlayRenderer.finishCameraSwitch(now);
                 switchState = SWITCH_NONE;
-                if (switchPreview) {
-                    switchPreview = false;
-                    notifySelectedFrame();
-                }
+                switchPreview = false;
                 diagnostics.log("synthetic camera switch completed: elapsedMs="
                         + (now - cameraSwitchStartNs) / 1_000_000f
                         + ", syntheticFrames=" + syntheticFrames);
@@ -1743,6 +1768,7 @@ final class RoundVideoGlProcessor {
             if (done) {
                 overlayRenderer.finishCameraSwitch(now);
                 switchState = SWITCH_NONE;
+                switchPreview = false;
                 endTurn(now);
                 diagnostics.log("shape turn completed: elapsedMs=" + (now - cameraSwitchStartNs) / 1_000_000f);
             }
@@ -2033,6 +2059,7 @@ final class RoundVideoGlProcessor {
         submittedFrames++;
         flushDisplayEvents(presentationTime);
         recordSwapTiming(submittedNs - swapStartNs);
+        Perf.ROUND_ENCODER_SWAP.recordWall(submittedNs - swapStartNs);
         if (frameTimingListener != null) {
             frameTimingListener.onFrameSubmitted(presentationTime / 1000L, submittedNs);
         }

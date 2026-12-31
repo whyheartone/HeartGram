@@ -8,6 +8,8 @@
 
 package org.telegram.ui.Cells;
 
+import app.heartgram.performance.Perf;
+
 import app.heartgram.HeartGramPrefs;
 import app.heartgram.chat.ReplyThreadHighlight;
 
@@ -19396,8 +19398,14 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     protected void onDraw(Canvas canvas) {
         drawInternal(canvas);
     }
-    @SuppressLint("WrongCall")
     public void drawInternal(Canvas canvas) {
+        try (var timing = Perf.CHAT_DRAW.start()) {
+            drawChatContent(canvas);
+        }
+    }
+
+    @SuppressLint("WrongCall")
+    private void drawChatContent(Canvas canvas) {
         if (currentMessageObject == null) {
             return;
         }

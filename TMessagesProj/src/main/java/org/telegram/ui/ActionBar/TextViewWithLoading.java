@@ -20,6 +20,9 @@ public class TextViewWithLoading extends TextView {
         super(context);
 
         spinner = new CircularProgressDrawable();
+        setIncludeFontPadding(false);
+        setSingleLine(true);
+        setEllipsize(android.text.TextUtils.TruncateAt.END);
     }
 
     @Override

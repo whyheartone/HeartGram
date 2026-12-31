@@ -8,6 +8,8 @@
 
 package org.telegram.ui.ActionBar;
 
+import app.heartgram.performance.Perf;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import app.heartgram.Haptics;
@@ -1833,7 +1835,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         } else {
             super.show();
         }
-        app.heartgram.settings.FontLibrary.styleSheet(containerView);
+        try (var timing = Perf.SHEET_FONTS.start()) {
+            app.heartgram.settings.FontLibrary.styleSheet(containerView);
+        }
         setShowing(true);
         if (focusable) {
             getWindow().setSoftInputMode(focusableSoftInputMode);

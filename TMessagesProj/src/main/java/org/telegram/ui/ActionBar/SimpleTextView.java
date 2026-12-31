@@ -307,7 +307,10 @@ public class SimpleTextView extends View implements Drawable.Callback {
     }
 
     public void setMaxLines(int value) {
+        if (maxLines == value) return;
         maxLines = value;
+        requestLayout();
+        invalidate();
     }
 
     public void setGravity(int value) {

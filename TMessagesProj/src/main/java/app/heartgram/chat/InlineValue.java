@@ -1,5 +1,7 @@
 package app.heartgram.chat;
 
+import app.heartgram.performance.Perf;
+
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -72,6 +74,12 @@ public final class InlineValue extends ClickableSpan {
         int i = 0;
         while (i < text.length() && !Character.isDigit(text.charAt(i))) i++;
         if (i == text.length()) return false;
+        try (var timing = Perf.INLINE_VALUES.start()) {
+            return markValues(text, account);
+        }
+    }
+
+    private static boolean markValues(Spannable text, int account) {
         boolean marked = false;
         for (InlineHighlights.Hit hit : InlineHighlights.findLazy(text, () -> options(account))) {
             int a = hit.start(), b = hit.end();

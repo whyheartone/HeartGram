@@ -362,7 +362,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             addView(imageView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 40, Gravity.CENTER_VERTICAL | (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT)));
 
             textView = new TextView(context);
-            textView.setLines(1);
+            textView.setIncludeFontPadding(false);
             textView.setSingleLine(true);
             textView.setGravity(Gravity.CENTER_HORIZONTAL);
             textView.setEllipsize(TextUtils.TruncateAt.END);
@@ -513,7 +513,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                         View child = buttonsLayout.getChildAt(a);
                         if (child instanceof TextView) {
                             TextView button = (TextView) child;
-                            button.setMaxWidth(dp((availableWidth - dp(24)) / 2));
+                            button.setMaxWidth(Math.max(0, availableWidth - buttonsLayout.getPaddingLeft() - buttonsLayout.getPaddingRight()));
                         }
                     }
                     buttonsLayout.measure(childFullWidthMeasureSpec, heightMeasureSpec);
@@ -525,7 +525,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 }
                 if (titleTextView != null) {
                     if (secondTitleTextView != null) {
-                        titleTextView.measure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(childWidthMeasureSpec) - secondTitleTextView.getMeasuredWidth() - dp(8), MeasureSpec.EXACTLY), heightMeasureSpec);
+                        titleTextView.measure(MeasureSpec.makeMeasureSpec(Math.max(0, MeasureSpec.getSize(childWidthMeasureSpec) - secondTitleTextView.getMeasuredWidth() - dp(8)), MeasureSpec.EXACTLY), heightMeasureSpec);
                     } else {
                         titleTextView.measure(childWidthMeasureSpec, heightMeasureSpec);
                     }
@@ -779,6 +779,25 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
 
     private boolean needStarsBalance;
 
+    private void chooseButtonLayout(int available) {
+        TextPaint paint = new TextPaint();
+        paint.setTextSize(dp(16));
+        paint.setTypeface(AndroidUtilities.bold());
+        // Match the actual dialog cap, button minimum width, insets and gap, all in pixels.
+        int total = 0, widest = 0, count = 0;
+        for (CharSequence label : new CharSequence[]{positiveButtonText, negativeButtonText, negative2ButtonText, neutralButtonText}) {
+            if (label == null) continue;
+            int width = Math.max(dp(64), (int) Math.ceil(android.text.Layout.getDesiredWidth(label, paint)) + 2 * dp(12));
+            if (count++ > 0) total += dp(8);
+            total += width;
+            widest = Math.max(widest, width);
+        }
+        if (total > available) {
+            buttonsInTwoRows = twoRowsButtonsWhenNeeded && count == 4 && widest <= (available - dp(8)) / 2;
+            verticalButtons = !buttonsInTwoRows;
+        }
+    }
+
     private int getDialogWidth() {
         final int calculatedWidth = AndroidUtilities.displaySize.x - dp(48) - additioanalHorizontalPadding * 2;
         int maxWidth;
@@ -990,6 +1009,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             titleTextView.setTextColor(lastTitleTextColor = getThemedColor(Theme.key_dialogTextBlack)); // re-applied in updateThemeColors unless customTextColor
             titleTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
             titleTextView.setTypeface(AndroidUtilities.bold());
+            new app.heartgram.settings.SettingsTextRhythm(titleTextView);
             titleTextView.setGravity((topAnimationIsNew ? Gravity.CENTER_HORIZONTAL : LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
             titleContainer.addView(titleTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (topAnimationIsNew ? Gravity.CENTER_HORIZONTAL : LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 0, 19, 0, topAnimationIsNew ? 4 : (subtitle != null ? 2 : (items != null ? 14 : 10))));
         }
@@ -1052,6 +1072,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         NotificationCenter.listenEmojiLoading(messageTextView);
         messageTextView.setTextColor(lastMessageTextColor = getThemedColor(topAnimationIsNew ? Theme.key_windowBackgroundWhiteGrayText : Theme.key_dialogTextBlack)); // re-applied in updateThemeColors unless customTextColor
         messageTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        new app.heartgram.settings.SettingsTextRhythm(messageTextView);
         messageTextView.setMovementMethod(new AndroidUtilities.LinkMovementMethodMy());
         ThemeBind.linkTextColor(messageTextView, Theme.key_dialogTextLink, themedColors);
         if (!messageTextViewClickable) {
@@ -1136,35 +1157,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         }
         if (hasButtons) {
             if (!verticalButtons) {
-                int buttonsWidth = 0;
-                TextPaint paint = new TextPaint();
-                paint.setTextSize(dp(16));
-                paint.setTypeface(AndroidUtilities.bold());
-                if (positiveButtonText != null) {
-                    if (buttonsWidth > 0) buttonsWidth += dp(8);
-                    buttonsWidth += paint.measureText(positiveButtonText, 0, positiveButtonText.length()) + dp(12 + 12);
-                }
-                if (negativeButtonText != null) {
-                    if (buttonsWidth > 0) buttonsWidth += dp(8);
-                    buttonsWidth += paint.measureText(negativeButtonText, 0, negativeButtonText.length()) + dp(12 + 12);
-                }
-                if (negative2ButtonText != null) {
-                    if (buttonsWidth > 0) buttonsWidth += dp(8);
-                    buttonsWidth += paint.measureText(negative2ButtonText, 0, negative2ButtonText.length()) + dp(12 + 12);
-                }
-                if (neutralButtonText != null) {
-                    if (buttonsWidth > 0) buttonsWidth += dp(8);
-                    buttonsWidth += paint.measureText(neutralButtonText, 0, neutralButtonText.length()) + dp(12 + 12);
-                }
-                if (buttonsWidth > AndroidUtilities.displaySize.x - dp(64)) {
-                    if (twoRowsButtonsWhenNeeded
-                            && positiveButtonText != null && negativeButtonText != null
-                            && negative2ButtonText != null && neutralButtonText != null) {
-                        buttonsInTwoRows = true;
-                    } else {
-                        verticalButtons = true;
-                    }
-                }
+                int contentWidth = customWidth > 0 ? customWidth
+                        : getDialogWidth() - backgroundPaddings.left - backgroundPaddings.right;
+                chooseButtonLayout(contentWidth - 2 * dp(bottomView == null ? 8 : 16));
             }
             if (verticalButtons) {
                 LinearLayout linearLayout = new LinearLayout(getContext());
@@ -1225,12 +1220,12 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                                     if (LocaleController.isRTL) {
                                         final int x = neutral == null
                                             ? width - getPaddingRight() - child.getMeasuredWidth()
-                                            : neutral.getLeft() - dp(8) - child.getMeasuredWidth();
+                                            : width - getPaddingRight() - neutral.getMeasuredWidth() - dp(8) - child.getMeasuredWidth();
                                         child.layout(x, getPaddingTop(), x + child.getMeasuredWidth(), getPaddingTop() + child.getMeasuredHeight());
                                     } else {
                                         final int x = neutral == null
                                             ? getPaddingLeft()
-                                            : neutral.getRight() + dp(8);
+                                            : getPaddingLeft() + neutral.getMeasuredWidth() + dp(8);
                                         child.layout(x, getPaddingTop(), x + child.getMeasuredWidth(), getPaddingTop() + child.getMeasuredHeight());
                                     }
                                 } else if (tag == Dialog.BUTTON_NEUTRAL) {
@@ -1275,28 +1270,23 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                             }
                             return;
                         }
+                        // A resize or a translated label can still reduce the space after creation.
+                        int buttons = 0;
                         for (int a = 0; a < count; a++) {
                             View child = getChildAt(a);
                             if (child instanceof TextView && child.getTag() != null) {
                                 totalWidth += child.getMeasuredWidth();
+                                buttons++;
                             }
                         }
-                        if (totalWidth > availableWidth) {
-                            View negative = findViewWithTag(BUTTON_NEGATIVE);
-                            View negative2 = findViewWithTag(BUTTON_NEGATIVE_2);
-                            View neutral = findViewWithTag(BUTTON_NEUTRAL);
-                            if (negative != null && neutral != null) {
-                                if (negative.getMeasuredWidth() < neutral.getMeasuredWidth()) {
-                                    neutral.measure(MeasureSpec.makeMeasureSpec(neutral.getMeasuredWidth() - (totalWidth - availableWidth), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(neutral.getMeasuredHeight(), MeasureSpec.EXACTLY));
-                                } else {
-                                    negative.measure(MeasureSpec.makeMeasureSpec(negative.getMeasuredWidth() - (totalWidth - availableWidth), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(negative.getMeasuredHeight(), MeasureSpec.EXACTLY));
-                                }
-                            } else if (negative2 != null && neutral != null) {
-                                if (negative2.getMeasuredWidth() < neutral.getMeasuredWidth()) {
-                                    neutral.measure(MeasureSpec.makeMeasureSpec(neutral.getMeasuredWidth() - (totalWidth - availableWidth), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(neutral.getMeasuredHeight(), MeasureSpec.EXACTLY));
-                                } else {
-                                    negative2.measure(MeasureSpec.makeMeasureSpec(negative2.getMeasuredWidth() - (totalWidth - availableWidth), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(negative2.getMeasuredHeight(), MeasureSpec.EXACTLY));
-                                }
+                        int room = Math.max(0, availableWidth - Math.max(0, buttons - 1) * dp(8));
+                        if (totalWidth > room) {
+                            for (int a = 0; a < count; a++) {
+                                View child = getChildAt(a);
+                                if (!(child instanceof TextView) || child.getTag() == null) continue;
+                                int width = (int) ((long) child.getMeasuredWidth() * room / totalWidth);
+                                child.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                                        MeasureSpec.makeMeasureSpec(child.getMeasuredHeight(), MeasureSpec.EXACTLY));
                             }
                         }
                     }
@@ -1374,8 +1364,6 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 ThemeBind.textColor(textView, dialogButtonColorKey, themedColors);
                 textView.setGravity(Gravity.CENTER);
                 textView.setTypeface(AndroidUtilities.bold());
-                textView.setEllipsize(TextUtils.TruncateAt.END);
-                textView.setSingleLine(true);
                 textView.setText(negativeButtonText.toString());
                 textView.setBackground(Theme.getRoundRectSelectorDrawable(dp(20), getThemedColor(dialogButtonColorKey)));
                 textView.setPadding(dp(12), 0, dp(12), 0);
@@ -1415,8 +1403,6 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 ThemeBind.textColor(textView, dialogButtonColorKey, themedColors);
                 textView.setGravity(Gravity.CENTER);
                 textView.setTypeface(AndroidUtilities.bold());
-                textView.setEllipsize(TextUtils.TruncateAt.END);
-                textView.setSingleLine(true);
                 textView.setText(neutralButtonText.toString());
                 textView.setBackground(Theme.getRoundRectSelectorDrawable(dp(20), getThemedColor(dialogButtonColorKey)));
                 textView.setPadding(dp(12), 0, dp(12), 0);
@@ -1456,8 +1442,6 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 ThemeBind.textColor(textView, dialogButtonColorKey, themedColors);
                 textView.setGravity(Gravity.CENTER);
                 textView.setTypeface(AndroidUtilities.bold());
-                textView.setEllipsize(TextUtils.TruncateAt.END);
-                textView.setSingleLine(true);
                 textView.setText(negative2ButtonText.toString());
                 textView.setBackground(Theme.getRoundRectSelectorDrawable(dp(20), getThemedColor(dialogButtonColorKey)));
                 textView.setPadding(dp(12), 0, dp(12), 0);

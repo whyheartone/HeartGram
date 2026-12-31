@@ -81,6 +81,11 @@ class Regression {
     static class SystemClock { static long now = 1000; static long uptimeMillis() { return now; } }
     static class Build { static class VERSION { static int SDK_INT = 24; } }
     static class BuildConfig { static final boolean HEARTGRAM_NATIVE_GLOW = false; }
+    enum Perf {
+        GLOW_JAVA, GLOW_READBACK;
+        Sample start() { return null; }
+        static class Sample implements AutoCloseable { public void close() {} }
+    }
     static class GlowNative { static boolean process(int[] in, int[] px, int w, int h, int pad) { throw new AssertionError("native disabled in Java fallback test"); } }
     static class Log { static void w(String tag, String msg) {} }
     static class Looper { static int getMainLooper() { return 1; } }

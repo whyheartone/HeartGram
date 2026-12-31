@@ -1,5 +1,7 @@
 package app.heartgram.animations;
 
+import app.heartgram.performance.Perf;
+
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -821,7 +823,10 @@ public final class MediaGlow {
             if (!((TextureView) tv).isAvailable()) {
                 return;
             }
-            Bitmap frame = ((TextureView) tv).getBitmap(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888));
+            Bitmap frame;
+            try (var timing = Perf.GLOW_READBACK.start()) {
+                frame = ((TextureView) tv).getBitmap(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888));
+            }
             push(host, frame, invalidate);
             return;
         }
@@ -936,6 +941,7 @@ public final class MediaGlow {
      * добавляется лёгкий шум (дизеринг): без него плавные градиенты в 8 битах давали заметные полосы.
      */
     private static int[] blurSmall(Bitmap small, int pad, int[] dims) {
+        Perf.Sample javaTiming = null;
         try {
             int w = small.getWidth(), h = small.getHeight();
             int W = w + pad * 2, H = h + pad * 2;
@@ -947,6 +953,7 @@ public final class MediaGlow {
                 dims[1] = H;
                 return px;
             }
+            javaTiming = Perf.GLOW_JAVA.start();
             for (int y = 0; y < h; y++) {
                 for (int x = 0; x < w; x++) {
                     px[(y + pad) * W + x + pad] = in[y * w + x] | 0xFF000000;
@@ -986,6 +993,8 @@ public final class MediaGlow {
         } catch (Throwable t) {
             android.util.Log.w("HeartGramGlow", "размытие для свечения: " + t);
             return null;
+        } finally {
+            if (javaTiming != null) javaTiming.close();
         }
     }
 

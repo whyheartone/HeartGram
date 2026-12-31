@@ -253,6 +253,8 @@ def test_search_selection_uses_one_line_without_font_padding(tmp_path):
         boolean padded = true;
         public void setImeOptions(int value) { options=value; }
         public void setSingleLine(boolean single) { lines=single?1:6; }
+        public void setLines(int value) { lines=value; }
+        public void setMaxLines(int value) { lines=value; }
         int getImeOptions() { return options; }
         int getMaxLines() { return lines; }
         boolean getIncludeFontPadding() { return padded; }
@@ -280,6 +282,15 @@ def test_search_selection_uses_one_line_without_font_padding(tmp_path):
             emoji.setSingleLine(false);
             if(!emoji.padded) throw new AssertionError("multiline restored");
 
+            emoji.setMaxLines(1);
+            if(emoji.padded) throw new AssertionError("only setMaxLines");
+            emoji.setLines(3);
+            if(!emoji.padded) throw new AssertionError("setLines restores padding");
+            emoji.setLines(1);
+            if(emoji.padded) throw new AssertionError("only setLines");
+            emoji.setMaxLines(2);
+            if(!emoji.padded) throw new AssertionError("setMaxLines restores padding");
+
             SearchSelection compact=new SearchSelection();
             compact.setIncludeFontPadding(false);
             compact.setSingleLine(true);
@@ -289,3 +300,120 @@ def test_search_selection_uses_one_line_without_font_padding(tmp_path):
         }
     }
     """, "SearchSelection")
+
+
+def test_hint_remeasures_on_font_and_padding_changes(tmp_path):
+    source = (JAVA / "org/telegram/ui/Components/EditTextBoldCursor.java").read_text("utf8")
+    methods = source[source.index("    private int hintLeft()"):source.index("    public Layout getHintLayoutEx()")]
+    run_java(tmp_path, [], {"android.text.Spanned": "public interface Spanned extends CharSequence {}"}, """
+    class HintTest {
+        static class TextPaint {
+            float size=16, spacing, scale=1;
+            Object face = new Object();
+            float getTextSize(){return size;}
+            float getTextScaleX(){return scale;}
+            float getLetterSpacing(){return spacing;}
+            Object getTypeface(){return face;}
+        }
+        static class Layout {enum Alignment {ALIGN_NORMAL}}
+        static class StaticLayout {
+            final CharSequence text;
+            final TextPaint paint;
+            StaticLayout(CharSequence t, TextPaint p, int w, Layout.Alignment a, float m, float d, boolean pad) {
+                if (pad) throw new AssertionError("extra font padding");
+                text=t; paint=p;
+            }
+            TextPaint getPaint() {return paint;}
+            CharSequence getText(){return text;}
+        }
+        static class LocaleController {static boolean isRTL;}
+        static class SubstringLayoutAnimator {
+            SubstringLayoutAnimator(HintTest view){}
+            void create(StaticLayout l,CharSequence h,CharSequence t, TextPaint p){}
+            void cancel(){}
+            void setText(CharSequence t, boolean a){}
+        }
+        static class TextUtils {
+            enum TruncateAt {END}
+            static CharSequence ellipsize(CharSequence s, TextPaint p, int w, TruncateAt e) {
+                return s.subSequence(0, Math.min(w, s.length()));
+            }
+            static boolean equals(CharSequence a, CharSequence b){return a.toString().contentEquals(b);}
+        }
+        TextPaint paint=new TextPaint();
+        StaticLayout hintLayout;
+        CharSequence hint;
+        Object lastHintTypeface;
+        SubstringLayoutAnimator hintAnimator, hintAnimatedDrawable;
+        float lastHintSize, lastHintSpacing, lastHintScale;
+        int hintLayoutOffset, lastHintWidth, width=20, l=3, r=4, draws;
+        TextPaint getPaint(){return paint;}
+        int getMeasuredWidth(){return width;}
+        int getCompoundPaddingLeft(){return l;}
+        int getCompoundPaddingRight(){return r;}
+        int dp(int d){return d;}
+        void invalidate(){draws++;}
+    """ + methods + """
+        void check(){
+            hintLayoutOffset = 3;
+            setHintText("1234567890123456789");
+            if (lastHintWidth != 13 || hintLayout.getText().length() != 13) throw new AssertionError("double inset");
+            setHintText(hint);
+            if (draws != 1) throw new AssertionError("cache miss");
+            paint.size++;
+            setHintText(hint);
+            paint.face = new Object();
+            setHintText(hint);
+            paint.spacing = .1f;
+            setHintText(hint);
+            paint.scale = 1.2f;
+            setHintText(hint);
+            if (draws != 5) throw new AssertionError("stale mutable paint");
+            hintLayoutOffset=6;
+            setHintText(hint);
+            if (lastHintWidth!=10 || hintLayout.getText().length()!=10) throw new AssertionError("icon");
+            width=5;
+            setHintText(hint);
+            if (lastHintWidth!=0) throw new AssertionError("negative width");
+            width=40;
+            setHintText(hint);
+            if (hintLayout.getText().length()!=19) throw new AssertionError("lost full hint");
+        }
+        public static void main(String[] args) {new HintTest().check();}
+    }
+    """, "HintTest")
+
+
+def test_alert_button_layout_counts_padding_and_minimum_width(tmp_path):
+    dialog = (JAVA / "org/telegram/ui/ActionBar/AlertDialog.java").read_text("utf8")
+    choose = dialog[dialog.index("    private void chooseButtonLayout("):dialog.index("    private int getDialogWidth()")]
+    run_java(tmp_path, [], {"android.text.Layout": """
+        public class Layout {
+            public static float getDesiredWidth(CharSequence text, Object paint){return Float.parseFloat(text.toString());}
+        }"""}, """
+    class Buttons {
+        class TextPaint { void setTextSize(int n){} void setTypeface(Object face){} }
+        static class AndroidUtilities { static Object bold(){return null;} }
+        CharSequence positiveButtonText, negativeButtonText, negative2ButtonText, neutralButtonText;
+        boolean buttonsInTwoRows, twoRowsButtonsWhenNeeded, verticalButtons;
+        int dp(int d) {return 3*d;}
+    """ + choose + """
+        public static void main(String[] args) {
+            var buttons = new Buttons();
+            buttons.positiveButtonText = "1";
+            buttons.negativeButtonText = "2";
+            buttons.chooseButtonLayout(408);
+            if(buttons.verticalButtons)throw new AssertionError("fits exactly");
+            buttons.chooseButtonLayout(407);
+            if(!buttons.verticalButtons)throw new AssertionError("minimums and gap");
+            buttons = new Buttons();
+            buttons.twoRowsButtonsWhenNeeded = true;
+            buttons.positiveButtonText=buttons.negativeButtonText=buttons.neutralButtonText=buttons.negative2ButtonText="125";
+            buttons.chooseButtonLayout(418);
+            if(!buttons.buttonsInTwoRows || buttons.verticalButtons)throw new AssertionError("two rows");
+            buttons.positiveButtonText="125.1";
+            buttons.chooseButtonLayout(418);
+            if(buttons.buttonsInTwoRows || !buttons.verticalButtons)throw new AssertionError("long label");
+        }
+    }
+    """, "Buttons")

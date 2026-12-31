@@ -101,7 +101,7 @@ public class EditTextBoldCursor extends EditTextEffects {
     private Paint activeLinePaint;
     private TextPaint errorPaint;
 
-    private int cursorSize;
+    private int cursorSize = dp(24);
     private int ignoreTopCount;
     private int ignoreBottomCount;
     private int scrollY;
@@ -156,7 +156,9 @@ public class EditTextBoldCursor extends EditTextEffects {
     private ViewTreeObserver.OnPreDrawListener floatingToolbarPreDrawListener;
     private View windowView;
     private View attachedToWindow;
-    private int lastSize;
+    private int lastHintWidth;
+    private float lastHintSize, lastHintSpacing, lastHintScale;
+    private android.graphics.Typeface lastHintTypeface;
     int lastOffset = -1;
     CharSequence lastText;
 
@@ -232,6 +234,7 @@ public class EditTextBoldCursor extends EditTextEffects {
             }
         };
         hintAnimatedDrawable.setEllipsizeByGradient(true);
+        hintAnimatedDrawable.setIncludeFontPadding(false);
         hintAnimatedDrawable.setTextColor(hintColor);
         hintAnimatedDrawable.setTypeface(getTypeface());
         hintAnimatedDrawable.setTextSize(getPaint().getTextSize());
@@ -243,6 +246,7 @@ public class EditTextBoldCursor extends EditTextEffects {
             }
         };
         hintAnimatedDrawable2.setGravity(Gravity.RIGHT);
+        hintAnimatedDrawable2.setIncludeFontPadding(false);
         hintAnimatedDrawable2.setTextColor(hintColor);
         hintAnimatedDrawable2.setTypeface(getTypeface());
         hintAnimatedDrawable2.setTextSize(getPaint().getTextSize());
@@ -359,7 +363,7 @@ public class EditTextBoldCursor extends EditTextEffects {
 
                 @Override
                 public int getIntrinsicHeight() {
-                    return dp(cursorSize + 20);
+                    return cursorSize;
                 }
 
                 @Override
@@ -424,7 +428,6 @@ public class EditTextBoldCursor extends EditTextEffects {
 
             }
         }
-        cursorSize = dp(24);
     }
 
     @SuppressLint("PrivateApi")
@@ -502,6 +505,7 @@ public class EditTextBoldCursor extends EditTextEffects {
 
     public void setCursorSize(int value) {
         cursorSize = value;
+        invalidate();
     }
 
     public void setErrorLineColor(int error) {
@@ -649,6 +653,18 @@ public class EditTextBoldCursor extends EditTextEffects {
         updateSearchLinePadding();
     }
 
+    @Override
+    public void setLines(int lines) {
+        super.setLines(lines);
+        updateSearchLinePadding();
+    }
+
+    @Override
+    public void setMaxLines(int lines) {
+        super.setMaxLines(lines);
+        updateSearchLinePadding();
+    }
+
     private void updateSearchLinePadding() {
         // TextView's selection spans the whole line, including the font's
         // optional top/bottom extents. Keep native selection and cursor geometry
@@ -682,7 +698,6 @@ public class EditTextBoldCursor extends EditTextEffects {
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-        int currentSize = getMeasuredHeight() + (getMeasuredWidth() << 16);
         if (hintAnimatedDrawable != null) {
             hintAnimatedDrawable.setBounds(getPaddingLeft(), getPaddingTop(), getMeasuredWidth() - getPaddingRight(), getMeasuredHeight() - getPaddingBottom());
         }
@@ -690,7 +705,7 @@ public class EditTextBoldCursor extends EditTextEffects {
             hintAnimatedDrawable2.setBounds(getPaddingLeft(), getPaddingTop(), getMeasuredWidth() - getPaddingRight(), getMeasuredHeight() - getPaddingBottom());
         }
         if (hintLayout != null && hintAnimatedDrawable == null) {
-            if (lastSize != currentSize) {
+            if (lastHintWidth != availableHintWidth() || !sameHintMetrics(hintLayout.getPaint())) {
                 setHintText(hint, false, hintLayout.getPaint());
             }
             if (hintLayoutYFix) {
@@ -701,7 +716,22 @@ public class EditTextBoldCursor extends EditTextEffects {
         } else {
             lineY = getMeasuredHeight() - dp(2);
         }
-        lastSize = currentSize;
+    }
+
+    private int hintLeft() {
+        // The bid editor sets both its padding and its icon offset to the same inset.
+        return Math.max(getCompoundPaddingLeft(), hintLayoutOffset);
+    }
+
+    private int availableHintWidth() {
+        return Math.max(0, getMeasuredWidth() - hintLeft() - getCompoundPaddingRight());
+    }
+
+    private boolean sameHintMetrics(TextPaint paint) {
+        // StaticLayout keeps the mutable TextPaint by reference, but caches line metrics.
+        return hintLayout != null && hintLayout.getPaint() == paint
+                && lastHintSize == paint.getTextSize() && lastHintTypeface == paint.getTypeface()
+                && lastHintSpacing == paint.getLetterSpacing() && lastHintScale == paint.getTextScaleX();
     }
 
     public void setHintText(CharSequence text) {
@@ -733,12 +763,18 @@ public class EditTextBoldCursor extends EditTextEffects {
                 }
             }
             hint = text;
+            lastHintWidth = availableHintWidth();
             if (getMeasuredWidth() != 0) {
-                text = TextUtils.ellipsize(text, paint, getMeasuredWidth(), TextUtils.TruncateAt.END);
-                if (hintLayout != null && TextUtils.equals(hintLayout.getText(), text)) {
+                text = TextUtils.ellipsize(text, paint, lastHintWidth, TextUtils.TruncateAt.END);
+                if (sameHintMetrics(paint) && TextUtils.equals(hintLayout.getText(), text)
+                        && !(text instanceof android.text.Spanned)) {
                     return;
                 }
             }
+            lastHintSize = paint.getTextSize();
+            lastHintTypeface = paint.getTypeface();
+            lastHintSpacing = paint.getLetterSpacing();
+            lastHintScale = paint.getTextScaleX();
             hintLayout = new StaticLayout(text, paint, dp(1000), Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
             invalidate();
         }
@@ -908,9 +944,10 @@ public class EditTextBoldCursor extends EditTextEffects {
         }
         if (hintAnimatedDrawable != null && !TextUtils.isEmpty(hintAnimatedDrawable.getText()) && (hintVisible || hintAlpha != 0)) {
             if (hintAnimatedDrawable2 != null) {
-                if (hintAnimatedDrawable.getCurrentWidth() + hintAnimatedDrawable2.getCurrentWidth() < getMeasuredWidth()) {
+                int contentWidth = Math.max(0, getMeasuredWidth() - getPaddingLeft() - getPaddingRight());
+                if (hintAnimatedDrawable.getCurrentWidth() + hintAnimatedDrawable2.getCurrentWidth() < contentWidth) {
                     canvas.save();
-                    canvas.translate(hintAnimatedDrawable2.getCurrentWidth() - getMeasuredWidth() + hintAnimatedDrawable.getCurrentWidth(), 0);
+                    canvas.translate(hintAnimatedDrawable2.getCurrentWidth() - contentWidth + hintAnimatedDrawable.getCurrentWidth(), 0);
                     hintAnimatedDrawable2.setAlpha((int) (Color.alpha(hintColor) * regularAlpha));
                     hintAnimatedDrawable2.draw(canvas);
                     canvas.restore();
@@ -941,12 +978,15 @@ public class EditTextBoldCursor extends EditTextEffects {
             if (lineLeft != 0) {
                 left -= lineLeft;
             }
-            if (supportRtlHint && LocaleController.isRTL) {
-                float offset = getMeasuredWidth() - hintWidth;
-                canvas.translate(hintLayoutX = left + getScrollX() + offset, hintLayoutY = lineY - hintLayout.getHeight() - dp(7));
-            } else {
-                canvas.translate(hintLayoutX = left + getScrollX()+ hintLayoutOffset, hintLayoutY = lineY - hintLayout.getHeight() - (hintLayoutYFix ? dp(7) : AndroidUtilities.dp2(7)));
+            boolean rtlHint = supportRtlHint && LocaleController.isRTL;
+            float offset = rtlHint ? getMeasuredWidth() - getCompoundPaddingRight() - hintWidth : hintLeft();
+            hintLayoutX = left + getScrollX() + offset;
+            hintLayoutY = lineY - hintLayout.getHeight() - (rtlHint || hintLayoutYFix ? dp(7) : AndroidUtilities.dp2(7));
+            if (!transformHintToHeader && !hintLayoutYFix && getMaxLines() == 1 && getLayout() != null
+                    && hintLayout.getPaint() == getPaint() && hintLayout.getLineCount() == 1) {
+                hintLayoutY = getBaseline() - hintLayout.getLineBaseline(0);
             }
+            canvas.translate(hintLayoutX, hintLayoutY);
             if (transformHintToHeader) {
                 float scale = 1.0f - 0.3f * headerAnimationProgress;
 

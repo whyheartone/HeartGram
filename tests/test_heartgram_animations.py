@@ -617,6 +617,11 @@ def test_seasonal_decorations_and_legacy_choices(tmp_path):
 import java.util.Calendar;
 class Regression {
     static String tr(String ru, String en) { return en; }
+    enum Perf {
+        SEASONAL_WALLPAPER, SEASONAL_HEADER;
+        Sample start() { return null; }
+        static class Sample implements AutoCloseable { public void close() {} }
+    }
     static class SystemClock {
         static long now;
         static long uptimeMillis() { return now; }

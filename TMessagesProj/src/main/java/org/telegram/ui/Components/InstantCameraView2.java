@@ -98,7 +98,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private static final float ZOOM_GESTURE_EFFORT = 1.5f;
     private static final int SWITCH_PREVIEW_BITMAP_SIZE = 180;
     private static final long UI_FRAME_FALLBACK_DELAY_NS = 70_000_000L;
-    private static final long CAMERA_FLIP_MINIMUM_DURATION_MS = 580L;
 
     private final Delegate delegate;
     private final Theme.ResourcesProvider resourcesProvider;
@@ -145,7 +144,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private final InstantCameraZoomSlider zoomSlider;
     private boolean useHeartZoom = ChatsConfig.zoomSlider.Bool();
     private ValueAnimator zoomAnimator;
-    private ValueAnimator cameraFlipAnimator;
     private boolean startedNotificationSent;
     private boolean stopNotificationSent;
     private boolean muted;
@@ -157,9 +155,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private boolean cameraFlipInProgress;
     private boolean cameraFlipSessionReady;
     private boolean cameraFlipFirstFrameReady;
-    private boolean cameraFlipAnimationCompleted;
+    private boolean cameraFlipQueued;
     private long cameraFlipStartedRealtimeMs;
-    private int cameraFlipGeneration;
     private Bitmap lastBitmap;
     private long lastVisibleDurationMs;
     private float panTranslationY;
@@ -535,7 +532,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     public void destroy(boolean async) {
         restoreWindow();
         setRecordingUiFrameClockActive(false);
-        cancelCameraFlipAnimation();
+        resetCameraFlip();
         if (zoomDialAnimator != null) zoomDialAnimator.cancel();
         if (zoomAnimator != null) zoomAnimator.cancel();
         zoomSliderCapabilities = null;
@@ -2315,7 +2312,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                     && info.getState() != RoundVideoSession.State.RECORDING) {
                 saveLastCameraBitmap();
                 // A switch cut short by the stop never reports its first frame.
-                cancelCameraFlipAnimation();
+                resetCameraFlip();
             }
             lastVisibleDurationMs = Math.max(lastVisibleDurationMs, info.getRecordedDurationMs());
             if (info.getState() != RoundVideoSession.State.RESUMING && info.getState() != RoundVideoSession.State.STARTING) {
@@ -2345,7 +2342,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             if (info.getState() == RoundVideoSession.State.COMPLETED
                     || info.getState() == RoundVideoSession.State.ERROR
                     || info.getState() == RoundVideoSession.State.RELEASED) {
-                cancelCameraFlipAnimation();
+                resetCameraFlip();
                 startHeavyOperations();
             }
             if ((previous == RoundVideoSession.State.RECORDING || previous == RoundVideoSession.State.STARTING)
@@ -2375,6 +2372,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             if (info.isPreviewPlaying() && getWindowVisibility() != VISIBLE) {
                 AndroidUtilities.runOnUIThread(InstantCameraView2.this::pauseForHiddenWindow);
             }
+            applyPendingCameraFlip();
         }
 
         @Override
@@ -2409,7 +2407,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 zoomSlider.endPinchZoomGesture();
                 zoomSlider.beginCameraSwitch();
             }
-            startCameraFlipAnimation(facing);
+            beginCameraFlip(facing);
         }
 
         @Override
@@ -2631,22 +2629,28 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     private void switchCamera() {
         if (session == null || stateInfo == null || capabilities == null
-                || !stateInfo.canControlCamera() || cameraFlipInProgress) {
+                || stateInfo.getState() != RoundVideoSession.State.RECORDING) return;
+        flipGlyph.spin();
+        // Keep only the requested side. Two taps during the same open cancel each other.
+        cameraFlipQueued = !cameraFlipQueued;
+        applyPendingCameraFlip();
+    }
+
+    private void applyPendingCameraFlip() {
+        if (!cameraFlipQueued || cameraFlipInProgress || session == null || stateInfo == null
+                || !stateInfo.canControlCamera() || capabilities == null) return;
+        // setCameraFacing synchronously publishes a new state.
+        cameraFlipQueued = false;
+        if (dualOn && pipK > 0.95f) {
+            startSwap();
             return;
         }
         RoundVideoSession.CameraFacing facing =
                 capabilities.getRequestedFacing() == RoundVideoSession.CameraFacing.FRONT
                         ? RoundVideoSession.CameraFacing.BACK
                         : RoundVideoSession.CameraFacing.FRONT;
-        if (dualOn && pipK > 0.95f) { // both cameras on screen: the flip is the PiP's swap
-            startSwap();
-            flipGlyph.spin();
-            return;
-        }
         session.armFlip();
-        if (session.setCameraFacing(facing)) {
-            flipGlyph.spin();
-        }
+        session.setCameraFacing(facing);
     }
 
     private void toggleFlash() {
@@ -2874,7 +2878,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         boolean cameraControls = stateInfo != null
                 && stateInfo.canControlCamera()
                 && !cameraFlipInProgress;
-        switchCameraButton.setEnabled(cameraControls);
+        switchCameraButton.setEnabled(stateInfo != null
+                && stateInfo.getState() == RoundVideoSession.State.RECORDING);
         flashButton.setEnabled(cameraControls
                 && capabilities != null
                 && capabilities.getFlashType() != RoundVideoSession.FlashType.NONE);
@@ -3228,67 +3233,29 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 .start();
     }
 
-    private void startCameraFlipAnimation(
-            @NonNull RoundVideoSession.CameraFacing facing
-    ) {
-        cameraFlipGeneration++;
-        if (cameraFlipAnimator != null) {
-            cameraFlipAnimator.removeAllListeners();
-            cameraFlipAnimator.cancel();
-            cameraFlipAnimator = null;
-        }
+    private void beginCameraFlip(@NonNull RoundVideoSession.CameraFacing facing) {
         cameraFlipInProgress = true;
         cameraFlipSessionReady = false;
         cameraFlipFirstFrameReady = false;
-        cameraFlipAnimationCompleted = false;
         cameraFlipStartedRealtimeMs = SystemClock.elapsedRealtime();
-        // the GL flip shows the switch itself; this only holds the controls for the flip's minimum duration
-        int generation = cameraFlipGeneration;
-        cameraFlipAnimator = ValueAnimator.ofFloat(0f, 1f);
-        cameraFlipAnimator.setDuration(CAMERA_FLIP_MINIMUM_DURATION_MS);
-        cameraFlipAnimator.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                if (generation != cameraFlipGeneration) return;
-                cameraFlipAnimationCompleted = true;
-                cameraFlipAnimator = null;
-                FileLog.d("RoundVideo camera flip visual animation completed: elapsedMs="
-                        + getCameraFlipElapsedMs());
-                maybeFinishCameraFlip();
-            }
-        });
-        cameraFlipAnimator.start();
-        FileLog.d("RoundVideo camera flip started: facing=" + facing
-                + ", minimumDurationMs=" + CAMERA_FLIP_MINIMUM_DURATION_MS);
+        FileLog.d("RoundVideo camera flip started: facing=" + facing);
         updateButtons();
     }
 
     private void maybeFinishCameraFlip() {
-        if (!cameraFlipInProgress
-                || !cameraFlipAnimationCompleted
-                || !cameraFlipSessionReady
-                || !cameraFlipFirstFrameReady) {
-            return;
-        }
+        if (!cameraFlipInProgress || !cameraFlipSessionReady || !cameraFlipFirstFrameReady) return;
         cameraFlipInProgress = false;
         updateRoundVideoZoomSlider(true);
-        FileLog.d("RoundVideo camera flip completed: elapsedMs="
-                + getCameraFlipElapsedMs());
+        FileLog.d("RoundVideo camera flip completed: elapsedMs=" + getCameraFlipElapsedMs());
         updateButtons();
+        applyPendingCameraFlip();
     }
 
-    private void cancelCameraFlipAnimation() {
-        if (!cameraFlipInProgress && cameraFlipAnimator == null) return;
-        cameraFlipGeneration++;
-        if (cameraFlipAnimator != null) {
-            cameraFlipAnimator.removeAllListeners();
-            cameraFlipAnimator.cancel();
-            cameraFlipAnimator = null;
-        }
+    private void resetCameraFlip() {
+        cameraFlipQueued = false;
         cameraFlipInProgress = false;
         cameraFlipSessionReady = false;
         cameraFlipFirstFrameReady = false;
-        cameraFlipAnimationCompleted = false;
     }
 
     private long getCameraFlipElapsedMs() {

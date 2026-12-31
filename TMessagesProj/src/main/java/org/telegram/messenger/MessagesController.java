@@ -8,6 +8,8 @@
 
 package org.telegram.messenger;
 
+import app.heartgram.performance.Perf;
+
 import com.radolyn.ayugram.messages.AyuHistoryIo;
 import org.telegram.messenger.simbinding.SimBindController;
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -21818,6 +21820,12 @@ public class MessagesController extends BaseController implements NotificationCe
         if (chatsDict == null && ApplicationLoader.mainInterfacePaused) {
             return;
         }
+        try (var timing = Perf.DIALOG_SORT.start()) {
+            sortDialogsInternal(chatsDict);
+        }
+    }
+
+    private void sortDialogsInternal(LongSparseArray<TLGen_Chat> chatsDict) {
         dialogsServerOnly.clear();
         dialogsCanAddUsers.clear();
         dialogsMyGroups.clear();

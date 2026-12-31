@@ -8,6 +8,8 @@
 
 package org.telegram.messenger;
 
+import app.heartgram.performance.Perf;
+
 import com.exteragram.messenger.icons.SvgDocumentPreview;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -9546,6 +9548,12 @@ public class MessageObject {
     }
 
     public void generateLayout(TLGen_User fromUser) {
+        try (var timing = Perf.MESSAGE_LAYOUT.start()) {
+            generateLayoutInternal(fromUser);
+        }
+    }
+
+    private void generateLayoutInternal(TLGen_User fromUser) {
         inlineRevision = app.heartgram.chat.InlineValue.revision();
         hasInlineValues = false;
         if (type == TYPE_ARTICLE) {

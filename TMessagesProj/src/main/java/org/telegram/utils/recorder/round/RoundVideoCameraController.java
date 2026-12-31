@@ -1,5 +1,7 @@
 package org.telegram.utils.recorder.round;
 
+import app.heartgram.performance.Perf;
+
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.Context;
@@ -247,7 +249,6 @@ final class RoundVideoCameraController {
     private volatile boolean active;
     private boolean switchingCamera;
     private boolean notifySwitchCompletion;
-    private volatile boolean awaitingSwitchPreviewFrame;
     private volatile boolean stopping;
     private volatile boolean previewTransformEnabled;
     private boolean frontConfigurationLogged;
@@ -937,21 +938,16 @@ final class RoundVideoCameraController {
 
                 @Override
                 public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surfaceTexture) {
-                    if (glProcessor != null) glProcessor.onPreviewShown(surfaceTexture.getTimestamp());
-                    if (awaitingSwitchPreviewFrame) {
-                        awaitingSwitchPreviewFrame = false;
-                        diagnostics.log("camera switch first preview frame: path="
-                                + (dualActiveMode ? "DUAL_ACTIVE" : "SEQUENTIAL")
-                                + ", totalElapsedMs=" + elapsedMs(cameraSwitchStartedNs));
-                        callback.onCameraSwitchFirstFrame();
-                    }
-                    if (!diagnostics.isEnabled()) return;
-                    long now = SystemClock.elapsedRealtimeNanos();
+                    final RoundVideoGlProcessor processor = glProcessor;
+                    if (processor == null) return;
                     long timestampNs = surfaceTexture.getTimestamp();
+                    processor.onPreviewShown(timestampNs);
                     if (!livePreviewFrameReported && firstFrameReceived) {
                         livePreviewFrameReported = true;
                         callback.onLivePreviewFirstFrame();
                     }
+                    if (!diagnostics.isEnabled()) return;
+                    long now = SystemClock.elapsedRealtimeNanos();
                     if (previewFpsStartedNs == 0L) {
                         previewFpsStartedNs = now;
                         diagnostics.log("preview frame delivery started: thread="
@@ -1167,7 +1163,7 @@ final class RoundVideoCameraController {
                             Handler handler = cameraHandler;
                             if (handler != null) handler.removeCallbacks(cameraXStartTimeout);
                             callback.onCameraSwitchFirstFrame();
-                            callback.onConfigured(info, true);
+                            notifyConfigured(info, true);
                         }
                     }));
                 }
@@ -1185,7 +1181,7 @@ final class RoundVideoCameraController {
                     request.willNotProvideSurface();
                 }
             });
-            if (!wasSwitch) callback.onConfigured(info, false);
+            if (!wasSwitch) notifyConfigured(info, false);
             if (cameraXPendingStandby != null) {
                 SurfaceRequest standby = cameraXPendingStandby;
                 cameraXPendingStandby = null;
@@ -1276,7 +1272,7 @@ final class RoundVideoCameraController {
                 if (generation != cameraXGeneration || !active || stopping) return;
                 switchingCamera = notifySwitchCompletion = false;
                 callback.onCameraSwitchFirstFrame();
-                callback.onConfigured(info, true);
+                notifyConfigured(info, true);
                 diagnostics.log("camera switch path: CAMERAX_CONCURRENT, elapsedMs=" + elapsedMs(cameraSwitchStartedNs));
             }));
             mainHandler.post(() -> {
@@ -1320,13 +1316,14 @@ final class RoundVideoCameraController {
 
     /** Side of the square buffer the GL processor renders the preview into. */
     private int glPreviewBufferSize() {
-        return Math.max(
-                1,
-                Math.min(
-                        requestedFrameRate == RoundVideoSession.FrameRate.FPS_60 ? outputSize : PREVIEW_SHORT_SIDE,
-                        Math.min(previewView.getWidth(), previewView.getHeight())
-                )
-        );
+        return previewSide(previewView.getWidth(), previewView.getHeight(),
+                requestedFrameRate == RoundVideoSession.FrameRate.FPS_60);
+    }
+
+    static int previewSide(int width, int height, boolean extended) {
+        // The GL pass samples the camera directly. Keep the 60 Hz preview within
+        // a 720-square fill budget, independently of the 360/480/576 file preset.
+        return Math.max(1, Math.min(extended ? 720 : PREVIEW_SHORT_SIDE, Math.min(width, height)));
     }
 
     private void createRecordingPipeline() throws IOException {
@@ -1427,6 +1424,13 @@ final class RoundVideoCameraController {
         }
     }
 
+    private void notifyConfigured(CameraInfo info, boolean switching) {
+        Perf.roundStart(info.facing == RoundVideoSession.CameraFacing.FRONT, useCameraX,
+                info.recordingSize.getWidth(), info.recordingSize.getHeight(), sourceCropSize,
+                outputSize, info.frameRate.getValue());
+        callback.onConfigured(info, switching);
+    }
+
     private void switchCameraIfNeeded(@NonNull RoundVideoSession.CameraFacing facing) {
         if (!active || switchingCamera || facing == activeFacing || (useCameraX && !cameraXConfigured)) return;
         switchingCamera = true;
@@ -1434,6 +1438,7 @@ final class RoundVideoCameraController {
         torchEnabled = false;
         standbyTorchEnabled = false;
         torchVerificationPending = false;
+        Perf.roundEnd();
         callback.onCameraSwitchStarted(facing);
         cameraSwitchStartedNs = SystemClock.elapsedRealtimeNanos();
         diagnostics.log("camera device switch started: from=" + activeFacing + ", to=" + facing);
@@ -1539,7 +1544,6 @@ final class RoundVideoCameraController {
         warmDualSessionConfigured = true;
         notifySwitchCompletion = false;
         switchingCamera = false;
-        awaitingSwitchPreviewFrame = false;
         resetCaptureFpsMeasurement();
 
         diagnostics.log("camera switch path: DUAL_ACTIVE, activeId=" + cameraDevice.getId()
@@ -1547,7 +1551,7 @@ final class RoundVideoCameraController {
                 + ", input=" + (activeInputSecondary ? 1 : 0)
                 + ", elapsedMs=" + elapsedMs(cameraSwitchStartedNs));
         previewView.post(RoundVideoCameraController.this::updatePreviewTransform);
-        callback.onConfigured(
+        notifyConfigured(
                 new CameraInfo(
                         cameraId,
                         activeFacing,
@@ -2067,10 +2071,13 @@ final class RoundVideoCameraController {
                     try {
                         activeFacing = selectedFacing;
                         repeatingBuilder = createRepeatingRequestBuilder(true);
-                        if (glProcessor != null) glProcessor.onCameraSessionConfigured();
                         boolean pendingDualSwitch = dualActiveMode
                                 && pendingWarmSwitchFacing != null;
                         boolean wasSwitch = notifySwitchCompletion && !pendingDualSwitch;
+                        if (glProcessor != null) {
+                            // A synthetic frame of the previous flip can still reach the TextureView.
+                            glProcessor.onCameraSessionConfigured(wasSwitch ? callback::onCameraSwitchFirstFrame : null);
+                        }
                         submitRepeatingRequest();
                         if (!firstFrameReceived) {
                             cameraHandler.removeCallbacks(firstFrameTimeoutRunnable);
@@ -2085,7 +2092,6 @@ final class RoundVideoCameraController {
                         if (dualActiveMode) activeDualSessionConfigured = true;
                         if (!pendingDualSwitch) notifySwitchCompletion = false;
                         if (wasSwitch) switchingCamera = false;
-                        awaitingSwitchPreviewFrame = wasSwitch;
                         diagnostics.log("capture session configured: facing=" + activeFacing
                                 + ", fpsRange=" + activeFpsRange
                                 + ", elapsedMs=" + elapsedMs(captureSessionRequestedNs)
@@ -2093,7 +2099,7 @@ final class RoundVideoCameraController {
                                 + (wasSwitch ? ", switchPath=SEQUENTIAL"
                                 + ", switchElapsedMs=" + elapsedMs(cameraSwitchStartedNs) : ""));
                         previewView.post(RoundVideoCameraController.this::updatePreviewTransform);
-                        callback.onConfigured(
+                        notifyConfigured(
                                 new CameraInfo(
                                         cameraId,
                                         activeFacing,
@@ -3260,7 +3266,6 @@ final class RoundVideoCameraController {
         warmOpenRequest = null;
         previewTransformEnabled = false;
         notifySwitchCompletion = false;
-        awaitingSwitchPreviewFrame = false;
         repeatingBuilder = null;
         torchVerificationPending = false;
         pendingWarmSwitchFacing = null;

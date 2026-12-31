@@ -1,0 +1,84 @@
+package app.heartgram.performance;
+
+import android.os.Debug;
+
+/** Fixed labels only. No chat data or arbitrary tags can enter a timing. */
+public enum Perf {
+    DIALOG_SORT, DIALOG_LAYOUT, CHAT_DRAW, MESSAGE_LAYOUT, INLINE_VALUES, SHEET_FONTS,
+    SEASONAL_HEADER, SEASONAL_WALLPAPER, GLOW_READBACK, GLOW_NATIVE, GLOW_JAVA,
+    ROUND_GL, ROUND_PREVIEW_SWAP, ROUND_ENCODER_SWAP;
+
+    // Published only while the user is recording and an activity is resumed.
+    static volatile PerformanceStats active;
+    private static final ThreadLocal<Sample> spare = new ThreadLocal<>();
+
+    public static void roundStart(boolean front, boolean cameraX, int width, int height,
+                                  int crop, int output, int targetFps) {
+        PerformanceStats stats = active;
+        if (stats != null) stats.roundStart(front, cameraX, width, height, crop, output, targetFps);
+    }
+
+    public static void roundEnd() {
+        PerformanceStats stats = active;
+        if (stats != null) stats.roundEnd();
+    }
+
+    public static void roundInput(long timestamp) {
+        PerformanceStats stats = active;
+        if (stats != null) stats.roundInput(timestamp);
+    }
+
+    public static void roundPreview(long timestamp, int size) {
+        PerformanceStats stats = active;
+        if (stats != null) stats.roundPreview(timestamp, size);
+    }
+
+    public static void roundSkipped() {
+        PerformanceStats stats = active;
+        if (stats != null) stats.roundSkipped();
+    }
+
+    public void recordWall(long nanos) {
+        PerformanceStats stats = active;
+        if (stats != null) stats.operation(this, nanos, -1);
+    }
+
+    public Sample start() {
+        PerformanceStats stats = active;
+        if (stats == null) return null;
+        // Reuse scopes at the thread's current nesting depth, even when drawing many cells.
+        Sample sample = spare.get();
+        if (sample == null) sample = new Sample();
+        else spare.set(sample.next);
+        sample.stats = stats;
+        sample.operation = this;
+        sample.generation = stats.generation;
+        sample.wall = System.nanoTime();
+        sample.cpu = Debug.threadCpuTimeNanos();
+        return sample;
+    }
+
+    /** try-with-resources skips null when disabled and pairs nested timings on every exit. */
+    public static final class Sample implements AutoCloseable {
+        private PerformanceStats stats;
+        private Perf operation;
+        private Sample next;
+        private int generation;
+        private long wall, cpu;
+
+        private Sample() {}
+
+        @Override
+        public void close() {
+            if (stats == null) return;
+            long end = Debug.threadCpuTimeNanos();
+            long elapsed = System.nanoTime() - wall;
+            if (active == stats && generation == stats.generation) {
+                stats.operation(operation, elapsed, cpu < 0 || end < cpu ? -1 : end - cpu);
+            }
+            stats = null;
+            next = spare.get();
+            spare.set(this);
+        }
+    }
+}

@@ -1,5 +1,7 @@
 package app.heartgram.animations;
 
+import app.heartgram.performance.Perf;
+
 import android.os.Looper;
 import android.util.Log;
 
@@ -25,7 +27,11 @@ final class GlowNative {
         }
         try {
             if (warmup) System.loadLibrary("hg_glow");
-            if (tryBlur(in, px, w, h, pad)) {
+            boolean success;
+            try (var timing = Perf.GLOW_NATIVE.start()) {
+                success = tryBlur(in, px, w, h, pad);
+            }
+            if (success) {
                 if (warmup) {
                     state.set(READY);
                     Log.i("HeartGramGlow", "Rust blur completed first frame");

@@ -1780,6 +1780,9 @@ public final class RoundVideoSession {
 
     private void setState(@NonNull State newState) {
         State oldState = state;
+        if (oldState == State.RECORDING && newState != State.RECORDING) {
+            app.heartgram.performance.Perf.roundEnd();
+        }
         state = newState;
         diagnostics.log("state: " + oldState + " -> " + newState
                 + ", durationMs=" + getRecordedDurationMs());

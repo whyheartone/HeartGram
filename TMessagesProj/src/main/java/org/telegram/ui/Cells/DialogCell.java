@@ -8,6 +8,8 @@
 
 package org.telegram.ui.Cells;
 
+import app.heartgram.performance.Perf;
+
 import app.heartgram.Haptics;
 import app.heartgram.search.FolderPreview;
 import app.heartgram.search.FolderPreviewSettings;
@@ -1451,6 +1453,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             }
         }
 
+        try (var timing = Perf.DIALOG_LAYOUT.start()) {
+            buildDialogLayout();
+        }
+    }
+
+    private void buildDialogLayout() {
         if (useForceThreeLines || SharedConfig.useThreeLinesLayout || true) {
             Theme.dialogs_namePaint[0].setTextSize(dp(17));
             Theme.dialogs_nameEncryptedPaint[0].setTextSize(dp(17));

@@ -1,5 +1,7 @@
 package app.exteraless.appearance;
 
+import app.heartgram.performance.Perf;
+
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
@@ -83,7 +85,9 @@ public final class SeasonalParticles {
     }
 
     public void draw(View host, Canvas canvas, boolean explicit, boolean video) {
-        draw(host, canvas, explicit, video, SeasonalMotion.get(zone, kind));
+        try (var timing = (wallpaper ? Perf.SEASONAL_WALLPAPER : Perf.SEASONAL_HEADER).start()) {
+            draw(host, canvas, explicit, video, SeasonalMotion.get(zone, kind));
+        }
     }
 
     void draw(View host, Canvas canvas, boolean explicit, boolean video, SeasonalMotion settings) {
