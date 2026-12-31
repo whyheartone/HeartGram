@@ -906,6 +906,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
                     break;
                 case VIEW_TYPE_SCANQR:
                     view = new ScanQRCodeView(mContext);
+                    view.setLayoutParams(new RecyclerView.LayoutParams(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
                     break;
                 case VIEW_TYPE_SETTINGS:
                     view = new TextSettingsCell(mContext);

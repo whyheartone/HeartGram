@@ -64,6 +64,17 @@ public record MessagePalette(boolean incomingEnabled, boolean incomingOtherTheme
             return text == TEXT_THEME;
         }
 
+        /** Prefer the profile accent when it remains legible on this bubble. */
+        public int linkForeground(int base, int profileLink) {
+            double fill = luminance(fill(base, false)) + .05;
+            boolean light = fill < .22913;
+            if (readable(profileLink, fill, light)) return profileLink | 0xff000000;
+            if (light) return readable(0xffbbdfff, fill, true) ? 0xffbbdfff : 0xffffffff;
+            if (readable(0xff086d94, fill, false)) return 0xff086d94;
+            if (readable(0xff005373, fill, false)) return 0xff005373;
+            return readable(0xff003248, fill, false) ? 0xff003248 : 0xff000000;
+        }
+
         /** Opacity affects only the bubble. Even at 20%, text, links and timestamps keep their ink. */
         public int foreground(int base, int original, boolean secondary, boolean link) {
             if (usesThemeText()) return original;

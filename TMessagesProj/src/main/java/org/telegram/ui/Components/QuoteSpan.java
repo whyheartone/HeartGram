@@ -161,15 +161,19 @@ public class QuoteSpan implements LeadingMarginSpan {
         }
         start = Utilities.clamp(start, editable.length(), 0);
         end = Utilities.clamp(end, editable.length(), 0);
+        if (start >= end) return -1;
         if (start > 0 && editable.charAt(start - 1) != '\n') {
+            int before = editable.length();
             editable.insert(start, "\n");
+            // Input filters may reject the newline at the message length limit.
+            if (editable.length() <= before || editable.charAt(start) != '\n') return -1;
             start++;
             end++;
         }
-        int selectEnd = end + 1;
         if (end >= editable.length() || editable.charAt(end) != '\n') {
             editable.insert(end, "\n");
         }
+        int selectEnd = end < editable.length() && editable.charAt(end) == '\n' ? end + 1 : end;
         final QuoteStyleSpan styleSpan = new QuoteStyleSpan();
         final QuoteSpan quoteSpan = styleSpan.span = new QuoteSpan(true, collapsed, styleSpan);
         quoteSpan.start = start;
@@ -177,10 +181,14 @@ public class QuoteSpan implements LeadingMarginSpan {
         editable.setSpan(quoteSpan, Utilities.clamp(start, editable.length(), 0), Utilities.clamp(end, editable.length(), 0), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         editable.setSpan(styleSpan, Utilities.clamp(start, editable.length(), 0), Utilities.clamp(end, editable.length(), 0), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
 
-        editable.insert(Utilities.clamp(end, editable.length(), 0), "\uFEFF");
-        editable.delete(Utilities.clamp(end, editable.length(), 0), Utilities.clamp(end + 1, editable.length(), 0));
-
-        return selectEnd;
+        // Notify watchers without deleting a real character if the marker is filtered out.
+        int marker = Math.min(end, editable.length());
+        int before = editable.length();
+        editable.insert(marker, "\uFEFF");
+        if (editable.length() > before && editable.charAt(marker) == '\uFEFF') {
+            editable.delete(marker, marker + 1);
+        }
+        return Math.min(selectEnd, editable.length());
     }
 
     public static ArrayList<Block> updateQuoteBlocks(View view, Layout layout, ArrayList<Block> blocks) {

@@ -93,7 +93,7 @@ def test_callback_update_packet(tmp_path):
     # Use the layer's actual readers, writers and constructor dispatch. Keep only the
     # branches exercised below to avoid depending on the entire Android classpath.
     events = {"TLGen_Update_update" + name for name in (
-        "BotStopped", "ChatParticipant", "BotChatInviteRequester", "BotInlineQuery",
+        "BotStopped", "BotMessageReaction", "BotMessageReactions", "ChatParticipant", "BotChatInviteRequester", "BotInlineQuery",
         "BotInlineSend", "BotCallbackQuery", "InlineBotCallbackQuery", "BusinessBotCallbackQuery",
     )}
     sources = {}
@@ -150,6 +150,28 @@ def test_callback_update_packet(tmp_path):
                     Peer p=new Peer(); p.id=in.readInt64(e); return p;
                 }
                 public void serializeToStream(OutputSerializedData out){out.writeInt32(0x59511722);out.writeInt64(id);}
+            }
+            static class Reaction extends TLObject {
+                String emoticon;
+                static Reaction TLdeserialize(InputSerializedData in,int k,boolean e){
+                    if(k!=0x1b2286b8) throw new AssertionError(k);
+                    var result=new Reaction(); result.emoticon=in.readString(e); return result;
+                }
+                public void serializeToStream(OutputSerializedData out){
+                    out.writeInt32(0x1b2286b8); out.writeString(emoticon);
+                }
+            }
+            static class ReactionCount extends TLObject {
+                Reaction reaction; int count;
+                static ReactionCount TLdeserialize(InputSerializedData in,int k,boolean e){
+                    if(k!=0xa3d1cb80 || in.readInt32(e)!=0) throw new AssertionError(k);
+                    var result=new ReactionCount();
+                    result.reaction=Reaction.TLdeserialize(in,in.readInt32(e),e); result.count=in.readInt32(e);
+                    return result;
+                }
+                public void serializeToStream(OutputSerializedData out){
+                    out.writeInt32(0xa3d1cb80); out.writeInt32(0); reaction.serializeToStream(out); out.writeInt32(count);
+                }
             }
             static class GeoPoint extends TLObject {
                 static GeoPoint TLdeserialize(InputSerializedData in,int k,boolean e) {
@@ -212,7 +234,16 @@ def test_callback_update_packet(tmp_path):
                 w.writeInt32(slice ? 0x07c52f53 : 0xb78fca40);
                 w.writeInt32(0);
                 vector(w,0); vector(w,0); // new messages, encrypted messages
-                vector(w,1); stopped(w,0x997275b5); // other_updates
+                vector(w,3); // reaction followed by aggregate and unrelated update
+                w.writeInt32(0xac21d3ce); w.writeInt32(0x59511722); w.writeInt64(11);
+                w.writeInt32(42); w.writeInt32(1_790_000_000);
+                w.writeInt32(0x59511722); w.writeInt64(22);
+                vector(w,0); vector(w,1); w.writeInt32(0x1b2286b8); w.writeString("👍"); w.writeInt32(310);
+                w.writeInt32(0x09cb7759); w.writeInt32(0x59511722); w.writeInt64(11);
+                w.writeInt32(42); w.writeInt32(1_790_000_000);
+                vector(w,1); w.writeInt32(0xa3d1cb80); w.writeInt32(0);
+                w.writeInt32(0x1b2286b8); w.writeString("👍"); w.writeInt32(3); w.writeInt32(311);
+                stopped(w,0x997275b5);
                 vector(w,0); vector(w,0); // chats, users
                 w.writeInt32(0xa56c2a3e); // state or intermediate_state
                 w.writeInt32(10); w.writeInt32(313); w.writeInt32(1_790_000_001);
@@ -220,8 +251,12 @@ def test_callback_update_packet(tmp_path):
                 var in=new SerializedData(w.toByteArray());
                 var diff=TLGen_updates_Difference.TLdeserialize(in,in.readInt32(true),true);
                 var state=slice ? diff.intermediate_state : diff.state;
-                var stop=(TLGen_Update_updateBotStopped) diff.other_updates.get(0);
-                if(diff.other_updates.size()!=1 || !stop.stopped || stop.qts!=312 || stop.user_id!=8_987_654_321L
+                var reaction=(TLGen_Update_updateBotMessageReaction) diff.other_updates.get(0);
+                var aggregate=(TLGen_Update_updateBotMessageReactions) diff.other_updates.get(1);
+                if(reaction.qts!=310 || reaction.actor.id!=22 || reaction.new_reactions.size()!=1
+                        || aggregate.qts!=311 || aggregate.reactions.get(0).count!=3) throw new AssertionError();
+                var stop=(TLGen_Update_updateBotStopped) diff.other_updates.get(2);
+                if(diff.other_updates.size()!=3 || !stop.stopped || stop.qts!=312 || stop.user_id!=8_987_654_321L
                         || state.qts!=313 || state.unread_count!=2 || in.remaining()!=0) throw new AssertionError();
                 SerializedData out=new SerializedData();
                 diff.serializeToStream(out);
@@ -371,9 +406,11 @@ def test_bot_stop_qts_sequence(tmp_path):
                 shortForm.update=vote;
                 mixed.processUpdatesInternal(shortForm,false);
                 var events=new TLGen_Updates_updates();
-                java.util.Collections.addAll(events.updates,joined,media,sub,managed,stop(16));
+                var reaction=new TLGen_Update_updateBotMessageReaction(); reaction.qts=16;
+                var aggregate=new TLGen_Update_updateBotMessageReactions(); aggregate.qts=17;
+                java.util.Collections.addAll(events.updates,joined,media,sub,managed,reaction,aggregate,stop(18));
                 mixed.processUpdatesInternal(events,false);
-                check(mixed.last==16 && mixed.delivered.size()==6 && mixed.updatesQueueQts.isEmpty() && !mixed.needReceivedQueue);
+                check(mixed.last==18 && mixed.delivered.size()==8 && mixed.updatesQueueQts.isEmpty() && !mixed.needReceivedQueue);
                 var encrypted=new TLGen_Update_updateNewEncryptedMessage();
                 encrypted.qts=14;
                 var user=new TLGen_Updates_updates(); user.updates.add(encrypted);

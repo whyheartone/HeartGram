@@ -16793,6 +16793,20 @@ public class MessagesController extends BaseController implements NotificationCe
     private static int getUpdateQts(TLGen_Update update) {
         if (update instanceof TLGen_Update_updateNewEncryptedMessage) {
             return ((TLGen_Update_updateNewEncryptedMessage) update).qts;
+        } else if (update instanceof TLGen_Update_updateBotChatBoost event) {
+            return event.qts;
+        } else if (update instanceof TLGen_Update_updateBotDeleteBusinessMessage event) {
+            return event.qts;
+        } else if (update instanceof TLGen_Update_updateBotEditBusinessMessage event) {
+            return event.qts;
+        } else if (update instanceof TLGen_Update_updateBotGuestChatQuery event) {
+            return event.qts;
+        } else if (update instanceof TLGen_Update_updateBotMessageReaction event) {
+            return event.qts;
+        } else if (update instanceof TLGen_Update_updateBotMessageReactions event) {
+            return event.qts;
+        } else if (update instanceof TLGen_Update_updateBotNewBusinessMessage event) {
+            return event.qts;
         } else if (update instanceof TLGen_Update_updateBotStopped stopped) {
             return stopped.qts;
         } else if (update instanceof TLGen_Update_updateChatParticipant member) {

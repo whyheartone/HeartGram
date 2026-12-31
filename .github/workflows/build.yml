@@ -110,7 +110,7 @@ jobs:
         run: |
           python -m pip install "pytest>=8,<10"
           python -m pytest -q tests/test_bot_authorization.py tests/test_bot_logout.py \
-            tests/test_bot_sync.py tests/test_bot_reconnect.py tests/test_dialog_order.py \
+            tests/test_message_palette.py tests/test_bot_sync.py tests/test_bot_reconnect.py tests/test_dialog_order.py \
             tests/test_caption_lines.py tests/test_sheet_fonts.py tests/test_round_recording.py tests/test_poll_preview.py \
             tests/test_gallery_and_plain_chat.py tests/test_history_wallpaper.py tests/test_haptics.py tests/test_plugin_hook_names.py \
             tests/test_settings_motion.py::test_speech_labels_center_on_font_metrics_and_keep_room_for_download \

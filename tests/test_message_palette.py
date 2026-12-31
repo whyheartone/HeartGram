@@ -107,7 +107,7 @@ def test_theme_defaults_direction_opacity_contrast_and_overlay(tmp_path):
 
 def test_preview_and_chat_use_the_same_visible_direction_ink(tmp_path):
     source = (SETTINGS / "BubbleColors.java").read_text(encoding="utf-8")
-    keys = sorted(set(re.findall(r"\bkey_chat_\w+", source)))
+    keys = sorted(set(re.findall(r"\bkey_chat_\w+", source)) | {"key_windowBackgroundWhiteLinkText"})
     drawables = sorted(set(re.findall(r"\bkey_drawable_\w+", source)))
     constants = "".join(f"public static final int {key}={i};" for i, key in enumerate(keys))
     constants += "".join(f'public static final String {key}="{key}";' for key in drawables)
@@ -122,7 +122,7 @@ def test_preview_and_chat_use_the_same_visible_direction_ink(tmp_path):
                 default boolean isCompactMode() { return compact; }
                 default boolean isMonet() { return monet; }
             }
-            public static int getColor(int key) { return key == key_chat_outBubble ? -1 : 0xff171717; }
+            public static int getColor(int key) { return key == key_windowBackgroundWhiteLinkText ? 0xffbbdfff : key == key_chat_outBubble ? -1 : 0xff171717; }
             public static int getCurrentColor(int key) { return key == key_chat_outBubbleGradient1 ? gradient : 0; }
             public static boolean hasGradientService() { return true; }
         }""",
@@ -167,6 +167,8 @@ def test_preview_and_chat_use_the_same_visible_direction_ink(tmp_path):
                 check(chat.color(out, 0x88eeeeee) == 0xffeeeeee);
                 preview.preview(new MessagePalette(true, true, bubble, bubble.withColor(0xffffffff), 0, 0, false));
                 check(preview.color(out, gray) == 0xff121418 && preview.color(in, gray) == -1);
+                check(preview.color(key_chat_messageLinkIn, gray) == 0xffbbdfff);
+                check(preview.color(key_chat_messageLinkOut, gray) == 0xff086d94);
             }
         }
     """, "app.heartgram.settings.Ink")

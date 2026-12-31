@@ -21,8 +21,6 @@ import android.os.Bundle;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
-import android.text.style.DynamicDrawableSpan;
-import android.text.style.ImageSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -64,6 +62,7 @@ import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.BatteryDrawable;
+import org.telegram.ui.Components.ColoredImageSpan;
 import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CheckBox2;
@@ -900,7 +899,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
                     }
                     float leftTextViewWidth = leftTextView.getPaint().measureText(leftTextView.getText().toString());
                     float rightTextViewWidth = rightTextView.getPaint().measureText(rightTextView.getText().toString());
-                    super.onMeasure(MeasureSpec.makeMeasureSpec((int) (fullWidth - leftTextViewWidth - rightTextViewWidth), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(24), MeasureSpec.EXACTLY));
+                    super.onMeasure(MeasureSpec.makeMeasureSpec(Math.max(0, (int) (fullWidth - leftTextViewWidth - rightTextViewWidth)), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(24), MeasureSpec.EXACTLY));
                 }
             };
             middleTextView.setAnimationProperties(.45f, 0, 240, CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -912,9 +911,12 @@ public class LiteModeSettingsActivity extends BaseFragment {
             batteryText = new SpannableStringBuilder("b");
             batteryIcon = new BatteryDrawable();
             batteryIcon.colorFromPaint(middleTextView.getPaint());
-            batteryIcon.setTranslationY(dp(1.5f));
-            batteryIcon.setBounds(dp(3), dp(-20), dp(20 + 3), 0);
-            batteryText.setSpan(new ImageSpan(batteryIcon, DynamicDrawableSpan.ALIGN_BOTTOM), 0, batteryText.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            ColoredImageSpan batterySpan = new ColoredImageSpan(batteryIcon, ColoredImageSpan.ALIGN_CENTER);
+            batterySpan.recolorDrawable = false;
+            batterySpan.setSize(dp(20));
+            batterySpan.setWidth(dp(23));
+            batterySpan.setTranslateX(dp(2));
+            batteryText.setSpan(batterySpan, 0, batteryText.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
 
             rightTextView = new TextView(context);
             rightTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);

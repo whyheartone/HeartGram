@@ -57,12 +57,6 @@
     <string name="OEChatsExtendedFps">Расширенный диапазон FPS</string>
     <string name="OEChatsZoomSlider">Зум в кружках</string>
     <string name="OEChatsZoomHeartGram">Плашка HeartGram</string>
-    <string name="OEChatsRoundShape">Форма кружка</string>
-    <string name="OEChatsShapeCircle">Круг</string>
-    <string name="OEChatsShapeHeart">Сердце</string>
-    <string name="OEChatsShapeHexagon">Шестиугольник</string>
-    <string name="OEChatsShapeSquircle">Скруглённый квадрат</string>
-    <string name="OEChatsShapePending">Форма сохранена. Telegram пока не включил формы для этого аккаунта.</string>
     <string name="OEChatsZoomTelegram">Дуга Telegram</string>
     <string name="OEChatsRoundVideoQuality">Качество кружков</string>
     <string name="OEChatsRoundVideoDefault">Обычное</string>

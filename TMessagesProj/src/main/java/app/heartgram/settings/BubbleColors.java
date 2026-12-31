@@ -92,6 +92,9 @@ public final class BubbleColors {
         }
         int role = Math.abs(roles[key]);
         int base = bubble.color() != 0 ? bubble.color() : provider.getColor(out ? key_chat_outBubble : key_chat_inBubble);
+        if (bubble.text() == MessagePalette.TEXT_AUTO && (key == key_chat_messageLinkIn || key == key_chat_messageLinkOut)) {
+            return bubble.linkForeground(base, provider.getColor(key_windowBackgroundWhiteLinkText));
+        }
         return bubble.foreground(base, original, role == DETAIL, role == LINK);
     }
 

@@ -1266,6 +1266,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
         progressView = new EmptyTextProgressView(context, null, resourcesProvider);
         progressView.setText(LocaleController.getString(R.string.NoPhotos));
+        progressView.setVisibility(INVISIBLE);
         progressView.setOnTouchListener(null);
         progressView.setTextSize(16);
         addView(progressView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
@@ -3689,7 +3690,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     @Override
     protected void captureContent(@NonNull Canvas canvas, @NonNull RectF position) {
         captureListRows(canvas, position, gridView);
-        captureView(canvas, position, progressView);
+        if (progressView.getVisibility() == VISIBLE) {
+            captureView(canvas, position, progressView);
+        }
     }
 
     @Override
@@ -4253,6 +4256,8 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 progressView.showTextView();
             }
         }
+        // A cached snapshot may already have items without any subsequent adapter notification.
+        adapter.updateEmptyState();
         updateAlbumsDropDown();
     }
 
@@ -4483,6 +4488,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
+        adapter.updateEmptyState();
         checkCameraViewPosition();
     }
 
@@ -5570,7 +5576,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         }
 
         private void updateEmptyState() {
-            boolean empty = getItemCount() == 1 && !noGalleryPermissions && selectedAlbumEntry == null;
+            boolean empty = !noGalleryPermissions && getItemCount() == 1;
             progressView.setVisibility(empty || !mediaEnabled ? View.VISIBLE : View.INVISIBLE);
         }
 
