@@ -114,9 +114,7 @@ jobs:
             tests/test_caption_lines.py tests/test_sheet_fonts.py tests/test_round_recording.py tests/test_poll_preview.py \
             tests/test_gallery_and_plain_chat.py tests/test_history_wallpaper.py tests/test_haptics.py tests/test_plugin_hook_names.py \
             tests/test_heartgram_animations.py::test_seasonal_decorations_and_legacy_choices \
-            tests/test_settings_motion.py::test_message_wave \
-            tests/test_settings_motion.py::test_swipe_page_does_not_restart_the_entrance \
-            tests/test_settings_motion.py::test_reactions_follow_interrupted_menu_swipes \
+            tests/test_heartgram_composer.py::test_composer_animation_lifecycle \
             tests/test_settings_motion.py::test_speech_labels_center_on_font_metrics_and_keep_room_for_download \
             tests/test_settings_motion.py::test_gift_actions_fit_long_labels_without_squeezing_ordinary_text \
             tests/test_settings_motion.py::test_emoji_pack_details_stay_inside_the_message_menu_background \

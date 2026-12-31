@@ -135,7 +135,7 @@ public class ActionBarPopupWindow extends PopupWindow {
         private onSizeChangedListener onSizeChangedListener;
         private float reactionsEnterProgress = 1f;
         private boolean messageGroupMotion;
-        private float groupX = 1f, groupY = 1f, groupPlateAlpha = 1f;
+        private float groupX = 1f, groupY = 1f, groupPlateAlpha = 1f, groupInkAlpha = 1f;
         private ValueAnimator messageGroupEnter;
 
         private PopupSwipeBackLayout swipeBackLayout;
@@ -796,13 +796,15 @@ public class ActionBarPopupWindow extends PopupWindow {
             // before the original animator ends must not replay the unfinished entrance.
             if (swipeBackLayout != null && swipeBackLayout.transitionProgress != 0f) ms = MENU_ENTER_MS;
             groupEntranceSettled = ms >= MENU_ENTER_MS;
-            // One transform for text and both surfaces, with no change in aspect ratio.
-            groupX = groupY = messageScaleAt(ms);
+            // The popup has an 8dp inset. Keep the rebound inside it even on tall menus.
+            groupX = fitRebound(messageWidthAt(ms), getMeasuredWidth(), dp(6));
+            groupY = fitRebound(messageHeightAt(ms), getVisibleHeight(), dp(6));
             if (waveOffset > 0) {
                 // In the preview the footer is a sibling of the scrollable list.
                 setTranslationY(getTop() * (groupY - 1f));
             }
-            groupPlateAlpha = ramp(ms, 0f, 120f);
+            groupPlateAlpha = ramp(ms, 20f, 85f);
+            groupInkAlpha = ramp(ms, 28f, 110f);
             int count = messageRows.size();
             for (int i = 0; i < count; i++) {
                 View row = messageRows.get(i);
@@ -812,7 +814,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                     row.setAlpha(1f);
                     row.setTranslationY(0f);
                     int icons = bar.getChildCount();
-                    int step = bar.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? -dp(5) : dp(5);
+                    int step = bar.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? -dp(12) : dp(12);
                     for (int j = 0; j < icons; j++) {
                         View icon = bar.getChildAt(j);
                         float progress = cascadeAt(ms - iconDelay(j, icons));
@@ -822,7 +824,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                 } else {
                     float progress = cascadeAt(elapsed);
                     row.setAlpha(progress * (row.isEnabled() ? 1f : .5f));
-                    row.setTranslationY((progress - 1f) * dp(5));
+                    row.setTranslationY((progress - 1f) * dp(12));
                 }
             }
             linearLayout.invalidate();
@@ -870,7 +872,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                     final float anchor = rtl ? left + p : left + w - p;
                     final float edge = anchor + (rtl ? 1f : -1f) * Math.max(0, w - 2 * p) * groupX;
                     final float y = event.getY(), x = event.getX();
-                    groupTouchBlocked = groupX <= 0f || groupY <= 0f || groupPlateAlpha < .15f || x < Math.min(anchor, edge) || x > Math.max(anchor, edge)
+                    groupTouchBlocked = groupX <= 0f || groupY <= 0f || groupInkAlpha <= 0f || x < Math.min(anchor, edge) || x > Math.max(anchor, edge)
                             || y < p || y > p + Math.max(0, getVisibleHeight() - 2 * p) * groupY;
                     if (!groupTouchBlocked) {
                         groupTouchBlocked = hiddenActionAt(anchor + (x - anchor) / groupX, p + (y - p) / groupY);
@@ -917,15 +919,21 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         private ValueAnimator contractMessageGroup() {
-            // Reverse from the visible frame even if the user dismisses mid-entrance.
-            final float scale = groupX, alpha = groupPlateAlpha;
-            ValueAnimator clock = ValueAnimator.ofFloat(0f, 1f);
-            clock.setDuration(150L);
+            // Snapshot both axes and opacities, including an early Back in the first
+            // 20ms. Do not start a second row animation or jump to the full-size panel.
+            final float x = groupX, y = groupY, plate = groupPlateAlpha, ink = groupInkAlpha;
+            final float initial = y;
+            final float plateBase = ramp(initial, .1f, .95f), inkBase = ramp(initial, .25f, .95f);
+            ValueAnimator clock = ValueAnimator.ofFloat(0f, 200f);
+            clock.setDuration(200L);
             clock.setInterpolator(new android.view.animation.LinearInterpolator());
             clock.addUpdateListener(a -> {
-                float t = (float) a.getAnimatedValue();
-                groupX = groupY = scale * (1f - .045f * t * t);
-                groupPlateAlpha = alpha * (1f - ramp(t, 0f, 1f));
+                float ms = (float) a.getAnimatedValue();
+                groupX = x * (1f - ramp(ms, 0f, 170f));
+                groupY = y * (1f - ramp(ms, 0f, 200f));
+                float progress = groupY;
+                groupPlateAlpha = plate * (plateBase > 0f ? ramp(progress, .1f, .95f) / plateBase : 1f - ms / 200f);
+                groupInkAlpha = ink * (inkBase > 0f ? ramp(progress, .25f, .95f) / inkBase : 1f - ms / 200f);
                 invalidate();
             });
             return clock;
@@ -968,8 +976,8 @@ public class ActionBarPopupWindow extends PopupWindow {
                     && (messageMenu || swipeBackLayout == null || swipeBackLayout.transitionProgress == 0)
                     && sectionBreak.getHeight() > 0;
             if (messageGroupMotion && (swipeBackLayout == null || swipeBackLayout.transitionProgress == 0f)) {
-                if (groupPlateAlpha <= 0f) return;
-                if (groupX == 1f && groupY == 1f && groupPlateAlpha == 1f) {
+                if (groupX <= 0f || groupY <= 0f) return;
+                if (groupX == 1f && groupY == 1f) {
                     drawPopupContents(canvas, split, 1f);
                     return;
                 }
@@ -1142,6 +1150,10 @@ public class ActionBarPopupWindow extends PopupWindow {
                 canvas.saveLayerAlpha((float) AndroidUtilities.rectTmp2.left, (float) AndroidUtilities.rectTmp2.top, AndroidUtilities.rectTmp2.right, AndroidUtilities.rectTmp2.bottom, (int) (255 * reactionsEnterProgress), Canvas.ALL_SAVE_FLAG);
                 float scale = 0.5f + reactionsEnterProgress * 0.5f;
                 canvas.scale(scale, scale, AndroidUtilities.rectTmp2.right, AndroidUtilities.rectTmp2.top);
+                super.dispatchDraw(canvas);
+                canvas.restore();
+            } else if (messageGroupMotion && groupInkAlpha < 1f) {
+                canvas.saveLayerAlpha(0, 0, getMeasuredWidth(), getMeasuredHeight(), Math.round(255f * groupInkAlpha));
                 super.dispatchDraw(canvas);
                 canvas.restore();
             } else {
@@ -1529,28 +1541,57 @@ public class ActionBarPopupWindow extends PopupWindow {
     private static final int ROW_ENTER_MS = 180;
     private static final int ROW_STEP_MS = 14;
     private static final int MAX_STEPS = 6;
-    private static final int ROW_WAVE_MS = 160;
-    private static final int WAVE_SPAN_MS = 72;
-    private static final int MENU_ENTER_MS = ROW_WAVE_MS + WAVE_SPAN_MS;
+    // Separate cascades, as in exteraGram's grouped menu. A long menu still
+    // completes in one bounded interval, independent of the display refresh rate.
+    private static final int ROW_WAVE_MS = 400;
+    private static final int WAVE_SPAN_MS = 240;
+    private static final int PLATE_ENTER_MS = 416;
+    private static final int MENU_ENTER_MS = Math.max(PLATE_ENTER_MS, ROW_WAVE_MS + WAVE_SPAN_MS);
 
-    private static float messageScaleAt(float ms) {
-        float t = 1f - Math.max(0f, Math.min(1f, ms / MENU_ENTER_MS));
-        return 1f - .06f * t * t * t;
+    private static float messageWidthAt(float ms) {
+        return plateSpring(ms, 25f, 17f, 13f, 9.3f);
+    }
+
+    private static float messageHeightAt(float ms) {
+        return plateSpring(ms, 30f, 13.2f, 10.2f, 6.6f);
+    }
+
+    // Damped oscillator with a nonzero launch velocity. Both plates use the same
+    // animation clock, independent of frame rate. Fade out the residual displacement
+    // over the final quarter so the last frame has exactly zero drift and velocity.
+    private static float plateSpring(float ms, float delay, float decay, float frequency, float velocity) {
+        if (ms <= delay) return 0f;
+        if (ms >= PLATE_ENTER_MS) return 1f;
+        double t = (ms - delay) / 1000.0;
+        double phase = t * frequency;
+        double delta = Math.exp(-decay * t) * (Math.cos(phase)
+                + (decay - velocity) / frequency * Math.sin(phase));
+        float remain = Math.min(1f, 4f * (PLATE_ENTER_MS - ms) / PLATE_ENTER_MS);
+        return (float) (1.0 - delta * waveProgress(remain));
+    }
+
+    private static float fitRebound(float scale, int size, int inset) {
+        if (scale <= 1f || size <= 0) return scale;
+        return 1f + (scale - 1f) * Math.min(1f, inset / (.02f * size));
     }
 
     private static float rowDelay(int index, int count) {
-        return index * Math.min(12f, WAVE_SPAN_MS / (float) Math.max(1, count - 1));
+        return 45f + index * Math.min(35f, (WAVE_SPAN_MS - 45f) / Math.max(1, count - 1));
     }
 
     private static float iconDelay(int index, int count) {
-        return 36f + index * Math.min(12f, (WAVE_SPAN_MS - 36f) / Math.max(1, count - 1));
+        return 100f + index * Math.min(35f, (WAVE_SPAN_MS - 100f) / Math.max(1, count - 1));
     }
 
     private static float cascadeAt(float elapsed) {
         if (elapsed <= 0f) return 0f;
         if (elapsed >= ROW_WAVE_MS) return 1f;
         float t = 1f - elapsed / ROW_WAVE_MS;
-        return 1f - t * t * t;
+        return 1f - t * t * t * t * t;
+    }
+
+    private static float waveProgress(float t) {
+        return t * t * (3f - 2f * t);
     }
 
     private static void revealRow(View child, int index, float ms, boolean fromBottom) {

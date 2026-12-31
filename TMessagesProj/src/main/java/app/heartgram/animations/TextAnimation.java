@@ -209,9 +209,16 @@ public final class TextAnimation {
             Layout layout = view.getLayout();
             if (layout == null || layout.getText() != s) return;
             try {
+                // A following glyph immediately occupies the deleted character's
+                // slot. Do not paint a second letter over it while editing a word.
+                int end = start + count;
+                if (end < s.length() && !Character.isWhitespace(s.charAt(end))
+                        && layout.getLineForOffset(start) == layout.getLineForOffset(end)) return;
                 Ghost g = new Ghost(this, count);
-                float dx = view.getTotalPaddingLeft() - view.getScrollX();
-                float dy = view.getTotalPaddingTop() - view.getScrollY();
+                // ViewOverlay draws on the editor's already scrolled canvas.
+                // Keep glyphs in layout coordinates, just like the remaining text.
+                float dx = view.getTotalPaddingLeft();
+                float dy = view.getTotalPaddingTop();
                 for (int i = start; i < start + count; i++) {
                     char c = s.charAt(i);
                     if (Character.isWhitespace(c)) continue;
@@ -288,7 +295,7 @@ public final class TextAnimation {
         }
     }
 
-    /** Стёртые буквы: рисуются поверх поля и тают (вверх, в прозрачность, в размытие). */
+    /** Стёртые буквы плавно исчезают на своей строке. */
     static final class Ghost extends android.graphics.drawable.Drawable {
         private final EditText view;
         private final TextPaint paint;
@@ -317,7 +324,8 @@ public final class TextAnimation {
 
         void start(int duration, boolean blur) {
             this.blur = blur;
-            setBounds(0, 0, view.getWidth(), view.getHeight());
+            int left = view.getScrollX(), top = view.getScrollY();
+            setBounds(left, top, left + view.getWidth(), top + view.getHeight());
             view.getOverlay().add(this);
             ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
             // много букв (свайп по Backspace): волна дольше, но не затягивается
@@ -357,13 +365,7 @@ public final class TextAnimation {
                 paint.setAlpha(alpha);
                 if (blur) paint.setMaskFilter(owner.filters.get(size * 0.14f * eased));
                 float x = pos[2 * i], y = pos[2 * i + 1];
-                float lift = -size * 0.30f * eased;
-                float drift = size * 0.12f * eased;
-                float scale = 1f - 0.30f * eased;
-                canvas.save();
-                canvas.scale(scale, scale, x, y - size * 0.35f);
-                canvas.drawText(chars, i, 1, x + drift, y + lift, paint);
-                canvas.restore();
+                canvas.drawText(chars, i, 1, x, y, paint);
             }
         }
 

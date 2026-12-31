@@ -85,19 +85,35 @@ def test_message_wave(tmp_path):
                 previous = delay;
             }
         }
-        assert rowDelay(0, 4) == 0 && rowDelay(1, 4) == 12;
-        assert iconDelay(0, 4) == 36 && iconDelay(3, 4) == 72;
+        assert rowDelay(0, 4) == 45 && rowDelay(1, 4) == 80;
+        assert iconDelay(0, 4) == 100 && iconDelay(3, 4) == 205;
         assert iconDelay(11, 12) <= WAVE_SPAN_MS + .001f;
-        assert MENU_ENTER_MS <= 250;
-        assert cascadeAt(0) == 0 && cascadeAt(80) == .875f && cascadeAt(160) == 1;
-        float last = messageScaleAt(0);
-        assert last >= .92f && last < 1;
-        for (int ms = 1; ms <= MENU_ENTER_MS; ++ms) {
-            float scale = messageScaleAt(ms);
-            assert scale >= last && scale <= 1 && scale - last < .001f;
-            last = scale;
+        assert PLATE_ENTER_MS >= 380 && PLATE_ENTER_MS <= 440;
+        assert cascadeAt(0) == 0 && cascadeAt(200) == .96875f && cascadeAt(400) == 1;
+        // The width leads the height, followed by one small rebound. The first
+        // third is gentler than the old cubic profile, especially on tall lists.
+        assert messageWidthAt(0) == 0 && messageHeightAt(0) == 0;
+        assert messageWidthAt(66) > .35f && messageWidthAt(66) < .45f;
+        assert messageHeightAt(66) > .22f && messageHeightAt(66) < .3f;
+        assert messageWidthAt(133) > .80f && messageHeightAt(133) > .65f;
+        assert messageHeightAt(200) > .90f && messageHeightAt(200) < 1;
+        for (boolean horizontal : new boolean[]{true, false}) {
+            float peak = 0, last = 0;
+            boolean returning = false;
+            for (int ms = 0; ms <= MENU_ENTER_MS; ms++) {
+                float value = horizontal ? messageWidthAt(ms) : messageHeightAt(ms);
+                if (value < last) returning = true;
+                if (returning) assert value <= last + .000001f && value >= 1;
+                for (int size : new int[]{140, 400, 900, 2400}) {
+                    float fitted = fitRebound(value, size, 6);
+                    assert fitted >= 0 && (fitted - 1f) * size <= 6.001f;
+                }
+                peak = Math.max(peak, value);
+                last = value;
+            }
+            assert returning && peak > 1.014f && peak < 1.02f;
         }
-        assert last == 1;
+        assert messageWidthAt(PLATE_ENTER_MS) == 1 && messageHeightAt(PLATE_ENTER_MS) == 1;
     }
 }
 """)
@@ -130,7 +146,7 @@ class Fixture {
     static class GapView extends View {}
     static class Bar extends View {}
     boolean messageGroupMotion;
-    float groupX, groupY, groupPlateAlpha;
+    float groupX, groupY, groupPlateAlpha, groupInkAlpha;
     View linearLayout = new View(), sectionBreak = new View(), swipeBackLayout = new View();
     int getMeasuredWidth() {return 248;}
     int getVisibleHeight() {return 480;}
@@ -149,12 +165,12 @@ class Fixture {
         View last = icons.getChildAt(3);
         for (int hz : new int[]{60, 90, 120, 144}) {
             p.prepareMessageGroupMotion();
-            assert p.waveCount == 7 && p.groupY == p.groupX && p.groupPlateAlpha == 0 && last.alpha == 0;
+            assert p.waveCount == 7 && p.groupY == 0 && last.alpha == 0;
             icons.direction = hz == 90 ? 1 : 0;
-            p.advanceGroupEntrance(44);
-            assert p.groupY == p.groupX && p.groupY > .94f && p.groupY < 1;
+            p.advanceGroupEntrance(132);
+            assert p.groupY > 0 && p.groupY < 1;
             assert icons.getChildAt(0).alpha > 0 && icons.getChildAt(1).alpha == 0;
-            assert last.dy == 0 && last.dx == (hz == 90 ? -5 : 5);
+            assert last.dy == 0 && last.dx == (hz == 90 ? -12 : 12);
             assert p.linearLayout.getChildAt(0).dy < 0 && p.linearLayout.getChildAt(0).dx == 0;
             p.swipeBackLayout.transitionProgress = .12f;
             p.advanceGroupEntrance(148);

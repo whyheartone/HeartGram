@@ -74,15 +74,18 @@ class ComposerTest {
     static class Color {static int alpha(int c) {return 255;}}
     static class ColorFilter {}
     static abstract class Drawable {
-        void setBounds(int a,int b,int c,int d) {} void invalidateSelf() {}
+        int left,top,right,bottom;
+        void setBounds(int a,int b,int c,int d) {left=a;top=b;right=c;bottom=d;} void invalidateSelf() {}
         public abstract void draw(Canvas c);
         public abstract int getOpacity();
         public abstract void setAlpha(int alpha);
         public abstract void setColorFilter(ColorFilter f);
     }
     static class Canvas {
-        void scale(float a,float b,float x,float y) {} void save() {} void restore() {}
-        void drawText(char[] text,int i,int count,float x,float y,TextPaint paint) {}
+        float x,y; int alpha; char glyph;
+        void drawText(char[] text,int i,int count,float x,float y,TextPaint paint) {
+            this.x=x;this.y=y;alpha=paint.alpha;glyph=text[i];
+        }
     }
     interface Spannable { int SPAN_EXCLUSIVE_EXCLUSIVE = 33; }
     static class Editable implements CharSequence, Spannable {
@@ -120,8 +123,8 @@ class ComposerTest {
     static class Layout {
         static int DIR_LEFT_TO_RIGHT=1; boolean rtl; Editable e;
         CharSequence getText(){return e;} boolean isRtlCharAt(int i){return rtl;}
-        int getParagraphDirection(int i){return rtl?-1:1;} int getLineForOffset(int i){return 0;}
-        float getPrimaryHorizontal(int i){return i*5;} int getLineBaseline(int line){return 15;}
+        int getParagraphDirection(int i){return rtl?-1:1;} int getLineForOffset(int i){return i/24;}
+        float getPrimaryHorizontal(int i){return i%24*5;} int getLineBaseline(int line){return 15+line*24;}
     }
     static class EditText extends View {
         TextWatcher w; OnAttachStateChangeListener attach;
@@ -134,8 +137,9 @@ class ComposerTest {
         boolean hasWindowFocus(){return window;} boolean hasFocus(){return focus;}
         boolean hasSelection(){return selection;} int getInputType(){return inputType;}
         Editable getText(){return e;} Layout getLayout(){layout.e=e;return layout;}
-        int getTotalPaddingLeft(){return 0;} int getTotalPaddingTop(){return 0;}
-        int getScrollX(){return 0;} int getScrollY(){return 0;}
+        int scrollX, scrollY;
+        int getTotalPaddingLeft(){return 8;} int getTotalPaddingTop(){return 4;}
+        int getScrollX(){return scrollX;} int getScrollY(){return scrollY;}
         int getWidth(){return 200;} int getHeight(){return 50;} float getTextSize(){return 20f;}
         int getCurrentTextColor(){return -1;} TextPaint getPaint(){return new TextPaint(null);}
         void invalidate(){} List<Drawable> getOverlay(){return overlay;}
@@ -156,6 +160,27 @@ class ComposerTest {
     PRODUCTION
     public static void main(String[] args) {
         EditText v=new EditText();TextAnimation.attach(v);
+        // Backspace in the middle of a scrolled reply. Android applies scroll
+        // to the overlay's canvas, so the drawable must not subtract it again.
+        v.scrollX=5;v.scrollY=60;
+        v.e.text="x".repeat(72)+"лимита (в чате)";
+        v.w.beforeTextChanged(v.e,77,1,0);
+        v.e.text=v.e.text.substring(0,77)+v.e.text.substring(78);
+        v.w.onTextChanged(v.e,77,1,0);v.w.afterTextChanged(v.e);
+        assert v.overlay.size()==1;
+        var ghost=v.overlay.get(0);
+        assert ghost.left==5 && ghost.top==60 && ghost.right==205 && ghost.bottom==110;
+        var canvas=new Canvas();ghost.draw(canvas);
+        assert canvas.glyph=='а' && canvas.x-v.scrollX==28 && canvas.y-v.scrollY==31;
+        int initialAlpha=canvas.alpha;
+        v.scrollY+=6;ValueAnimator.frame();ghost.draw(canvas);
+        assert canvas.x-v.scrollX==28 && canvas.y-v.scrollY==25;
+        assert canvas.alpha>0 && canvas.alpha<initialAlpha;
+        v.attach.onViewDetachedFromWindow(v);v.idle();
+        v.e.text="лимита(в чате)";
+        v.w.beforeTextChanged(v.e,5,1,0);v.e.text="лимит(в чате)";
+        v.w.onTextChanged(v.e,5,1,0);v.w.afterTextChanged(v.e);v.idle();
+        v.scrollX=v.scrollY=0;v.clear();BlurMaskFilter.constructed=0;
         v.type("я");assert v.e.spans.size()==1;
         var span=v.e.spans.keySet().iterator().next();assert span instanceof NoCopySpan;
         ValueAnimator.frame();
