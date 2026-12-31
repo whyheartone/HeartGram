@@ -6,7 +6,7 @@ import android.os.Debug;
 public enum Perf {
     DIALOG_SORT, DIALOG_LAYOUT, CHAT_DRAW, MESSAGE_LAYOUT, INLINE_VALUES, SHEET_FONTS,
     SEASONAL_HEADER, SEASONAL_WALLPAPER, GLOW_READBACK, GLOW_NATIVE, GLOW_JAVA,
-    ROUND_GL, ROUND_PREVIEW_SWAP, ROUND_ENCODER_SWAP;
+    ROUND_GL, ROUND_PREVIEW_SWAP, ROUND_ENCODER_SWAP, ROUND_CODEC_LATENCY;
 
     // Published only while the user is recording and an activity is resumed.
     static volatile PerformanceStats active;
@@ -36,6 +36,14 @@ public enum Perf {
     public static void roundSkipped() {
         PerformanceStats stats = active;
         if (stats != null) stats.roundSkipped();
+    }
+
+    public static void roundEncoded(int width, int height, int targetFps, int targetBitrate,
+                                    int frames, long bytes, long spanUs, long maxGapUs) {
+        PerformanceStats stats = active;
+        if (stats != null && frames > 0) {
+            stats.roundEncoded(width, height, targetFps, targetBitrate, frames, bytes, spanUs, maxGapUs);
+        }
     }
 
     public void recordWall(long nanos) {

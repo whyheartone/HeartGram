@@ -101,14 +101,18 @@ final class PerformanceStats {
     private static final class Frames {
         final Times total = new Times();
         final Times[] lateStages = new Times[STAGES.length];
-        long late, over50, frozen, worstAt;
+        long late, over50, frozen, worstAt, worstDeadline;
 
         Frames() {
             for (int i = 0; i < lateStages.length; i++) lateStages[i] = new Times();
         }
 
         void add(long at, long duration, long deadline, long[] stages) {
-            if (duration > total.max) worstAt = at;
+            // Equal frame lengths can still have different impact on a variable-refresh display.
+            if (duration > total.max || (duration == total.max && deadline < worstDeadline)) {
+                worstAt = at;
+                worstDeadline = deadline;
+            }
             total.add(duration);
             if (duration >= 50 * MS) over50++;
             if (duration >= 700 * MS) frozen++;
@@ -124,7 +128,7 @@ final class PerformanceStats {
             out.append(" late=").append(late);
             if (total.count > 0) out.append(String.format(Locale.US, " (%.1f%%)", 100.0 * late / total.count));
             out.append(" >=50=").append(over50).append(" >=700=").append(frozen)
-                    .append(" worstAt=+").append(worstAt).append('\n');
+                    .append(" worstAt=+").append(worstAt).append(" budget=").append(ms(worstDeadline)).append('\n');
             if (late == 0) return;
             out.append("  late avg/max");
             for (int i = 0; i < lateStages.length; i++) {
@@ -169,8 +173,9 @@ final class PerformanceStats {
     }
 
     private final ArrayList<Round> rounds = new ArrayList<>();
+    private final ArrayList<String> encodings = new ArrayList<>();
     private Round round;
-    private int extraRounds;
+    private int extraRounds, extraEncodings;
 
     synchronized void roundStart(boolean front, boolean cameraX, int width, int height, int crop, int output, int targetFps) {
         if (rounds.size() >= MAX_ROUNDS) {
@@ -200,6 +205,24 @@ final class PerformanceStats {
 
     synchronized void roundSkipped() {
         if (round != null) round.skipped++;
+    }
+
+    // One encoder segment can cover several lenses. The timestamps span n-1 intervals.
+    void roundEncoded(int width, int height, int targetFps, int targetBitrate,
+                      int frames, long bytes, long spanUs, long maxGapUs) {
+        StringBuilder row = new StringBuilder(128);
+        row.append(width).append('x').append(height).append(" targetFps=").append(targetFps)
+                .append(" targetKbps=").append(targetBitrate / 1000).append(" frames=").append(frames);
+        if (frames > 1 && spanUs > 0) {
+            double fps = (frames - 1) * 1_000_000.0 / spanUs;
+            row.append(String.format(Locale.US, " fps=%.1f", fps))
+                    .append(" approxKbps=").append(Math.round(bytes * 8.0 * fps / frames / 1000))
+                    .append(" maxGapMs=").append(ms(maxGapUs * 1000));
+        }
+        synchronized (this) {
+            if (encodings.size() < MAX_ROUNDS) encodings.add(row.toString());
+            else extraEncodings++;
+        }
     }
 
     private final Thread main = Thread.currentThread();
@@ -302,6 +325,12 @@ final class PerformanceStats {
         if (!completed.isEmpty()) {
             out.append("\n[round video frame intervals, ms] extraStreams=").append(extra).append('\n');
             for (Round segment : completed) segment.append(out);
+        }
+        synchronized (this) {
+            if (!encodings.isEmpty()) {
+                out.append("\n[round video encoder output per segment] extraSegments=").append(extraEncodings).append('\n');
+                for (String line : encodings) out.append(line).append('\n');
+            }
         }
 
         out.append("\n[main thread samples during delayed probes] overflow=").append(stackOverflow).append('\n');

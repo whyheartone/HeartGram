@@ -280,8 +280,7 @@ final class RoundVideoOverlayRenderer {
     private final Program watermarkProgram;
     private final FloatBuffer vertexBuffer;
     private final FloatBuffer textureBuffer;
-    private FloatBuffer cameraTextureBuffer;
-    private FloatBuffer rotatedCameraTextureBuffer;
+    private CameraQuad cameraQuad, previousQuad;
     /**
      * Display rotation in degrees (0, 90, 180, 270). The SurfaceTexture matrix only makes the
      * frame upright for the device's natural orientation, so the camera quad is rotated by the
@@ -949,8 +948,8 @@ final class RoundVideoOverlayRenderer {
                 vertexBuffer
         );
         FloatBuffer selectedTextureBuffer = swapsTextureAxes(textureMatrix)
-                ? rotatedCameraTextureBuffer
-                : cameraTextureBuffer;
+                ? cameraQuad.rotated
+                : cameraQuad.normal;
         selectedTextureBuffer.position(0);
         GLES20.glVertexAttribPointer(
                 program.textureCoordinateHandle,
@@ -1217,19 +1216,32 @@ final class RoundVideoOverlayRenderer {
         updateCameraTextureBuffers();
     }
 
+    private static final class CameraQuad {
+        final Size size;
+        final int crop, rotation;
+        final FloatBuffer normal, rotated;
+
+        CameraQuad(Size size, int crop, int rotation) {
+            this.size = size;
+            this.crop = crop;
+            this.rotation = rotation;
+            normal = createCameraTextureBuffer(size, crop, false, rotation);
+            rotated = createCameraTextureBuffer(size, crop, true, rotation);
+        }
+
+        boolean matches(Size size, int crop, int rotation) {
+            return this.crop == crop && this.rotation == rotation && this.size.equals(size);
+        }
+    }
+
     private void updateCameraTextureBuffers() {
-        cameraTextureBuffer = createCameraTextureBuffer(
-                inputSize,
-                sourceCropSize,
-                false,
-                displayRotation
-        );
-        rotatedCameraTextureBuffer = createCameraTextureBuffer(
-                inputSize,
-                sourceCropSize,
-                true,
-                displayRotation
-        );
+        // A live flip alternates between the two input geometries twice per frame.
+        // Reuse both sets of direct buffers on this renderer's GL thread.
+        if (cameraQuad != null && cameraQuad.matches(inputSize, sourceCropSize, displayRotation)) return;
+        CameraQuad next = previousQuad != null && previousQuad.matches(inputSize, sourceCropSize, displayRotation)
+                ? previousQuad : new CameraQuad(inputSize, sourceCropSize, displayRotation);
+        previousQuad = cameraQuad;
+        cameraQuad = next;
     }
 
     /**

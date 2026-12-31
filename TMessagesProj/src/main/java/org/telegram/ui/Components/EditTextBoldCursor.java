@@ -744,7 +744,7 @@ public class EditTextBoldCursor extends EditTextEffects {
 
     public void setHintText(CharSequence text, boolean animated, TextPaint paint) {
         if (hintAnimatedDrawable != null) {
-            hintAnimatedDrawable.setText(text, !LocaleController.isRTL);
+            hintAnimatedDrawable.setText(text, animated && !LocaleController.isRTL);
         } else {
             if (text == null) {
                 text = "";

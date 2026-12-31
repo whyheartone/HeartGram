@@ -653,3 +653,81 @@ class FlipTest {
     public static void main(String[] args) {new FlipTest().check();}
 }
 """)
+
+
+def test_codec_gap_ignores_first_frame_and_out_of_order_samples(tmp_path):
+    codec = ROUND.read_text()
+    sample = codec[codec.index("    private void recordSampleStats("):codec.index("    private void logSummary(")]
+    run_java(tmp_path, "CodecTiming", """
+class CodecTiming {
+    static class MediaCodec {
+        static final int BUFFER_FLAG_KEY_FRAME=1;
+        static class BufferInfo {
+            long presentationTimeUs;
+            int flags;
+            BufferInfo(long pts, int flags) { this.presentationTimeUs=pts; this.flags=flags; }
+        }
+    }
+    long firstVideoPtsUs=Long.MIN_VALUE, lastVideoPtsUs=Long.MIN_VALUE, lastKeyframePtsUs=Long.MIN_VALUE;
+    long firstAudioPtsUs=Long.MIN_VALUE, lastAudioPtsUs=Long.MIN_VALUE;
+    long maximumVideoGapUs, maximumKeyframeIntervalUs;
+    int nonMonotonicVideoPts, nonMonotonicAudioPts, videoKeyframes;
+""" + sample.replace("@NonNull ", "") + """
+    public static void main(String[] args) {
+        var c = new CodecTiming();
+        c.recordSampleStats(true, new MediaCodec.BufferInfo(700000,1));
+        assert c.maximumVideoGapUs==0;
+        c.recordSampleStats(true, new MediaCodec.BufferInfo(716667,0));
+        c.recordSampleStats(false, new MediaCodec.BufferInfo(900000,0));
+        c.recordSampleStats(true, new MediaCodec.BufferInfo(700000,0));
+        assert c.maximumVideoGapUs==16667 && c.nonMonotonicVideoPts==1;
+        c.recordSampleStats(true, new MediaCodec.BufferInfo(750000,1));
+        assert c.maximumVideoGapUs==33333;
+        assert c.maximumKeyframeIntervalUs==50000 && c.videoKeyframes==2;
+    }
+}
+""")
+
+
+def test_live_flip_reuses_camera_coordinates_and_honors_rotation(tmp_path):
+    renderer = ROUND.with_name("RoundVideoOverlayRenderer.java").read_text()
+    buffers = renderer[renderer.index("    private static FloatBuffer createBuffer("):renderer.index("    private int getCropSize()")]
+    run_java(tmp_path, "Quads", """
+import java.nio.*;
+class Quads {
+    record Size(int getWidth, int getHeight) {}
+    CameraQuad cameraQuad, previousQuad;
+    Size inputSize;
+    int sourceCropSize, displayRotation;
+""" + buffers + """
+    CameraQuad select(Size size, int crop) {
+        inputSize=size;
+        sourceCropSize=crop;
+        updateCameraTextureBuffers();
+        return cameraQuad;
+    }
+    void check() {
+        var front = new Size(1280,720);
+        var rear = new Size(1440,1080);
+        var a = select(front,720);
+        var b = select(rear,960);
+        assert a != b && a.normal.isDirect() && b.rotated.isDirect();
+        for (int i=0; i<120; i++) {
+            assert select(front,720)==a;
+            assert select(rear,960)==b;
+        }
+        assert select(new Size(1440,1080),960)==b;
+        var cropped = select(rear,720);
+        assert cropped!=b && cropped.normal.get(0)!=b.normal.get(0);
+        setDisplayRotation(90);
+        var turned = cameraQuad;
+        assert turned!=cropped && turned.normal.get(1)!=cropped.normal.get(1);
+        assert turned.rotated.get(0)!=turned.normal.get(0);
+        setDisplayRotation(450);
+        assert cameraQuad==turned;
+        setDisplayRotation(0);
+        assert cameraQuad==cropped;
+    }
+    public static void main(String[] args) {new Quads().check();}
+}
+""")

@@ -328,10 +328,11 @@ def test_hint_remeasures_on_font_and_padding_changes(tmp_path):
         }
         static class LocaleController {static boolean isRTL;}
         static class SubstringLayoutAnimator {
+            boolean animating;
             SubstringLayoutAnimator(HintTest view){}
             void create(StaticLayout l,CharSequence h,CharSequence t, TextPaint p){}
             void cancel(){}
-            void setText(CharSequence t, boolean a){}
+            void setText(CharSequence t, boolean a){animating=a;}
         }
         static class TextUtils {
             enum TruncateAt {END}
@@ -378,6 +379,11 @@ def test_hint_remeasures_on_font_and_padding_changes(tmp_path):
             width=40;
             setHintText(hint);
             if (hintLayout.getText().length()!=19) throw new AssertionError("lost full hint");
+            hintAnimatedDrawable = new SubstringLayoutAnimator(this);
+            setHintText("first", false);
+            if (hintAnimatedDrawable.animating) throw new AssertionError("unexpected animation");
+            setHintText("second", true);
+            if (!hintAnimatedDrawable.animating) throw new AssertionError("animation suppressed");
         }
         public static void main(String[] args) {new HintTest().check();}
     }

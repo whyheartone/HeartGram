@@ -86,7 +86,7 @@ def test_session_aggregates_and_bounded_output(tmp_path):
             contains(text, "ALL n=4");
             contains(text, "late=2 (50.0%) >=50=1 >=700=1 worstAt=+13");
             contains(text, "ChatActivity n=2");
-            contains(text, "late=1 (50.0%) >=50=0 >=700=0 worstAt=+12");
+            contains(text, "late=1 (50.0%) >=50=0 >=700=0 worstAt=+12 budget=8.33");
             contains(text, "late avg/max draw=5.00/5.00");
             check(!text.contains("gpu=") && !text.contains("secret") && !text.contains("private-filename"));
             contains(text, "2x ChatActivity <- android.view.View.draw <- org.telegram.ui.ChatActivity.onDraw");
@@ -98,18 +98,26 @@ def test_session_aggregates_and_bounded_output(tmp_path):
             Perf.roundSkipped();
             Perf.roundStart(false, false, 1920, 1080, 1080, 480, 30);
             Perf.roundInput(21000000000L);
+            Perf.roundEncoded(576, 576, 60, 3000000, 60, 300000, 983333, 33333);
+            Perf.roundEncoded(480, 480, 30, 1800000, 1, 2000, 0, 0);
+            Perf.roundEncoded(321, 321, 30, 1800000, 0, 0, 0, 0);
             String next = report(stats);
             contains(next, "input fps=60.0 n=1");
             contains(next, "back Camera2 source=1920x1080");
             contains(next, "  input n=0");
+            contains(next, "576x576 targetFps=60 targetKbps=3000 frames=60 fps=60.0 approxKbps=2400 maxGapMs=33.33");
+            contains(next, "480x480 targetFps=30 targetKbps=1800 frames=1");
+            check(!next.contains("frames=1 fps") && !next.contains("321x321"));
             for(int i=0; i<100; i++) {
                 stats.frame("Screen"+i, i, 1000000, 2000000);
                 stats.stall("Screen"+i, new StackTraceElement[]{frame("app.heartgram.Settings","show")});
                 Perf.roundStart(false, false, 1, 1, 1, 1, 1);
+                Perf.roundEncoded(1, 1, 30, 1, 10, 100, 300000, 33333);
             }
             String full = report(stats);
             contains(full, "overflowFrames=54");
             contains(full, "extraStreams=72");
+            contains(full, "extraSegments=72");
             contains(full, "delayed probes] overflow=61");
             check(!full.contains("Screen99"));
             Perf.active = null;

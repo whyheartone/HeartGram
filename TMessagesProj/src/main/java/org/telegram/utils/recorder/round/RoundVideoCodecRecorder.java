@@ -1,5 +1,7 @@
 package org.telegram.utils.recorder.round;
 
+import app.heartgram.performance.Perf;
+
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.audiofx.NoiseSuppressor;
@@ -90,6 +92,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
     private int prependHeaderSize;
     private volatile long firstVideoPtsUs;
     private long lastVideoPtsUs;
+    private long maximumVideoGapUs;
     private long firstAudioPtsUs;
     private long lastAudioPtsUs;
     private long lastKeyframePtsUs;
@@ -273,6 +276,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         latencySamples = 0;
         latencyTotalNs = latencyMaxNs = 0;
         firstVideoPtsUs = lastVideoPtsUs = Long.MIN_VALUE;
+        maximumVideoGapUs = 0;
         firstAudioPtsUs = lastAudioPtsUs = Long.MIN_VALUE;
         lastKeyframePtsUs = Long.MIN_VALUE;
         maximumKeyframeIntervalUs = 0;
@@ -810,6 +814,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
             int index = (int) (i % TIMING_CAPACITY);
             if (submittedPtsUs[index] != ptsUs) continue;
             long latencyNs = System.nanoTime() - submittedTimeNs[index];
+            Perf.ROUND_CODEC_LATENCY.recordWall(latencyNs);
             latencySamples++;
             latencyTotalNs += latencyNs;
             latencyMaxNs = Math.max(latencyMaxNs, latencyNs);
@@ -826,8 +831,9 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         long ptsUs = info.presentationTimeUs;
         if (video) {
             if (firstVideoPtsUs == Long.MIN_VALUE) firstVideoPtsUs = ptsUs;
-            if (lastVideoPtsUs != Long.MIN_VALUE && ptsUs < lastVideoPtsUs) {
-                nonMonotonicVideoPts++;
+            if (lastVideoPtsUs != Long.MIN_VALUE) {
+                if (ptsUs < lastVideoPtsUs) nonMonotonicVideoPts++;
+                else maximumVideoGapUs = Math.max(maximumVideoGapUs, ptsUs - lastVideoPtsUs);
             }
             lastVideoPtsUs = Math.max(lastVideoPtsUs, ptsUs);
             if ((info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0) {
@@ -853,6 +859,8 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         long startDeltaUs = hasAudioVideoPts() ? firstAudioPtsUs - firstVideoPtsUs : Long.MIN_VALUE;
         long endDeltaUs = hasAudioVideoPts() ? lastAudioPtsUs - lastVideoPtsUs : Long.MIN_VALUE;
         long videoDurationUs = durationUs(firstVideoPtsUs, lastVideoPtsUs);
+        Perf.roundEncoded(outputWidth, outputHeight, videoFrameRate, videoBitrate,
+                videoBuffers, videoBytes, videoDurationUs, maximumVideoGapUs);
         long audioDurationUs = durationUs(firstAudioPtsUs, lastAudioPtsUs);
         diagnostics.log("codec summary: videoBuffers=" + videoBuffers
                 + ", videoBytes=" + videoBytes
