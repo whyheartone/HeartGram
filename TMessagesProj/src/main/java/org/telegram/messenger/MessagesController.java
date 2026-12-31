@@ -21200,7 +21200,15 @@ public class MessagesController extends BaseController implements NotificationCe
                 || MessageObject.isVideoMessage(message));
     }
 
-    private static boolean samePreviewAlbum(MessageObject top, MessageObject item) {
+    private static boolean laterInBatch(MessageObject message, MessageObject last, boolean encrypted) {
+        if (last == null || message.messageOwner.date > last.messageOwner.date) return true;
+        // Pending IDs decrease. A batch may arrive in either order, including
+        // several photos sent within the same second.
+        int id = message.getId(), previous = last.getId();
+        return encrypted || id < 0 && previous < 0 ? id < previous : id > previous;
+    }
+
+    public static boolean samePreviewAlbum(MessageObject top, MessageObject item) {
         // ChatActivity keeps a local group ID during upload. A history page
         // knows only the server ID, while a sibling may still have the local ID.
         return top.messageOwner.grouped_id != 0 && top.messageOwner.grouped_id == item.messageOwner.grouped_id
@@ -21342,7 +21350,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 } else {
                     AyuMessagesController.downloadIncomingRound(message);
                 }
-                if (lastMessage == null || (!isEncryptedChat && message.getId() > lastMessage.getId() || (isEncryptedChat || message.getId() < 0 && lastMessage.getId() < 0) && message.getId() < lastMessage.getId()) || message.messageOwner.date > lastMessage.messageOwner.date) {
+                if (laterInBatch(message, lastMessage, isEncryptedChat)) {
                     lastMessage = message;
                     if (message.messageOwner.peer_id.channel_id != 0) {
                         channelId = message.messageOwner.peer_id.channel_id;
@@ -21489,7 +21497,7 @@ public class MessagesController extends BaseController implements NotificationCe
             ArrayList<MessageObject> arrayList = new ArrayList<MessageObject>();
             for (int i = 0; i < messages.size(); ++i) {
                 MessageObject msg = messages.get(i);
-                if (msg != null && lastMessage != null && (msg.getId() == lastMessage.getId() || msg.hasValidGroupId() && lastMessage.hasValidGroupId() && msg.getGroupIdForUse() == lastMessage.getGroupIdForUse())) {
+                if (msg != null && lastMessage != null && (msg.getId() == lastMessage.getId() || msg.hasValidGroupId() && lastMessage.hasValidGroupId() && samePreviewAlbum(lastMessage, msg))) {
                     arrayList.add(msg);
                     if (msg.messageOwner.peer_id.channel_id == 0) {
                         dialogMessagesByIds.put(msg.getId(), msg);
@@ -21531,7 +21539,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 ArrayList<MessageObject> arrayList = new ArrayList<>(1);
                 for (int i = 0; i < messages.size(); ++i) {
                     MessageObject msg = messages.get(i);
-                    if (msg != null && lastMessage != null && (msg.getId() == lastMessage.getId() || msg.hasValidGroupId() && lastMessage.hasValidGroupId() && msg.getGroupIdForUse() == lastMessage.getGroupIdForUse())) {
+                    if (msg != null && lastMessage != null && (msg.getId() == lastMessage.getId() || msg.hasValidGroupId() && lastMessage.hasValidGroupId() && samePreviewAlbum(lastMessage, msg))) {
                         arrayList.add(msg);
                     }
                 }

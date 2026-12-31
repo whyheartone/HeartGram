@@ -44,6 +44,10 @@ public class CaptionPhotoViewer extends CaptionContainerView {
     private final ImageView timerButton;
     private final PeriodDrawable timerDrawable;
     private ItemOptions timerPopup;
+    // Timer and Done cross-fade in the outer 44dp slot. AI owns the next
+    // slot even while the caption changes height or moves above the photo.
+    private static final int ACTION_SIZE = 44;
+    private static final int AI_END = 10 + ACTION_SIZE + 2;
     private AiButtonDrawable aiButtonIcon;
     private ImageView aiButton;
     public HintView2 aiHint;
@@ -117,7 +121,9 @@ public class CaptionPhotoViewer extends CaptionContainerView {
         aiButton.setScaleType(ImageView.ScaleType.CENTER);
         aiButton.setColorFilter(new PorterDuffColorFilter(0xBBFFFFFF, PorterDuff.Mode.MULTIPLY));
         aiButton.setBackground(Theme.createSelectorDrawable(0x40FFFFFF, Theme.RIPPLE_MASK_CIRCLE_20DP, dp(16)));
-        addView(aiButton, LayoutHelper.createFrame(44, 44, Gravity.TOP | Gravity.RIGHT, 8, 0, 8, 0));
+        addView(aiButton, LayoutHelper.createFrame(ACTION_SIZE, ACTION_SIZE,
+                Gravity.RIGHT | (isAtTop() ? Gravity.TOP : Gravity.BOTTOM), 0,
+                isAtTop() ? 8 : 0, AI_END, isAtTop() ? 0 : 8));
         aiButton.setContentDescription(getString(R.string.AIEditor));
         ScaleStateListAnimator.apply(aiButton);
         editText.getEditText().addTextChangedListener(new TextWatcher() {
@@ -127,7 +133,7 @@ public class CaptionPhotoViewer extends CaptionContainerView {
             public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override
             public void afterTextChanged(Editable editable) {
-                showAiButton(editText.getEditText().getLineCount() > 2 && editable != null && !TextUtils.isEmpty(editable.toString().trim()));
+                refreshAiButton();
             }
         });
         aiButton.setVisibility(View.GONE);
@@ -179,13 +185,23 @@ public class CaptionPhotoViewer extends CaptionContainerView {
         });
     }
 
+    private int lastLineCount;
+    private final Runnable checkAiAfterLayout = this::refreshAiButton;
+    private final Runnable animateAiIcon = () -> {
+        if (shownAiButton) aiButtonIcon.animate();
+    };
+
     @Override
-    protected void onLineCountChanged(int oldLineCount, int newLineCount) {
-        final CharSequence text = getText();
-        showAiButton(newLineCount > 2 && text != null && !TextUtils.isEmpty(text.toString().trim()));
-        if (shownAiButton && (oldLineCount < 3) != (newLineCount < 3)) {
-            invalidate();
-        }
+    protected void onDetachedFromWindow() {
+        removeCallbacks(checkAiAfterLayout);
+        removeCallbacks(animateAiIcon);
+        super.onDetachedFromWindow();
+    }
+
+    private void refreshAiButton() {
+        lastLineCount = editText.getEditText().getLineCount();
+        CharSequence text = getText();
+        showAiButton(lastLineCount > 2 && text != null && TextUtils.getTrimmedLength(text) > 0);
     }
 
     @Override
@@ -193,13 +209,6 @@ public class CaptionPhotoViewer extends CaptionContainerView {
         super.clear();
         showAiButton(false);
     }
-
-    @Override
-    public void setText(CharSequence text) {
-        super.setText(text);
-    }
-
-    private final AnimatedFloat lineCountAnimated = new AnimatedFloat(this, 0, 350, CubicBezierInterpolator.EASE_OUT_QUINT);
 
     private final AnimatedFloat moveButtonAnimated = new AnimatedFloat(this, 0, 350, CubicBezierInterpolator.EASE_OUT_QUINT);
     private final AnimatedFloat moveButtonExpandedAnimated = new AnimatedFloat(this, 0, 350, CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -231,6 +240,11 @@ public class CaptionPhotoViewer extends CaptionContainerView {
                 ? (editText.getHeight() - dp(40)) * .5f * (isAtTop() ? 1f : -1f) : 0f;
         timerButton.setTranslationY(shift);
         addPhotoButton.setTranslationY(shift);
+        // Initial text and a width change can wrap after the text watcher ran.
+        if (lastLineCount != editText.getEditText().getLineCount()) {
+            removeCallbacks(checkAiAfterLayout);
+            post(checkAiAfterLayout);
+        }
     }
 
     protected void openedKeyboard() {
@@ -249,14 +263,6 @@ public class CaptionPhotoViewer extends CaptionContainerView {
     @Override
     protected void dispatchDraw(Canvas canvas) {
         super.dispatchDraw(canvas);
-        if (aiButton != null) {
-            aiButton.setTranslationX(-dp(4 * (1f - keyboardT)));
-            aiButton.setTranslationY(
-                (isAtTop() ? bounds.bottom - dp(44) : bounds.top) +
-                (isAtTop() ? 1 : -1) * dp(3) * Utilities.clamp01(-lineCountAnimated.set(editText.getEditText().getLineCount()) + 4)
-            );
-        }
-
         final float moveButtonAlpha = moveButtonAnimated.set(moveButtonVisible, !showMoveButton());
         final float moveButtonExpanded = moveButtonExpandedAnimated.set(this.moveButtonExpanded);
         if (moveButtonAlpha > 0.0f) {
@@ -319,9 +325,7 @@ public class CaptionPhotoViewer extends CaptionContainerView {
         }
         updateEditTextLeft();
 
-        MarginLayoutParams lp = (MarginLayoutParams) editText.getLayoutParams();
-        lp.rightMargin = dp(32 + (addPhotoVisible && timerVisible ? 33 : 0));
-        editText.setLayoutParams(lp);
+        updateCaptionMargin();
     }
 
     @Override
@@ -357,9 +361,7 @@ public class CaptionPhotoViewer extends CaptionContainerView {
             timerButton.setTranslationX(visible ? 0 : dp(8));
         }
 
-        MarginLayoutParams lp = (MarginLayoutParams) editText.getLayoutParams();
-        lp.rightMargin = dp(32 + (addPhotoVisible && timerVisible ? 33 : 0));
-        editText.setLayoutParams(lp);
+        updateCaptionMargin();
     }
 
     public boolean hasTimer() {
@@ -427,7 +429,7 @@ public class CaptionPhotoViewer extends CaptionContainerView {
 
     @Override
     protected boolean clipChild(View child) {
-        return child != hint;
+        return child != hint && child != aiHint;
     }
 
     private Utilities.Callback<Integer> onTTLChange;
@@ -537,6 +539,21 @@ public class CaptionPhotoViewer extends CaptionContainerView {
     }
 
 
+    private static int captionEndMargin(boolean withAi) {
+        // EditTextEmoji already reserves 24dp on the right, and the text
+        // translates by up to 5dp toward the buttons as the keyboard closes.
+        int reserved = (withAi ? AI_END : 10) + ACTION_SIZE;
+        return dp(reserved) - dp(24) + dp(5) + dp(5);
+    }
+
+    private void updateCaptionMargin() {
+        MarginLayoutParams lp = (MarginLayoutParams) editText.getLayoutParams();
+        int margin = captionEndMargin(shownAiButton);
+        if (lp.rightMargin == margin) return;
+        lp.rightMargin = margin;
+        editText.setLayoutParams(lp);
+    }
+
     private boolean shownAiButton;
     private void showAiButton(boolean show_) {
         final boolean show = show_ && !app.exteraless.appearance.AiFeaturesHelper.isAiEditorHidden();
@@ -546,6 +563,10 @@ public class CaptionPhotoViewer extends CaptionContainerView {
             MessagesController.getInstance(currentAccount).getTonesController().load();
         }
         shownAiButton = show;
+        removeCallbacks(animateAiIcon);
+        aiButton.animate().cancel();
+        aiButton.setClickable(show);
+        if (show) updateCaptionMargin();
         aiButton.setVisibility(View.VISIBLE);
         aiButton.animate()
             .alpha(show ? 1.0f : 0.0f)
@@ -554,13 +575,14 @@ public class CaptionPhotoViewer extends CaptionContainerView {
             .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
             .setDuration(420)
             .withEndAction(() -> {
-                if (!show) {
+                if (!shownAiButton) {
                     aiButton.setVisibility(View.GONE);
+                    updateCaptionMargin();
                 }
             })
             .start();
         if (show) {
-            aiButton.postDelayed(aiButtonIcon::animate, 220);
+            postDelayed(animateAiIcon, 220);
 
             if (aiHint != null) {
                 aiHint.hide();
@@ -573,7 +595,7 @@ public class CaptionPhotoViewer extends CaptionContainerView {
                 final HintView2 thisHint = aiHint = new HintView2(getContext(), HintView2.DIRECTION_BOTTOM);
                 aiHint.setMultilineText(true);
                 aiHint.setText(getString(R.string.AIEditorHint));
-                aiHint.setJointPx(1f, -aiButton.getWidth() / 2f + dp(4));
+                aiHint.setJointPx(1f, -dp(AI_END) - dp(ACTION_SIZE) * .5f);
                 addView(aiHint, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 200, Gravity.TOP, 0, -200 + 4, 0, 0));
                 aiHint.setOnHiddenListener(() -> removeView(thisHint));
                 aiHint.setDuration(4000L);

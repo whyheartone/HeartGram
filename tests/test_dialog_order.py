@@ -267,12 +267,16 @@ def test_outgoing_media_preview(tmp_path):
             video.grouped_id=77;video.id=-11;video.date=200;video.send_state=1;
             var caption=new MessageObject(0,photo,false,false);
             var last=new MessageObject(0,video,false,false);
+            if(!laterInBatch(last,caption,false) || laterInBatch(caption,last,false))
+                throw new AssertionError("pending album order");
             var batch=new ArrayList<>(List.of(old,caption,last));
             setDialogPreview(d,last,batch);
             if(!batch.equals(List.of(last,caption)))throw new AssertionError("wrong album or caption");
             if(!keepMediaPreview(d,batch,10,100,false))throw new AssertionError("album upload");
             setDialogPreview(d,old,new ArrayList<>(List.of(old)));
             photo.id=11;photo.send_state=0;video.id=12;video.send_state=0;
+            if(!laterInBatch(last,caption,false) || laterInBatch(caption,last,false))
+                throw new AssertionError("confirmed album order");
             restoreMediaPreview(42,photo,null);
             restoreMediaPreview(42,video,null);
             restoreMediaPreview(42,video,null);

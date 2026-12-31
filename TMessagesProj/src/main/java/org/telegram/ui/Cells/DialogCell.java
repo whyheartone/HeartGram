@@ -1528,7 +1528,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         if (message != null) {
             message.updateTranslation();
         }
-        CharSequence msgText = message != null ? message.messageText : null;
+        CharSequence msgText = dialogPreviewText(message);
         if (msgText instanceof Spannable) {
             Spannable sp = new SpannableStringBuilder(msgText);
             for (Object span : sp.getSpans(0, sp.length(), URLSpanNoUnderlineBold.class))
@@ -1537,7 +1537,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 sp.removeSpan(span);
             msgText = sp;
         }
-        lastMessageString = msgText;
+        lastMessageString = message != null ? message.messageText : null;
 
         if (isShareToStoryCell) {
             drawPinBackground = true;
@@ -2181,6 +2181,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                                     } else {
                                         messageString = LocaleController.formatPluralString("Photos", groupMessages == null ? 0 : groupMessages.size());
                                     }
+                                    if (!hasPreviewText(messageString)) messageString = msgText;
                                     currentMessagePaint = Theme.dialogs_messagePrintingPaint[paintIndex];
                                 } else {
                                     if (message.messageOwner.media instanceof TLRPC.TL_messageMediaGiveaway) {
@@ -3456,7 +3457,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         ArrayList<MessageObject> album = null;
         for (int i = 0; i < messages.size(); i++) {
             MessageObject item = messages.get(i);
-            if (item == null || item.getGroupIdForUse() != top.getGroupIdForUse()
+            if (item == null || !MessagesController.samePreviewAlbum(top, item)
                     || item != top && AyuFilter.isFiltered(item, null)) {
                 if (album == null) album = new ArrayList<>(messages.subList(0, i));
             } else if (album != null) {
@@ -3486,6 +3487,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (item.messageOwner.media != null) {
                 hash = MediaDataController.calcHash(hash, item.type);
                 hash = MediaDataController.calcHash(hash, item.getGroupIdForUse());
+                hash = MediaDataController.calcHash(hash, item.messageOwner.grouped_id);
                 hash = MediaDataController.calcHash(hash, item.messageOwner.media.ttl_seconds);
                 hash = MediaDataController.calcHash(hash, item.messageOwner.media.spoiler ? 1 : 0);
                 hash = MediaDataController.calcHash(hash, System.identityHashCode(item.photoThumbsObject));
@@ -6137,7 +6139,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         if (encryptedChat == null) {
             StringBuilder messageString = new StringBuilder();
             CharSequence detail = getDetailedAttachmentPreview();
-            messageString.append(detail == null ? message.messageText : detail);
+            messageString.append(detail == null ? dialogPreviewText(message) : detail);
             if (detail == null && !message.isMediaEmpty()) {
                 MessageObject captionMessage = getCaptionMessage();
                 if (captionMessage != null && !TextUtils.isEmpty(captionMessage.caption)) {
@@ -6198,9 +6200,39 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         return prefix;
     }
 
+    private static boolean hasPreviewText(CharSequence text) {
+        for (int i = 0; text != null && i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (!Character.isWhitespace(c) && !Character.isSpaceChar(c) && Character.getType(c) != Character.FORMAT) return true;
+        }
+        return false;
+    }
+
+    // Cached and local upload objects can lack a display title. A thumbnail
+    // is optional, so never rely on it as the only indication of attached media.
+    private static CharSequence dialogPreviewText(MessageObject item) {
+        if (item == null) return "";
+        CharSequence text = item.messageText == null ? "" : item.messageText;
+        if (item.messageOwner == null || item.messageOwner.action != null) return text;
+        TLRPC.MessageMedia media = item.messageOwner.media;
+        if (!(media instanceof TLRPC.TL_messageMediaPhoto || media instanceof TLRPC.TL_messageMediaDocument)
+                || hasPreviewText(text)) return text;
+
+        int fallback;
+        if (media instanceof TLRPC.TL_messageMediaPhoto) fallback = R.string.AttachPhoto;
+        else if (item.isRoundVideo()) fallback = R.string.AttachRound;
+        else if (item.isVoice()) fallback = R.string.AttachAudio;
+        else if (item.isVideo()) fallback = R.string.AttachVideo;
+        else return text;
+
+        CharSequence title = item.getMediaTitle(media);
+        // Some custom packs also supply an empty media label.
+        return hasPreviewText(title) ? title : ApplicationLoader.applicationContext.getString(fallback);
+    }
+
     private MessageObject getCaptionMessage() {
         if (groupMessages == null) {
-            if (message != null && (!TextUtils.isEmpty(message.caption) || message.hasSavedTranscription())) {
+            if (message != null && (hasPreviewText(message.caption) || message.hasSavedTranscription())) {
                 return message; // a saved transcription reads as the voice's text here
             }
             return null;
@@ -6209,7 +6241,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         MessageObject captionMessage = null;
         for (int i = 0; i < groupMessages.size(); ++i) {
             MessageObject msg = groupMessages.get(i);
-            if (msg != null && (!TextUtils.isEmpty(msg.caption) || msg.hasSavedTranscription())) {
+            if (msg != null && (hasPreviewText(msg.caption) || msg.hasSavedTranscription())) {
                 if (captionMessage != null) return null;
                 captionMessage = msg;
             }
@@ -6498,7 +6530,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     public SpannableStringBuilder getMessageStringFormatted(int messageFormatType, String restrictionReason, CharSequence messageNameString, boolean applyThumbs) {
         SpannableStringBuilder stringBuilder;
         MessageObject captionMessage = getCaptionMessage();
-        CharSequence msgText = message != null ? message.messageText : null;
+        CharSequence msgText = dialogPreviewText(message);
         applyName = true;
         CharSequence detail = TextUtils.isEmpty(restrictionReason) ? getDetailedAttachmentPreview() : null;
         if (!TextUtils.isEmpty(restrictionReason)) {
@@ -6584,7 +6616,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 final TL_iv.PageBlock block = message.messageOwner.rich_message.blocks.get(0);
                 accentColor = MessageObject.isBlueBlock(block);
             }
-            stringBuilder = formatInternal(messageFormatType, AnimatedEmojiSpan.cloneSpans(message.messageText, -1, Theme.dialogs_messagePaint[paintIndex].getFontMetricsInt()), messageNameString);
+            stringBuilder = formatInternal(messageFormatType, AnimatedEmojiSpan.cloneSpans(msgText, -1, Theme.dialogs_messagePaint[paintIndex].getFontMetricsInt()), messageNameString);
             if (accentColor && !isForumCell()) {
                 try {
                     stringBuilder.setSpan(new ForegroundColorSpanThemable(Theme.key_chats_actionMessage, resourcesProvider), hasNameInMessage ? messageNameString.length() + 2 : 0, stringBuilder.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -6639,6 +6671,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 } else {
                     innerMessage = LocaleController.formatPluralString("Photos", groupMessages == null ? 0 : groupMessages.size());
                 }
+                if (!hasPreviewText(innerMessage)) innerMessage = msgText;
                 colorKey = Theme.key_chats_actionMessage;
             } else {
                 innerMessage = msgText.toString();

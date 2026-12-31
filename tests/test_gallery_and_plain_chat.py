@@ -213,8 +213,11 @@ def test_hidden_camera_is_only_opened_on_demand(tmp_path):
 
 def test_dialog_media_rebind_and_album_order(tmp_path):
     source = (UI / "Cells/DialogCell.java").read_text("utf8")
+    messages = (JAVA / "org/telegram/messenger/MessagesController.java").read_text("utf8")
+    same_album = section(messages, "public static boolean samePreviewAlbum(", "    private static void isolateTopMedia(")
     preview = section(source, "private static MessageObject dialogTopMessage(", "private boolean dialogPreviewChanged(")
-    album = section(source, "private MessageObject getCaptionMessage()", "public void updateMessageThumbs()")
+    album = section(source, "private static boolean hasPreviewText(", "public void updateMessageThumbs()")
+    assert source.count("CharSequence msgText = dialogPreviewText(message);") == 2
     append = section(source, "private void appendThumbnail(", "private void setThumb(int index, MessageObject")
     controller = (JAVA / "org/telegram/messenger/MediaDataController.java").read_text("utf8")
     calc_hash = section(controller, "public static long calcHash(long hash, long id)", "public void markFeaturedStickersAsRead(")
@@ -223,17 +226,33 @@ def test_dialog_media_rebind_and_album_order(tmp_path):
     run_java(tmp_path, [], {}, """
     import java.util.*;
     class DialogPreview {
+        static class MessagesController { """ + same_album + """ }
         static class MediaDataController { """ + calc_hash + """ }
         static class AyuFilter {static boolean isFiltered(MessageObject item,Object group){return item.hidden;}}
         static class TextUtils {static boolean isEmpty(String s){return s==null || s.isEmpty();}}
-        static class Media {int ttl_seconds; boolean spoiler; Media webpage; String type;}
+        static class R {
+            static class string {static final int AttachPhoto=1, AttachVideo=2, AttachAudio=3, AttachRound=4;}
+        }
+        static class ApplicationLoader {
+            static final ApplicationLoader applicationContext=new ApplicationLoader();
+            String getString(int resource){return resource==R.string.AttachPhoto ? "Photo" : "Video";}
+        }
+        static class TLRPC {
+            static class MessageMedia {int ttl_seconds; boolean spoiler; Media webpage; String type;}
+            static class TL_messageMediaPhoto extends Media {}
+            static class TL_messageMediaDocument extends Media {}
+        }
+        static class Media extends TLRPC.MessageMedia {}
         static class MessageObject {
             MessageObject messageOwner=this;
             int id, type, date, edit_date, send_state;
-            long group=8;
+            long group=8, grouped_id;
             Media media=new Media();
             boolean hidden;
-            String messageText, caption="";
+            String messageText, title, caption="";
+            Object action;
+            CharSequence getMediaTitle(TLRPC.MessageMedia media){return title;}
+            boolean isVoice(){return false;}
             Object photoThumbsObject;
             ArrayList<Integer> photoThumbs=new ArrayList<>();
             MessageObject(int id){this.id=id;}
@@ -277,6 +296,10 @@ def test_dialog_media_rebind_and_album_order(tmp_path):
             groupMessages=dialogAlbum(raw,message);
             if(!orderedThumbnails(groupMessages).equals(List.of(first,last)) || groupMessages.get(0)!=last
                     || raw.get(0)!=last)throw new AssertionError("shared order");
+            // The chat may still have the temporary ID while history uses the server ID.
+            first.group=42;
+            first.grouped_id=last.grouped_id=42;
+            if(!dialogAlbum(raw,last).equals(List.of(last,first)))throw new AssertionError("partial server album");
             long acknowledged=dialogPreviewHash(raw,33);
             last.photoThumbs.add(40);
             if(acknowledged==dialogPreviewHash(raw,33))throw new AssertionError("late thumbnail");
@@ -294,6 +317,24 @@ def test_dialog_media_rebind_and_album_order(tmp_path):
             before=dialogPreviewHash(raw,33);
             raw.set(0,new MessageObject(33));
             if(before==dialogPreviewHash(raw,33))throw new AssertionError("replacement");
+            groupMessages=null;
+            message=new MessageObject(55);
+            message.media=new TLRPC.TL_messageMediaPhoto();
+            message.title="Фото";
+            if(!"Фото".equals(dialogPreviewText(message)))throw new AssertionError("uncaptioned photo");
+            message.caption="  ";
+            message.messageText="";
+            message.title=null;
+            if(getCaptionMessage()!=null || !"Photo".equals(dialogPreviewText(message)))throw new AssertionError("empty title");
+            message.type=1;
+            message.media=new TLRPC.TL_messageMediaDocument();
+            message.messageText=" "+(char)0x200B;
+            message.title=" ";
+            if(!"Video".equals(dialogPreviewText(message)))throw new AssertionError("empty language pack");
+            message.caption="my caption";
+            message.messageText="existing title";
+            if(getCaptionMessage()!=message || dialogPreviewText(message)!=message.messageText)throw new AssertionError("caption lost");
+            if(!"".equals(dialogPreviewText(null)))throw new AssertionError("filtered message");
         }
         public static void main(String[] args){new DialogPreview().verify();}
     }

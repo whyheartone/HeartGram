@@ -30,6 +30,7 @@ import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.text.Editable;
+import android.text.Layout;
 import android.text.SpannableStringBuilder;
 import android.text.TextPaint;
 import android.text.TextWatcher;
@@ -177,13 +178,18 @@ public class CaptionContainerView extends FrameLayout {
 
         editText = new EditTextEmoji(context, sizeNotifierFrameLayout, null, getEditTextStyle(), true, new DarkThemeResourceProvider()) {
             @Override
-            protected void onMeasure(int widthSpec, int heightSpec) {
-                if (CaptionContainerView.this instanceof CaptionPhotoViewer && getText().length() == 0) {
-                    int lineHeight = getEditText().getLineHeight() + getEditText().getPaddingTop() + getEditText().getPaddingBottom();
-                    int height = resolveSize(Math.max(dp(40), lineHeight), heightSpec);
-                    heightSpec = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
+            protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                super.onLayout(changed, left, top, right, bottom);
+                if (CaptionContainerView.this instanceof CaptionPhotoViewer) {
+                    EditTextCaption field = getEditText();
+                    boolean returningToTop = goingToScrollY == 0 && scrollAnimator != null && scrollAnimator.isRunning();
+                    int maxScroll = keyboardShown || returningToTop ? photoCaptionMaxScroll(field) : 0;
+                    if (scrollAnimator != null && scrollAnimator.isRunning() && goingToScrollY > maxScroll) {
+                        scrollAnimator.cancel();
+                    }
+                    int y = Math.max(0, Math.min(field.getScrollY(), maxScroll));
+                    if (field.getScrollY() != y) field.setScrollY(y);
                 }
-                super.onMeasure(widthSpec, heightSpec);
             }
 
             @Override
@@ -288,6 +294,12 @@ public class CaptionContainerView extends FrameLayout {
 
             @Override
             protected boolean onScrollYChange(int afterScrollY) {
+                if (CaptionContainerView.this instanceof CaptionPhotoViewer) {
+                    // While editing, let TextView follow the cursor after it has reflowed.
+                    // The closed preview always starts with the first line.
+                    return keyboardShown || afterScrollY == 0
+                            || goingToScrollY == 0 && scrollAnimator != null && scrollAnimator.isRunning();
+                }
                 if (scrollAnimator != null && scrollAnimator.isRunning() && afterScrollY == goingToScrollY) {
                     return false;
                 }
@@ -329,6 +341,10 @@ public class CaptionContainerView extends FrameLayout {
         editText.setFocusable(true);
         editText.setFocusableInTouchMode(true);
         if (this instanceof CaptionPhotoViewer) {
+            // TextView only requests a new height on line wraps when its own
+            // LayoutParams allow it to grow and shrink with the text.
+            editText.getEditText().getLayoutParams().height = LayoutHelper.WRAP_CONTENT;
+            editText.getEditText().setMinHeight(dp(40));
             editText.getEditText().setIncludeFontPadding(false);
             editText.getEditText().setPadding(0, dp(8), 0, dp(8));
         }
@@ -350,7 +366,9 @@ public class CaptionContainerView extends FrameLayout {
 
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-                if (scrollAnimator == null || !scrollAnimator.isRunning()) {
+                if (CaptionContainerView.this instanceof CaptionPhotoViewer) {
+                    if (scrollAnimator != null && scrollAnimator.isRunning()) scrollAnimator.cancel();
+                } else if (scrollAnimator == null || !scrollAnimator.isRunning()) {
                     beforeScrollY = editText.getEditText().getScrollY();
                     waitingForScrollYChange = true;
                 }
@@ -402,9 +420,9 @@ public class CaptionContainerView extends FrameLayout {
                 }
                 ignoreTextChange = false;
 
-                AndroidUtilities.runOnUIThread(() -> {
-                    waitingForScrollYChange = false;
-                });
+                if (!(CaptionContainerView.this instanceof CaptionPhotoViewer)) {
+                    AndroidUtilities.runOnUIThread(() -> waitingForScrollYChange = false);
+                }
             }
         });
         editText.getEditText().setLinkTextColor(Color.WHITE);
@@ -543,9 +561,16 @@ public class CaptionContainerView extends FrameLayout {
         int sy = et.getScrollY();
         editText.setSelection(end ? editText.length() : 0);
         editText.getEditText().setForceCursorEnd(false);
-        int totalLineHeight = et.getLayout().getLineTop(et.getLineCount());
-        int visibleHeight = et.getHeight() - et.getPaddingTop() - et.getPaddingBottom();
-        int nsy = end ? totalLineHeight - visibleHeight : 0;
+        int nsy;
+        if (this instanceof CaptionPhotoViewer) {
+            nsy = end ? photoCaptionMaxScroll(et) : 0;
+            goingToScrollY = nsy;
+            if (et.getScrollY() == nsy) return;
+        } else {
+            int totalLineHeight = et.getLayout().getLineTop(et.getLineCount());
+            int visibleHeight = et.getHeight() - et.getPaddingTop() - et.getPaddingBottom();
+            nsy = end ? totalLineHeight - visibleHeight : 0;
+        }
         scrollAnimator = ObjectAnimator.ofInt(et, "scrollY", sy, nsy);
         scrollAnimator.setDuration(360);
         scrollAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
@@ -644,7 +669,24 @@ public class CaptionContainerView extends FrameLayout {
     }
 
     public int getEditTextHeightClosedKeyboard() {
+        if (this instanceof CaptionPhotoViewer) {
+            return photoCaptionPreviewHeight(editText.getEditText(), editText.getHeight());
+        }
         return Math.min(dp(82), editText.getHeight());
+    }
+
+    private static int photoCaptionPreviewHeight(EditTextCaption field, int measuredHeight) {
+        Layout layout = field.getLayout();
+        if (layout == null || layout.getLineCount() <= 3) return measuredHeight;
+        int padding = field.getCompoundPaddingTop() + field.getCompoundPaddingBottom();
+        return Math.min(measuredHeight, padding + layout.getLineTop(3));
+    }
+
+    private static int photoCaptionMaxScroll(EditTextCaption field) {
+        Layout layout = field.getLayout();
+        if (layout == null) return 0;
+        int visible = field.getHeight() - field.getCompoundPaddingTop() - field.getCompoundPaddingBottom();
+        return Math.max(0, layout.getHeight() - Math.max(0, visible));
     }
 
     private Utilities.Callback<Boolean> onKeyboardOpen;
@@ -939,7 +981,7 @@ public class CaptionContainerView extends FrameLayout {
             if (keyboardShown) {
                 top = bounds.bottom - Math.max(dp(46), editText.getHeight());
             } else {
-                top = bounds.bottom - Math.min(dp(82), editText.getHeight());
+                top = bounds.bottom - getEditTextHeightClosedKeyboard();
             }
             alpha = 1f - collapsedT.get();
             top -= dp(42 + 8);
@@ -1015,7 +1057,7 @@ public class CaptionContainerView extends FrameLayout {
         } else if (keyboardShown) {
             height = Math.max(dp(44), height);
         } else {
-            height = Math.min(dp(82), height);
+            height = getEditTextHeightClosedKeyboard();
         }
         if (!collapsed && hasReply) {
             height += dp(42 + 8);
@@ -1292,7 +1334,7 @@ public class CaptionContainerView extends FrameLayout {
     @Override
     protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
         if (child == editText) {
-            float ty = isAtTop() ? 0 : Math.max(0, editText.getHeight() - dp(82) - editText.getScrollY()) * (1f - keyboardT);
+            float ty = isAtTop() ? 0 : Math.max(0, editText.getHeight() - getEditTextHeightClosedKeyboard() - editText.getScrollY()) * (1f - keyboardT);
             canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), 0xFF, Canvas.ALL_SAVE_FLAG);
 
             canvas.save();

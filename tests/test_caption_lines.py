@@ -74,6 +74,96 @@ def test_multiline_media_caption(tmp_path):
     }""", "org.telegram.ui.Components.CaptionTest")
 
 
+def test_photo_caption_height_and_scroll(tmp_path):
+    source = (JAVA / "org/telegram/ui/Stories/recorder/CaptionContainerView.java").read_text("utf8")
+    methods = source[source.index("private static int photoCaptionPreviewHeight("):
+                     source.index("private Utilities.Callback<Boolean> onKeyboardOpen;")]
+    assert "editText.getEditText().getLayoutParams().height = LayoutHelper.WRAP_CONTENT;" in source
+    run_java(tmp_path, [], {}, """
+    class PhotoCaption {
+        static class Layout {
+            int[] tops;
+            Layout(int... tops){ this.tops=tops; }
+            int getLineCount(){ return tops.length-1; }
+            int getHeight(){ return tops[getLineCount()]; }
+            int getLineTop(int i){ return tops[i]; }
+        }
+        static class EditTextCaption {
+            Layout layout;
+            int height;
+            int getCompoundPaddingTop(){ return 8; }
+            int getCompoundPaddingBottom(){ return 8; }
+            int getHeight(){ return height; }
+            Layout getLayout(){ return layout; }
+        }
+    """ + methods + """
+        static void check(int height, int preview, int scroll, int... tops) {
+            EditTextCaption field=new EditTextCaption();
+            field.layout=new Layout(tops);
+            field.height=height;
+            if(photoCaptionPreviewHeight(field,height)!=preview || photoCaptionMaxScroll(field)!=scroll)
+                throw new AssertionError("preview/scroll at "+height);
+        }
+        public static void main(String[] args) {
+            check(40,40,0,0,19);
+            check(58,58,0,0,21,42);
+            check(91,91,0,0,22,53,75);
+            check(113,91,0,0,22,53,75,97);
+            check(192,82,44,0,22,44,66,88,110,132,154,176,198,220);
+            check(70,70,21,0,22,53,75);
+            check(40,40,0,0,22);
+        }
+    }
+    """, "PhotoCaption")
+
+
+def test_photo_caption_buttons_have_separate_slots(tmp_path):
+    source = (JAVA / "org/telegram/ui/Components/CaptionPhotoViewer.java").read_text("utf8")
+    constants = source[source.index("    private static final int ACTION_SIZE"):source.index("    private AiButtonDrawable")]
+    geometry = source[source.index("    private static int captionEndMargin("):source.index("    private boolean shownAiButton;")]
+    assert "isAtTop() ? 8 : 0, AI_END, isAtTop() ? 0 : 8" in source
+    assert "aiButton.setTranslation" not in source
+    run_java(tmp_path, [], {}, """
+    class PhotoActions {
+        static float density;
+        static int dp(int value) {return (int)Math.ceil(value*density);}
+        static class MarginLayoutParams {
+            int rightMargin, requests;
+            MarginLayoutParams getLayoutParams(){return this;}
+            void setLayoutParams(MarginLayoutParams params){requests++;}
+        }
+        MarginLayoutParams editText = new MarginLayoutParams();
+        boolean shownAiButton;
+    """ + constants + geometry + """
+        void check() {
+            for (boolean ai : new boolean[]{false,true,false}) {
+                shownAiButton=ai;
+                updateCaptionMargin();
+                int requests=editText.requests;
+                updateCaptionMargin();
+                if (requests!=editText.requests) throw new AssertionError("redundant reflow");
+                for (int end : new int[]{8,10}) {
+                    int actionEdge=dp(end)+dp(44);
+                    if (ai && dp(AI_END)<actionEdge) throw new AssertionError("AI on timer or done");
+                    int innerEdge=ai ? dp(AI_END)+dp(ACTION_SIZE) : actionEdge;
+                    for (int shift : new int[]{dp(2),dp(31)-dp(26),-dp(26)}) {
+                        int gap=editText.rightMargin+dp(24)-shift-innerEdge;
+                        if (gap<dp(3)) throw new AssertionError("text under icon");
+                    }
+                }
+            }
+            if(editText.requests!=3)throw new AssertionError("margin not restored");
+        }
+        public static void main(String[] args) {
+            for (float scale : new float[]{1,1.5f,2,2.125f,2.625f,3,3.5f,4}) {
+                density=scale;
+                new PhotoActions().check();
+            }
+        }
+    }
+    """, "PhotoActions")
+
+
 def test_quote_cursor_and_filtered_marker(tmp_path):
     source = (JAVA / "org/telegram/ui/Components/QuoteSpan.java").read_text("utf8")
     method = source[source.index("public static int putQuoteToEditable("):source.index("public static ArrayList<Block> updateQuoteBlocks(")]

@@ -240,9 +240,9 @@ def test_entry_wiring_and_scope():
     assert "FolderPreviewSettings.isDetailed(currentAccount" in adapter
     assert "cell.setDialog(dialog, dialogsType, folderId, detailedPreview)" in adapter
     formatter = extract(cell, "    public SpannableStringBuilder getMessageStringFormatted(", "\n    }")
-    assert "CharSequence msgText = message != null ? message.messageText : null;" in formatter
+    assert "CharSequence msgText = dialogPreviewText(message);" in formatter
     assert "if (detail != null)" in formatter and "innerMessage = msgText.toString();" in formatter
-    assert 'messageString.append(detail == null ? message.messageText : detail);' in cell
+    assert 'messageString.append(detail == null ? dialogPreviewText(message) : detail);' in cell
     assert 'if (message.isOut() && draftMessage == null && showChecks' in cell
     assert "lastPreviewContentUnread" not in cell
     assert '"heartgram_folder_preview"' in prefs and '"folder_rich_previews", false' in prefs
