@@ -2133,6 +2133,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         continue;
                     }
                 }
+                isolateTopRecording(d, new_dialogMessage.get(d.id));
                 new_dialogs_dict.put(d.id, d);
 
                 Integer value = dialogs_read_inbox_max.get(d.id);
@@ -2250,6 +2251,9 @@ public class MessagesController extends BaseController implements NotificationCe
                             currentDialog.pinned = newDialog.pinned;
                             currentDialog.pinnedNum = newDialog.pinnedNum;
                             ArrayList<MessageObject> oldMsgs = dialogMessage.get(key);
+                            if (keepUploadingRecording(currentDialog, oldMsgs, newDialog.top_message, newDialog.last_message_date)) {
+                                continue;
+                            }
                             boolean oldMsgsDeleted = false;
                             for (int i = 0; oldMsgs != null && i < oldMsgs.size(); ++i) {
                                 if (oldMsgs.get(i) != null && oldMsgs.get(i).deleted) {
@@ -4479,6 +4483,10 @@ public class MessagesController extends BaseController implements NotificationCe
             if (dialog != null && dialog.top_message == msgId) {
                 dialog.top_message = newMsgId;
                 getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
+            }
+            if (msgId < 0 && args[2] instanceof TLRPC.Message sent && sent.id == newMsgId) {
+                // A refresh may have displaced the temporary ID during the upload.
+                restoreRecordingPreview(did, sent);
             }
             if (DialogObject.isChatDialog(did)) {
                 TLGen_ChatFull chatFull = fullChats.get(-did);
@@ -10789,6 +10797,12 @@ public class MessagesController extends BaseController implements NotificationCe
             Timer.Task t3 = Timer.start(loaderLogger, "processLoadedMessages: post runOnUIThread");
             putUsers(messagesRes.users, isCache);
             putChats(messagesRes.chats, isCache);
+            // Repair an already stale row from the newest history page, without
+            // querying every chat on startup or replaying a message as incoming.
+            if (mode == ChatActivity.MODE_DEFAULT && threadMessageId == 0 && !isTopic
+                    && isInitialLoading && !objects.isEmpty() && !objects.get(0).deleted) {
+                restoreRecordingPreview(dialogId, objects.get(0).messageOwner);
+            }
 
             if (messagesRes.animatedEmoji != null && needProcess) {
                 AnimatedEmojiDrawable.getDocumentFetcher(currentAccount).processDocuments(messagesRes.animatedEmoji);
@@ -11638,6 +11652,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         continue;
                     }
                 }
+                isolateTopRecording(d, new_dialogMessage.get(d.id));
                 new_dialogs_dict.put(d.id, d);
 
                 Integer value = dialogs_read_inbox_max.get(d.id);
@@ -12222,6 +12237,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         continue;
                     }
                 }
+                isolateTopRecording(d, new_dialogMessage.get(d.id));
                 new_dialogs_dict.put(d.id, d);
 
                 if (allowCheck && loadType == DIALOGS_LOAD_TYPE_CACHE && (d.read_outbox_max_id == 0 || d.read_inbox_max_id == 0) && d.top_message != 0) {
@@ -12360,6 +12376,9 @@ public class MessagesController extends BaseController implements NotificationCe
                         currentDialog.pinned = value.pinned;
                         currentDialog.pinnedNum = value.pinnedNum;
                         ArrayList<MessageObject> oldMsgs = dialogMessage.get(key);
+                        if (keepUploadingRecording(currentDialog, oldMsgs, value.top_message, value.last_message_date)) {
+                            continue;
+                        }
 
                         boolean oldMsgsDeleted = false;
                         for (int i = 0; oldMsgs != null && i < oldMsgs.size(); ++i) {
@@ -12842,6 +12861,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
                     }
                 }
+                isolateTopRecording(d, new_dialogMessage.get(d.id));
                 new_dialogs_dict.put(d.id, d);
                 dialogsToUpdate.put(d.id, d.unread_count);
 
@@ -21173,6 +21193,80 @@ public class MessagesController extends BaseController implements NotificationCe
         return false;
     }
 
+    // Both the chat row and the folder header use the first entry and search
+    // the whole list for an album caption. A standalone recording has neither
+    // album siblings nor a caption belonging to an earlier message.
+    private static void isolateTopRecording(TLGen_Dialog dialog, ArrayList<MessageObject> preview) {
+        if (preview == null || preview.size() < 2) return;
+        for (int i = 0; i < preview.size(); i++) {
+            MessageObject top = preview.get(i);
+            if (top == null || top.getId() != dialog.top_message) continue;
+            if (top.messageOwner.grouped_id == 0 && (top.isVoice() || top.isRoundVideo())) {
+                preview.clear();
+                preview.add(top);
+            }
+            return;
+        }
+    }
+
+    private static boolean keepUploadingRecording(TLGen_Dialog current, ArrayList<MessageObject> preview, int incomingId, int incomingDate) {
+        if (current.top_message >= 0 || incomingId < 0 || preview == null || preview.size() != 1
+                || DialogObject.isEncryptedDialog(current.id)) return false;
+        MessageObject pending = preview.get(0);
+        return pending != null && !pending.deleted && pending.getId() == current.top_message
+                && pending.isSending() && pending.isOut() && pending.messageOwner.date > incomingDate
+                && (pending.isVoice() || pending.isRoundVideo());
+    }
+
+    private void restoreRecordingPreview(long did, TLRPC.Message sent) {
+        TLGen_Dialog dialog = dialogs_dict.get(did);
+        if (!(dialog instanceof TLGen_Dialog_dialog) || dialog.top_message <= 0 || sent == null
+                || sent.id < dialog.top_message || sent.date < dialog.last_message_date || !sent.out
+                || sent.send_state != MessageObject.MESSAGE_SEND_STATE_SENT || sent.ayuDeleted
+                || sent.peer_id == null || MessageObject.getDialogId(sent) != did || DialogObject.isEncryptedDialog(did)
+                || sent.quick_reply_shortcut_id != 0 || sent.quick_reply_shortcut != null || MessageObject.isEphemeral(sent)
+                || sent.grouped_id != 0 || !(sent.media instanceof TLRPC.TL_messageMediaDocument)
+                || sent.media.ttl_seconds != 0 || (!MessageObject.isVoiceMessage(sent) && !MessageObject.isRoundVideoMessage(sent))
+                || deletingDialogs.indexOfKey(did) >= 0 || clearingHistoryDialogs.indexOfKey(did) >= 0) {
+            return;
+        }
+        ArrayList<MessageObject> shown = dialogMessage.get(did);
+        if (shown != null && !shown.isEmpty()) {
+            MessageObject current = shown.get(0);
+            if (current != null && (current.getId() >= sent.id || current.isSending()
+                    || current.messageOwner.date > sent.date)) return;
+        }
+        int previous = dialog.top_message;
+        MessageObject recording = new MessageObject(currentAccount, sent, false, false);
+        ArrayList<MessageObject> preview = new ArrayList<>(1);
+        preview.add(recording);
+        setDialogPreview(dialog, recording, preview);
+        getMessagesStorage().repairRecordingPreview(did, previous, sent.id, sent.date);
+        sortDialogs(null);
+        getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
+    }
+
+    private void setDialogPreview(TLGen_Dialog dialog, MessageObject lastMessage, ArrayList<MessageObject> preview) {
+        long dialogId = dialog.id;
+        MessageObject object = dialogMessagesByIds.get(dialog.top_message);
+        if (object != null && object.getDialogId() == dialogId && object.messageOwner.peer_id != null && object.messageOwner.peer_id.channel_id == 0) {
+            dialogMessagesByIds.remove(dialog.top_message);
+            if (object.messageOwner.random_id != 0) {
+                dialogMessagesByRandomIds.remove(object.messageOwner.random_id);
+            }
+        }
+        dialog.top_message = lastMessage.getId();
+        dialog.last_message_date = lastMessage.messageOwner.date;
+        dialogMessage.put(dialogId, preview);
+        getTranslateController().checkDialogMessage(dialogId);
+        if (lastMessage.messageOwner.peer_id.channel_id == 0) {
+            dialogMessagesByIds.put(lastMessage.getId(), lastMessage);
+            if (lastMessage.messageOwner.random_id != 0) {
+                dialogMessagesByRandomIds.put(lastMessage.messageOwner.random_id, lastMessage);
+            }
+        }
+    }
+
     public boolean updateInterfaceWithMessages(long dialogId, ArrayList<MessageObject> messages, int mode) {
         if (messages == null || messages.isEmpty()) {
             return false;
@@ -21378,16 +21472,8 @@ public class MessagesController extends BaseController implements NotificationCe
         } else {
             if ((dialog.top_message > 0 && lastMessage.getId() > 0 && lastMessage.getId() > dialog.top_message) ||
                     (dialog.top_message < 0 && lastMessage.getId() < 0 && lastMessage.getId() < dialog.top_message) ||
-                    dialogMessage.indexOfKey(dialogId) < 0 || dialog.top_message < 0 || dialog.last_message_date <= lastMessage.messageOwner.date) {
-                MessageObject object = dialogMessagesByIds.get(dialog.top_message);
-                if (object != null && object.messageOwner.peer_id.channel_id == 0) {
-                    dialogMessagesByIds.remove(dialog.top_message);
-                }
-                if (object != null && object.messageOwner.random_id != 0) {
-                    dialogMessagesByRandomIds.remove(object.messageOwner.random_id);
-                }
-                dialog.top_message = lastMessage.getId();
-                dialog.last_message_date = lastMessage.messageOwner.date;
+                    dialogMessage.indexOfKey(dialogId) < 0 || dialog.last_message_date <= lastMessage.messageOwner.date ||
+                    (dialog.top_message < 0 && !keepUploadingRecording(dialog, dialogMessage.get(dialogId), lastMessage.getId(), lastMessage.messageOwner.date))) {
                 changed = true;
                 ArrayList<MessageObject> arrayList = new ArrayList<>(1);
                 for (int i = 0; i < messages.size(); ++i) {
@@ -21396,14 +21482,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         arrayList.add(msg);
                     }
                 }
-                dialogMessage.put(dialogId, arrayList);
-                getTranslateController().checkDialogMessage(dialogId);
-                if (lastMessage.messageOwner.peer_id.channel_id == 0) {
-                    dialogMessagesByIds.put(lastMessage.getId(), lastMessage);
-                    if (lastMessage.messageOwner.random_id != 0) {
-                        dialogMessagesByRandomIds.put(lastMessage.messageOwner.random_id, lastMessage);
-                    }
-                }
+                setDialogPreview(dialog, lastMessage, arrayList);
             }
         }
 

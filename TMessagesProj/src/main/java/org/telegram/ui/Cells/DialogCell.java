@@ -3442,6 +3442,14 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     public boolean checkCurrentDialogIndex(boolean frozen) {
+        // A detached holder can be reused without a bind when only the last
+        // message changed. Compare the unfiltered ID to respect hidden senders.
+        if (!frozen && isDialogCell && !isTopic && !settingsPreview && currentDialogFolderId == 0 && currentDialogCommunityId == 0) {
+            TLGen_Dialog dialog = MessagesController.getInstance(currentAccount).dialogs_dict.get(currentDialogId);
+            if (dialog != null && dialog.top_message != lastCheckedMessageId) {
+                return update(0, false);
+            }
+        }
         return false;
     }
 
@@ -3556,6 +3564,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 if (dialog != null) {
                     readOutboxMaxId = dialog.read_outbox_max_id;
                     ttlPeriod = dialog.ttl_period;
+                    if ((mask & MessagesController.UPDATE_MASK_SEND_STATE) != 0 && !isTopic && currentDialogFolderId == 0
+                            && currentDialogCommunityId == 0 && dialog.top_message != lastCheckedMessageId) {
+                        mask = 0;
+                    }
                     if (mask == 0) {
                         clearingDialog = MessagesController.getInstance(currentAccount).isClearingDialog(dialog.id);
                         groupMessages = MessagesController.getInstance(currentAccount).dialogMessage.get(dialog.id);

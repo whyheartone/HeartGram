@@ -15290,9 +15290,10 @@ public class MessagesStorage extends BaseController {
                 }
 
                 try {
-                    state = database.executeFast("UPDATE dialogs SET last_mid = ? WHERE last_mid = ?");
+                    state = database.executeFast("UPDATE dialogs SET last_mid = ? WHERE last_mid = ? AND did = ?");
                     state.bindInteger(1, newId);
                     state.bindInteger(2, oldMessageId);
+                    state.bindLong(3, did);
                     state.step();
                 } catch (Exception e) {
                     checkSQLException(e);
@@ -18420,6 +18421,33 @@ public class MessagesStorage extends BaseController {
                 chatsToLoad.add(peer.chat_id);
             }
         }
+    }
+
+    // The row may already have advanced or the recording may have been deleted
+    // by the time the storage queue runs. Only repair the stale preview we saw.
+    private static final String REPAIR_RECORDING_PREVIEW =
+            "UPDATE dialogs SET last_mid = ?, date = ?, last_mid_group = NULL " +
+            "WHERE did = ? AND last_mid = ? AND date <= ? " +
+            "AND EXISTS (SELECT 1 FROM messages_v2 WHERE uid = dialogs.did AND mid = ? AND out = 1 AND send_state = 0)";
+
+    void repairRecordingPreview(long did, int previous, int mid, int date) {
+        storageQueue.postRunnable(() -> {
+            SQLitePreparedStatement state = null;
+            try {
+                state = database.executeFast(REPAIR_RECORDING_PREVIEW);
+                state.bindInteger(1, mid);
+                state.bindInteger(2, date);
+                state.bindLong(3, did);
+                state.bindInteger(4, previous);
+                state.bindInteger(5, date);
+                state.bindInteger(6, mid);
+                state.step();
+            } catch (Exception e) {
+                checkSQLException(e);
+            } finally {
+                if (state != null) state.dispose();
+            }
+        });
     }
 
     public void getDialogs(int folderId, int offset, int count, boolean loadDraftsPeersAndFolders) {
