@@ -15,6 +15,7 @@ import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.RecyclerListView;
 
+import app.heartgram.settings.ProjectLink;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 
@@ -189,10 +190,9 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
         } else if (position == ayuRow) {
             presentFragment(new OpenExteraAyuMomentsActivity());
         } else if (position == channelRow) {
-            getMessagesController().openByUserName("heartgramclient", this, 1);
+            ProjectLink.CHANNEL.open(this);
         } else if (position == sourceRow) {
-            org.telegram.messenger.browser.Browser.openUrl(getParentActivity(),
-                    "https://github.com/whyheartone/HeartGram");
+            ProjectLink.GITHUB.open(this);
         }
     }
 
@@ -278,9 +278,7 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
                 case TYPE_SETTINGS: {
                     TextSettingsCell cell = (TextSettingsCell) holder.itemView;
                     final boolean channel = position == channelRow;
-                    cell.setTextAndValue(channel ? getString(R.string.ProfileChannel) : "GitHub",
-                            channel ? "@heartgramclient" : "whyheartone/HeartGram", false, channel, true);
-                    cell.setIcon(channel ? R.drawable.msg_channel : R.drawable.github_logo_white);
+                    (channel ? ProjectLink.CHANNEL : ProjectLink.GITHUB).bind(cell, channel);
                     break;
                 }
             }
