@@ -492,7 +492,7 @@ class Fixture {
                     }
                     assert TouchEffects.play(v,Haptics.Kind.CONFIRM,style,power);
                     var e=m.last;
-                    if (power==Haptics.FAINT) assert e.times[0]==3 && e.amps[0]==14;
+                    if (power==Haptics.FAINT) assert e.times[0]==2 && e.amps[0]==5;
                     int last=e.times.length-1;
                     assert last==(style==2 && power!=4?2:0);
                     if(last==2) assert e.amps[1]==0 && e.times[1]>=20;
@@ -501,7 +501,7 @@ class Fixture {
                     previous=e.amps[last];
                     lastDuration=e.times[last];
                     assert TouchEffects.play(v,Haptics.Kind.TICK,style,power);
-                    if (power==Haptics.FAINT) assert m.last.times[0]==2 && m.last.amps[0]==9;
+                    if (power==Haptics.FAINT) assert m.last.times[0]==1 && m.last.amps[0]==3;
                     assert m.last.times.length==1 && m.last.times[0]<=9;
                 }
             }

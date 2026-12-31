@@ -58,6 +58,12 @@
     <string name="OEChatsExtendedFps">Extended FPS Range</string>
     <string name="OEChatsZoomSlider">Video message zoom</string>
     <string name="OEChatsZoomHeartGram">HeartGram bar</string>
+    <string name="OEChatsRoundShape">Round video shape</string>
+    <string name="OEChatsShapeCircle">Circle</string>
+    <string name="OEChatsShapeHeart">Heart</string>
+    <string name="OEChatsShapeHexagon">Hexagon</string>
+    <string name="OEChatsShapeSquircle">Rounded square</string>
+    <string name="OEChatsShapePending">Shape saved. Telegram has not enabled shapes for this account yet.</string>
     <string name="OEChatsZoomTelegram">Telegram arc</string>
     <string name="OEChatsRoundVideoQuality">Video message quality</string>
     <string name="OEChatsRoundVideoDefault">Standard</string>

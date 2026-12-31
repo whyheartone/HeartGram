@@ -50,8 +50,6 @@ object RulesHolder {
                 "updateBotEditBusinessMessage",
                 "updateBotInlineQuery",
                 "updateBotInlineSend",
-                "updateBotMessageReaction",
-                "updateBotMessageReactions",
                 "updateBotNewBusinessMessage",
                 "updateBotPrecheckoutQuery",
                 "updateBotShippingQuery",

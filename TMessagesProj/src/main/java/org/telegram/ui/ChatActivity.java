@@ -37571,58 +37571,6 @@ public class ChatActivity extends BaseFragment implements
                     scrimPopupContainerLayout.applyViewBottom(fl);
                 }
 
-                if (message.contentType == ChatItemType.MESSAGE) {
-                    AnimatedEmojiSpan[] animatedEmojiSpans1 = message.messageText instanceof Spanned ? ((Spanned) message.messageText).getSpans(0, message.messageText.length(), AnimatedEmojiSpan.class) : null;
-                    CharSequence caption = getMessageCaption(selectedObject, selectedObjectGroup);
-                    AnimatedEmojiSpan[] animatedEmojiSpans2 = caption instanceof Spanned ? ((Spanned) caption).getSpans(0, caption.length(), AnimatedEmojiSpan.class) : null;
-                    int animatedEmojiCount = (animatedEmojiSpans1 == null ? 0 : animatedEmojiSpans1.length) + (animatedEmojiSpans2 == null ? 0 : animatedEmojiSpans2.length);
-                    if (animatedEmojiCount > 0) {
-                        ArrayList<TLGen_InputStickerSet> stickerSets = new ArrayList<>();
-                        int firstCount = (animatedEmojiSpans1 == null ? 0 : animatedEmojiSpans1.length);
-                        for (int i = 0; i < animatedEmojiCount; ++i) {
-                            AnimatedEmojiSpan span = i < firstCount ? animatedEmojiSpans1[i] : animatedEmojiSpans2[i - firstCount];
-                            if (span == null || span.standard) {
-                                continue;
-                            }
-                            TLRPC.Document document = span.document == null ? AnimatedEmojiDrawable.findDocument(currentAccount, span.documentId) : span.document;
-                            TLGen_InputStickerSet stickerSet = MessageObject.getInputStickerSet(document);
-                            if (stickerSet == null) {
-                                continue;
-                            }
-                            boolean found = false;
-                            for (int j = 0; j < stickerSets.size(); ++j) {
-                                if (stickerSets.get(j).id == stickerSet.id) {
-                                    found = true;
-                                    break;
-                                }
-                            }
-                            if (!found) {
-                                stickerSets.add(stickerSet);
-                            }
-                        }
-
-                        if (stickerSets.size() > 0 && !getMessagesController().premiumFeaturesBlocked()) {
-                            popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
-
-                            View button = new MessageContainsEmojiButton(currentAccount, contentView.getContext(), themeDelegate, stickerSets, MessageContainsEmojiButton.EMOJI_TYPE);
-                            button.setOnClickListener(e -> {
-                                final EmojiPacksAlert alert = new EmojiPacksAlert(ChatActivity.this, getParentActivity(), themeDelegate, stickerSets) {
-                                    @Override
-                                    public void dismiss() {
-                                        super.dismiss();
-                                        dimBehindView(false);
-                                    }
-                                };
-                                alert.setCalcMandatoryInsets(isKeyboardVisible());
-                                alert.setDimBehind(false);
-                                closeMenu(false);
-                                showDialog(alert);
-                            });
-                            popupLayout.addView(button, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-                            popupLayout.precalculateHeight();
-                        }
-                    }
-                }
             }
 
             ReactionsContainerLayout finalReactionsLayout1 = reactionsLayout;

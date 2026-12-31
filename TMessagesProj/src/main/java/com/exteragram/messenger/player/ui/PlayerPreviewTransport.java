@@ -44,7 +44,7 @@ final class PlayerPreviewTransport extends FrameLayout {
         super(context);
         int start = COVER_LEFT_DP + COVER_DP + 14;
         title = label(18, true, Gravity.LEFT, start, 31, 28, 27);
-        artist = label(14, false, Gravity.LEFT, start, 59, 28, 22);
+        artist = label(14, false, Gravity.LEFT, start, 58, 28, 25);
         elapsed = label(12, false, Gravity.LEFT, 28, 120, 28, 20);
         duration = label(12, false, Gravity.RIGHT, 28, 120, 28, 20);
         elapsed.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -111,6 +111,7 @@ final class PlayerPreviewTransport extends FrameLayout {
         TextView label = new TextView(getContext());
         label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
         label.setTypeface(bold ? AndroidUtilities.bold() : AndroidUtilities.regular());
+        label.setIncludeFontPadding(false);
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
         label.setGravity(gravity | Gravity.CENTER_VERTICAL);

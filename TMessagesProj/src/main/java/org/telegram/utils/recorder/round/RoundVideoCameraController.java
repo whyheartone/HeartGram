@@ -1071,7 +1071,8 @@ final class RoundVideoCameraController {
                 || (encoderFrameRate == 0 && requestedFrameRate == RoundVideoSession.FrameRate.FPS_60);
         final boolean useUltrawide = wantsCameraXUltrawide(facing);
         cameraXUseSeparateUltrawide = useUltrawide;
-        final boolean warmSwitch = !prefer60 && !useUltrawide && recorder == null && CameraXSession.isRoundDualAvailable(context);
+        // CameraX falls back to one camera if the pair cannot sustain the requested range.
+        final boolean warmSwitch = !useUltrawide && recorder == null && CameraXSession.isRoundDualAvailable(context);
         cameraXOpening = true;
         cameraXActiveInput = cameraXStandbyInput = null;
         if (cameraXPendingStandby != null) {

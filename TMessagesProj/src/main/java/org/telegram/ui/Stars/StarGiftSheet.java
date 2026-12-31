@@ -4006,6 +4006,10 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             }
             row = tableView.addRow(name, attr.name, rarity, onClick, color[0]);
             textViewArr[0] = (ButtonSpan.TextViewButtons) ((TableView.TableRowContent) row.getChildAt(1)).getChildAt(0);
+            // Match the title's font metrics, leaving room for the 17dp rarity pill.
+            textViewArr[0].setIncludeFontPadding(false);
+            textViewArr[0].setMinHeight(dp(18));
+            textViewArr[0].setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
             if (market) decorateMarketAttributeRow(row, onClick);
         }
     }

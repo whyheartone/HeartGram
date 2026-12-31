@@ -320,6 +320,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     private int videoMessagesCameraRow = -1;
     private int rememberLastUsedCameraRow = -1;
     private int zoomSliderRow = -1;
+    private int roundShapeRow = -1;
     private int roundNoiseSuppressionRow = -1;
     private int roundVideoQualityRow = -1;
     private int staticZoomRow = -1;
@@ -700,6 +701,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         }
         roundVideoQualityRow = addRow("roundVideoQuality", "OEChatsRoundVideoQuality");
         roundNoiseSuppressionRow = addRow("roundNoiseSuppression", "OEChatsRoundNoiseSuppression");
+        roundShapeRow = addRow("roundShape", "OEChatsRoundShape");
         zoomSliderRow = addRow("zoomSlider", "OEChatsZoomSlider");
         staticZoomRow = addRow("staticZoom");
         cameraDiagnosticsRow = addRow("cameraDiagnostics", "OEChatsCameraDiagnostics");
@@ -1485,6 +1487,16 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         };
     }
 
+    private CharSequence[] roundShapeOptions() {
+        return new CharSequence[]{getString(R.string.OEChatsShapeCircle), getString(R.string.OEChatsShapeHeart),
+                getString(R.string.OEChatsShapeHexagon), getString(R.string.OEChatsShapeSquircle)};
+    }
+
+    private int roundShapeIndex() {
+        int value = MessagesController.getGlobalMainSettings().getInt("vm_last_shape", 0);
+        return value >= 0 && value < org.telegram.utils.roundvideo.RoundVideoShapes.COUNT ? value : 0;
+    }
+
     private CharSequence[] roundZoomOptions() {
         return new CharSequence[]{
                 getString(R.string.OEChatsZoomHeartGram),
@@ -1872,6 +1884,15 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             return;
         } else if (position == roundVideoQualityRow) {
             showOptions(view, position, roundQualityOptions(), ChatsConfig.roundVideoQuality);
+            return;
+        } else if (position == roundShapeRow) {
+            showOptions(view, roundShapeOptions(), roundShapeIndex(), index -> {
+                MessagesController.getGlobalMainSettings().edit().putInt("vm_last_shape", index).apply();
+                listAdapter.notifyItemChanged(position);
+                if (index != 0 && !MessagesController.getInstance(getCurrentAccount()).config.roundVideoEffectsEnabled.get()) {
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.OEChatsShapePending)).show();
+                }
+            });
             return;
         } else if (position == zoomSliderRow) {
             showOptions(view, roundZoomOptions(), ChatsConfig.zoomSlider.Bool() ? 0 : 1, index -> {
@@ -3005,6 +3026,8 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 CharSequence[] options = roundQualityOptions();
                 cell.setTextAndValue(getString(R.string.OEChatsRoundVideoQuality),
                         options[clampIndex(ChatsConfig.roundVideoQuality.Int(), options.length)], true);
+            } else if (position == roundShapeRow) {
+                cell.setTextAndValue(getString(R.string.OEChatsRoundShape), roundShapeOptions()[roundShapeIndex()], true);
             } else if (position == zoomSliderRow) {
                 cell.setTextAndValue(getString(R.string.OEChatsZoomSlider),
                         roundZoomOptions()[ChatsConfig.zoomSlider.Bool() ? 0 : 1], false, true, true);
@@ -3147,7 +3170,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
 
         private boolean isSettings(int position) {
             return position == stabilizationModeRow || position == waveRow || position == inputHeightRow || position == doubleTapIncomingRow || position == doubleTapOutgoingRow
-                    || position == roundVideoQualityRow || position == zoomSliderRow || position == bottomButtonRow || position == cameraTypeRow || position == stickerTimeRow
+                    || position == roundVideoQualityRow || position == roundShapeRow || position == zoomSliderRow || position == bottomButtonRow || position == cameraTypeRow || position == stickerTimeRow
                     || position == cameraDiagnosticsRow || position == videoMessagesCameraRow || position == doubleTapSeekDurationRow
                     || position == videoPlayerDecoderRow
                     || position == searchHashtagChatRow || position == searchHashtagChannelRow

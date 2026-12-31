@@ -16959,7 +16959,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             updateOnlineCount(false);
         }
         saveScrollPosition();
+        final int oldHeader = getHeaderExtraHeight();
+        final boolean atHeader = savedScrollPosition == 0 && Math.abs(savedScrollOffset - oldHeader) <= 1
+                && listView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE;
         updateRowsIds();
+        // A wallet or music pill can arrive with the full user info after first layout.
+        if (atHeader && oldHeader != getHeaderExtraHeight()) {
+            savedScrollOffset = getHeaderExtraHeight();
+            invalidateScroll = true;
+        }
         diffCallback.fillPositions(diffCallback.newPositionToItem);
         try {
             DiffUtil.calculateDiff(diffCallback).dispatchUpdatesTo(listAdapter);

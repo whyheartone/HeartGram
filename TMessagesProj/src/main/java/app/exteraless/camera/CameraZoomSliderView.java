@@ -171,7 +171,7 @@ public abstract class CameraZoomSliderView extends View {
     private float zoom = 1f;
     private float[] toggleStops = {0.5f, 1f, 2f, 5f};
     private float[] rulerStops = {0.5f, 1f, 2f, 5f, 10f, 30f};
-    private int[] primaryTickIndices = new int[0];
+    private float[] primaryTickIndices = new float[0];
     private int oneXTick = -1;
     private int intervalCount;
     private float tickSpacing;
@@ -205,9 +205,9 @@ public abstract class CameraZoomSliderView extends View {
     private float downY;
     private float lastTouchX;
     private float dragTick;
-    private int dragPrimarySegment = Integer.MIN_VALUE;
+    private float dragPrimarySegment = Integer.MIN_VALUE;
     private int lastHapticTick = Integer.MIN_VALUE;
-    private int stickyTick = -1;
+    private float stickyTick = -1;
     private float stickyDistance;
     private float stickyFactor;
     private VelocityTracker velocityTracker;
@@ -329,14 +329,15 @@ public abstract class CameraZoomSliderView extends View {
                 : 0);
         }
         primaryLabels.clear();
-        final int[] indices = new int[rulerStops.length];
+        final float[] indices = new float[rulerStops.length];
         int count = 0;
         for (float stop : rulerStops) {
             if (stop < minZoom || stop > maxZoom) {
                 continue;
             }
-            final int tick = Math.round(zoomToTick(stop));
-            primaryLabels.put(tick, formatRuler(stop));
+            // Labels occupy whole divisions, but the lens and its haptic detent need the exact ratio.
+            final float tick = zoomToTick(stop);
+            primaryLabels.put(Math.round(tick), formatRuler(stop));
             boolean known = false;
             for (int i = 0; i < count; i++) {
                 if (indices[i] == tick) {
@@ -401,7 +402,7 @@ public abstract class CameraZoomSliderView extends View {
      * чтобы на самой засечке отрезок не дребезжал: при движении вправо она считается
      * началом следующего отрезка, при движении влево — концом предыдущего.
      */
-    private int findPrimarySegment(float tick, float delta) {
+    private float findPrimarySegment(float tick, float delta) {
         if (primaryTickIndices.length == 0) {
             return Integer.MIN_VALUE;
         }
@@ -953,31 +954,28 @@ public abstract class CameraZoomSliderView extends View {
         }
 
         if (primaryTickIndices.length > 0) {
-            final int segment = findPrimarySegment(tick, delta);
+            final float segment = findPrimarySegment(tick - delta / tickSpacing, delta);
             if (dragPrimarySegment == Integer.MIN_VALUE) {
                 dragPrimarySegment = segment;
             } else if (segment != dragPrimarySegment) {
-                final int previous = dragPrimarySegment;
+                final float previous = dragPrimarySegment;
                 dragPrimarySegment = segment;
                 Haptics.replace(this, Haptics.Action.CAMERA, HapticFeedbackConstants.CLOCK_TICK);
                 final float stickiness = calculateStickiness(velocity);
                 if (stickiness > 0f) {
-                    final int anchor = Math.max(previous, segment);
+                    final float anchor = Math.max(previous, segment);
                     final float radius = tickSpacing * stickiness;
                     final float distance = Math.abs(tick - anchor) * tickSpacing;
-                    if (distance < radius) {
-                        final float budget = radius - distance;
-                        final float travelled = Math.abs(delta);
-                        if (travelled <= budget) {
-                            stickyTick = anchor;
-                            stickyDistance = distance + travelled;
-                            stickyFactor = stickiness;
-                            setDragTick(anchor);
-                            return;
-                        }
-                        delta = Math.copySign(travelled - budget, delta);
-                        tick = anchor;
+                    final float travelled = Math.max(0f, Math.abs(delta) - distance);
+                    if (travelled <= radius) {
+                        stickyTick = anchor;
+                        stickyDistance = travelled;
+                        stickyFactor = stickiness;
+                        setDragTick(anchor);
+                        return;
                     }
+                    delta = Math.copySign(travelled - radius, delta);
+                    tick = anchor;
                 }
             }
         }

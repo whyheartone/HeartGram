@@ -245,6 +245,8 @@ def test_emoji_pack_details_stay_inside_the_message_menu_background():
     assert "popupLayout.addView(" not in chat[actions:end]
     assert "button.setMinimumWidth(dp(MessageMenuStyle.MIN_ROW_WIDTH_DP))" in chat[hint:actions]
     assert "MessageContainsEmojiButton.MESSAGE_MENU_TYPE" in chat[hint:actions]
+    footer = chat.index("ReactionsContainerLayout finalReactionsLayout1", actions)
+    assert "new MessageContainsEmojiButton(" not in chat[actions:footer]
     assert "popupLayout.precalculateHeight()" not in chat[hint:end]
 
 

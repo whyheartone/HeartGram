@@ -2926,6 +2926,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             // checks and order numbers look cells up by it) and the last-cell flag; the grid has no item
             // animator, so this rebind of the visible cells does not flash
             adapter.notifyItemRangeChanged(0, adapter.getItemCount());
+            adapter.updateEmptyState();
         } else {
             adapter.notifyDataSetChanged();
         }
@@ -5565,9 +5566,12 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         @Override
         public void notifyDataSetChanged() {
             super.notifyDataSetChanged();
-            if (this == adapter) {
-                progressView.setVisibility(getItemCount() == 1 && !noGalleryPermissions && selectedAlbumEntry == null || !mediaEnabled ? View.VISIBLE : View.INVISIBLE);
-            }
+            if (this == adapter) updateEmptyState();
+        }
+
+        private void updateEmptyState() {
+            boolean empty = getItemCount() == 1 && !noGalleryPermissions && selectedAlbumEntry == null;
+            progressView.setVisibility(empty || !mediaEnabled ? View.VISIBLE : View.INVISIBLE);
         }
 
         @Override

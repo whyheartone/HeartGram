@@ -90,10 +90,10 @@ final class TouchEffects {
                     // A vendor click or long primitive can feel strong even at minimum scale.
                     boolean frequent = kind == Haptics.Kind.TICK;
                     if (hasAmplitudeControl()) {
-                        effect = VibrationEffect.createOneShot(frequent ? 2 : 3, frequent ? 9 : 14);
+                        effect = VibrationEffect.createOneShot(frequent ? 1 : 2, frequent ? 3 : 5);
                     } else if (Build.VERSION.SDK_INT >= 31 && supports(Haptics.LIGHT_TICK)) {
                         effect = VibrationEffect.startComposition()
-                                .addPrimitive(TICK, frequent ? .005f : .012f).compose();
+                                .addPrimitive(TICK, frequent ? .002f : .004f).compose();
                     } else {
                         return false;
                     }
