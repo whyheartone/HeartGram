@@ -17,6 +17,8 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import app.heartgram.settings.SettingsLabel;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
@@ -91,7 +93,7 @@ public class SettingsSearchCell extends FrameLayout {
         textView.setMaxLines(1);
         textView.setSingleLine(true);
         textView.setEllipsize(TextUtils.TruncateAt.END);
-        addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, LocaleController.isRTL ? 16 : 71, 10, LocaleController.isRTL ? 71 : 16, 0));
+        addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, LocaleController.isRTL ? 16 : 71, 0, LocaleController.isRTL ? 71 : 16, 0));
 
         valueTextView = new TextView(context);
         valueTextView.setTypeface(AndroidUtilities.regular());
@@ -101,21 +103,24 @@ public class SettingsSearchCell extends FrameLayout {
         valueTextView.setMaxLines(1);
         valueTextView.setSingleLine(true);
         valueTextView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);
-        addView(valueTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, LocaleController.isRTL ? 16 : 71, 33, LocaleController.isRTL ? 71 : 16, 0));
+        addView(valueTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, LocaleController.isRTL ? 16 : 71, 0, LocaleController.isRTL ? 71 : 16, 0));
 
         imageView = new ImageView(context);
         imageView.setScaleType(ImageView.ScaleType.CENTER);
         ThemeBind.colorFilter(imageView, Theme.key_windowBackgroundWhiteGrayIcon, PorterDuff.Mode.MULTIPLY);
-        addView(imageView, LayoutHelper.createFrame(48, 48, LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT, 10, 8, 10, 0));
+        addView(imageView, LayoutHelper.createFrame(48, 48, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL, 10, 0, 10, 0));
     }
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(64) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
+        super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        setMeasuredDimension(getMeasuredWidth(), SettingsRowLayout.align(heightMeasureSpec, 64, 1,
+                needDivider, textView, valueTextView, null));
     }
 
     public void setTextAndValueAndIcon(CharSequence text, String[] value, int icon, boolean divider) {
-        textView.setText(text);
+        SettingsLabel.setStacked(textView, text);
         LayoutParams layoutParams = (LayoutParams) textView.getLayoutParams();
         layoutParams.leftMargin = AndroidUtilities.dp(LocaleController.isRTL ? 16 : 71);
         layoutParams.rightMargin = AndroidUtilities.dp(LocaleController.isRTL ? 71 : 16);
@@ -132,15 +137,13 @@ public class SettingsSearchCell extends FrameLayout {
                 }
                 builder.append(value[a]);
             }
-            valueTextView.setText(builder);
+            SettingsLabel.setStacked(valueTextView, builder);
             valueTextView.setVisibility(VISIBLE);
-            layoutParams.topMargin = AndroidUtilities.dp(10);
 
             layoutParams = (LayoutParams) valueTextView.getLayoutParams();
             layoutParams.leftMargin = AndroidUtilities.dp(LocaleController.isRTL ? 16 : 71);
             layoutParams.rightMargin = AndroidUtilities.dp(LocaleController.isRTL ? 71 : 16);
         } else {
-            layoutParams.topMargin = AndroidUtilities.dp(21);
             valueTextView.setVisibility(GONE);
         }
         if (icon != 0) {
@@ -156,8 +159,8 @@ public class SettingsSearchCell extends FrameLayout {
 
     public void setTextAndValue(CharSequence text, String[] value, boolean faq, boolean divider) {
         LayoutParams layoutParams = (LayoutParams) textView.getLayoutParams();
-        if (faq) {
-            valueTextView.setText(text);
+        if (faq && value != null) {
+            SettingsLabel.setStacked(valueTextView, text);
             SpannableStringBuilder builder = new SpannableStringBuilder();
             for (int a = 0; a < value.length; a++) {
                 if (a != 0) {
@@ -169,11 +172,10 @@ public class SettingsSearchCell extends FrameLayout {
                 }
                 builder.append(value[a]);
             }
-            textView.setText(builder);
+            SettingsLabel.setStacked(textView, builder);
             valueTextView.setVisibility(VISIBLE);
-            layoutParams.topMargin = AndroidUtilities.dp(10);
         } else {
-            textView.setText(text);
+            SettingsLabel.setStacked(textView, text);
             if (value != null) {
                 SpannableStringBuilder builder = new SpannableStringBuilder();
                 for (int a = 0; a < value.length; a++) {
@@ -186,11 +188,9 @@ public class SettingsSearchCell extends FrameLayout {
                     }
                     builder.append(value[a]);
                 }
-                valueTextView.setText(builder);
+                SettingsLabel.setStacked(valueTextView, builder);
                 valueTextView.setVisibility(VISIBLE);
-                layoutParams.topMargin = AndroidUtilities.dp(10);
             } else {
-                layoutParams.topMargin = AndroidUtilities.dp(21);
                 valueTextView.setVisibility(GONE);
             }
         }

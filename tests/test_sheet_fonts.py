@@ -767,3 +767,63 @@ def test_dialog_hints_keep_normal_fonts_and_trim_excess_leading(tmp_path):
     assert "SettingsLabel.setStacked(titleView, title)" in hint
     assert "SettingsLabel.setStacked(messageView, subtitle)" in hint
     assert "Math.max(dp(36), contentView.getMeasuredHeight())" in hint
+
+
+def test_stacked_settings_rows_fit_loaded_fonts_and_recycled_labels(tmp_path):
+    cells = JAVA / "org/telegram/ui/Cells"
+    run_java(tmp_path, [cells / "SettingsRowLayout.java"], {
+        "org.telegram.messenger.AndroidUtilities": """public class AndroidUtilities {
+            public static int dp(int value) {return value * 3;}
+        }""",
+        "android.widget.FrameLayout": """public class FrameLayout {
+            public static class LayoutParams { public int topMargin; }
+        }""",
+        "android.view.View": """public class View {
+            public static final int GONE=8;
+            public final android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams();
+            public int h, visibility;
+            public View(int height){h=height;}
+            public int getMeasuredHeight(){return h;}
+            public int getVisibility(){return visibility;}
+            public android.widget.FrameLayout.LayoutParams getLayoutParams(){return lp;}
+            public static int resolveSize(int target,int spec){return spec==0 ? target : spec;}
+        }""",
+    }, """
+        import android.view.View;
+        class StackedRows {
+            static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+            public static void main(String[] args) {
+                View title=new View(62), detail=new View(51), extra=new View(52);
+                int h=SettingsRowLayout.align(0,70,0,true,title,detail,extra);
+                check(h==211 && title.lp.topMargin==22);
+                check(detail.lp.topMargin==84 && extra.lp.topMargin==135);
+                for (int size=32; size<=135; ++size) {
+                    title.h=size;
+                    detail.h=size+9;
+                    extra.h=size-10;
+                    h=SettingsRowLayout.align(0,90,2,true,title,detail,extra);
+                    check(h>=271 && title.lp.topMargin>=15);
+                    check(detail.lp.topMargin==title.lp.topMargin+title.h+6);
+                    check(extra.lp.topMargin==detail.lp.topMargin+detail.h+6);
+                    int bottom=h-1-extra.lp.topMargin-extra.h;
+                    check(bottom>=15 && Math.abs(bottom-title.lp.topMargin)<=1);
+                }
+                // A missing connection date and a search result without a path must reclaim the space.
+                title.h=63;
+                detail.h=52;
+                extra.visibility=View.GONE;
+                check(SettingsRowLayout.align(0,70,0,false,title,detail,extra)==210);
+                detail.visibility=View.GONE;
+                check(SettingsRowLayout.align(0,64,1,false,title,detail,null)==192);
+                check(title.lp.topMargin==64);
+                detail.visibility=0;
+                check(SettingsRowLayout.align(0,60,0,false,title,detail,null)==180);
+                check(detail.lp.topMargin==title.lp.topMargin+63);
+                check(SettingsRowLayout.align(246,60,0,false,title,detail,null)==246);
+                check(title.lp.topMargin==65);
+            }
+        }
+    """, "org.telegram.ui.Cells.StackedRows")
+    for cell in ("SessionCell", "LanguageCell", "SettingsSearchCell"):
+        source = (cells / (cell + ".java")).read_text("utf8")
+        assert "SettingsRowLayout.align(" in source and "SettingsLabel.setStacked(" in source

@@ -33,6 +33,8 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import app.heartgram.settings.SettingsLabel;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
@@ -84,7 +86,7 @@ public class SessionCell extends FrameLayout {
         currentType = type;
 
         if (type == 1) {
-            addView(linearLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 30, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, (LocaleController.isRTL ? 15 : 49), 11, (LocaleController.isRTL ? 49 : 15), 0));
+            addView(linearLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, (LocaleController.isRTL ? 15 : 49), 0, (LocaleController.isRTL ? 49 : 15), 0));
 
             avatarDrawable = new AvatarDrawable();
             avatarDrawable.setTextSize(dp(10));
@@ -103,7 +105,7 @@ public class SessionCell extends FrameLayout {
             imageView.setRoundRadius(dp(10));
             addView(imageView, LayoutHelper.createFrame(42, 42, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, (LocaleController.isRTL ? 0 : 16), 9, (LocaleController.isRTL ? 16 : 0), 0));
 
-            addView(linearLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 30, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, (LocaleController.isRTL ? 15 : 72), 6.333f, (LocaleController.isRTL ? 72 : 15), 0));
+            addView(linearLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, (LocaleController.isRTL ? 15 : 72), 0, (LocaleController.isRTL ? 72 : 15), 0));
         }
 
 
@@ -119,15 +121,17 @@ public class SessionCell extends FrameLayout {
 
         onlineTextView = new TextView(context);
         onlineTextView.setTypeface(AndroidUtilities.regular());
+        onlineTextView.setSingleLine(true);
+        onlineTextView.setEllipsize(TextUtils.TruncateAt.END);
         onlineTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, type == 0 ? 12 : 13);
         onlineTextView.setGravity((LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP);
 
         if (LocaleController.isRTL) {
-            linearLayout.addView(onlineTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP, 0, 2, 0, 0));
-            linearLayout.addView(nameTextView, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1.0f, Gravity.RIGHT | Gravity.TOP, 10, 0, 0, 0));
+            linearLayout.addView(onlineTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 2, 0, 0));
+            linearLayout.addView(nameTextView, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f, Gravity.RIGHT | Gravity.TOP, 10, 0, 0, 0));
         } else {
-            linearLayout.addView(nameTextView, LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1.0f, Gravity.LEFT | Gravity.TOP, 0, 0, 10, 0));
-            linearLayout.addView(onlineTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.RIGHT | Gravity.TOP, 0, 2, 0, 0));
+            linearLayout.addView(nameTextView, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.0f, Gravity.LEFT | Gravity.TOP, 0, 0, 10, 0));
+            linearLayout.addView(onlineTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.TOP, 0, 2, 0, 0));
         }
 
         int leftMargin;
@@ -149,7 +153,7 @@ public class SessionCell extends FrameLayout {
         detailTextView.setSingleLine(true);
         detailTextView.setEllipsize(TextUtils.TruncateAt.END);
         detailTextView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
-        addView(detailTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, leftMargin, type == 0 ? 28 : 36, rightMargin, 0));
+        addView(detailTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, leftMargin, 0, rightMargin, 0));
 
         detailExTextView = new TextView(context);
         detailExTextView.setTypeface(AndroidUtilities.regular());
@@ -160,7 +164,7 @@ public class SessionCell extends FrameLayout {
         detailExTextView.setSingleLine(true);
         detailExTextView.setEllipsize(TextUtils.TruncateAt.END);
         detailExTextView.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
-        addView(detailExTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, leftMargin, type == 0 ? 46 : 59, rightMargin, 0));
+        addView(detailExTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, leftMargin, 0, rightMargin, 0));
     }
 
     private void setContentAlpha(float alpha) {
@@ -189,13 +193,25 @@ public class SessionCell extends FrameLayout {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(currentType == 0 ? 70 : 90) + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
+        super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        setMeasuredDimension(getMeasuredWidth(), SettingsRowLayout.align(heightMeasureSpec, currentType == 0 ? 70 : 90, currentType == 0 ? 0 : 2,
+                needDivider, linearLayout, detailTextView, detailExTextView));
+        LayoutParams header = (LayoutParams) linearLayout.getLayoutParams();
+        LayoutParams icon = (LayoutParams) imageView.getLayoutParams();
+        icon.topMargin = currentType == 1
+                ? header.topMargin + (linearLayout.getMeasuredHeight() - icon.height) / 2
+                : header.topMargin + dp(3);
+        if (placeholderImageView != null) {
+            ((LayoutParams) placeholderImageView.getLayoutParams()).topMargin = icon.topMargin;
+        }
     }
 
     public void setSession(TLObject object, boolean divider) {
         needDivider = divider;
 
         imageView.setRoundRadius(dp(10));
+        onlineTextView.setVisibility(object instanceof TLGen_WebAuthorization ? VISIBLE : GONE);
 
         if (object instanceof TLGen_ConnectedBot) {
             final TLGen_ConnectedBot bot = (TLGen_ConnectedBot) object;
@@ -205,11 +221,10 @@ public class SessionCell extends FrameLayout {
             imageView.setRoundRadius(dp(21));
             imageView.setForUserOrChat(user, avatarDrawable);
 
-            nameTextView.setText(UserObject.getUserName(user));
-            detailTextView.setText(getString(R.string.SessionBot));
-            if (TLObject.hasFlag(bot.flags, TLObject.FLAG_1)) {
-                detailExTextView.setText(formatString(R.string.SessionBotConnectedOn, LocaleController.formatDateTime(bot.date, false)));
-            }
+            SettingsLabel.setStacked(nameTextView, UserObject.getUserName(user));
+            SettingsLabel.setStacked(detailTextView, getString(R.string.SessionBot));
+            SettingsLabel.setStacked(detailExTextView, TLObject.hasFlag(bot.flags, TLObject.FLAG_1)
+                    ? formatString(R.string.SessionBotConnectedOn, LocaleController.formatDateTime(bot.date, false)) : null);
         } else if (object instanceof TLGen_Authorization) {
             final TLGen_Authorization session = (TLGen_Authorization) object;
             imageView.setImageDrawable(createDrawable(42, session));
@@ -229,7 +244,7 @@ public class SessionCell extends FrameLayout {
                     stringBuilder.append(session.system_version);
                 }
             }
-            nameTextView.setText(stringBuilder);
+            SettingsLabel.setStacked(nameTextView, stringBuilder);
 
             String timeText;
             if ((session.flags & 1) != 0) {
@@ -252,7 +267,7 @@ public class SessionCell extends FrameLayout {
                 spannableStringBuilder.append(" . ").setSpan(dotDividerSpan, spannableStringBuilder.length() - 2, spannableStringBuilder.length() - 1, 0);
             }
             spannableStringBuilder.append(timeText);
-            detailExTextView.setText(spannableStringBuilder);
+            SettingsLabel.setStacked(detailExTextView, spannableStringBuilder);
 
             SpannableStringBuilder detail = new SpannableStringBuilder();
             detail.append(session.app_name);
@@ -269,11 +284,11 @@ public class SessionCell extends FrameLayout {
                 detail.setSpan(new ForegroundColorSpan(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText)), start, detail.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
 
-            detailTextView.setText(detail);
+            SettingsLabel.setStacked(detailTextView, detail);
         } else if (object instanceof TLGen_WebAuthorization) {
             TLGen_WebAuthorization session = (TLGen_WebAuthorization) object;
             TLGen_User user = MessagesController.getInstance(currentAccount).getUser(session.bot_id);
-            nameTextView.setText(session.domain);
+            SettingsLabel.setStacked(nameTextView, session.domain);
             String name;
             if (user != null) {
                 avatarDrawable.setInfo(currentAccount, user);
@@ -284,7 +299,7 @@ public class SessionCell extends FrameLayout {
             }
 
             setTag(Theme.key_windowBackgroundWhiteGrayText3);
-            onlineTextView.setText(LocaleController.stringForMessageListDate(session.date_active));
+            SettingsLabel.setStacked(onlineTextView, LocaleController.stringForMessageListDate(session.date_active));
             ThemeBind.textColor(onlineTextView, Theme.key_windowBackgroundWhiteGrayText3);
 
             StringBuilder stringBuilder = new StringBuilder();
@@ -298,7 +313,7 @@ public class SessionCell extends FrameLayout {
                 stringBuilder.append("— ");
                 stringBuilder.append(session.region);
             }
-            detailExTextView.setText(stringBuilder);
+            SettingsLabel.setStacked(detailExTextView, stringBuilder);
 
             stringBuilder = new StringBuilder();
             if (!TextUtils.isEmpty(name)) {
@@ -317,9 +332,10 @@ public class SessionCell extends FrameLayout {
                 stringBuilder.append(session.platform);
             }
 
-            detailTextView.setText(stringBuilder);
+            SettingsLabel.setStacked(detailTextView, stringBuilder);
         }
 
+        detailExTextView.setVisibility(TextUtils.isEmpty(detailExTextView.getText()) ? GONE : VISIBLE);
         if (showStub) {
             showStub = false;
             invalidate();
@@ -561,19 +577,19 @@ public class SessionCell extends FrameLayout {
                 View parent = (View) getParent();
                 globalGradient.setParentSize(parent.getMeasuredWidth(), parent.getMeasuredHeight(), -getX());
             }
-            float y = linearLayout.getTop() + nameTextView.getTop() + dp(12);
+            float y = linearLayout.getTop() + linearLayout.getHeight() / 2f;
             float x = linearLayout.getX();
 
             AndroidUtilities.rectTmp.set(x, y - dp(4), x + getMeasuredWidth() * 0.2f, y + dp(4));
             canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(4), dp(4), globalGradient.getPaint());
 
-            y = linearLayout.getTop() + detailTextView.getTop() - dp(1);
+            y = detailTextView.getTop() + detailTextView.getHeight() / 2f;
             x = linearLayout.getX();
 
             AndroidUtilities.rectTmp.set(x, y - dp(4), x + getMeasuredWidth() * 0.4f, y + dp(4));
             canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(4), dp(4), globalGradient.getPaint());
 
-            y = linearLayout.getTop() + detailExTextView.getTop() - dp(1);
+            y = detailExTextView.getTop() + detailExTextView.getHeight() / 2f;
             x = linearLayout.getX();
 
             AndroidUtilities.rectTmp.set(x, y - dp(4), x + getMeasuredWidth() * 0.3f, y + dp(4));
@@ -593,6 +609,7 @@ public class SessionCell extends FrameLayout {
     public void showStub(FlickerLoadingView globalGradient) {
         this.globalGradient = globalGradient;
         showStub = true;
+        detailExTextView.setVisibility(VISIBLE);
 
         Drawable iconDrawable = ContextCompat.getDrawable(ApplicationLoader.applicationContext, R.drawable.notification).mutate();
         iconDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_avatar_text), PorterDuff.Mode.SRC_IN));

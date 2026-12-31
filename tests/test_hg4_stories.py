@@ -356,8 +356,8 @@ def test_story_privacy_regular_profile_archive_and_lifecycle(tmp_path):
     assert "checkSendView(privateFrame)" in peer
     assert "!currentStory.isLive && storyViewer.suppressesStoryFrame" in peer
     assert "storyPrivacy.reset();" in body(viewer, "public void release()")
-    assert "TL_stories_readStories" in body(controller, "public boolean markStoryAsRead(TL_stories.PeerStories")
-    assert "TL_stories_incrementStoryViews" in body(controller[controller.index("public static class StoriesList {"):], "protected boolean markAsRead(int storyId)")
+    assert "TLMethod_stories_readStories" in body(controller, "public boolean markStoryAsRead(TLGen_PeerStories")
+    assert "TLMethod_stories_incrementStoryViews" in body(controller[controller.index("public static class StoriesList {"):], "protected boolean markAsRead(int storyId)")
     guard = body(viewer, "boolean canReportStoryFrame()")
     report = body(peer, "public void checkSendView(boolean privateFrame)")
     src = r'''
@@ -365,14 +365,14 @@ import app.heartgram.*;
 import com.radolyn.ayugram.utils.AyuGhostPreferences;
 import tw.nekomimi.nekogram.NekoConfig;
 class Harness {
+    static class TLGen_PeerStories { int max_read_id; }
     static class TL_stories {
-        static class PeerStories { int max_read_id; }
         static class StoryItem { int id = 6; }
     }
-    static class TLRPC { static class UserFull { TL_stories.PeerStories stories; } }
+    static class TLGen_UserFull { TLGen_PeerStories stories; }
     static class MessagesController {
         static MessagesController getInstance(int x) { return new MessagesController(); }
-        TLRPC.UserFull getUserFull(long x) { return null; }
+        TLGen_UserFull getUserFull(long x) { return null; }
     }
     static class SharedConfig { static boolean appLocked, isWaitingForPasscodeEnter; }
     static class StoriesUtilities { static boolean hasExpiredViews(TL_stories.StoryItem item) { return false; } }
@@ -380,15 +380,15 @@ class Harness {
         static class SparseReads { int get(long key, int fallback) { return fallback; } }
         SparseReads dialogIdToMaxReadId = new SparseReads();
         int direct, profile;
-        TL_stories.PeerStories getStories(long x) { return null; }
+        TLGen_PeerStories getStories(long x) { return null; }
         boolean markStoryAsRead(long peer, TL_stories.StoryItem story) { direct++; return true; }
-        boolean markStoryAsRead(TL_stories.PeerStories peer, TL_stories.StoryItem story, boolean profileView) {
+        boolean markStoryAsRead(TLGen_PeerStories peer, TL_stories.StoryItem story, boolean profileView) {
             assert profileView; profile++; return true;
         }
     }
     static class StoryViewer {
         boolean isShowing = true, isClosed, paused, unreadStateChanged;
-        TL_stories.PeerStories overrideUserStories;
+        TLGen_PeerStories overrideUserStories;
         StoriesList storiesList = new StoriesList();
         GUARD
     }
@@ -398,7 +398,7 @@ class Harness {
     }
     class PeerStoriesView {
         boolean isActive = true, isSelf;
-        TL_stories.PeerStories userStories;
+        TLGen_PeerStories userStories;
         StoryViewer storyViewer = new StoryViewer();
         StoriesController storiesController = new StoriesController();
         long dialogId = 100;
@@ -427,12 +427,12 @@ class Harness {
         one.reset();
         assert !one.suppresses(100, 6);
         PeerStoriesView view = new Harness().new PeerStoriesView();
-        view.userStories = new TL_stories.PeerStories();
+        view.userStories = new TLGen_PeerStories();
         view.frame(true);
         assert view.storiesController.direct == 0 && !view.storyViewer.unreadStateChanged;
         view.frame(false);
         assert view.storiesController.direct == 1 && view.storyViewer.unreadStateChanged;
-        view.storyViewer.overrideUserStories = new TL_stories.PeerStories();
+        view.storyViewer.overrideUserStories = new TLGen_PeerStories();
         view.frame(true);
         assert view.storiesController.profile == 0;
         view.frame(false);

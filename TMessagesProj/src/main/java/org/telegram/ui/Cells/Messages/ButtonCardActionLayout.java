@@ -108,7 +108,8 @@ abstract class ButtonCardActionLayout implements ActionCardLayout {
     private final AnimatedFloat giftPremiumTextExpandedAnimated;
     private GradientClip giftPremiumTextClip;
     TextLayout giftPremiumText;
-    private int giftPremiumTextMoreX, giftPremiumTextMoreY, giftPremiumTextMoreH;
+    private float giftPremiumTextMoreX, giftPremiumTextMoreCenterY;
+    private boolean giftPremiumTextMoreRtl;
     Text giftPremiumTextMore;
 
     StaticLayout giftPremiumButtonLayout;
@@ -188,10 +189,10 @@ abstract class ButtonCardActionLayout implements ActionCardLayout {
             this.paint = textPaint;
             this.width = width;
             layout = new StaticLayout(text, textPaint, width, Layout.Alignment.ALIGN_CENTER, 1.1f, 0.0f, false);
+            patchedLayout.set(null);
+            spoilers.clear();
             if (currentMessageObject == null || !currentMessageObject.isSpoilersRevealed) {
                 SpoilerEffect.addSpoilers(cell, layout, -1, width, null, spoilers);
-            } else if (spoilers != null) {
-                spoilers.clear();
             }
             attach();
         }
@@ -236,10 +237,16 @@ abstract class ButtonCardActionLayout implements ActionCardLayout {
         currentMessageObject = messageObject;
         newStyle = isNewStyle(messageObject);
         isSpoilerRevealing = false;
-        if (giftPremiumText != null && messageIdChanged) {
-            giftPremiumText.detach();
-            giftPremiumText = null;
+        if (messageIdChanged) {
+            if (giftPremiumText != null) {
+                giftPremiumText.detach();
+                giftPremiumText = null;
+            }
             giftPremiumTextUncollapsed = false;
+            giftPremiumTextExpandedAnimated.set(true, true);
+            textPressed = false;
+            imagePressed = false;
+            spoilerPressed = null;
         }
         setImage(messageObject, messageIdChanged);
     }
@@ -374,6 +381,8 @@ abstract class ButtonCardActionLayout implements ActionCardLayout {
         giftRectSize = Math.min((int) (AndroidUtilities.isTablet() ? AndroidUtilities.getMinTabletSide() * 0.6f : AndroidUtilities.displaySize.x * 0.62f - dp(34)), AndroidUtilities.displaySize.y - ActionBar.getCurrentActionBarHeight() - AndroidUtilities.statusBarHeight - dp(64));
         giftRectSize = (int) (giftRectSize * getRectScale(messageObject));
         stickerSize = giftRectSize - dp(106);
+        giftSubtitlePaint.setTypeface(AndroidUtilities.regular());
+        giftTextPaint.setTypeface(AndroidUtilities.regular());
         sizeCard(messageObject);
         imageReceiver.setRoundRadius(getPictureRadius());
     }
@@ -384,7 +393,7 @@ abstract class ButtonCardActionLayout implements ActionCardLayout {
     }
 
     void createGiftPremiumLayouts(CharSequence title, CharSequence subtitle, CharSequence releasedBy, CharSequence text, boolean allowCollapsing, CharSequence button, int ribbonTextDp, CharSequence ribbon, int width, boolean buttonClickableAsImage, boolean hideImage) {
-        width -= dp(16) + getTextInset();
+        width = Math.max(1, width - dp(16) - getTextInset());
         if (title != null) {
             giftTitlePaint.setTextSize(dp(getTitleSizeDp()));
             SpannableStringBuilder titleBuilder = SpannableStringBuilder.valueOf(title);
@@ -406,13 +415,16 @@ abstract class ButtonCardActionLayout implements ActionCardLayout {
             giftPremiumReleasedText = null;
         }
         giftTextPaint.setTextSize(getTextSizePx());
-        final int textWidth = adjustTextWidth(text, width - dp(12));
+        final int textWidth = Math.max(1, adjustTextWidth(text, Math.max(1, width - dp(12))));
         if (text == null) {
             if (giftPremiumText != null) {
                 giftPremiumText.detach();
                 giftPremiumText = null;
             }
             giftPremiumTextCollapsed = false;
+            giftPremiumTextCollapsedHeight = 0;
+            giftPremiumTextMore = null;
+            giftPremiumTextExpandedAnimated.set(true, true);
         } else {
             if (giftPremiumText == null) {
                 giftPremiumText = new TextLayout();
@@ -422,21 +434,24 @@ abstract class ButtonCardActionLayout implements ActionCardLayout {
             } catch (Exception ignore) {
             }
             giftPremiumText.setText(text, giftTextPaint, textWidth);
-            if (allowCollapsing && giftPremiumText.layout.getLineCount() > 3) {
+            // Keep the original line breaks and spans while expanding. Only the visible area changes.
+            final Layout caption = giftPremiumText.layout;
+            if (allowCollapsing && caption.getLineCount() > 3) {
                 giftPremiumTextCollapsed = !giftPremiumTextUncollapsed;
-                giftPremiumTextCollapsedHeight = giftPremiumText.layout.getLineBottom(2);
-                giftPremiumTextMore = new Text(LocaleController.getString(R.string.Gift2CaptionMore), giftTextPaint.getTextSize() / AndroidUtilities.density, AndroidUtilities.bold());
-                giftPremiumTextMoreY = giftPremiumText.layout.getLineBottom(2);
-                giftPremiumTextMoreH = giftPremiumTextMoreY - giftPremiumText.layout.getLineTop(2);
-                giftPremiumTextMoreX = (int) giftPremiumText.layout.getLineRight(2);
+                if (giftPremiumTextCollapsed) {
+                    giftPremiumTextExpandedAnimated.set(false, true);
+                }
+                giftPremiumTextCollapsedHeight = caption.getLineBottom(2);
+                giftPremiumTextMore = new Text(LocaleController.getString(R.string.Gift2CaptionMore), giftTextPaint.getTextSize() / AndroidUtilities.density, AndroidUtilities.bold()).ellipsize(textWidth);
+                giftPremiumTextMoreCenterY = caption.getLineBaseline(2)
+                        - giftPremiumTextMore.getLayout().getLineBaseline(0) + giftPremiumTextMore.getHeight() / 2f;
+                giftPremiumTextMoreRtl = caption.getParagraphDirection(2) < 0;
+                giftPremiumTextMoreX = captionMoreX(caption, giftPremiumTextMore.getWidth(), giftPremiumTextMoreRtl);
             } else {
                 giftPremiumTextCollapsed = false;
                 giftPremiumTextExpandedAnimated.set(true, true);
                 giftPremiumTextCollapsedHeight = 0;
-            }
-            if (giftPremiumTextCollapsed) {
-                int index = giftPremiumText.layout.getLineEnd(2) - 1;
-                giftPremiumText.setText(index >= 0 ? text.subSequence(0, index) : text, giftTextPaint, textWidth);
+                giftPremiumTextMore = null;
             }
         }
         if (button != null) {
@@ -477,6 +492,18 @@ abstract class ButtonCardActionLayout implements ActionCardLayout {
         return maxWidth;
     }
 
+    private static float captionMoreX(Layout caption, float width, boolean rtl) {
+        final float x = rtl ? caption.getLineLeft(2) : caption.getLineRight(2) - width;
+        return Math.max(0, Math.min(x, caption.getWidth() - width));
+    }
+
+    private int visibleCaptionHeight() {
+        if (giftPremiumText == null) {
+            return 0;
+        }
+        return giftPremiumTextCollapsed ? giftPremiumTextCollapsedHeight : giftPremiumText.layout.getHeight();
+    }
+
     /** Measures the card under a text laid out at textY with textHeight, in the cell's content. */
     void measure(int textY, int textHeight) {
         this.textY = textY;
@@ -486,9 +513,9 @@ abstract class ButtonCardActionLayout implements ActionCardLayout {
         final float top = getTop(textY + textHeight);
         float y;
         if (newStyle) {
-            y = textY + textHeight + dp(4) + (imageSize > 0 ? (dp(16) * 2 + imageSize) : dp(16)) + (giftPremiumText == null ? 0 : giftPremiumText.layout.getHeight() + dp(4));
+            y = textY + textHeight + dp(4) + (imageSize > 0 ? (dp(16) * 2 + imageSize) : dp(16)) + (giftPremiumText == null ? 0 : visibleCaptionHeight() + dp(4));
         } else {
-            y = textY + textHeight + giftRectSize * 0.075f + imageSize + dp(4) + (giftPremiumText == null ? 0 : giftPremiumText.layout.getHeight() + dp(4));
+            y = textY + textHeight + giftRectSize * 0.075f + imageSize + dp(4) + (giftPremiumText == null ? 0 : visibleCaptionHeight() + dp(4));
         }
         giftPremiumAdditionalHeight = 0;
         if (giftPremiumTitleLayout != null) {
@@ -508,7 +535,7 @@ abstract class ButtonCardActionLayout implements ActionCardLayout {
             giftPremiumAdditionalHeight -= dp(30);
         }
 
-        int giftTextHeight = giftPremiumText == null ? 0 : giftPremiumText.layout.getHeight();
+        final int giftTextHeight = visibleCaptionHeight();
         if (giftPremiumText == null) {
             giftPremiumAdditionalHeight = 0;
         } else if (giftPremiumSubtitleLayout != null) {
@@ -520,7 +547,7 @@ abstract class ButtonCardActionLayout implements ActionCardLayout {
         } else if (giftPremiumTextCollapsed) {
             giftPremiumAdditionalHeight += giftTextHeight;
         } else if (giftPremiumText.layout.getLineCount() > 2) {
-            giftPremiumAdditionalHeight += (giftPremiumText.layout.getLineBottom(0) - giftPremiumText.layout.getLineTop(0)) * giftPremiumText.layout.getLineCount() - 2;
+            giftPremiumAdditionalHeight += giftTextHeight - 2;
         }
         if (giftPremiumReleasedText != null) {
             giftPremiumAdditionalHeight += dp(16 + 8);
@@ -815,11 +842,13 @@ abstract class ButtonCardActionLayout implements ActionCardLayout {
                 h = AndroidUtilities.lerp(giftPremiumTextCollapsedHeight, h, expanded);
                 AndroidUtilities.rectTmp.set(0, -dp(20), cell.getWidth(), h);
                 canvas.saveLayerAlpha(AndroidUtilities.rectTmp, 0xFF, Canvas.ALL_SAVE_FLAG);
+                canvas.clipRect(AndroidUtilities.rectTmp);
             } else {
                 canvas.save();
             }
-            canvas.translate((giftRectSize - dp(16) - giftPremiumText.layout.getWidth()) / 2f, 0);
-            giftPremiumText.x = x + (giftRectSize - dp(16) - giftPremiumText.layout.getWidth()) / 2f;
+            final float captionX = (giftRectSize - dp(16) - giftPremiumText.layout.getWidth()) / 2f;
+            canvas.translate(captionX, 0);
+            giftPremiumText.x = x + captionX;
             giftPremiumText.y = y;
             SpoilerEffect.renderWithRipple(cell, false, giftPremiumText.paint.getColor(), 0, giftPremiumText.patchedLayout, 1, giftPremiumText.layout, giftPremiumText.spoilers, canvas, false);
             AnimatedEmojiSpan.drawAnimatedEmojis(canvas, giftPremiumText.layout, giftPremiumText.emoji, 0, null, 0, 0, 0, 1f, cell.getAdaptiveEmojiColorFilter(giftTextPaint.getColor()));
@@ -829,13 +858,19 @@ abstract class ButtonCardActionLayout implements ActionCardLayout {
                 if (giftPremiumTextClip == null) {
                     giftPremiumTextClip = new GradientClip();
                 }
-                canvas.translate(-(giftRectSize - dp(16) - giftPremiumText.layout.getWidth()) / 2f, 0);
-                AndroidUtilities.rectTmp.set(giftPremiumTextMoreX - giftPremiumTextMore.getCurrentWidth() + dp(8), giftPremiumTextMoreY - giftPremiumTextMoreH - dp(6), giftPremiumTextMoreX + dp(6), giftPremiumTextMoreY);
-                giftPremiumTextClip.clipOut(canvas, AndroidUtilities.rectTmp, 1f - expanded);
-                AndroidUtilities.rectTmp.set(giftPremiumTextMoreX - giftPremiumTextMore.getCurrentWidth() - dp(16), giftPremiumTextMoreY - giftPremiumTextMoreH - dp(6), giftPremiumTextMoreX - giftPremiumTextMore.getCurrentWidth() + dp(8), giftPremiumTextMoreY);
-                giftPremiumTextClip.draw(canvas, AndroidUtilities.rectTmp, GradientClip.RIGHT, 1f - expanded);
+                final float left = giftPremiumTextMoreX;
+                final float right = left + giftPremiumTextMore.getWidth();
+                final int top = giftPremiumText.layout.getLineTop(2);
+                AndroidUtilities.rectTmp.set(left, top, right, giftPremiumTextCollapsedHeight);
+                canvas.drawRect(AndroidUtilities.rectTmp, giftPremiumTextClip.getPaint(GradientClip.LEFT, 1f - expanded));
+                if (giftPremiumTextMoreRtl) {
+                    AndroidUtilities.rectTmp.set(right, top, right + dp(16), giftPremiumTextCollapsedHeight);
+                } else {
+                    AndroidUtilities.rectTmp.set(left - dp(16), top, left, giftPremiumTextCollapsedHeight);
+                }
+                giftPremiumTextClip.draw(canvas, AndroidUtilities.rectTmp, giftPremiumTextMoreRtl ? GradientClip.LEFT : GradientClip.RIGHT, 1f - expanded);
 
-                AndroidUtilities.rectTmp.set(0, h - dp(12), cell.getWidth(), h);
+                AndroidUtilities.rectTmp.set(0, h - dp(12), giftPremiumText.layout.getWidth(), h);
                 float expX = 1f - expanded;
                 giftPremiumTextClip.draw(canvas, AndroidUtilities.rectTmp, GradientClip.BOTTOM, 4 * expX * (1 - expX));
 
@@ -844,7 +879,7 @@ abstract class ButtonCardActionLayout implements ActionCardLayout {
             canvas.restore();
 
             if (expanded < 1 && giftPremiumTextMore != null) {
-                giftPremiumTextMore.draw(canvas, giftPremiumTextMoreX - giftPremiumTextMore.getCurrentWidth() + dp(5), giftPremiumTextMoreY - giftPremiumTextMoreH / 2f - dp(1), giftPremiumText.paint.getColor(), 1f - expanded);
+                giftPremiumTextMore.draw(canvas, captionX + giftPremiumTextMoreX, giftPremiumTextMoreCenterY, giftPremiumText.paint.getColor(), 1f - expanded);
             }
         }
         canvas.restore();
@@ -1016,7 +1051,7 @@ abstract class ButtonCardActionLayout implements ActionCardLayout {
                     result = true;
                 }
                 if (giftPremiumText != null && giftPremiumTextCollapsed) {
-                    AndroidUtilities.rectTmp.set(giftPremiumText.x, giftPremiumText.y, giftPremiumText.x + giftPremiumText.layout.getWidth(), giftPremiumText.y + giftPremiumText.layout.getHeight());
+                    AndroidUtilities.rectTmp.set(giftPremiumText.x, giftPremiumText.y, giftPremiumText.x + giftPremiumText.layout.getWidth(), giftPremiumText.y + visibleCaptionHeight());
                     if (AndroidUtilities.rectTmp.contains(x, y)) {
                         textPressed = true;
                         result = true;
@@ -1059,7 +1094,7 @@ abstract class ButtonCardActionLayout implements ActionCardLayout {
                             textPressed = false;
                             result = true;
                         } else {
-                            AndroidUtilities.rectTmp.set(giftPremiumText.x, giftPremiumText.y, giftPremiumText.x + giftPremiumText.layout.getWidth(), giftPremiumText.y + giftPremiumText.layout.getHeight());
+                            AndroidUtilities.rectTmp.set(giftPremiumText.x, giftPremiumText.y, giftPremiumText.x + giftPremiumText.layout.getWidth(), giftPremiumText.y + visibleCaptionHeight());
                             if (!AndroidUtilities.rectTmp.contains(x, y)) {
                                 textPressed = false;
                                 result = true;
@@ -1121,7 +1156,8 @@ abstract class ButtonCardActionLayout implements ActionCardLayout {
     }
 
     private boolean checkSpoilers(float x, float y, @NonNull MotionEvent event) {
-        if (giftPremiumText == null || giftPremiumText.spoilers == null || giftPremiumText.spoilers.isEmpty() || isSpoilerRevealing) {
+        if (giftPremiumText == null || giftPremiumText.spoilers == null || giftPremiumText.spoilers.isEmpty() || isSpoilerRevealing
+                || y < giftPremiumText.y || y >= giftPremiumText.y + visibleCaptionHeight()) {
             return false;
         }
         for (SpoilerEffect eff : giftPremiumText.spoilers) {
@@ -1131,9 +1167,13 @@ abstract class ButtonCardActionLayout implements ActionCardLayout {
                 } else if (eff == spoilerPressed) {
                     isSpoilerRevealing = true;
                     final TextLayout text = giftPremiumText;
+                    final MessageObject message = currentMessageObject;
                     spoilerPressed.setOnRippleEndCallback(() -> cell.post(() -> {
+                        if (message == null || currentMessageObject != message || cell.getMessageObject() != message || giftPremiumText != text) {
+                            return;
+                        }
                         isSpoilerRevealing = false;
-                        cell.getMessageObject().isSpoilersRevealed = true;
+                        message.isSpoilersRevealed = true;
                         if (text.spoilers != null) {
                             text.spoilers.clear();
                         }
