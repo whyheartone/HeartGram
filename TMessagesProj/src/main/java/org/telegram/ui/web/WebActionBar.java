@@ -291,10 +291,9 @@ public class WebActionBar extends FrameLayout {
         searchEditText.setHint(getString(R.string.Search));
         searchEditText.setBackgroundResource(0);
         searchEditText.setCursorWidth(1.5f);
-        searchEditText.setGravity(Gravity.FILL_VERTICAL);
+        searchEditText.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         searchEditText.setClipToPadding(true);
         searchEditText.setPadding(dp(54 + 4), 0, dp(54 + 54 + 4), 0);
-        searchEditText.setTranslationY(-dp(.66f));
         searchEditText.setInputType(searchEditText.getInputType() | EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         searchEditText.setImeOptions(EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_ACTION_SEARCH);
         searchEditText.setTextIsSelectable(false);
@@ -337,7 +336,8 @@ public class WebActionBar extends FrameLayout {
         addressEditText.setHint(LocaleController.formatString(R.string.AddressPlaceholder, SearchEngine.getCurrent().name));
         addressEditText.setBackgroundResource(0);
         addressEditText.setCursorWidth(1.5f);
-        addressEditText.setGravity(Gravity.FILL_VERTICAL);
+        addressEditText.setIncludeFontPadding(false);
+        addressEditText.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         addressEditText.setInputType(addressEditText.getInputType() | EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         addressEditText.setImeOptions(EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_ACTION_GO);
         addressEditText.setTextIsSelectable(false);

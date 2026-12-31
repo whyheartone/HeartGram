@@ -8,164 +8,159 @@
 
 package org.telegram.ui.Components;
 
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.os.Build;
 import android.view.View;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.Utilities;
-import org.telegram.ui.ActionBar.Theme;
+import org.telegram.messenger.LiteMode;
 
-import java.util.ArrayList;
+import java.util.Random;
+
+import app.exteraless.appearance.ViewFrameClock;
 
 public class FireworksEffect {
+    private static final int[] COLORS = {0xff342eda, 0xfff32015, 0xfffcd753, 0xff19c43a};
+    private static final int BURST = 8;
+    private static final int MAX_SPARKS = 300;
+    private final Paint paint;
+    private final BatchParticlesDrawHelper.BatchParticlesBuffer batch;
+    private final ViewFrameClock clock = new ViewFrameClock();
+    private final Random random = new Random();
+    private final Spark[] sparks = new Spark[MAX_SPARKS];
+    private long lastTime = -1;
+    private float attempts;
+    private int count;
+    private int angle;
+    private float windX, windY = 1f;
+    private int amount = 100;
+    private boolean changed;
 
-    private Paint particlePaint;
+    private static final class Spark {
+        float x, y, vx, vy, speed, width, age, lifetime;
+        int color, alpha;
 
-    private long lastAnimationTime;
-
-    final float angleDiff = (float) (Math.PI / 180 * 60);
-
-    private class Particle {
-        float x;
-        float y;
-        float vx;
-        float vy;
-        float velocity;
-        float alpha;
-        float lifeTime;
-        float currentTime;
-        float scale;
-        int color;
-        int type;
-
-        public void draw(Canvas canvas) {
-            switch (type) {
-                case 0: {
-                    particlePaint.setColor(color);
-                    particlePaint.setStrokeWidth(AndroidUtilities.dp(1.5f) * scale);
-                    particlePaint.setAlpha((int) (255 * alpha));
-                    canvas.drawPoint(x, y, particlePaint);
-                    break;
-                }
-                case 1:
-                    break;
-            }
+        void rotate(float sin, float cos) {
+            float x = vx;
+            vx = x * cos + vy * sin;
+            vy = vy * cos - x * sin;
         }
     }
-
-    private ArrayList<Particle> particles = new ArrayList<>();
-    private ArrayList<Particle> freeParticles = new ArrayList<>();
 
     public FireworksEffect() {
-        particlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        particlePaint.setStrokeWidth(AndroidUtilities.dp(1.5f));
-        particlePaint.setColor(Theme.getColor(Theme.key_actionBarDefaultTitle) & 0xffe6e6e6);
-        particlePaint.setStrokeCap(Paint.Cap.ROUND);
-        particlePaint.setStyle(Paint.Style.STROKE);
-
-        for (int a = 0; a < 20; a++) {
-            freeParticles.add(new Particle());
+        for (int i = 0; i < sparks.length; i++) sparks[i] = new Spark();
+        if (BatchParticlesDrawHelper.isAvailable()) {
+            // One texture and one submit for all sparks, including their individual fades.
+            Bitmap dot = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888);
+            Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
+            brush.setColor(0xffffffff);
+            new Canvas(dot).drawCircle(8, 8, 7, brush);
+            paint = BatchParticlesDrawHelper.createBatchParticlesPaint(dot);
+            batch = new BatchParticlesDrawHelper.BatchParticlesBuffer(MAX_SPARKS);
+            batch.fillParticleTextureCords(0, 0, 16, 16);
+        } else {
+            paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStyle(Paint.Style.STROKE);
+            batch = null;
         }
     }
 
-    private void updateParticles(long dt) {
-        int count = particles.size();
-        for (int a = 0; a < count; a++) {
-            Particle particle = particles.get(a);
-            if (particle.currentTime >= particle.lifeTime) {
-                if (freeParticles.size() < 40) {
-                    freeParticles.add(particle);
-                }
-                particles.remove(a);
-                a--;
-                count--;
-                continue;
-            }
-            particle.alpha = 1.0f - AndroidUtilities.decelerateInterpolator.getInterpolation(particle.currentTime / particle.lifeTime);
-            particle.x += particle.vx * particle.velocity * dt / 500.0f;
-            particle.y += particle.vy * particle.velocity * dt / 500.0f;
-            particle.vy += dt / 100.0f;
-            particle.currentTime += dt;
+    public void setMotion(int angle, int amount) {
+        angle = Math.max(-60, Math.min(60, angle));
+        amount = Math.max(25, Math.min(200, amount));
+        if (this.angle != angle) {
+            double delta = Math.toRadians(angle - this.angle);
+            float sin = (float) Math.sin(delta), cos = (float) Math.cos(delta);
+            for (int i = 0; i < count; i++) sparks[i].rotate(sin, cos);
+            this.angle = angle;
+            windX = (float) Math.sin(Math.toRadians(angle));
+            windY = (float) Math.cos(Math.toRadians(angle));
+        }
+        if (this.amount != amount) {
+            this.amount = amount;
+            changed = true;
         }
     }
 
     public void onDraw(View parent, Canvas canvas) {
-        if (parent == null || canvas == null) {
-            return;
+        if (parent == null || canvas == null || !parent.isShown() || parent.getWindowVisibility() != View.VISIBLE) return;
+        long now = parent.getDrawingTime();
+        boolean lite = !LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND);
+        int fps = lite ? 20 : 60;
+        if (clock.advance(parent, now, fps, changed || now < lastTime)) {
+            long dt = lastTime >= 0 && now > lastTime && now - lastTime < 250 ? Math.min(64L, now - lastTime) : 0;
+            lastTime = now;
+            changed = false;
+            advance(parent, dt, fps, (lite ? 50 : 150) * amount / 100);
         }
-
-        int count = particles.size();
-        for (int a = 0; a < count; a++) {
-            Particle particle = particles.get(a);
-            particle.draw(canvas);
-        }
-
-        if (Utilities.random.nextBoolean() && particles.size() + 8 < 150) {
-            int statusBarHeight = (Build.VERSION.SDK_INT >= 21 ? AndroidUtilities.statusBarHeight : 0);
-            float cx = Utilities.random.nextFloat() * parent.getMeasuredWidth();
-            float cy = statusBarHeight + Utilities.random.nextFloat() * (parent.getMeasuredHeight() - AndroidUtilities.dp(20) - statusBarHeight);
-            int color;
-
-            switch (Utilities.random.nextInt(4)) {
-                case 0: {
-                    color = 0xff342eda;
-                    break;
-                }
-                case 1: {
-                    color = 0xfff32015;
-                    break;
-                }
-                case 2: {
-                    color = 0xfffcd753;
-                    break;
-                }
-                case 3: {
-                    color = 0xff19c43a;
-                    break;
-                }
-                case 4:
-                default: {
-                    color = 0xffffe988;
-                    break;
-                }
-            }
-            for (int a = 0; a < 8; a++) {
-                int angle = Utilities.random.nextInt(270) - 225;
-                float vx = (float) Math.cos(Math.PI / 180.0 * angle);
-                float vy = (float) Math.sin(Math.PI / 180.0 * angle);
-
-                Particle newParticle;
-                if (!freeParticles.isEmpty()) {
-                    newParticle = freeParticles.get(0);
-                    freeParticles.remove(0);
-                } else {
-                    newParticle = new Particle();
-                }
-                newParticle.x = cx;
-                newParticle.y = cy;
-
-                newParticle.vx = vx * 1.5f;
-                newParticle.vy = vy;
-
-                newParticle.color = color;
-                newParticle.alpha = 1.0f;
-                newParticle.currentTime = 0;
-
-                newParticle.scale = Math.max(1.0f, Utilities.random.nextFloat() * 1.5f);
-                newParticle.type = 0;//Utilities.random.nextInt(2);
-
-                newParticle.lifeTime = 1000 + Utilities.random.nextInt(1000);
-                newParticle.velocity = 20.0f + Utilities.random.nextFloat() * 4.0f;
-                particles.add(newParticle);
+        if (count == 0) return;
+        if (batch != null) {
+            BatchParticlesDrawHelper.draw(canvas, batch, count, paint);
+        } else {
+            for (int i = 0; i < count; i++) {
+                Spark p = sparks[i];
+                paint.setColor(p.color);
+                paint.setAlpha(p.alpha);
+                paint.setStrokeWidth(p.width);
+                canvas.drawPoint(p.x, p.y, paint);
             }
         }
+    }
 
-        long newTime = System.currentTimeMillis();
-        long dt = Math.min(17, newTime - lastAnimationTime);
-        updateParticles(dt);
-        lastAnimationTime = newTime;
-        parent.invalidate();
+    private void advance(View parent, long dt, int fps, int limit) {
+        count = Math.min(count, limit);
+        for (int i = 0; i < count; i++) {
+            Spark p = sparks[i];
+            p.age += dt;
+            if (p.age >= p.lifetime) {
+                sparks[i--] = sparks[--count];
+                sparks[count] = p;
+                continue;
+            }
+            p.alpha = (int) (255 * (1f - AndroidUtilities.decelerateInterpolator.getInterpolation(p.age / p.lifetime)));
+            p.x += p.vx * p.speed * dt;
+            p.y += p.vy * p.speed * dt;
+            p.vx += windX * dt * .01f;
+            p.vy += windY * dt * .01f;
+        }
+        attempts += (dt == 0 ? 1f : dt * fps * .001f) * amount * .01f;
+        int trials = (int) attempts;
+        attempts -= trials;
+        for (int i = 0; i < trials && count + BURST <= limit; i++) {
+            if (random.nextBoolean()) burst(parent);
+        }
+        if (batch == null) return;
+        for (int i = 0; i < count; i++) {
+            Spark p = sparks[i];
+            float r = p.width * (8f / 14f);
+            batch.setParticleColor(i, (p.color & 0x00ffffff) | p.alpha << 24);
+            batch.setParticleVertexCords(i, p.x - r, p.y - r, p.x + r, p.y + r);
+        }
+    }
+
+    private void burst(View parent) {
+        int height = parent.getMeasuredHeight();
+        int top = height > AndroidUtilities.statusBarHeight + AndroidUtilities.dp(20) ? AndroidUtilities.statusBarHeight : 0;
+        float cx = random.nextFloat() * parent.getMeasuredWidth();
+        float cy = top + random.nextFloat() * Math.max(1, height - top - AndroidUtilities.dp(20));
+        int color = COLORS[random.nextInt(COLORS.length)];
+        float width = AndroidUtilities.dp(1.5f);
+        for (int i = 0; i < BURST; i++) {
+            Spark p = sparks[count++];
+            p.x = cx;
+            p.y = cy;
+            double direction = Math.toRadians(random.nextInt(270) - 225);
+            p.vx = (float) Math.cos(direction) * 1.5f;
+            p.vy = (float) Math.sin(direction);
+            p.rotate(windX, windY);
+            p.speed = (20f + random.nextFloat() * 4f) / 500f;
+            p.color = color;
+            p.alpha = 255;
+            p.age = 0;
+            p.lifetime = 1000 + random.nextInt(1000);
+            p.width = width * Math.max(1f, random.nextFloat() * 1.5f);
+        }
     }
 }

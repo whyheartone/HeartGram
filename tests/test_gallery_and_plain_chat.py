@@ -211,6 +211,95 @@ def test_hidden_camera_is_only_opened_on_demand(tmp_path):
     """, "CameraLifecycle")
 
 
+def test_dialog_media_rebind_and_album_order(tmp_path):
+    source = (UI / "Cells/DialogCell.java").read_text("utf8")
+    preview = section(source, "private static MessageObject dialogTopMessage(", "private boolean dialogPreviewChanged(")
+    album = section(source, "private MessageObject getCaptionMessage()", "public void updateMessageThumbs()")
+    append = section(source, "private void appendThumbnail(", "private void setThumb(int index, MessageObject")
+    controller = (JAVA / "org/telegram/messenger/MediaDataController.java").read_text("utf8")
+    calc_hash = section(controller, "public static long calcHash(long hash, long id)", "public void markFeaturedStickersAsRead(")
+    assert "MediaDataController.calcHash(hash, lastCheckedPreviewHash)" in source
+    assert "Collections.sort(groupMessages," not in source
+    run_java(tmp_path, [], {}, """
+    import java.util.*;
+    class DialogPreview {
+        static class MediaDataController { """ + calc_hash + """ }
+        static class AyuFilter {static boolean isFiltered(MessageObject item,Object group){return item.hidden;}}
+        static class TextUtils {static boolean isEmpty(String s){return s==null || s.isEmpty();}}
+        static class Media {int ttl_seconds; boolean spoiler; Media webpage; String type;}
+        static class MessageObject {
+            MessageObject messageOwner=this;
+            int id, type, date, edit_date, send_state;
+            long group=8;
+            Media media=new Media();
+            boolean hidden;
+            String messageText, caption="";
+            Object photoThumbsObject;
+            ArrayList<Integer> photoThumbs=new ArrayList<>();
+            MessageObject(int id){this.id=id;}
+            int getId(){return id;}
+            long getGroupIdForUse(){return group;}
+            boolean hasSavedTranscription(){return false;}
+            boolean needDrawBluredPreview(){return media.ttl_seconds!=0;}
+            boolean isPhoto(){return type==0;}
+            boolean isVideo(){return type==1;}
+            boolean isRoundVideo(){return false;}
+            boolean isNewGif(){return false;}
+            boolean isStoryMedia(){return false;}
+            boolean isWebpage(){return false;}
+        }
+        MessageObject message;
+        ArrayList<MessageObject> groupMessages;
+        int thumbsCount;
+        MessageObject[] slots=new MessageObject[3];
+        void setThumb(int slot, MessageObject item) {
+            if(item.photoThumbs.isEmpty())return;
+            slots[slot]=item;
+            thumbsCount++;
+        }
+    """ + preview + album + append + """
+        void verify(){
+            MessageObject old=new MessageObject(31), first=new MessageObject(-3), last=new MessageObject(-4);
+            old.group=0;
+            old.caption="previous text";
+            first.caption="album";
+            last.type=1;
+            ArrayList<MessageObject> raw=new ArrayList<>(List.of(old,first,last));
+            message=dialogTopMessage(raw,-4);
+            groupMessages=dialogAlbum(raw,message);
+            if(message!=last || getCaptionMessage()!=first || groupMessages.size()!=2)throw new AssertionError("top");
+            if(dialogAlbum(raw,old)!=null)throw new AssertionError("unrelated album");
+            long pending=dialogPreviewHash(raw,-4);
+            last.id=33;
+            if(pending==dialogPreviewHash(raw,-4))throw new AssertionError("local id changed before dialog");
+            first.id=32;
+            Collections.swap(raw,0,2);
+            groupMessages=dialogAlbum(raw,message);
+            if(!orderedThumbnails(groupMessages).equals(List.of(first,last)) || groupMessages.get(0)!=last
+                    || raw.get(0)!=last)throw new AssertionError("shared order");
+            long acknowledged=dialogPreviewHash(raw,33);
+            last.photoThumbs.add(40);
+            if(acknowledged==dialogPreviewHash(raw,33))throw new AssertionError("late thumbnail");
+            appendThumbnail(first);
+            appendThumbnail(last);
+            if(thumbsCount!=1 || slots[0]!=last)throw new AssertionError("receiver gap");
+            first.hidden=true;
+            if(!dialogAlbum(raw,last).equals(List.of(last)))throw new AssertionError("hidden caption");
+            last.media.ttl_seconds=10;
+            appendThumbnail(last);
+            if(thumbsCount!=1)throw new AssertionError("ttl thumbnail");
+            long before=dialogPreviewHash(raw,33);
+            raw.add(new MessageObject(29));
+            if(before==dialogPreviewHash(raw,33))throw new AssertionError("album expanded");
+            before=dialogPreviewHash(raw,33);
+            raw.set(0,new MessageObject(33));
+            if(before==dialogPreviewHash(raw,33))throw new AssertionError("replacement");
+        }
+        public static void main(String[] args){new DialogPreview().verify();}
+    }
+    """, "DialogPreview")
+
+
 def test_plain_palette_for_legacy_light_and_dark_themes(tmp_path):
     source = (UI / "ActionBar/Theme.java").read_text("utf8")
     body = section(source, "static void applyPlainChatDefaults(", "public static void refreshThemeColors()")

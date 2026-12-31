@@ -56,6 +56,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.inputmethod.EditorInfo;
 import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -632,6 +633,35 @@ public class EditTextBoldCursor extends EditTextEffects {
 
     public void setSupportRtlHint(boolean value) {
         supportRtlHint = value;
+    }
+
+    private boolean restoreSearchFontPadding;
+
+    @Override
+    public void setImeOptions(int options) {
+        super.setImeOptions(options);
+        updateSearchLinePadding();
+    }
+
+    @Override
+    public void setSingleLine(boolean singleLine) {
+        super.setSingleLine(singleLine);
+        updateSearchLinePadding();
+    }
+
+    private void updateSearchLinePadding() {
+        // TextView's selection spans the whole line, including the font's
+        // optional top/bottom extents. Keep native selection and cursor geometry
+        // together even when the IME is configured before the line count.
+        boolean search = getMaxLines() == 1
+                && (getImeOptions() & EditorInfo.IME_MASK_ACTION) == EditorInfo.IME_ACTION_SEARCH;
+        if (search && getIncludeFontPadding()) {
+            restoreSearchFontPadding = true;
+            setIncludeFontPadding(false);
+        } else if (!search && restoreSearchFontPadding) {
+            restoreSearchFontPadding = false;
+            setIncludeFontPadding(true);
+        }
     }
 
     @Override

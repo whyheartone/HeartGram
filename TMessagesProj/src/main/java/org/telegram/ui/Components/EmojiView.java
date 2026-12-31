@@ -880,7 +880,7 @@ public class EmojiView extends FrameLayout implements
                     }
                 }
             };
-            box.addView(inputBox, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.LEFT | Gravity.TOP, 38, 0, 0, 0));
+            box.addView(inputBox, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP, 38, 0, 0, 0));
 
             searchImageView = new ImageView(context);
             searchStateDrawable = new SearchStateDrawable();
@@ -937,8 +937,8 @@ public class EmojiView extends FrameLayout implements
             ThemeBind.cursorColor(searchEditText, Theme.key_featuredStickers_addedIcon, EmojiView.this.resourcesProvider);
             searchEditText.setCursorSize(dp(20));
             searchEditText.setCursorWidth(1.5f);
-            searchEditText.setTranslationY(dp(-2));
-            inputBox.addView(searchEditText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.LEFT | Gravity.TOP, 0, 0, 28, 0));
+            searchEditText.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            inputBox.addView(searchEditText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP, 0, 0, 28, 0));
             searchEditText.addTextChangedListener(new TextWatcher() {
                 @Override
                 public void beforeTextChanged(CharSequence s, int start, int count, int after) {

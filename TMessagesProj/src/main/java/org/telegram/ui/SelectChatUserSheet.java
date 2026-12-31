@@ -136,10 +136,9 @@ public class SelectChatUserSheet extends BottomSheetWithRecyclerListView {
         searchEdit.setSingleLine(true);
         searchEdit.setBackground(null);
         searchEdit.setCursorWidth(1.5f);
-        searchEdit.setGravity(Gravity.FILL_VERTICAL);
+        searchEdit.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         searchEdit.setClipToPadding(true);
         searchEdit.setPadding(dp(46), 0, dp(16), 0);
-        searchEdit.setTranslationY(-dp(.66f));
         searchEdit.setInputType(searchEdit.getInputType() | EditorInfo.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         searchEdit.setImeOptions(EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_ACTION_SEARCH);
         searchEdit.setTextIsSelectable(false);

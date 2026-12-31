@@ -241,3 +241,51 @@ def test_emoji_label_ownership_and_folder_changes(tmp_path):
         }
     }
     """, "Labels")
+
+
+def test_search_selection_uses_one_line_without_font_padding(tmp_path):
+    source = (JAVA / "org/telegram/ui/Components/EditTextBoldCursor.java").read_text("utf8")
+    methods = source[source.index("    private boolean restoreSearchFontPadding;"):
+                     source.index("    @Override\n    protected void onScrollChanged(")]
+    run_java(tmp_path, [], {}, """
+    class Field {
+        int options, lines = 6;
+        boolean padded = true;
+        public void setImeOptions(int value) { options=value; }
+        public void setSingleLine(boolean single) { lines=single?1:6; }
+        int getImeOptions() { return options; }
+        int getMaxLines() { return lines; }
+        boolean getIncludeFontPadding() { return padded; }
+        void setIncludeFontPadding(boolean value) { padded=value; }
+    }
+    class SearchSelection extends Field {
+        static class EditorInfo { static final int IME_MASK_ACTION=255, IME_ACTION_SEARCH=3; }
+    """ + methods + """
+        public static void main(String[] args) {
+            int search=0x10000003;
+            SearchSelection stickers=new SearchSelection();
+            stickers.setSingleLine(true);
+            if(!stickers.padded) throw new AssertionError("not a search");
+            stickers.setImeOptions(search);
+            if(stickers.padded) throw new AssertionError("sticker search");
+            stickers.setImeOptions(6);
+            if(!stickers.padded) throw new AssertionError("normal IME restored");
+
+            SearchSelection emoji=new SearchSelection();
+            emoji.setImeOptions(search);
+            if(!emoji.padded) throw new AssertionError("multiline");
+            emoji.setSingleLine(true);
+            emoji.setImeOptions(search);
+            if(emoji.padded) throw new AssertionError("IME first");
+            emoji.setSingleLine(false);
+            if(!emoji.padded) throw new AssertionError("multiline restored");
+
+            SearchSelection compact=new SearchSelection();
+            compact.setIncludeFontPadding(false);
+            compact.setSingleLine(true);
+            compact.setImeOptions(search);
+            compact.setSingleLine(false);
+            if(compact.padded) throw new AssertionError("explicit existing padding changed");
+        }
+    }
+    """, "SearchSelection")

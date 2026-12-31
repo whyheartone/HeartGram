@@ -16451,7 +16451,7 @@ public class MessagesStorage extends BaseController {
             ArrayList<Integer> encryptedToLoad = new ArrayList<>();
             LongSparseArray<Long> groupsToLoad = new LongSparseArray<>();
 
-            cursor = database.queryFinalized(String.format(Locale.US, "SELECT d.did, d.last_mid, d.unread_count, d.date, m.data, m.read_state, m.mid, m.send_state, m.date, d.pts, d.inbox_max, d.outbox_max, d.pinned, d.unread_count_i, d.flags, d.folder_id, d.data, d.unread_reactions, d.last_mid_group, d.ttl_period, d.unread_poll_votes FROM dialogs as d LEFT JOIN messages_v2 as m ON d.last_mid = m.mid AND d.did = m.uid AND d.last_mid_group IS NULL WHERE d.did IN(%s)", ids));
+            cursor = database.queryFinalized(String.format(Locale.US, "SELECT d.did, d.last_mid, d.unread_count, d.date, m.data, m.read_state, m.mid, m.send_state, m.date, d.pts, d.inbox_max, d.outbox_max, d.pinned, d.unread_count_i, d.flags, d.folder_id, d.data, d.unread_reactions, CASE WHEN m.mid IS NULL THEN d.last_mid_group ELSE m.group_id END, d.ttl_period, d.unread_poll_votes FROM dialogs as d LEFT JOIN messages_v2 as m ON d.last_mid = m.mid AND d.did = m.uid WHERE d.did IN(%s)", ids));
             while (cursor.next()) {
                 long dialogId = cursor.longValue(0);
                 TLGen_Dialog dialog;
@@ -16496,7 +16496,7 @@ public class MessagesStorage extends BaseController {
 
                 dialogs.dialogs.add(dialog);
 
-                NativeByteBuffer data = cursor.byteBufferValue(4);
+                NativeByteBuffer data = groupMessagesId == 0 ? cursor.byteBufferValue(4) : null;
                 if (data != null) {
                     TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
                     message.readAttachPath(data, getUserConfig().clientUserId);
@@ -16567,7 +16567,7 @@ public class MessagesStorage extends BaseController {
                         message.id = cursor.intValue(3);
                         message.send_state = cursor.intValue(4);
                         int date = cursor.intValue(5);
-                        if (date != 0) {
+                        if (date != 0 && message.id == dialog.top_message) {
                             dialog.last_message_date = date;
                         }
                         message.dialog_id = dialog.id;
@@ -18136,7 +18136,9 @@ public class MessagesStorage extends BaseController {
 
                     boolean updateDialogs = false;
                     if (lastMessageId != null) {
-                        database.executeFast(String.format(Locale.US, "UPDATE dialogs SET last_mid_group = %s WHERE did = %d AND last_mid <= %d", lastMessageGroupId == null ? "NULL" : lastMessageGroupId + "", dialogId, lastMessageId)).stepThis().dispose();
+                        // A history page must not attach its album to a different
+                        // last_mid (especially a negative ID still uploading).
+                        database.executeFast(String.format(Locale.US, "UPDATE dialogs SET last_mid_group = %s WHERE did = %d AND last_mid = %d", lastMessageGroupId == null ? "NULL" : lastMessageGroupId + "", dialogId, lastMessageId)).stepThis().dispose();
                         updateDialogs = true;
                     }
 
@@ -18423,24 +18425,23 @@ public class MessagesStorage extends BaseController {
         }
     }
 
-    // The row may already have advanced or the recording may have been deleted
-    // by the time the storage queue runs. Only repair the stale preview we saw.
-    private static final String REPAIR_RECORDING_PREVIEW =
-            "UPDATE dialogs SET last_mid = ?, date = ?, last_mid_group = NULL " +
-            "WHERE did = ? AND last_mid = ? AND date <= ? " +
-            "AND EXISTS (SELECT 1 FROM messages_v2 WHERE uid = dialogs.did AND mid = ? AND out = 1 AND send_state = 0)";
+    // Only repair the stale row we saw. The upload's temporary group ID can
+    // differ from the persisted server album, so read it from that exact row.
+    private static final String REPAIR_MEDIA_PREVIEW =
+            "UPDATE dialogs SET last_mid = ?1, date = ?2, last_mid_group = " +
+            "(SELECT NULLIF(group_id, 0) FROM messages_v2 WHERE uid = dialogs.did AND mid = ?1) " +
+            "WHERE did = ?3 AND last_mid = ?4 AND date <= ?2 " +
+            "AND EXISTS (SELECT 1 FROM messages_v2 WHERE uid = dialogs.did AND mid = ?1 AND out = 1 AND send_state = 0)";
 
-    void repairRecordingPreview(long did, int previous, int mid, int date) {
+    void repairMediaPreview(long did, int previous, int mid, int date) {
         storageQueue.postRunnable(() -> {
             SQLitePreparedStatement state = null;
             try {
-                state = database.executeFast(REPAIR_RECORDING_PREVIEW);
+                state = database.executeFast(REPAIR_MEDIA_PREVIEW);
                 state.bindInteger(1, mid);
                 state.bindInteger(2, date);
                 state.bindLong(3, did);
                 state.bindInteger(4, previous);
-                state.bindInteger(5, date);
-                state.bindInteger(6, mid);
                 state.step();
             } catch (Exception e) {
                 checkSQLException(e);
@@ -18499,7 +18500,7 @@ public class MessagesStorage extends BaseController {
                     }
 
                     ArrayList<Pair<Long, Long>> dialogsToLoadGroupMessages = new ArrayList<>();
-                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT d.did, d.last_mid, d.unread_count, d.date, m.data, m.read_state, m.mid, m.send_state, s.flags, m.date, d.pts, d.inbox_max, d.outbox_max, m.replydata, d.pinned, d.unread_count_i, d.flags, d.folder_id, d.data, d.unread_reactions, d.last_mid_group, d.ttl_period, d.unread_poll_votes FROM dialogs as d LEFT JOIN messages_v2 as m ON d.last_mid = m.mid AND d.did = m.uid AND d.last_mid_group IS NULL LEFT JOIN dialog_settings as s ON d.did = s.did WHERE d.folder_id = %d ORDER BY d.pinned DESC, d.date DESC LIMIT %d,%d", fid, off, cnt));
+                    cursor = database.queryFinalized(String.format(Locale.US, "SELECT d.did, d.last_mid, d.unread_count, d.date, m.data, m.read_state, m.mid, m.send_state, s.flags, m.date, d.pts, d.inbox_max, d.outbox_max, m.replydata, d.pinned, d.unread_count_i, d.flags, d.folder_id, d.data, d.unread_reactions, CASE WHEN m.mid IS NULL THEN d.last_mid_group ELSE m.group_id END, d.ttl_period, d.unread_poll_votes FROM dialogs as d LEFT JOIN messages_v2 as m ON d.last_mid = m.mid AND d.did = m.uid LEFT JOIN dialog_settings as s ON d.did = s.did WHERE d.folder_id = %d ORDER BY d.pinned DESC, d.date DESC LIMIT %d,%d", fid, off, cnt));
                     while (cursor.next()) {
                         long dialogId = cursor.longValue(0);
                         TLGen_Dialog dialog;
@@ -18562,7 +18563,7 @@ public class MessagesStorage extends BaseController {
                             loadedDialogs.add(dialogId);
                         }
 
-                        NativeByteBuffer data = cursor.byteBufferValue(4);
+                        NativeByteBuffer data = groupMessagesId == 0 ? cursor.byteBufferValue(4) : null;
                         if (data != null) {
                             TLRPC.Message message = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
                             if (message != null) {
@@ -18664,7 +18665,7 @@ public class MessagesStorage extends BaseController {
                                     MessageObject.setUnreadFlags(message, cursor.intValue(2));
                                     message.id = cursor.intValue(3);
                                     int date = cursor.intValue(5);
-                                    if (date != 0) {
+                                    if (date != 0 && message.id == dialog.top_message) {
                                         dialog.last_message_date = date;
                                     }
                                     message.send_state = cursor.intValue(4);
@@ -18675,8 +18676,8 @@ public class MessagesStorage extends BaseController {
 
                                     try {
                                         if (message.reply_to != null && message.reply_to.reply_to_msg_id != 0 && isMessageActionTypeWithReply(message.action)) {
-                                            if (!cursor.isNull(7)) {
-                                                NativeByteBuffer data2 = cursor.byteBufferValue(7);
+                                            if (!cursor.isNull(6)) {
+                                                NativeByteBuffer data2 = cursor.byteBufferValue(6);
                                                 if (data2 != null) {
                                                     message.replyMessage = TLRPC.Message.TLdeserialize(data2, data2.readInt32(false), false);
                                                     message.replyMessage.readAttachPath(data2, getUserConfig().clientUserId);
@@ -19091,11 +19092,19 @@ public class MessagesStorage extends BaseController {
         SQLiteCursor cursor = null;
         try {
             database.beginTransaction();
+            LongSparseIntArray topIds = new LongSparseIntArray(dialogs.dialogs.size());
+            for (int i = 0; i < dialogs.dialogs.size(); i++) {
+                TLGen_Dialog dialog = dialogs.dialogs.get(i);
+                DialogObject.initDialog(dialog);
+                topIds.put(dialog.id, dialog.top_message);
+            }
             LongSparseArray<TLRPC.Message> new_dialogMessage = new LongSparseArray<>(dialogs.messages.size());
             for (int a = 0; a < dialogs.messages.size(); a++) {
                 TLRPC.Message message = dialogs.messages.get(a);
                 long did = MessageObject.getDialogId(message);
-                if (!new_dialogMessage.containsKey(did) || new_dialogMessage.get(did) != null && new_dialogMessage.get(did).date < message.date) {
+                TLRPC.Message prior = new_dialogMessage.get(did);
+                int top = topIds.get(did);
+                if (prior == null || message.id == top || prior.id != top && prior.date < message.date) {
                     new_dialogMessage.put(did, message);
                 }
             }
@@ -19114,7 +19123,6 @@ public class MessagesStorage extends BaseController {
                 for (int a = 0; a < dialogs.dialogs.size(); a++) {
                     TLGen_Dialog dialog = dialogs.dialogs.get(a);
                     boolean exists = false;
-                    DialogObject.initDialog(dialog);
                     unknownDialogsIds.remove(dialog.id);
 
                     if (check == 1) {

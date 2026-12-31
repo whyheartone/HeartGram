@@ -1492,9 +1492,6 @@ public class MessagesController extends BaseController implements NotificationCe
         return d.id;
     }
 
-    private DialogFilter sortingDialogFilter;
-    private final Comparator<TLGen_Dialog> dialogDateComparator = (a, b) -> compareFilterDialogs(sortingDialogFilter, a, b);
-
     private int compareFilterDialogs(DialogFilter filter, TLGen_Dialog dialog1, TLGen_Dialog dialog2) {
         int pinnedNum1 = filter == null ? Integer.MIN_VALUE : filter.pinnedDialogs.get(dialog1.id, Integer.MIN_VALUE);
         int pinnedNum2 = filter == null ? Integer.MIN_VALUE : filter.pinnedDialogs.get(dialog2.id, Integer.MIN_VALUE);
@@ -2133,7 +2130,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         continue;
                     }
                 }
-                isolateTopRecording(d, new_dialogMessage.get(d.id));
+                isolateTopMedia(d, new_dialogMessage.get(d.id));
                 new_dialogs_dict.put(d.id, d);
 
                 Integer value = dialogs_read_inbox_max.get(d.id);
@@ -2251,7 +2248,7 @@ public class MessagesController extends BaseController implements NotificationCe
                             currentDialog.pinned = newDialog.pinned;
                             currentDialog.pinnedNum = newDialog.pinnedNum;
                             ArrayList<MessageObject> oldMsgs = dialogMessage.get(key);
-                            if (keepUploadingRecording(currentDialog, oldMsgs, newDialog.top_message, newDialog.last_message_date)) {
+                            if (keepMediaPreview(currentDialog, oldMsgs, newDialog.top_message, newDialog.last_message_date, newMsgs == null)) {
                                 continue;
                             }
                             boolean oldMsgsDeleted = false;
@@ -4486,7 +4483,7 @@ public class MessagesController extends BaseController implements NotificationCe
             }
             if (msgId < 0 && args[2] instanceof TLRPC.Message sent && sent.id == newMsgId) {
                 // A refresh may have displaced the temporary ID during the upload.
-                restoreRecordingPreview(did, sent);
+                restoreMediaPreview(did, sent, null);
             }
             if (DialogObject.isChatDialog(did)) {
                 TLGen_ChatFull chatFull = fullChats.get(-did);
@@ -10801,7 +10798,7 @@ public class MessagesController extends BaseController implements NotificationCe
             // querying every chat on startup or replaying a message as incoming.
             if (mode == ChatActivity.MODE_DEFAULT && threadMessageId == 0 && !isTopic
                     && isInitialLoading && !objects.isEmpty() && !objects.get(0).deleted) {
-                restoreRecordingPreview(dialogId, objects.get(0).messageOwner);
+                restoreMediaPreview(dialogId, objects.get(0).messageOwner, objects);
             }
 
             if (messagesRes.animatedEmoji != null && needProcess) {
@@ -11652,7 +11649,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         continue;
                     }
                 }
-                isolateTopRecording(d, new_dialogMessage.get(d.id));
+                isolateTopMedia(d, new_dialogMessage.get(d.id));
                 new_dialogs_dict.put(d.id, d);
 
                 Integer value = dialogs_read_inbox_max.get(d.id);
@@ -12237,7 +12234,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         continue;
                     }
                 }
-                isolateTopRecording(d, new_dialogMessage.get(d.id));
+                isolateTopMedia(d, new_dialogMessage.get(d.id));
                 new_dialogs_dict.put(d.id, d);
 
                 if (allowCheck && loadType == DIALOGS_LOAD_TYPE_CACHE && (d.read_outbox_max_id == 0 || d.read_inbox_max_id == 0) && d.top_message != 0) {
@@ -12376,7 +12373,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         currentDialog.pinned = value.pinned;
                         currentDialog.pinnedNum = value.pinnedNum;
                         ArrayList<MessageObject> oldMsgs = dialogMessage.get(key);
-                        if (keepUploadingRecording(currentDialog, oldMsgs, value.top_message, value.last_message_date)) {
+                        if (keepMediaPreview(currentDialog, oldMsgs, value.top_message, value.last_message_date, newMsgs == null)) {
                             continue;
                         }
 
@@ -12861,7 +12858,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
                     }
                 }
-                isolateTopRecording(d, new_dialogMessage.get(d.id));
+                isolateTopMedia(d, new_dialogMessage.get(d.id));
                 new_dialogs_dict.put(d.id, d);
                 dialogsToUpdate.put(d.id, d.unread_count);
 
@@ -12949,6 +12946,9 @@ public class MessagesController extends BaseController implements NotificationCe
                             getNotificationCenter().postNotificationName(NotificationCenter.dialogsUnreadPollVotesCounterChanged, currentDialog.id, 0L, currentDialog.unread_poll_votes_count, null);
                         }
                         ArrayList<MessageObject> oldMsgs = dialogMessage.get(key);
+                        if (keepMediaPreview(currentDialog, oldMsgs, value.top_message, value.last_message_date, newMsgs == null)) {
+                            continue;
+                        }
                         boolean oldMsgsDeleted = false;
                         for (int i = 0; oldMsgs != null && i < oldMsgs.size(); ++i) {
                             if (oldMsgs.get(i) != null && oldMsgs.get(i).deleted) {
@@ -21193,56 +21193,107 @@ public class MessagesController extends BaseController implements NotificationCe
         return false;
     }
 
-    // Both the chat row and the folder header use the first entry and search
-    // the whole list for an album caption. A standalone recording has neither
-    // album siblings nor a caption belonging to an earlier message.
-    private static void isolateTopRecording(TLGen_Dialog dialog, ArrayList<MessageObject> preview) {
+    private static boolean isPreviewMedia(TLRPC.Message message) {
+        return message.media instanceof TLRPC.TL_messageMediaPhoto
+                || message.media instanceof TLRPC.TL_messageMediaDocument
+                && (MessageObject.isVoiceMessage(message) || MessageObject.isRoundVideoMessage(message)
+                || MessageObject.isVideoMessage(message));
+    }
+
+    private static boolean samePreviewAlbum(MessageObject top, MessageObject item) {
+        // ChatActivity keeps a local group ID during upload. A history page
+        // knows only the server ID, while a sibling may still have the local ID.
+        return top.messageOwner.grouped_id != 0 && top.messageOwner.grouped_id == item.messageOwner.grouped_id
+                || top.getGroupIdForUse() != 0 && top.getGroupIdForUse() == item.getGroupIdForUse();
+    }
+
+    // The row and folder header use the first entry and search the remaining
+    // entries for a caption. Keep just the top message and its own album.
+    private static void isolateTopMedia(TLGen_Dialog dialog, ArrayList<MessageObject> preview) {
         if (preview == null || preview.size() < 2) return;
         for (int i = 0; i < preview.size(); i++) {
             MessageObject top = preview.get(i);
             if (top == null || top.getId() != dialog.top_message) continue;
-            if (top.messageOwner.grouped_id == 0 && (top.isVoice() || top.isRoundVideo())) {
+            if (top.deleted || !isPreviewMedia(top.messageOwner)) return;
+            long group = top.getGroupIdForUse();
+            if (group == 0) {
                 preview.clear();
-                preview.add(top);
+            } else {
+                for (int j = preview.size() - 1; j >= 0; j--) {
+                    MessageObject item = preview.get(j);
+                    if (item == null || item.deleted || item.getId() == dialog.top_message || !samePreviewAlbum(top, item)) {
+                        preview.remove(j);
+                    }
+                }
             }
+            preview.add(0, top);
             return;
         }
     }
 
-    private static boolean keepUploadingRecording(TLGen_Dialog current, ArrayList<MessageObject> preview, int incomingId, int incomingDate) {
-        if (current.top_message >= 0 || incomingId < 0 || preview == null || preview.size() != 1
-                || DialogObject.isEncryptedDialog(current.id)) return false;
-        MessageObject pending = preview.get(0);
-        return pending != null && !pending.deleted && pending.getId() == current.top_message
-                && pending.isSending() && pending.isOut() && pending.messageOwner.date > incomingDate
-                && (pending.isVoice() || pending.isRoundVideo());
+    // A snapshot can have a different size just because one side is an
+    // album. That alone must not replace a newer photo with an older text.
+    private static boolean keepMediaPreview(TLGen_Dialog current, ArrayList<MessageObject> preview,
+                                            int incomingId, int incomingDate, boolean missing) {
+        if (preview == null || incomingId < 0 || DialogObject.isEncryptedDialog(current.id)) return false;
+        if (current.top_message >= 0 && (incomingId == 0 || incomingId > current.top_message
+                || incomingId == current.top_message && !missing)) return false;
+        for (int i = 0; i < preview.size(); i++) {
+            MessageObject item = preview.get(i);
+            if (item == null || item.getId() != current.top_message) continue;
+            if (item.deleted || item.messageOwner.ayuDeleted || !isPreviewMedia(item.messageOwner)) return false;
+            if (current.top_message < 0) {
+                return item.isSending() && item.isOut() && item.messageOwner.date > incomingDate;
+            }
+            return item.messageOwner.date >= incomingDate;
+        }
+        return false;
     }
 
-    private void restoreRecordingPreview(long did, TLRPC.Message sent) {
+    private void restoreMediaPreview(long did, TLRPC.Message sent, ArrayList<MessageObject> history) {
         TLGen_Dialog dialog = dialogs_dict.get(did);
         if (!(dialog instanceof TLGen_Dialog_dialog) || dialog.top_message <= 0 || sent == null
                 || sent.id < dialog.top_message || sent.date < dialog.last_message_date || !sent.out
                 || sent.send_state != MessageObject.MESSAGE_SEND_STATE_SENT || sent.ayuDeleted
                 || sent.peer_id == null || MessageObject.getDialogId(sent) != did || DialogObject.isEncryptedDialog(did)
                 || sent.quick_reply_shortcut_id != 0 || sent.quick_reply_shortcut != null || MessageObject.isEphemeral(sent)
-                || sent.grouped_id != 0 || !(sent.media instanceof TLRPC.TL_messageMediaDocument)
-                || sent.media.ttl_seconds != 0 || (!MessageObject.isVoiceMessage(sent) && !MessageObject.isRoundVideoMessage(sent))
+                || !isPreviewMedia(sent) || sent.media.ttl_seconds != 0
                 || deletingDialogs.indexOfKey(did) >= 0 || clearingHistoryDialogs.indexOfKey(did) >= 0) {
             return;
         }
         ArrayList<MessageObject> shown = dialogMessage.get(did);
-        if (shown != null && !shown.isEmpty()) {
-            MessageObject current = shown.get(0);
-            if (current != null && (current.getId() >= sent.id || current.isSending()
-                    || current.messageOwner.date > sent.date)) return;
+        boolean alreadyShown = shown != null && !shown.isEmpty() && shown.get(0) != null && shown.get(0).getId() == sent.id;
+        if (alreadyShown && (history == null || sent.grouped_id == 0)) return;
+        for (int i = 0; shown != null && i < shown.size(); i++) {
+            MessageObject current = shown.get(i);
+            if (current != null && (current.getId() > sent.id || current.isSending()
+                    || current.getId() == sent.id && current.deleted || current.messageOwner.date > sent.date)) return;
         }
         int previous = dialog.top_message;
-        MessageObject recording = new MessageObject(currentAccount, sent, false, false);
+        MessageObject top = alreadyShown ? shown.get(0) : history != null ? history.get(0)
+                : new MessageObject(currentAccount, sent, false, false);
         ArrayList<MessageObject> preview = new ArrayList<>(1);
-        preview.add(recording);
-        setDialogPreview(dialog, recording, preview);
-        getMessagesStorage().repairRecordingPreview(did, previous, sent.id, sent.date);
-        sortDialogs(null);
+        preview.add(top);
+        // Upload acknowledgements arrive one at a time. When repairing an
+        // older snapshot, retain the earlier members of this exact album.
+        ArrayList<MessageObject> siblings = history != null ? history : shown;
+        if (sent.grouped_id != 0 && siblings != null) {
+            for (int i = 0; i < siblings.size(); i++) {
+                MessageObject item = siblings.get(i);
+                if (item != null && !item.deleted && !item.messageOwner.ayuDeleted && item.getDialogId() == did
+                        && item.getId() > 0 && item.getId() < sent.id && samePreviewAlbum(top, item)
+                        && item.messageOwner.send_state == MessageObject.MESSAGE_SEND_STATE_SENT
+                        && isPreviewMedia(item.messageOwner) && item.messageOwner.media.ttl_seconds == 0) {
+                    preview.add(item);
+                }
+            }
+        }
+        if (alreadyShown && preview.size() <= shown.size()) return;
+        setDialogPreview(dialog, top, preview);
+        if (!alreadyShown) {
+            getMessagesStorage().repairMediaPreview(did, previous, sent.id, sent.date);
+            sortDialogs(null);
+        }
         getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
     }
 
@@ -21257,6 +21308,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         dialog.top_message = lastMessage.getId();
         dialog.last_message_date = lastMessage.messageOwner.date;
+        isolateTopMedia(dialog, preview);
         dialogMessage.put(dialogId, preview);
         getTranslateController().checkDialogMessage(dialogId);
         if (lastMessage.messageOwner.peer_id.channel_id == 0) {
@@ -21447,6 +21499,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                 }
             }
+            isolateTopMedia(dialog, arrayList);
             dialogMessage.put(dialogId, arrayList);
             getTranslateController().checkDialogMessage(dialogId);
             changed = true;
@@ -21470,10 +21523,10 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
             });
         } else {
-            if ((dialog.top_message > 0 && lastMessage.getId() > 0 && lastMessage.getId() > dialog.top_message) ||
-                    (dialog.top_message < 0 && lastMessage.getId() < 0 && lastMessage.getId() < dialog.top_message) ||
-                    dialogMessage.indexOfKey(dialogId) < 0 || dialog.last_message_date <= lastMessage.messageOwner.date ||
-                    (dialog.top_message < 0 && !keepUploadingRecording(dialog, dialogMessage.get(dialogId), lastMessage.getId(), lastMessage.messageOwner.date))) {
+            if (!keepMediaPreview(dialog, dialogMessage.get(dialogId), lastMessage.getId(), lastMessage.messageOwner.date, false)
+                    && (dialog.top_message > 0 && lastMessage.getId() > dialog.top_message
+                    || dialog.top_message < 0 || dialogMessage.indexOfKey(dialogId) < 0
+                    || dialog.last_message_date <= lastMessage.messageOwner.date)) {
                 changed = true;
                 ArrayList<MessageObject> arrayList = new ArrayList<>(1);
                 for (int i = 0; i < messages.size(); ++i) {
@@ -21542,45 +21595,55 @@ public class MessagesController extends BaseController implements NotificationCe
         if (filter == null) {
             return;
         }
+        sortAllDialogs(rebuildFilterDialogs(filter, false, null));
+    }
+
+    // The old stable sorts of allDialogs made earlier folders the tie-breakers
+    // for later folders and for the main list. Carry that order only on ties.
+    private Comparator<TLGen_Dialog> rebuildFilterDialogs(DialogFilter filter, boolean hidesRead,
+                                                        Comparator<TLGen_Dialog> previousOrder) {
         ArrayList<TLGen_Dialog> dialogs = filter.dialogs;
         ArrayList<TLGen_Dialog> dialogsForward = filter.dialogsForward;
         dialogs.clear();
         dialogsForward.clear();
-        sortingDialogFilter = filter;
-        try {
-            Collections.sort(allDialogs, dialogDateComparator);
-        } catch (Exception e) {
-            FileLog.e(e);
-        }
         for (int a = 0, N = allDialogs.size(); a < N; a++) {
             TLGen_Dialog d = allDialogs.get(a);
             final boolean isCommunity = d instanceof TLGen_Dialog_dialogCommunity;
             if (d instanceof TLGen_Dialog_dialog || isCommunity) {
-                long dialogId = d.id;
                 if (isCommunity) {
-                    TLGen_Chat community = getChat(-dialogId);
+                    TLGen_Chat community = getChat(-d.id);
                     if (community != null && !community.collapsed_in_dialogs) {
                         continue;
                     }
                 }
-                if (DialogObject.isEncryptedDialog(dialogId)) {
-                    TLRPC.EncryptedChat encryptedChat = getEncryptedChat(DialogObject.getEncryptedChatId(dialogId));
-                    if (encryptedChat != null) {
-                        dialogId = encryptedChat.user_id;
-                    }
-                }
-                if (filter.includesDialog(getAccountInstance(), dialogId, d)) {
-                    if (canAddToForward(d)) {
-                        dialogsForward.add(d);
-                    }
+                long dialogId = getUnreadListDialogId(d);
+                boolean kept = hidesRead && isKeptInUnreadList(d, dialogId);
+                if (filter.includesDialog(getAccountInstance(), dialogId, d, kept)) {
                     dialogs.add(d);
                 }
             }
         }
-        maybeSaveFilterCache(filter, dialogs);
+        Comparator<TLGen_Dialog> order = (a, b) -> compareFilterDialogs(filter, a, b);
+        if (previousOrder != null) order = order.thenComparing(previousOrder);
         try {
-            Collections.sort(allDialogs, dialogComparator);
-        } catch (Exception e) {}
+            Collections.sort(dialogs, order);
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        for (int i = 0; i < dialogs.size(); i++) {
+            TLGen_Dialog d = dialogs.get(i);
+            if (canAddToForward(d)) dialogsForward.add(d);
+        }
+        maybeSaveFilterCache(filter, dialogs);
+        return order;
+    }
+
+    private void sortAllDialogs(Comparator<TLGen_Dialog> previousOrder) {
+        try {
+            Collections.sort(allDialogs, previousOrder == null ? dialogComparator : dialogComparator.thenComparing(previousOrder));
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
     }
 
     private void maybeSaveFilterCache(DialogFilter filter, ArrayList<TLGen_Dialog> dialogs) {
@@ -21772,57 +21835,14 @@ public class MessagesController extends BaseController implements NotificationCe
         unreadUnmutedDialogs = 0;
         boolean selfAdded = false;
         long selfId = getUserConfig().getClientUserId();
-        if (selectedDialogFilter[0] != null || selectedDialogFilter[1] != null) {
-            for (int b = 0; b < selectedDialogFilter.length; b++) {
-                sortingDialogFilter = selectedDialogFilter[b];
-                if (sortingDialogFilter == null) {
-                    continue;
-                }
-                ArrayList<TLGen_Dialog> dialogs = sortingDialogFilter.dialogs;
-                ArrayList<TLGen_Dialog> dialogsForward = sortingDialogFilter.dialogsForward;
-                dialogs.clear();
-                dialogsForward.clear();
-                final boolean hidesRead = filterHidesRead(sortingDialogFilter);
-                try {
-                    Collections.sort(allDialogs, dialogDateComparator);
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-                for (int a = 0, N = allDialogs.size(); a < N; a++) {
-                    final TLGen_Dialog d = allDialogs.get(a);
-                    final boolean isCommunity = d instanceof TLGen_Dialog_dialogCommunity;
-                    if (d instanceof TLGen_Dialog_dialog || isCommunity) {
-                        long dialogId = d.id;
-                        if (isCommunity) {
-                            TLGen_Chat community = getChat(-dialogId);
-                            if (community != null && !community.collapsed_in_dialogs) {
-                                continue;
-                            }
-                        }
-
-                        if (DialogObject.isEncryptedDialog(dialogId)) {
-                            TLRPC.EncryptedChat encryptedChat = getEncryptedChat(DialogObject.getEncryptedChatId(dialogId));
-                            if (encryptedChat != null) {
-                                dialogId = encryptedChat.user_id;
-                            }
-                        }
-                        final boolean kept = hidesRead && isKeptInUnreadList(d, dialogId);
-                        if (sortingDialogFilter.includesDialog(getAccountInstance(), dialogId, d, kept)) {
-                            if (canAddToForward(d)) {
-                                dialogsForward.add(d);
-                            }
-                            // the "Show Unread" mode drops read dialogs at the end, once the community lists are built
-                            dialogs.add(d);
-                        }
-                    }
-                }
-                maybeSaveFilterCache(sortingDialogFilter, dialogs);
+        Comparator<TLGen_Dialog> previousOrder = null;
+        for (DialogFilter filter : selectedDialogFilter) {
+            if (filter != null) {
+                // "Show Unread" still drops read dialogs after building the community lists.
+                previousOrder = rebuildFilterDialogs(filter, filterHidesRead(filter), previousOrder);
             }
         }
-
-        try {
-            Collections.sort(allDialogs, dialogComparator);
-        } catch (Exception e) {}
+        sortAllDialogs(previousOrder);
         isLeftPromoChannel = true;
         if (promoDialog != null && promoDialog.id < 0) {
             TLGen_Chat chat = getChat(-promoDialog.id);

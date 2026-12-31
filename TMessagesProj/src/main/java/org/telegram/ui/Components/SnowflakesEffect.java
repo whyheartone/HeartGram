@@ -23,21 +23,27 @@ import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.Theme;
 
-import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Random;
 
 import app.exteraless.appearance.ViewFrameClock;
 
 public class SnowflakesEffect {
-    private final BatchParticlesDrawHelper.BatchParticlesBuffer batchParticlesBuffer;
+    private BatchParticlesDrawHelper.BatchParticlesBuffer batchParticlesBuffer;
     private final Paint batchParticlesPaint;
 
     private final Paint particlePaint;
-    private final Paint particleThinPaint;
     private final Paint bitmapPaint = new Paint();
     private int colorKey = Theme.key_actionBarDefaultTitle;
     private int forcedColor;
     private final int viewType;
-    private final int maxCount;
+    private final Random random = new Random();
+    private Particle[] particles;
+    private int count;
+    private int angle;
+    private int amount = 100;
+    private int appliedAmount = 100;
+    private float attempts;
 
     Bitmap particleBitmap;
 
@@ -51,12 +57,19 @@ public class SnowflakesEffect {
         float y;
         float vx;
         float vy;
-        float velocity;
+        int spread;
+        float speed;
         float alpha;
         float lifeTime;
         float currentTime;
         float scale;
         int type;
+
+        void aim() {
+            double radians = Math.toRadians(angle + spread);
+            vx = (float) Math.sin(radians) * speed;
+            vy = (float) Math.cos(radians) * speed;
+        }
 
         public void draw(Canvas canvas) {
             switch (type) {
@@ -82,26 +95,19 @@ public class SnowflakesEffect {
         }
     }
 
-    private final ArrayList<Particle> particles = new ArrayList<>();
-    private final ArrayList<Particle> freeParticles = new ArrayList<>();
-
     private int color;
 
     public SnowflakesEffect(int viewType) {
         this.viewType = viewType;
-        this.maxCount = viewType == 0 ? 100 : 300;
+        particles = new Particle[viewType == 0 ? 100 : 300];
+        for (int i = 0; i < particles.length; i++) particles[i] = new Particle();
         particlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         particlePaint.setStrokeWidth(dp(1.5f));
         particlePaint.setStrokeCap(Paint.Cap.ROUND);
         particlePaint.setStyle(Paint.Style.STROKE);
 
-        particleThinPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        particleThinPaint.setStrokeWidth(dp(0.5f));
-        particleThinPaint.setStrokeCap(Paint.Cap.ROUND);
-        particleThinPaint.setStyle(Paint.Style.STROKE);
-
         if (BatchParticlesDrawHelper.isAvailable()) {
-            batchParticlesBuffer = new BatchParticlesDrawHelper.BatchParticlesBuffer(maxCount);
+            batchParticlesBuffer = new BatchParticlesDrawHelper.BatchParticlesBuffer(particles.length);
             batchParticlesPaint = BatchParticlesDrawHelper.createBatchParticlesPaint(createParticlesBitmap(true));
         } else {
             batchParticlesBuffer = null;
@@ -109,9 +115,24 @@ public class SnowflakesEffect {
         }
 
         updateColors();
+    }
 
-        for (int a = 0; a < 20; a++) {
-            freeParticles.add(new Particle());
+    /** Positive degrees lean right from vertical. Keep natural variation around that direction. */
+    public void setMotion(int angle, int amount) {
+        angle = Math.max(-60, Math.min(60, angle));
+        if (this.angle != angle) {
+            this.angle = angle;
+            for (int i = 0; i < count; i++) particles[i].aim();
+        }
+        this.amount = Math.max(25, Math.min(200, amount));
+        // Grow only once, outside the draw loop, when opting into extra wallpaper snow.
+        if (viewType != 0 && this.amount > 100 && particles.length == 300) {
+            particles = Arrays.copyOf(particles, 600);
+            for (int i = 300; i < particles.length; i++) particles[i] = new Particle();
+            if (batchParticlesBuffer != null) {
+                batchParticlesBuffer = new BatchParticlesDrawHelper.BatchParticlesBuffer(particles.length);
+                batchCount = 0;
+            }
         }
     }
 
@@ -130,19 +151,15 @@ public class SnowflakesEffect {
         if (this.color != color) {
             this.color = color;
             particlePaint.setColor(color);
-            particleThinPaint.setColor(color);
         }
     }
 
     private void updateParticles(long dt) {
-        int count = particles.size();
         for (int a = 0; a < count; a++) {
-            Particle particle = particles.get(a);
+            Particle particle = particles[a];
             if (particle.currentTime >= particle.lifeTime) {
-                // Snowflakes are unordered. Reuse the tail instead of shifting the array.
-                freeParticles.add(particle);
-                Particle tail = particles.remove(--count);
-                if (a < count) particles.set(a, tail);
+                particles[a] = particles[--count];
+                particles[count] = particle;
                 a--;
                 continue;
             }
@@ -161,8 +178,8 @@ public class SnowflakesEffect {
                     particle.alpha = 1f;
                 }
             }
-            particle.x += particle.vx * particle.velocity * dt / 500.0f;
-            particle.y += particle.vy * particle.velocity * dt / 500.0f;
+            particle.x += particle.vx * dt;
+            particle.y += particle.vy * dt;
             particle.currentTime += dt;
         }
     }
@@ -183,13 +200,13 @@ public class SnowflakesEffect {
         // once per tick and reuse the packed vertices for the other draws.
         long now = parent.getDrawingTime();
         int fps = !full ? 20 : overVideo ? 30 : 60;
-        boolean advance = clock.advance(parent, now, fps, now < lastAnimationTime);
+        boolean advance = clock.advance(parent, now, fps, now < lastAnimationTime || amount != appliedAmount);
         if (advance) {
             long dt = lastAnimationTime >= 0 && now > lastAnimationTime && now - lastAnimationTime < 250
                     ? Math.min(64L, now - lastAnimationTime) : 0;
             lastAnimationTime = now;
+            emit(parent, full, overVideo, fps, dt);
             updateParticles(dt);
-            emit(parent, full, overVideo);
         }
 
         updateColors();
@@ -197,17 +214,16 @@ public class SnowflakesEffect {
             if (advance || batchColor != color) updateBatch();
             if (batchCount > 0) BatchParticlesDrawHelper.draw(canvas, batchParticlesBuffer, batchCount, batchParticlesPaint);
         } else {
-            for (int a = 0, count = particles.size(); a < count; a++) particles.get(a).draw(canvas);
+            for (int a = 0; a < count; a++) particles[a].draw(canvas);
         }
     }
 
     private void updateBatch() {
         batchColor = color;
-        final int count = Math.min(maxCount, particles.size());
         final int texSize = dp(TEXTURE_SIZE_DP);
 
         for (int a = 0; a < count; a++) {
-            Particle particle = particles.get(a);
+            Particle particle = particles[a];
             final float x = particle.x, y = particle.y;
             final float h = particle.type == 0 ? (texSize / 2f) : (texSize / 2f * particle.scale);
             final float tx = particle.type == 0 ? texSize : 0;
@@ -219,54 +235,52 @@ public class SnowflakesEffect {
         batchCount = count;
     }
 
-    private void emit(View parent, boolean full, boolean overVideo) {
-        // An explicit choice still works with background effects disabled, with fewer particles.
-        int limit = full ? (overVideo ? maxCount / 2 : maxCount) : maxCount / 4;
-        int createPerFrame = viewType == 0 ? 1 : (full ? (overVideo ? 5 : 10) : 2);
-        if (particles.size() < limit) {
-            for (int i = 0; i < createPerFrame; i++) {
-                if (particles.size() < limit && Utilities.random.nextFloat() > 0.7f) {
-                    int statusBarHeight = AndroidUtilities.statusBarHeight;
-                    float cx = Utilities.random.nextFloat() * parent.getMeasuredWidth();
-                    float cy;
-                    if (viewType == 0) {
-                        cy = statusBarHeight + Utilities.random.nextFloat() * (parent.getMeasuredHeight() - dp(20) - statusBarHeight);
-                    } else {
-                        cy = Utilities.random.nextFloat() * (parent.getMeasuredHeight());
-                    }
-
-                    int angle = Utilities.random.nextInt(40) - 20 + 90;
-                    float vx = (float) Math.cos(Math.PI / 180.0 * angle);
-                    float vy = (float) Math.sin(Math.PI / 180.0 * angle);
-
-                    Particle newParticle;
-                    if (!freeParticles.isEmpty()) {
-                        newParticle = freeParticles.remove(freeParticles.size() - 1);
-                    } else {
-                        newParticle = new Particle();
-                    }
-                    newParticle.x = cx;
-                    newParticle.y = cy;
-
-                    newParticle.vx = vx;
-                    newParticle.vy = vy;
-
-                    newParticle.alpha = 0.0f;
-                    newParticle.currentTime = 0;
-
-                    newParticle.scale = Utilities.random.nextFloat() * 1.2f;
-                    newParticle.type = Utilities.random.nextInt(2);
-
-                    if (viewType == 0) {
-                        newParticle.lifeTime = 2000 + Utilities.random.nextInt(100);
-                    } else {
-                        newParticle.lifeTime = 3000 + Utilities.random.nextInt(2000);
-                    }
-                    newParticle.velocity = 20.0f + Utilities.random.nextFloat() * 4.0f;
-                    particles.add(newParticle);
-                }
+    private void emit(View parent, boolean full, boolean overVideo, int fps, long dt) {
+        final boolean header = viewType == 0;
+        int budget = header ? 100 : 300;
+        if (!full) budget /= 4;
+        else if (overVideo) budget /= 2;
+        final int limit = Math.min(particles.length, budget * amount / 100);
+        int width = parent.getMeasuredWidth();
+        int height = parent.getMeasuredHeight();
+        int top = header && height > AndroidUtilities.statusBarHeight + dp(20) ? AndroidUtilities.statusBarHeight : 0;
+        int span = header ? Math.max(1, height - top - dp(20)) : height;
+        if (amount != appliedAmount) {
+            // Populate a live preview immediately, with staggered ages so flakes
+            // don't all fade out together. These are the old steady-state counts.
+            int typical = header ? (!full ? 12 : overVideo ? 18 : 37) : full ? budget : 48;
+            int target = Math.min(limit, Math.round(typical * amount / 100f));
+            count = Math.min(count, target);
+            while (count < target) {
+                Particle p = spawn(width, top, span);
+                p.currentTime = random.nextFloat() * p.lifeTime;
             }
+            appliedAmount = amount;
         }
+        count = Math.min(count, limit);
+        // Match the original 30% spawn chance at nominal cadence. A missed
+        // frame or a 90 Hz display must not change the selected density.
+        int trials = header ? 1 : !full ? 2 : overVideo ? 5 : 10;
+        attempts += trials * amount * (dt == 0 ? 1f : dt * fps * .001f) * .01f;
+        int n = (int) attempts;
+        attempts -= n;
+        for (int i = 0; i < n && count < limit; i++) {
+            if (random.nextFloat() > .7f) spawn(width, top, span);
+        }
+    }
+
+    private Particle spawn(int width, int top, int span) {
+        Particle p = particles[count++];
+        p.x = random.nextFloat() * width;
+        p.y = top + random.nextFloat() * span;
+        p.spread = 20 - random.nextInt(40);
+        p.speed = (20f + random.nextFloat() * 4f) / 500f;
+        p.aim();
+        p.currentTime = 0;
+        p.scale = random.nextFloat() * 1.2f;
+        p.type = random.nextInt(2);
+        p.lifeTime = viewType == 0 ? 2000 + random.nextInt(100) : 3000 + random.nextInt(2000);
+        return p;
     }
 
     private static final int TEXTURE_SIZE_DP = 10;

@@ -499,6 +499,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private boolean loadingFilteredMessage;
     private MessageObject filteredMessageCache;
     private int lastCheckedMessageId;
+    private long lastCheckedPreviewHash;
     private int lastFilteredNullMessageId;
     private long lastFilteredNullTime;
     private CharSequence lastMessageString;
@@ -3441,12 +3442,69 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         isSelected = value;
     }
 
+    private static MessageObject dialogTopMessage(ArrayList<MessageObject> messages, int topId) {
+        if (messages == null || messages.isEmpty()) return null;
+        for (int i = 0; i < messages.size(); i++) {
+            MessageObject item = messages.get(i);
+            if (item != null && item.getId() == topId) return item;
+        }
+        return messages.get(0);
+    }
+
+    private static ArrayList<MessageObject> dialogAlbum(ArrayList<MessageObject> messages, MessageObject top) {
+        if (messages == null || messages.size() < 2 || top == null || top.getGroupIdForUse() == 0) return null;
+        ArrayList<MessageObject> album = null;
+        for (int i = 0; i < messages.size(); i++) {
+            MessageObject item = messages.get(i);
+            if (item == null || item.getGroupIdForUse() != top.getGroupIdForUse()
+                    || item != top && AyuFilter.isFiltered(item, null)) {
+                if (album == null) album = new ArrayList<>(messages.subList(0, i));
+            } else if (album != null) {
+                album.add(item);
+            }
+        }
+        return album == null ? messages : album;
+    }
+
+    // The controller can replace a local message with a server copy, fill in
+    // the rest of an album or update thumbnails without changing top_message.
+    // Snapshot the raw preview before applying the sender filter.
+    private static long dialogPreviewHash(ArrayList<MessageObject> messages, int topId) {
+        long hash = topId;
+        if (messages == null) return hash;
+        for (int i = 0; i < messages.size(); i++) {
+            MessageObject item = messages.get(i);
+            if (item == null) continue;
+            hash = MediaDataController.calcHash(hash, System.identityHashCode(item));
+            hash = MediaDataController.calcHash(hash, item.getId());
+            hash = MediaDataController.calcHash(hash, item.messageOwner.date);
+            hash = MediaDataController.calcHash(hash, item.messageOwner.send_state);
+            hash = MediaDataController.calcHash(hash, item.messageOwner.edit_date);
+            hash = MediaDataController.calcHash(hash, System.identityHashCode(item.messageText));
+            hash = MediaDataController.calcHash(hash, System.identityHashCode(item.caption));
+            hash = MediaDataController.calcHash(hash, System.identityHashCode(item.messageOwner.media));
+            if (item.messageOwner.media != null) {
+                hash = MediaDataController.calcHash(hash, item.type);
+                hash = MediaDataController.calcHash(hash, item.getGroupIdForUse());
+                hash = MediaDataController.calcHash(hash, item.messageOwner.media.ttl_seconds);
+                hash = MediaDataController.calcHash(hash, item.messageOwner.media.spoiler ? 1 : 0);
+                hash = MediaDataController.calcHash(hash, System.identityHashCode(item.photoThumbsObject));
+                hash = MediaDataController.calcHash(hash, System.identityHashCode(item.photoThumbs));
+                hash = MediaDataController.calcHash(hash, item.photoThumbs == null ? 0 : item.photoThumbs.size());
+            }
+        }
+        return hash;
+    }
+
+    private boolean dialogPreviewChanged(TLGen_Dialog dialog) {
+        return lastCheckedPreviewHash != dialogPreviewHash(
+                MessagesController.getInstance(currentAccount).dialogMessage.get(dialog.id), dialog.top_message);
+    }
+
     public boolean checkCurrentDialogIndex(boolean frozen) {
-        // A detached holder can be reused without a bind when only the last
-        // message changed. Compare the unfiltered ID to respect hidden senders.
         if (!frozen && isDialogCell && !isTopic && !settingsPreview && currentDialogFolderId == 0 && currentDialogCommunityId == 0) {
             TLGen_Dialog dialog = MessagesController.getInstance(currentAccount).dialogs_dict.get(currentDialogId);
-            if (dialog != null && dialog.top_message != lastCheckedMessageId) {
+            if (dialog != null && dialogPreviewChanged(dialog)) {
                 return update(0, false);
             }
         }
@@ -3501,7 +3559,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 LongSparseArray<ArrayList<MessageObject>> dialogMessage = MessagesController.getInstance(currentAccount).dialogMessage;
                 if (dialogMessage != null) {
                     ArrayList<MessageObject> groupMessages = dialogMessage.get(dialog.id);
-                    MessageObject object = groupMessages != null && !groupMessages.isEmpty() ? groupMessages.get(0) : null;
+                    MessageObject object = dialogTopMessage(groupMessages, dialog.top_message);
                     if (object != null && (maxMessage == null || object.messageOwner.date > maxMessage.messageOwner.date)) {
                         maxMessage = object;
                     }
@@ -3564,14 +3622,16 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 if (dialog != null) {
                     readOutboxMaxId = dialog.read_outbox_max_id;
                     ttlPeriod = dialog.ttl_period;
-                    if ((mask & MessagesController.UPDATE_MASK_SEND_STATE) != 0 && !isTopic && currentDialogFolderId == 0
-                            && currentDialogCommunityId == 0 && dialog.top_message != lastCheckedMessageId) {
+                    if ((mask & (MessagesController.UPDATE_MASK_SEND_STATE | MessagesController.UPDATE_MASK_MESSAGE_TEXT
+                            | MessagesController.UPDATE_MASK_NEW_MESSAGE)) != 0 && !isTopic && !settingsPreview
+                            && currentDialogFolderId == 0 && currentDialogCommunityId == 0 && dialogPreviewChanged(dialog)) {
                         mask = 0;
                     }
                     if (mask == 0) {
                         clearingDialog = MessagesController.getInstance(currentAccount).isClearingDialog(dialog.id);
                         groupMessages = MessagesController.getInstance(currentAccount).dialogMessage.get(dialog.id);
-                        message = groupMessages != null && groupMessages.size() > 0 ? groupMessages.get(0) : null;
+                        lastCheckedPreviewHash = dialogPreviewHash(groupMessages, dialog.top_message);
+                        message = dialogTopMessage(groupMessages, dialog.top_message);
                         // Message filter: if the last message is blocked/filtered, try to pick previous unfiltered for preview
                         if (message != null) {
                             int currentMessageId = message.getId();
@@ -3655,6 +3715,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                             lastFilteredNullTime = 0;
                         }
                         // Message filter end
+                        groupMessages = dialogAlbum(groupMessages, message);
                         lastUnreadState = message != null && message.isUnread();
                         TLGen_Chat localChat = MessagesController.getInstance(currentAccount).getChat(-dialog.id);
                         boolean isForumCell = localChat != null && localChat.forum && !isTopic;
@@ -6139,72 +6200,77 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     private MessageObject getCaptionMessage() {
         if (groupMessages == null) {
-            if (message != null && (message.caption != null || message.hasSavedTranscription())) {
+            if (message != null && (!TextUtils.isEmpty(message.caption) || message.hasSavedTranscription())) {
                 return message; // a saved transcription reads as the voice's text here
             }
             return null;
         }
 
         MessageObject captionMessage = null;
-        int hasCaption = 0;
         for (int i = 0; i < groupMessages.size(); ++i) {
             MessageObject msg = groupMessages.get(i);
-            if (msg != null && (msg.caption != null || msg.hasSavedTranscription())) {
+            if (msg != null && (!TextUtils.isEmpty(msg.caption) || msg.hasSavedTranscription())) {
+                if (captionMessage != null) return null;
                 captionMessage = msg;
-                if (!TextUtils.isEmpty(msg.caption) || msg.hasSavedTranscription()) {
-                    hasCaption++;
-                }
             }
-        }
-        if (hasCaption > 1) {
-            return null;
         }
         return captionMessage;
     }
 
+    private static ArrayList<MessageObject> orderedThumbnails(ArrayList<MessageObject> messages) {
+        // The source is shared with the controller. Pending IDs decrease as
+        // messages are sent, while acknowledged IDs increase.
+        ArrayList<MessageObject> ordered = new ArrayList<>(messages);
+        Collections.sort(ordered, Comparator.comparingLong(item -> {
+            if (item == null) return Long.MAX_VALUE;
+            int id = item.getId();
+            return id < 0 ? Integer.MAX_VALUE - (long) id : id;
+        }));
+        return ordered;
+    }
+
     public void updateMessageThumbs() {
-        if (message == null) {
-            return;
-        }
-        if (!NekoConfig.mediaPreview.Bool())  {
+        thumbsCount = 0;
+        hasVideoThumb = false;
+        if (message == null || !NekoConfig.mediaPreview.Bool()) {
             return;
         }
         String restrictionReason = MessagesController.getInstance(message.currentAccount).getRestrictionReason(message.messageOwner.restriction_reason);
-        if (message != null && message.messageOwner != null && message.messageOwner.media instanceof TLRPC.TL_messageMediaPaidMedia) {
-            thumbsCount = 0;
-            hasVideoThumb = false;
+        if (!TextUtils.isEmpty(restrictionReason)) {
+            return;
+        }
+        if (message.messageOwner.media instanceof TLRPC.TL_messageMediaPaidMedia) {
             TLRPC.TL_messageMediaPaidMedia paidMedia = (TLRPC.TL_messageMediaPaidMedia) message.messageOwner.media;
-            int index = 0;
-            for (int i = 0; i < paidMedia.extended_media.size() && thumbsCount < 3; ++i) {
+            for (int i = 0; i < paidMedia.extended_media.size() && thumbsCount < thumbImage.length; ++i) {
                 TLGen_MessageExtendedMedia emedia = paidMedia.extended_media.get(i);
                 if (emedia instanceof TLGen_MessageExtendedMedia_messageExtendedMediaPreview) {
-                    setThumb(index++, ((TLGen_MessageExtendedMedia_messageExtendedMediaPreview) emedia).thumb);
+                    setThumb(thumbsCount, ((TLGen_MessageExtendedMedia_messageExtendedMediaPreview) emedia).thumb);
                 } else if (emedia instanceof TLGen_MessageExtendedMedia_messageExtendedMedia) {
-                    setThumb(index++, ((TLGen_MessageExtendedMedia_messageExtendedMedia) emedia).media);
+                    setThumb(thumbsCount, ((TLGen_MessageExtendedMedia_messageExtendedMedia) emedia).media);
                 }
             }
-        } else if (groupMessages != null && groupMessages.size() > 1 && TextUtils.isEmpty(restrictionReason) && currentDialogFolderId == 0 && encryptedChat == null) {
-            thumbsCount = 0;
-            hasVideoThumb = false;
-            Collections.sort(groupMessages, Comparator.comparingInt(MessageObject::getId));
-            for (int i = 0; i < Math.min(3, groupMessages.size()); ++i) {
-                MessageObject message = groupMessages.get(i);
-                if (message != null && !message.needDrawBluredPreview() && (message.isPhoto() || message.isNewGif() || message.isVideo() || message.isRoundVideo() || message.isStoryMedia())) {
-                    String type = message.isWebpage() ? message.messageOwner.media.webpage.type : null;
-                    if (!("app".equals(type) || "profile".equals(type) || "article".equals(type) || type != null && type.startsWith("telegram_"))) {
-                        setThumb(i, message);
-                    }
+        } else if (groupMessages != null && groupMessages.size() > 1 && currentDialogFolderId == 0 && encryptedChat == null) {
+            ArrayList<MessageObject> ordered = orderedThumbnails(groupMessages);
+            for (int i = 0; i < ordered.size() && thumbsCount < thumbImage.length; ++i) {
+                MessageObject item = ordered.get(i);
+                if (item != null && (item == message || TextUtils.isEmpty(MessagesController.getInstance(item.currentAccount)
+                        .getRestrictionReason(item.messageOwner.restriction_reason)))) {
+                    appendThumbnail(item);
                 }
             }
-        } else if (message != null && currentDialogFolderId == 0) {
-            thumbsCount = 0;
-            hasVideoThumb = false;
-            if (!message.needDrawBluredPreview() && (message.isPhoto() || message.isNewGif() || message.isVideo() || message.isRoundVideo() || message.isStoryMedia())) {
-                String type = message.isWebpage() ? message.messageOwner.media.webpage.type : null;
-                if (!("app".equals(type) || "profile".equals(type) || "article".equals(type) || type != null && type.startsWith("telegram_"))) {
-                    setThumb(0, message);
-                }
-            }
+        } else if (currentDialogFolderId == 0) {
+            appendThumbnail(message);
+        }
+    }
+
+    private void appendThumbnail(MessageObject item) {
+        if (item.needDrawBluredPreview() || !(item.isPhoto() || item.isNewGif() || item.isVideo() || item.isRoundVideo() || item.isStoryMedia())) {
+            return;
+        }
+        String type = item.isWebpage() && item.messageOwner.media.webpage != null ? item.messageOwner.media.webpage.type : null;
+        if (!("app".equals(type) || "profile".equals(type) || "article".equals(type) || type != null && type.startsWith("telegram_"))) {
+            // A skipped or still-missing thumbnail must not leave a stale receiver in front of this one.
+            setThumb(thumbsCount, item);
         }
     }
 
@@ -6271,16 +6337,19 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     }
 
     private void setThumb(int index, TLRPC.MessageMedia media) {
+        if (media == null || media.ttl_seconds != 0) return;
         TLObject object = null;
         ArrayList<TLRPC.PhotoSize> photoThumbs = null;
         boolean isVideo = false;
-        if (media instanceof TLRPC.TL_messageMediaPhoto) {
+        if (media instanceof TLRPC.TL_messageMediaPhoto && media.photo != null) {
             object = media.photo;
             photoThumbs = media.photo.sizes;
-        } else if (media instanceof TLRPC.TL_messageMediaDocument) {
+        } else if (media instanceof TLRPC.TL_messageMediaDocument && media.document != null) {
             isVideo = MessageObject.isVideoDocument(media.document);
             object = media.document;
             photoThumbs = media.document.thumbs;
+        } else {
+            return;
         }
 
         TLRPC.PhotoSize smallThumb = FileLoader.getStrippedPhotoSize(photoThumbs);
@@ -6883,6 +6952,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
         private long calcStateHash() {
             long hash = (dialogMuted ? 1 : 0) | (drawUnmute ? 2 : 0) | (twoLinesForName ? 4 : 0) | (showTopicIconInName ? 8 : 0) | (SharedConfig.useThreeLinesLayout ? 16 : 0);
+            if (isDialogCell) {
+                hash = MediaDataController.calcHash(hash, lastCheckedPreviewHash);
+                hash = MediaDataController.calcHash(hash, NekoConfig.mediaPreview.Bool() ? 1 : 0);
+            }
             hash = MediaDataController.calcHash(hash, customMessage == null ? 0 : customMessage.hashCode());
             hash = MediaDataController.calcHash(hash, titleOverride == null ? 0 : titleOverride.hashCode());
             if (message != null) {

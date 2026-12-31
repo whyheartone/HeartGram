@@ -2369,7 +2369,7 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
             addView(box, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36, Gravity.FILL, 10, 6, 10, 8));
 
             inputBox = new FrameLayout(context);
-            box.addView(inputBox, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.LEFT | Gravity.TOP, 38, 0, 0, 0));
+            box.addView(inputBox, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP, 38, 0, 0, 0));
 
             searchImageView = new ImageView(context);
             searchImageView.setScaleType(ImageView.ScaleType.CENTER);
@@ -2416,8 +2416,7 @@ public class EmojiBottomSheet extends BottomSheet implements NotificationCenter.
             ThemeBind.editHandlesColor(editText, Theme.key_featuredStickers_addedIcon, resourcesProvider);
             editText.setCursorSize(dp(20));
             editText.setCursorWidth(1.5f);
-            editText.setTranslationY(dp(-2));
-            inputBox.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.LEFT | Gravity.TOP, 0, 0, 28, 0));
+            inputBox.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP, 0, 0, 28, 0));
             editText.addTextChangedListener(new TextWatcher() {
                 @Override
                 public void beforeTextChanged(CharSequence s, int start, int count, int after) {}

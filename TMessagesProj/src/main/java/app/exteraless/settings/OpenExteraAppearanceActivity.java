@@ -39,6 +39,8 @@ import org.telegram.ui.MainTabsLayout;
 
 import app.exteraless.appearance.AppearanceConfig;
 import app.exteraless.appearance.SeasonalEffect;
+import app.exteraless.appearance.SeasonalEffectSheet;
+import app.exteraless.appearance.SeasonalMotion;
 import app.exteraless.appearance.AvatarCornersPreviewCell;
 import app.exteraless.appearance.AvatarCornersSeekBar;
 import app.exteraless.appearance.ChatListPreviewCell;
@@ -883,13 +885,14 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             showTitleTextSelector(onTitleTextChanged);
             return;
         } else if (position == headerEffectRow || position == drawerEffectRow || position == wallpaperEffectRow) {
-            ConfigItem setting = effectSetting(position);
-            showSelector(position, SeasonalEffect.title(rowMapReverse.get(position)),
-                    SeasonalEffect.labels(position == headerEffectRow), setting, () -> {
-                        if (position == headerEffectRow && chatListPreviewCell != null) {
-                            chatListPreviewCell.getActionBar().invalidate();
-                        }
-                    });
+            SeasonalMotion.Zone zone = position == headerEffectRow ? SeasonalMotion.Zone.HEADER
+                    : position == drawerEffectRow ? SeasonalMotion.Zone.DRAWER : SeasonalMotion.Zone.WALLPAPER;
+            SeasonalEffectSheet.show(this, zone, effectSetting(position), () -> {
+                if (listAdapter != null) listAdapter.notifyItemChanged(position);
+                if (position == headerEffectRow && chatListPreviewCell != null) {
+                    chatListPreviewCell.getActionBar().invalidate();
+                }
+            });
             return;
         } else if (position == forceBlurRow) {
             boolean enabled = !LiteMode.isEnabledSetting(LiteMode.FLAG_CHAT_BLUR);

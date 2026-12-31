@@ -9,15 +9,23 @@ import org.telegram.ui.ActionBar.Theme;
 import static app.heartgram.HeartGramLabels.tr;
 
 public enum SeasonalEffect {
-    HOLIDAYS, SNOW, FIREWORKS, OFF, SAKURA, LEAVES, FIREFLIES, AUTO;
+    HOLIDAYS, SNOW, FIREWORKS, OFF, SAKURA, LEAVES, FIREFLIES, AUTO, RAIN;
 
     // Preserve the indices of both original Telegram pickers, including their different Off values.
-    private static final SeasonalEffect[] HEADER = {HOLIDAYS, SNOW, FIREWORKS, OFF, SAKURA, LEAVES, FIREFLIES, AUTO};
-    private static final SeasonalEffect[] BACKGROUND = {HOLIDAYS, SNOW, OFF, SAKURA, LEAVES, FIREFLIES, AUTO};
+    private static final SeasonalEffect[] HEADER = {HOLIDAYS, SNOW, FIREWORKS, OFF, SAKURA, LEAVES, FIREFLIES, AUTO, RAIN};
+    private static final SeasonalEffect[] BACKGROUND = {HOLIDAYS, SNOW, OFF, SAKURA, LEAVES, FIREFLIES, AUTO, RAIN};
 
     public static SeasonalEffect choice(boolean header, int value) {
         SeasonalEffect[] choices = header ? HEADER : BACKGROUND;
         return value >= 0 && value < choices.length ? choices[value] : OFF;
+    }
+
+    int index(boolean header) {
+        SeasonalEffect[] choices = header ? HEADER : BACKGROUND;
+        for (int i = 0; i < choices.length; i++) {
+            if (choices[i] == this) return i;
+        }
+        return -1;
     }
 
     public static String[] labels(boolean header) {
@@ -46,6 +54,7 @@ public enum SeasonalEffect {
             case LEAVES -> tr("Листопад", "Autumn leaves");
             case FIREFLIES -> tr("Светлячки", "Fireflies");
             case AUTO -> tr("Авто по сезону", "By season");
+            case RAIN -> tr("Дождь", "Rain");
         };
     }
 

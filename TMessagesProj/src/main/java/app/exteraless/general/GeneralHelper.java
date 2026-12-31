@@ -157,6 +157,8 @@ public final class GeneralHelper {
         context.getSharedPreferences("nekocloud", Context.MODE_PRIVATE).edit().clear().commit();
         context.getSharedPreferences("nekox_config", Context.MODE_PRIVATE).edit().clear().commit();
         app.heartgram.HeartGramPrefs.resetAll();
+        // Pre-R devices do not notify preference listeners for clear().
+        app.exteraless.appearance.SeasonalMotion.clearCache();
         context.getSharedPreferences("exteraconfig", Context.MODE_PRIVATE).edit().clear().commit();
         context.getSharedPreferences("exteraless_updater", Context.MODE_PRIVATE).edit().clear().commit();
         SharedPreferences.Editor editor = NekoConfig.getPreferences().edit().clear();

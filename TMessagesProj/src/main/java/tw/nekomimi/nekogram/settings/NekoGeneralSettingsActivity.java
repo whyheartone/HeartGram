@@ -1,5 +1,9 @@
 package tw.nekomimi.nekogram.settings;
 
+import app.exteraless.appearance.SeasonalEffect;
+import app.exteraless.appearance.SeasonalEffectSheet;
+import app.exteraless.appearance.SeasonalMotion;
+
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
@@ -200,10 +204,17 @@ public class NekoGeneralSettingsActivity extends BaseNekoXSettingsActivity {
             getString(R.string.StyleModern),
             getString(R.string.StyleMaterialDesign3)
     }, null));
+    private void openEffects(boolean header) {
+        SeasonalEffectSheet.show(this, header ? SeasonalMotion.Zone.HEADER : SeasonalMotion.Zone.WALLPAPER,
+                header ? NekoConfig.actionBarDecoration : NaConfig.INSTANCE.getChatDecoration(), () -> {
+                    if (listAdapter != null) listAdapter.notifyDataSetChanged();
+                });
+    }
+
     private final AbstractConfigCell actionBarDecorationRow = cellGroup.appendCell(new ConfigCellSelectBox(null,
-            NekoConfig.actionBarDecoration, app.exteraless.appearance.SeasonalEffect.labels(true), null));
+            NekoConfig.actionBarDecoration, SeasonalEffect.labels(true), () -> openEffects(true)));
     private final AbstractConfigCell chatDecorationRow = cellGroup.appendCell(new ConfigCellSelectBox(null,
-            NaConfig.INSTANCE.getChatDecoration(), app.exteraless.appearance.SeasonalEffect.labels(false), null));
+            NaConfig.INSTANCE.getChatDecoration(), SeasonalEffect.labels(false), () -> openEffects(false)));
     private final AbstractConfigCell notificationIconRow = cellGroup.appendCell(new ConfigCellSelectBox(null, NaConfig.INSTANCE.getNotificationIcon(), new String[]{
             getString(R.string.MapPreviewProviderTelegram),
             getString(R.string.OpenExtera)

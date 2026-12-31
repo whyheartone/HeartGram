@@ -5120,7 +5120,6 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
             input.setMaxLines(1);
             input.setSingleLine(true);
             input.setLines(1);
-            input.setTranslationY(AndroidUtilities.dp(-1));
             inputBox.addView(input, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, 0, 0, 32, 0));
 
             if (drawBackground) {

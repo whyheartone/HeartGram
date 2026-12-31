@@ -996,7 +996,7 @@ public class PillIconPickerSheet extends BottomSheet implements NotificationCent
             editText.setHandlesColor(getThemedColor(Theme.key_featuredStickers_addedIcon));
             editText.setCursorSize(dp(20));
             editText.setCursorWidth(1.5f);
-            editText.setTranslationY(dp(-2));
+            editText.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
             editText.setOnEditorActionListener((v, actionId, event) -> {
                 AndroidUtilities.hideKeyboard(v);
                 return true;
@@ -1016,7 +1016,7 @@ public class PillIconPickerSheet extends BottomSheet implements NotificationCent
                     onQuery.run(s.toString());
                 }
             });
-            box.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.LEFT | Gravity.TOP, 38, 0, 28, 0));
+            box.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP, 38, 0, 28, 0));
 
             clearView = new ImageView(context);
             clearView.setScaleType(ImageView.ScaleType.CENTER);

@@ -297,6 +297,8 @@ public class TopicsSidePanel extends FrameLayout implements NotificationCenter.N
         searchField.setPadding(0, 0, 0, 0);
         searchField.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         searchField.setSingleLine();
+        searchField.setIncludeFontPadding(false);
+        searchField.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         searchField.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         searchField.setHint(getString(R.string.Search));
         searchField.setHintTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));

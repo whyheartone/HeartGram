@@ -424,11 +424,23 @@ def test_snow_reuses_one_batch_and_one_wakeup_for_duplicate_draws(tmp_path):
     source=(JAVA / "org/telegram/ui/Components/SnowflakesEffect.java").read_text()
     draw=source[source.index("    public void onDraw(View parent, Canvas canvas, boolean explicitlyEnabled, boolean overVideo)"):
                 source.index("    private void updateBatch()")]
+    snow = "static " + source[source.index("public class SnowflakesEffect"):source.index("    private static Bitmap createParticlesBitmap")]
+    fireworks = (JAVA / "org/telegram/ui/Components/FireworksEffect.java").read_text()
+    fireworks = "static " + fireworks[fireworks.index("public class FireworksEffect"):]
     run_java(tmp_path, """
+import java.util.Arrays;
+import java.util.Random;
 class Regression {
     static long now;
     static class SystemClock { static long uptimeMillis(){return now+3;} }
-    static class AndroidUtilities { static float screenRefreshRate; }
+    static int dp(float v){return Math.round(v);}
+    static class Interpolator {float getInterpolation(float f){return f;}}
+    static class AndroidUtilities {
+        static float screenRefreshRate;
+        static int statusBarHeight=24;
+        static int dp(float v){return Math.round(v);}
+        static Interpolator accelerateInterpolator=new Interpolator(),decelerateInterpolator=new Interpolator();
+    }
     CLOCK
     static class LiteMode {
         static int FLAG_CHAT_BACKGROUND;
@@ -443,6 +455,8 @@ class Regression {
         long due;
         boolean isShown(){return shown;}
         int getWindowVisibility(){return VISIBLE;}
+        int getMeasuredWidth(){return 400;}
+        int getMeasuredHeight(){return 96;}
         long getDrawingTime(){return now;}
         void invalidate(){wakeups++;}
         void removeCallbacks(Runnable r){if(task == r)task=null;}
@@ -460,20 +474,57 @@ class Regression {
             }
         }
     }
-    static class Canvas {}
+    static class Bitmap {
+        static class Config {static int ARGB_8888;}
+        static Bitmap createBitmap(int w,int h,int config){return new Bitmap();}
+    }
+    static class Paint {
+        static int ANTI_ALIAS_FLAG;
+        static class Cap {static int ROUND;}
+        static class Style {static int STROKE;}
+        Paint(){} Paint(int flags){}
+        void setStrokeWidth(float w){} void setStrokeCap(int c){} void setStyle(int s){}
+        void setAlpha(int a){} void setColor(int c){}
+    }
+    static class Canvas {
+        Canvas(){} Canvas(Bitmap b){}
+        void save(){} void restore(){} void scale(float a,float b,float x,float y){}
+        void drawPoint(float x,float y,Paint p){}
+        void drawCircle(float x,float y,float r,Paint p){}
+        void drawBitmap(Bitmap b,float x,float y,Paint p){}
+    }
+    static class Theme {static int key_actionBarDefaultTitle; static int getColor(int k){return -1;}}
+    static class ColorUtils {static int setAlphaComponent(int c,int a){return c;}}
+    static class Utilities {static float clamp01(float a){return Math.min(1,Math.max(0,a));}}
     static class BatchParticlesDrawHelper {
         static int draws;
+        static boolean enabled;
+        static boolean isAvailable(){return enabled;}
+        static Paint createBatchParticlesPaint(Bitmap b){return new Paint();}
+        static class BatchParticlesBuffer {
+            final int size;
+            BatchParticlesBuffer(int n){size=n;}
+            void fillParticleTextureCords(float a,float b,float c,float d){}
+            void setParticleColor(int i,int color){assert i<size;}
+            void setParticleVertexCords(int i,float a,float b,float c,float d){assert i<size;}
+            void setParticleTextureCords(int i,float a,float b,float c,float d){assert i<size;}
+        }
         static void draw(Canvas c, Object b, int n, Object p) {draws++;}
     }
+    SNOW_BODY
+        private static Bitmap createParticlesBitmap(boolean full){return new Bitmap();}
+    }
+    FIREWORKS_BODY
     static class Particle {void draw(Canvas c){}}
-    java.util.List<Particle> particles = new java.util.ArrayList<>();
+    Particle[] particles=new Particle[0];
+    int amount=100,appliedAmount=100,count;
     Object batchParticlesBuffer=new Object(),batchParticlesPaint;
     ViewFrameClock clock=new ViewFrameClock();
     long lastAnimationTime=-1;
     int batchColor,color=1,batchCount=1,updates,packed;
     long lastDelta;
     void updateParticles(long dt){assert dt>=0 && dt<=64;lastDelta=dt;updates++;}
-    void emit(View v,boolean full,boolean video){}
+    void emit(View v,boolean full,boolean video,int fps,long dt){}
     void updateColors(){}
     void updateBatch(){batchColor=color; packed++;}
     DRAW
@@ -513,15 +564,53 @@ class Regression {
             snow.onDraw(parent,canvas,true,true);
             assert snow.updates==updated+2 && parent.task != null;
         }
+        AndroidUtilities.screenRefreshRate=120;
+        LiteMode.full=true;
+        for(boolean batch : new boolean[]{true,false}){
+            BatchParticlesDrawHelper.enabled=batch;
+            View wall=new View(),bar=new View();
+            var snow=new SnowflakesEffect(1);
+            var sparks=new FireworksEffect();
+            snow.random.setSeed(7);
+            sparks.random.setSeed(19);
+            now=0;
+            snow.setMotion(80,250);
+            snow.onDraw(wall,canvas,true,false);
+            assert snow.count==600 && snow.angle==60 && snow.amount==200;
+            for(int i=0;i<snow.count;i++)assert snow.particles[i].vx>0 && snow.particles[i].vy>0;
+            snow.setMotion(-60,25);
+            for(int i=0;i<snow.count;i++)assert snow.particles[i].vx<0 && snow.particles[i].vy>0;
+            snow.onDraw(wall,canvas,true,false);
+            assert snow.count==75;
+            sparks.setMotion(60,200);
+            for(int i=1;i<=360;i++){
+                wall.vsync(i*1000L/120);
+                bar.vsync(i*1000L/120);
+                snow.onDraw(wall,canvas,true,false);
+                sparks.onDraw(bar,canvas);
+                int n=sparks.count;
+                float age=n==0?0:sparks.sparks[0].age;
+                sparks.onDraw(bar,canvas);
+                assert n==sparks.count && (n==0||age==sparks.sparks[0].age);
+                assert snow.count<=75 && sparks.count<=300;
+            }
+            assert sparks.count>150 && sparks.windX>0;
+            sparks.setMotion(-60,25);
+            sparks.onDraw(bar,canvas);
+            assert sparks.count<=37 && sparks.windX<0;
+        }
     }
 }
-""".replace("CLOCK",particle_clock()).replace("DRAW",draw))
+""".replace("CLOCK",particle_clock()).replace("DRAW",draw)
+       .replace("SNOW_BODY",snow).replace("FIREWORKS_BODY",fireworks))
 
 
 def test_seasonal_decorations_and_legacy_choices(tmp_path):
     appearance = JAVA / "app/exteraless/appearance"
     modes = (appearance / "SeasonalEffect.java").read_text(encoding="utf-8")
     modes = modes[modes.index("public enum SeasonalEffect"):]
+    motion = (appearance / "SeasonalMotion.java").read_text(encoding="utf-8")
+    motion = motion[motion.index("public final class SeasonalMotion"):]
     renderer = (appearance / "SeasonalParticles.java").read_text(encoding="utf-8")
     renderer = renderer[renderer.index("public final class SeasonalParticles"):renderer.index("    private static Bitmap sprite")]
     run_java(tmp_path, """
@@ -540,15 +629,44 @@ class Regression {
     }
     static class Theme { static boolean canStartHolidayAnimation() { return true; } }
     static class AndroidUtilities { static float density = 3, screenRefreshRate = 120; }
+    static class SharedPreferences {
+        interface OnSharedPreferenceChangeListener {
+            void onSharedPreferenceChanged(SharedPreferences prefs, String key);
+        }
+        OnSharedPreferenceChangeListener listener;
+        void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) {
+            assert listener == null;
+            listener = l;
+        }
+        final java.util.Map<String, Integer> data = new java.util.HashMap<>();
+        int reads;
+        int getInt(String key, int fallback) { reads++; return data.getOrDefault(key, fallback); }
+        Editor edit() { return new Editor(); }
+        class Editor {
+            final java.util.Map<String, Integer> changes = new java.util.HashMap<>();
+            Editor putInt(String key, int value) { changes.put(key, value); return this; }
+            void apply() {
+                data.putAll(changes);
+                if (listener != null) for (String key : changes.keySet())
+                    listener.onSharedPreferenceChanged(SharedPreferences.this, key);
+            }
+        }
+    }
     static class HeartGramPrefs {
+        static final SharedPreferences store = new SharedPreferences();
+        static SharedPreferences prefs() { return store; }
         static boolean weakDeviceMode() { return false; }
         static boolean reduceHeavyEffects() { return false; }
     }
     static class Bitmap {}
     static class Paint {
         static int ANTI_ALIAS_FLAG, FILTER_BITMAP_FLAG;
+        enum Cap { ROUND }
         Paint(int flags) {}
         void setAlpha(int a) { assert a > 0 && a <= 255; }
+        void setColor(int color) {}
+        void setStrokeCap(Cap cap) {}
+        void setStrokeWidth(float width) { assert width > 0; }
     }
     static class Matrix {
         float x, y;
@@ -563,6 +681,17 @@ class Regression {
     static class Canvas {
         int draws;
         void drawBitmap(Bitmap b, Matrix m, Paint p) { assert b != null && m != null; draws++; }
+        int batches, drops;
+        float[] firstLayer;
+        void drawLines(float[] lines, int offset, int used, Paint stroke) {
+            assert offset == 0 && used > 0 && used <= lines.length && used % 4 == 0;
+            for (int i = 0; i < used; i++) assert Float.isFinite(lines[i]);
+            if (batches++ % 3 == 0) {
+                firstLayer = lines;
+                drops = 0;
+            }
+            drops += used / 4;
+        }
     }
     static class View {
         static final int VISIBLE = 0;
@@ -594,13 +723,68 @@ class Regression {
     static class SnowflakesEffect {
         SnowflakesEffect(int type) {}
         void setForcedColor(int color) {}
+        void setMotion(int angle, int amount) {}
         void onDraw(View v, Canvas c, boolean explicit, boolean video) {}
     }
     MODES
+    static MOTION
     CLOCK
     static RENDERER
         static int built;
         private static Bitmap sprite(SeasonalEffect kind, int variant) { built++; return new Bitmap(); }
+    }
+    static void checkMotionSettings() {
+        SharedPreferences store = HeartGramPrefs.prefs();
+        SharedPreferences.Editor editor = store.edit();
+        for (SeasonalMotion.Zone zone : SeasonalMotion.Zone.values()) {
+            SeasonalMotion initial = SeasonalMotion.get(zone, SeasonalEffect.RAIN);
+            assert initial.angle == 10 && initial.amount == 100 && initial.spread == 80;
+            int i = zone.ordinal();
+            new SeasonalMotion(-45 + 45*i, 50 + 50*i, 50*i).write(editor, zone, SeasonalEffect.RAIN);
+            new SeasonalMotion(90, 300, 10).write(editor, zone, SeasonalEffect.LEAVES);
+        }
+        editor.apply();
+        for (SeasonalMotion.Zone zone : SeasonalMotion.Zone.values()) {
+            int i = zone.ordinal();
+            SeasonalMotion rain = SeasonalMotion.get(zone, SeasonalEffect.RAIN);
+            assert rain.angle == -45 + 45*i && rain.amount == 50 + 50*i && rain.spread == 50*i;
+            SeasonalMotion leaves = SeasonalMotion.get(zone, SeasonalEffect.LEAVES);
+            assert leaves.angle == 60 && leaves.amount == 200 && leaves.spread == 80;
+            int reads = store.reads;
+            SeasonalParticles effect = SeasonalParticles.obtain(null, SeasonalEffect.RAIN,
+                    zone == SeasonalMotion.Zone.WALLPAPER, zone != SeasonalMotion.Zone.HEADER);
+            effect.draw(new View(), new Canvas(), true, false);
+            assert effect.motion == rain && store.reads == reads;
+        }
+    }
+    static void checkRain() {
+        LiteMode.full = true;
+        View v = new View();
+        Canvas c = new Canvas();
+        SeasonalParticles rain = SeasonalParticles.obtain(null, SeasonalEffect.RAIN, true, true);
+        SeasonalMotion clustered = new SeasonalMotion(0, 100, 0);
+        v.vsync(0);
+        rain.draw(v, c, true, false, clustered);
+        int base = c.drops;
+        float[] points = c.firstLayer;
+        assert c.batches == 3 && base > 0 && Math.abs(points[0] - points[4]) <= 12 * AndroidUtilities.density;
+        float[] first = points.clone();
+        rain.draw(v, c, true, false, clustered);
+        assert c.batches == 6 && c.firstLayer == points && java.util.Arrays.equals(first, points);
+        v.vsync(40);
+        rain.draw(v, c, true, false, clustered);
+        assert v.wakeups == 1 && !java.util.Arrays.equals(first, points);
+        // A live adjustment must take effect even if the frame time hasn't changed.
+        rain.draw(v, c, true, false, new SeasonalMotion(0, 100, 100));
+        assert c.drops == base && Math.abs(c.firstLayer[0] - c.firstLayer[4]) > v.getWidth() / 4;
+        for (int sign : new int[]{-1, 1}) {
+            int amount = sign < 0 ? 200 : 25;
+            rain.draw(v, c, true, false, new SeasonalMotion(sign * 45, amount, 100));
+            assert c.drops == Math.round(base * amount / 100f);
+            float[] line = c.firstLayer;
+            float dy = line[3] - line[1];
+            assert dy > 0 && Math.abs((line[2] - line[0]) / dy - sign) < .001f;
+        }
     }
     public static void main(String[] args) {
         assert SeasonalEffect.choice(true, 2) == SeasonalEffect.FIREWORKS;
@@ -611,7 +795,11 @@ class Regression {
             assert SeasonalEffect.choice(header, 1) == SeasonalEffect.SNOW;
             assert SeasonalEffect.choice(header, 999) == SeasonalEffect.OFF;
             String[] labels = SeasonalEffect.labels(header);
-            assert SeasonalEffect.choice(header, labels.length-1) == SeasonalEffect.AUTO;
+            for (int i = 0; i < labels.length; ++i) assert SeasonalEffect.choice(header, i).index(header) == i;
+            int auto = header ? 7 : 6;
+            assert SeasonalEffect.choice(header, auto) == SeasonalEffect.AUTO;
+            assert labels.length == auto + 2 && labels[auto + 1].equals("Rain");
+            assert SeasonalEffect.choice(header, auto + 1) == SeasonalEffect.RAIN;
         }
         SeasonalEffect[] seasons = {SeasonalEffect.SNOW, SeasonalEffect.SAKURA,
                 SeasonalEffect.FIREFLIES, SeasonalEffect.LEAVES};
@@ -667,10 +855,13 @@ class Regression {
                 assert SeasonalParticles.obtain(effect, SeasonalEffect.OFF, true, true) == null;
             }
         }
+        checkMotionSettings();
+        checkRain();
         assert SeasonalParticles.built == 7;
     }
 }
-""".replace("MODES", modes).replace("CLOCK", particle_clock()).replace("RENDERER", renderer))
+""".replace("MODES", modes).replace("MOTION", motion)
+       .replace("CLOCK", particle_clock()).replace("RENDERER", renderer))
 
 
 def test_emoji_row_press_during_background_draw(tmp_path):

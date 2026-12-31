@@ -90,6 +90,7 @@ import java.util.HashSet;
 
 import app.exteraless.appearance.AppearanceConfig;
 import app.exteraless.appearance.SeasonalEffect;
+import app.exteraless.appearance.SeasonalMotion;
 import app.exteraless.appearance.SeasonalParticles;
 import tw.nekomimi.nekogram.NekoConfig;
 import xyz.nextalone.nagram.NaConfig;
@@ -632,8 +633,13 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                     snowflakesEffect = null;
                     fireworksEffect = null;
                 }
-                if (snowflakesEffect != null) snowflakesEffect.onDraw(this, canvas);
-                else if (fireworksEffect != null) fireworksEffect.onDraw(this, canvas);
+                if (snowflakesEffect != null) {
+                    SeasonalMotion motion = SeasonalMotion.get(SeasonalMotion.Zone.HEADER, SeasonalEffect.SNOW);
+                    snowflakesEffect.setMotion(motion.angle, motion.amount);
+                    snowflakesEffect.onDraw(this, canvas);
+                } else if (fireworksEffect != null) {
+                    drawFireworks(canvas);
+                }
             }
         }
         if (clip) {
@@ -2856,6 +2862,12 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         super.dispatchDraw(canvas);
     }
 
+    private void drawFireworks(Canvas canvas) {
+        SeasonalMotion motion = SeasonalMotion.get(SeasonalMotion.Zone.HEADER, SeasonalEffect.FIREWORKS);
+        fireworksEffect.setMotion(motion.angle, motion.amount);
+        fireworksEffect.onDraw(this, canvas);
+    }
+
     private void drawHeaderEffect(Canvas canvas) {
         SeasonalEffect effect = SeasonalEffect.choice(true, NekoConfig.actionBarDecoration.Int()).resolve();
         if (effect == SeasonalEffect.HOLIDAYS) {
@@ -2867,7 +2879,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         if (effect == SeasonalEffect.FIREWORKS) {
             headerParticles = null;
             if (fireworksEffect == null) fireworksEffect = new FireworksEffect();
-            fireworksEffect.onDraw(this, canvas);
+            drawFireworks(canvas);
             return;
         }
         fireworksEffect = null;
