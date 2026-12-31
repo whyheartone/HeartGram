@@ -224,7 +224,9 @@ public class EditEmojiTextCell extends FrameLayout implements Theme.Colorable {
         editText.setDelegate(new EditTextCaption.EditTextCaptionDelegate() {
             @Override
             public void onSpansChanged() {
-                onTextChanged(editText.getText());
+                if (!ignoreEditText) {
+                    onTextChanged(editText.getText());
+                }
             }
         });
         editTextEmoji.setWillNotDraw(false);
@@ -244,7 +246,7 @@ public class EditEmojiTextCell extends FrameLayout implements Theme.Colorable {
         editText.setPadding(editText.getPaddingLeft(), editText.getPaddingTop(), dp(style == STYLE_GIFT ? 0 : (maxLength > 0 ? 42 : 0) + 21), editText.getPaddingBottom());
         editText.setGravity((LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
         editText.setInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_CLASS_TEXT | (multiline ? InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0) | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        editText.setRawInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        editText.setRawInputType(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_CLASS_TEXT | (multiline ? InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0) | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         editText.setHint(hint);
         ThemeBind.cursorColor(editText, Theme.key_windowBackgroundWhiteBlackText, resourceProvider);
         cursorResourcesProvider = resourceProvider;
@@ -262,20 +264,13 @@ public class EditEmojiTextCell extends FrameLayout implements Theme.Colorable {
             @Override
             public void afterTextChanged(Editable editable) {
                 if (!ignoreEditText) {
-                    if (maxLength > 0 && editable != null && editable.length() > maxLength) {
-                        ignoreEditText = true;
-                        editText.setText(editable.subSequence(0, maxLength));
-                        editText.setSelection(editText.length());
+                    ignoreEditText = true;
+                    try {
+                        app.heartgram.TextBoundaries.normalizeField(editable, maxLength, multiline);
+                    } finally {
                         ignoreEditText = false;
                     }
                     EditEmojiTextCell.this.onTextChanged(editable);
-                }
-
-                if (multiline) {
-                    int pos;
-                    while ((pos = editable.toString().indexOf("\n")) >= 0) {
-                        editable.delete(pos, pos + 1);
-                    }
                 }
 
                 if (limit != null && maxLength > 0) {

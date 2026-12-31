@@ -98,6 +98,7 @@ public class NotificationsCheckCell extends FrameLayout {
         addView(valueTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, LocaleController.isRTL ? 80 : (withImage ? 64 : padding), 38 - 9 - (withImage ? 2 : 0) + (currentHeight - 70) / 2, LocaleController.isRTL ? (withImage ? 64 : padding) : 80, 0));
 
         multilineValueTextView = new TextView(context);
+        multilineValueTextView.setTypeface(AndroidUtilities.regular());
         ThemeBind.textColor(multilineValueTextView, Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
         multilineValueTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         multilineValueTextView.setGravity(LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT);

@@ -1712,7 +1712,7 @@ public class LiveCommentsView extends FrameLayout implements NotificationCenter.
                 text = AndroidUtilities.superTrim(text);
 
                 if (text.length() > maxLength && !message.fromAdmin) {
-                    text = text.subSequence(0, maxLength);
+                    text = text.subSequence(0, app.heartgram.TextBoundaries.prefixEnd(text, maxLength));
                 }
                 if (text instanceof Spannable) {
                     final Spannable spannable = (Spannable) text;

@@ -699,10 +699,10 @@ public class EditTextBoldCursor extends EditTextEffects {
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         if (hintAnimatedDrawable != null) {
-            hintAnimatedDrawable.setBounds(getPaddingLeft(), getPaddingTop(), getMeasuredWidth() - getPaddingRight(), getMeasuredHeight() - getPaddingBottom());
+            hintAnimatedDrawable.setHintBounds(getPaddingLeft(), getPaddingTop(), getMeasuredWidth() - getPaddingRight(), getMeasuredHeight() - getPaddingBottom());
         }
         if (hintAnimatedDrawable2 != null) {
-            hintAnimatedDrawable2.setBounds(getPaddingLeft(), getPaddingTop(), getMeasuredWidth() - getPaddingRight(), getMeasuredHeight() - getPaddingBottom());
+            hintAnimatedDrawable2.setHintBounds(getPaddingLeft(), getPaddingTop(), getMeasuredWidth() - getPaddingRight(), getMeasuredHeight() - getPaddingBottom());
         }
         if (hintLayout != null && hintAnimatedDrawable == null) {
             if (lastHintWidth != availableHintWidth() || !sameHintMetrics(hintLayout.getPaint())) {
@@ -767,7 +767,7 @@ public class EditTextBoldCursor extends EditTextEffects {
             if (getMeasuredWidth() != 0) {
                 text = TextUtils.ellipsize(text, paint, lastHintWidth, TextUtils.TruncateAt.END);
                 if (sameHintMetrics(paint) && TextUtils.equals(hintLayout.getText(), text)
-                        && !(text instanceof android.text.Spanned)) {
+                        && !(text instanceof android.text.Spanned) && !(hintLayout.getText() instanceof android.text.Spanned)) {
                     return;
                 }
             }

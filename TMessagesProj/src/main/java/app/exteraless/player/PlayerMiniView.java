@@ -346,7 +346,7 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
                 text.append(" · ").append(artistText);
                 text.setSpan(artistSpan, start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
-            titleView.setTypeface(null);
+            titleView.setTypeface(AndroidUtilities.regular());
             titleView.setText(text);
             artistView.setVisibility(GONE);
         } else {

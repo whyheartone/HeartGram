@@ -8040,9 +8040,13 @@ public class Theme {
     /** Rebind already-created chat paints after an in-app font change, without replacing them. */
     public static void refreshChatTypefaces() {
         synchronized (sync) {
-            if (chat_msgTextPaint != null) {
-                chat_msgTextPaint.setTypeface(app.heartgram.settings.FontLibrary.face(400, false));
+            final android.graphics.Typeface regular = app.heartgram.settings.FontLibrary.face(400, false);
+            for (TextPaint paint : new TextPaint[]{
+                    chat_msgTextPaint, chat_replyTextPaint, chat_quoteTextPaint, chat_explanationTextPaint, chat_forwardNamePaint
+            }) {
+                if (paint != null) paint.setTypeface(regular);
             }
+            if (profile_aboutTextPaint != null) profile_aboutTextPaint.setTypeface(AndroidUtilities.regular());
             final android.graphics.Typeface bold = AndroidUtilities.bold();
             // The same roles that request AndroidUtilities.bold() on cold construction.
             for (TextPaint paint : new TextPaint[]{
@@ -8051,12 +8055,14 @@ public class Theme {
                 chat_docNamePaint, chat_gamePaint, chat_infoBoldPaint,
                 chat_instantViewPaint, chat_locationTitlePaint, chat_msgBotButtonPaint,
                 chat_namePaint, chat_replyNamePaint, chat_stickerCommentCountPaint,
-                chat_topicTextPaint, chat_unlockExtendedMediaTextPaint
+                chat_topicTextPaint, chat_unlockExtendedMediaTextPaint, chat_livePaint
             }) {
                 if (paint != null) paint.setTypeface(bold);
             }
         }
     }
+
+    private static final float[] EMOJI_SIZE_FRACTIONS = {.68f, .46f, .34f, .28f, .22f, .19f};
 
     public static void createCommonMessageResources() {
         synchronized (sync) {
@@ -8064,7 +8070,10 @@ public class Theme {
                 chat_msgTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
                 chat_msgTextPaint.setTypeface(app.heartgram.settings.FontLibrary.face(400, false));
                 chat_msgGameTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-                chat_msgTextPaintEmoji = new TextPaint[6];
+                chat_msgTextPaintEmoji = new TextPaint[EMOJI_SIZE_FRACTIONS.length];
+                for (int i = 0; i < chat_msgTextPaintEmoji.length; i++) {
+                    chat_msgTextPaintEmoji[i] = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+                }
                 chat_msgTextPaintOneEmoji = new TextPaint(Paint.ANTI_ALIAS_FLAG);
                 chat_msgTextPaintTwoEmoji = new TextPaint(Paint.ANTI_ALIAS_FLAG);
                 chat_msgTextPaintThreeEmoji = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -8075,12 +8084,16 @@ public class Theme {
                 chat_replyNamePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
                 chat_replyNamePaint.setTypeface(AndroidUtilities.bold());
                 chat_replyTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+                chat_replyTextPaint.setTypeface(chat_msgTextPaint.getTypeface());
                 chat_quoteTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+                chat_quoteTextPaint.setTypeface(chat_msgTextPaint.getTypeface());
                 chat_explanationTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+                chat_explanationTextPaint.setTypeface(chat_msgTextPaint.getTypeface());
                 chat_titleLabelTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
                 chat_topicTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
                 chat_topicTextPaint.setTypeface(AndroidUtilities.bold());
                 chat_forwardNamePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+                chat_forwardNamePaint.setTypeface(chat_msgTextPaint.getTypeface());
                 chat_adminPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
                 chat_timePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
                 chat_msgTextCodePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -8093,10 +8106,9 @@ public class Theme {
                 chat_ephemeralPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             }
 
-            final float[] emojiSizePercents = new float[] {.68f, .46f, .34f, .28f, .22f, .19f};
             for (int i = 0; i < chat_msgTextPaintEmoji.length; ++i) {
-                chat_msgTextPaintEmoji[i] = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-                chat_msgTextPaintEmoji[i].setTextSize(dp(emojiSizePercents[i] * 120f));
+                int size = dp(EMOJI_SIZE_FRACTIONS[i] * 120f);
+                if (chat_msgTextPaintEmoji[i].getTextSize() != size) chat_msgTextPaintEmoji[i].setTextSize(size);
             }
             chat_msgTextPaintOneEmoji.setTextSize(dp(28 + 18));
             chat_msgTextPaintTwoEmoji.setTextSize(dp(24 + 14));
@@ -8173,9 +8185,11 @@ public class Theme {
             chat_namePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             chat_namePaint.setTypeface(AndroidUtilities.bold());
             chat_forwardNamePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+            chat_forwardNamePaint.setTypeface(chat_msgTextPaint.getTypeface());
             chat_replyNamePaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             chat_replyNamePaint.setTypeface(AndroidUtilities.bold());
             chat_replyTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+            chat_replyTextPaint.setTypeface(chat_msgTextPaint.getTypeface());
             chat_topicTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
             chat_topicTextPaint.setTypeface(AndroidUtilities.bold());
             chat_titleLabelTextPaint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
@@ -8894,6 +8908,7 @@ public class Theme {
     public static void createProfileResources(Context context) {
         if (profile_verifiedDrawable == null) {
             profile_aboutTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            profile_aboutTextPaint.setTypeface(AndroidUtilities.regular());
 
             Resources resources = context.getResources();
 

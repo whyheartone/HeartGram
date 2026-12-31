@@ -8,7 +8,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.text.SpannableString;
 import android.text.Spanned;
-import android.text.style.StyleSpan;
 import android.text.style.UnderlineSpan;
 import android.view.*;
 import android.widget.*;
@@ -239,7 +238,11 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
         if (start >= 0) text.setSpan(span, start, start + word.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
-    private void bubbles(Typeface face) {
+    private void bubbles(Typeface face, boolean active) {
+        Typeface bold = active ? AndroidUtilities.bold() : Build.VERSION.SDK_INT >= 28
+                ? Typeface.create(face, 500, false) : Typeface.create(face, Typeface.BOLD);
+        Typeface italic = active ? AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_RITALIC) : Build.VERSION.SDK_INT >= 28
+                ? Typeface.create(face, 400, true) : Typeface.create(face, Typeface.ITALIC);
         // Keep the sample local. The chat text paint is shared by all open chats.
         SpannableString incoming = new SpannableString(tr(
                 "Как тебе новый шрифт? Вот жирный, вот курсив, а вот ссылка\nt.me/HeartGramSettings",
@@ -250,8 +253,8 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
         for (SpannableString sample : new SpannableString[]{incoming, outgoing}) {
             sample.setSpan(new TypefaceSpan(face), 0, sample.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        style(incoming, tr("жирный", "bold"), new StyleSpan(Typeface.BOLD));
-        style(incoming, tr("курсив", "italic"), new StyleSpan(Typeface.ITALIC));
+        style(incoming, tr("жирный", "bold"), new TypefaceSpan(bold));
+        style(incoming, tr("курсив", "italic"), new TypefaceSpan(italic));
         String link = "t.me/HeartGramSettings";
         style(incoming, link, new TypefaceSpan(null, 0, Theme.key_chat_messageLinkIn, getResourceProvider()));
         style(incoming, link, new UnderlineSpan());
@@ -314,7 +317,24 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
         super.onResume();
         if (fragmentView==null) return;
         readInstalled();
-        if(page!=GOOGLE) refresh();
+        if (page != GOOGLE) {
+            refresh();
+            ArrayList<Integer> missing = new ArrayList<>();
+            for (Family installedFont : installed) {
+                if (FontLibrary.styleCount(installedFont.id()) < 0) missing.add(installedFont.id());
+            }
+            if (!missing.isEmpty()) Utilities.globalQueue.postRunnable(() -> {
+                boolean updated = false;
+                for (int id : missing) updated |= FontLibrary.indexStyles(id);
+                if (updated) AndroidUtilities.runOnUIThread(() -> {
+                    if (missing.contains(FontLibrary.choice()) || missing.contains(FontLibrary.fallback())) FontLibrary.reset();
+                    if (getParentActivity() == null || body == null) return;
+                    samples.evictAll();
+                    readInstalled();
+                    refresh();
+                });
+            });
+        }
         else Utilities.globalQueue.postRunnable(()->{
             try { FontLibrary.readCatalog(); }
             catch(Exception e){AndroidUtilities.runOnUIThread(this::error);return;}
@@ -326,7 +346,7 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
     }
 
     public static String activeFontName() {
-        int id = FontLibrary.choice();
+        int id = FontLibrary.effectiveChoice();
         if (id > 0) {
             String[] legacy = legacyFontNames();
             if (id < legacy.length) return legacy[id];
@@ -368,36 +388,36 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
     }
     private void refresh(){
         body.removeAllViews();
-        int id=FontLibrary.choice();
+        int id=FontLibrary.effectiveChoice();
         int fallback=FontLibrary.fallback();
+        if (!has(fallback)) fallback = 0;
         if(page==DETAIL){
             boolean local=has(family.id());
             if (!local) return;
-            bubbles(preview(family));
+            bubbles(id == family.id() ? FontLibrary.face(400, false) : preview(family), id == family.id());
             heading(tr("Начертания","Styles"));
-            for(int i=0;i<8;i++){
-                java.io.File file=FontLibrary.file(family.id(),i);
-                if(!file.exists()) continue;
-                try{
-                    Typeface style=Typeface.createFromFile(file);
-                    String label=style.isBold() ? (style.isItalic() ? "Bold Italic" : "Bold") : (style.isItalic() ? "Italic" : "Regular");
-                    TextView t=text(label+"  Aa Бб 0123",19,Theme.key_windowBackgroundWhiteBlackText,style);
-                    t.setPadding(dp(16),dp(10),dp(16),dp(10));
-                    body.addView(t);
-                    if(Build.VERSION.SDK_INT>=26 && FontLibrary.variable(family.id(),i)){
-                        Typeface bold=new Typeface.Builder(file).setFontVariationSettings("'wght' 700").setWeight(700).setItalic(style.isItalic()).build();
-                        TextView b=text((style.isItalic()?"Bold Italic":"Bold")+"  Aa Бб 0123",19,Theme.key_windowBackgroundWhiteBlackText,bold);
-                        b.setPadding(dp(16),dp(10),dp(16),dp(10));
-                        body.addView(b);
-                    }
-                }catch(RuntimeException ignored){}
+            for (var entry : FontLibrary.styles(family.id()).entrySet()) {
+                int weight = entry.getKey() / 2;
+                String label = switch (weight) {
+                    case 300 -> "Light";
+                    case 400 -> "Regular";
+                    case 500 -> "Medium";
+                    case 600 -> "SemiBold";
+                    case 700 -> "Bold";
+                    case 800 -> "ExtraBold";
+                    default -> String.valueOf(weight);
+                };
+                if (entry.getValue().isItalic()) label = weight == 400 ? "Italic" : label + " Italic";
+                TextView t = text(label + "  Aa Бб 0123", 19, Theme.key_windowBackgroundWhiteBlackText, entry.getValue());
+                t.setPadding(dp(16), dp(10), dp(16), dp(10));
+                body.addView(t);
             }
             body.addView(row(tr("Применить","Apply"),null,preview(family),id==family.id(),true,false,()->choose(family.id(),false)));
             body.addView(row(tr("Удалить","Remove"),null,preview(family),null,false,true,this::remove));
             return;
         }
         if(page==MAIN){
-            bubbles(id==0 ? (NekoConfig.typeface.Bool()?Typeface.DEFAULT:builtIn) : FontLibrary.face(400,false));
+            bubbles(AndroidUtilities.regular(), true);
             heading(tr("Шрифт приложения","App font"));
             boolean system=NekoConfig.typeface.Bool();
             body.addView(row(tr("Встроенный","Built-in"),null,builtIn,id==0&&!system,true,false,()->choose(0,false)));
@@ -409,7 +429,7 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
             if(f.id()==fallback) backupName=f.name();
             if(page==FALLBACK && f.id()==id) continue;
             int count=FontLibrary.styleCount(f.id());
-            View v=row(f.name(),tr("Начертаний · ","Styles · ")+count,preview(f),(page==FALLBACK?fallback:id)==f.id(),f==installed.get(0),false,()->{
+            View v=row(f.name(),count < 0 ? null : tr("Начертаний · ","Styles · ")+count,preview(f),(page==FALLBACK?fallback:id)==f.id(),f==installed.get(0),false,()->{
                 if(page==FALLBACK) backup(f.id());
                 else if(id==f.id()) presentFragment(new FontsActivity(DETAIL,f));
                 else choose(f.id(),false);
@@ -553,7 +573,7 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
             .setPositiveButton(tr("Удалить","Remove"),(d,w)->{
                 int id=family.id();
                 for(int i=0;i<8;i++) FontLibrary.file(id,i).delete();
-                var editor=HeartGramPrefs.prefs().edit().remove("font_name_"+id).remove("font_axes_"+id);
+                var editor=HeartGramPrefs.prefs().edit().remove("font_name_"+id).remove("font_axes_"+id).remove("font_style_count_"+id);
                 if(FontLibrary.choice()==id) editor.remove("font_choice");
                 if(FontLibrary.fallback()==id) editor.remove("font_fallback");
                 editor.apply();

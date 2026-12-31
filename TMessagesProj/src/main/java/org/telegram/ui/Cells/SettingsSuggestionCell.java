@@ -78,6 +78,7 @@ public class SettingsSuggestionCell extends LinearLayout {
             textView.setGravity(Gravity.CENTER);
             ThemeBind.textColor(textView, Theme.key_featuredStickers_buttonText, resourcesProvider);
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            textView.setIncludeFontPadding(false);
             textView.setTypeface(AndroidUtilities.bold());
             linearLayout.addView(textView, LayoutHelper.createLinear(0, 44, 0.5f, a == 0 ? 0 : 4, 0, a == 0 ? 4 : 0, 0));
             if (a == 0) {
@@ -94,7 +95,7 @@ public class SettingsSuggestionCell extends LinearLayout {
         currentType = type;
         if (type == TYPE_PHONE) {
             final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).clientUserId);
-            textView.setText(LocaleController.formatString(R.string.CheckPhoneNumber, PhoneFormat.getInstance().format("+" + user.phone)));
+            app.heartgram.settings.SettingsLabel.setStacked(textView, LocaleController.formatString(R.string.CheckPhoneNumber, PhoneFormat.getInstance().format("+" + user.phone)));
             String text = LocaleController.getString(R.string.CheckPhoneNumberInfo);
             SpannableStringBuilder builder = new SpannableStringBuilder(text);
             int index1 = text.indexOf("**");
@@ -108,19 +109,19 @@ public class SettingsSuggestionCell extends LinearLayout {
                     FileLog.e(e);
                 }
             }
-            detailTextView.setText(builder);
+            app.heartgram.settings.SettingsLabel.setStacked(detailTextView, builder);
             yesButton.setText(LocaleController.getString(R.string.CheckPhoneNumberYes));
             noButton.setVisibility(View.VISIBLE);
             noButton.setText(LocaleController.getString(R.string.CheckPhoneNumberNo));
         } else if (type == TYPE_PASSWORD) {
-            textView.setText(LocaleController.getString(R.string.YourPasswordHeader));
-            detailTextView.setText(LocaleController.getString(R.string.YourPasswordRemember));
+            app.heartgram.settings.SettingsLabel.setStacked(textView, LocaleController.getString(R.string.YourPasswordHeader));
+            app.heartgram.settings.SettingsLabel.setStacked(detailTextView, LocaleController.getString(R.string.YourPasswordRemember));
             yesButton.setText(LocaleController.getString(R.string.YourPasswordRememberYes));
             noButton.setVisibility(View.VISIBLE);
             noButton.setText(LocaleController.getString(R.string.YourPasswordRememberNo));
         } else if (type == TYPE_GRACE) {
-            textView.setText(LocaleController.getString(R.string.GraceSuggestionTitle));
-            detailTextView.setText(LocaleController.getString(R.string.GraceSuggestionMessage));
+            app.heartgram.settings.SettingsLabel.setStacked(textView, LocaleController.getString(R.string.GraceSuggestionTitle));
+            app.heartgram.settings.SettingsLabel.setStacked(detailTextView, LocaleController.getString(R.string.GraceSuggestionMessage));
             yesButton.setText(LocaleController.getString(R.string.GraceSuggestionButton));
             noButton.setVisibility(View.GONE);
         }

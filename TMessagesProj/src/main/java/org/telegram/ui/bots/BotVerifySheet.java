@@ -260,16 +260,15 @@ public class BotVerifySheet {
 
             @Override
             public void afterTextChanged(Editable s) {
-                CharSequence text = editText.getText();
-                if (!ignoreEditText) {
-                    if (text.length() > maxLength) {
+                    if (!ignoreEditText && s.length() > maxLength) {
                         ignoreEditText = true;
-                        editText.setText(text = text.subSequence(0, maxLength));
-                        editText.setSelection(editText.length());
-                        ignoreEditText = false;
+                        try {
+                            s.delete(app.heartgram.TextBoundaries.prefixEnd(s, maxLength), s.length());
+                        } finally {
+                            ignoreEditText = false;
+                        }
                     }
-                }
-                editTextContainer.animateSelection(editText.isFocused(), !TextUtils.isEmpty(text));
+                    editTextContainer.animateSelection(editText.isFocused(), !TextUtils.isEmpty(s));
             }
         });
         if (settings.custom_description != null && !TextUtils.isEmpty(settings.custom_description.text)) {

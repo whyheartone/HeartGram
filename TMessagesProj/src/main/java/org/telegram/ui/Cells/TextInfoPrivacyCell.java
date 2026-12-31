@@ -14,6 +14,7 @@ import android.animation.ObjectAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.method.LinkMovementMethod;
 import android.text.style.AbsoluteSizeSpan;
@@ -152,18 +153,32 @@ public class TextInfoPrivacyCell extends FrameLayout implements Theme.Colorable 
         settingsRhythm.setPadding(0, AndroidUtilities.dp(topPadding), 0, AndroidUtilities.dp(bottomPadding));
     }
 
-    public void setTopPadding(int topPadding) {
-        this.topPadding = topPadding;
+    public void setTopPadding(int value) {
+        if (topPadding == value) return;
+        topPadding = value;
+        if (text != null) applyPadding();
     }
 
     public void setBottomPadding(int value) {
+        if (bottomPadding == value) return;
         bottomPadding = value;
+        if (text != null) applyPadding();
+    }
+
+    private void applyPadding() {
+        if (text == null) {
+            textView.setPadding(0, AndroidUtilities.dp(2), 0, 0);
+        } else if (settingsRhythm != null) {
+            settingsRhythm.setPadding(0, AndroidUtilities.dp(topPadding), 0, AndroidUtilities.dp(bottomPadding));
+        } else {
+            textView.setPadding(0, AndroidUtilities.dp(topPadding), 0, AndroidUtilities.dp(bottomPadding));
+        }
     }
 
     public void setFixedSize(int size) {
         if (fixedSize != size) {
             fixedSize = size;
-            if (settingsRhythm != null) requestLayout();
+            requestLayout();
         }
     }
 
@@ -176,17 +191,9 @@ public class TextInfoPrivacyCell extends FrameLayout implements Theme.Colorable 
     }
 
     public void setText(CharSequence text) {
-        if (!TextUtils.equals(text, this.text)) {
+        if (text instanceof Spanned || this.text instanceof Spanned || !TextUtils.equals(text, this.text)) {
             this.text = text;
-            if (text == null) {
-                textView.setPadding(0, AndroidUtilities.dp(2), 0, 0);
-            } else {
-                if (settingsRhythm != null) {
-                    settingsRhythm.setPadding(0, AndroidUtilities.dp(topPadding), 0, AndroidUtilities.dp(bottomPadding));
-                } else {
-                    textView.setPadding(0, AndroidUtilities.dp(topPadding), 0, AndroidUtilities.dp(bottomPadding));
-                }
-            }
+            applyPadding();
             SpannableString spannableString = null;
             if (text != null) {
                 for (int i = 0, len = text.length(); i < len - 1; i++) {

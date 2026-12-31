@@ -137,25 +137,29 @@ public class TextDetailSettingsCell extends FrameLayout {
             valueTextView.setLines(0);
             valueTextView.setMaxLines(0);
             valueTextView.setSingleLine(false);
-            setValuePadding(0, 0, AndroidUtilities.dp(12));
         } else {
             valueTextView.setLines(1);
             valueTextView.setMaxLines(1);
             valueTextView.setSingleLine(true);
-            setValuePadding(0, 0, 0);
         }
+        updateIconPadding();
+    }
+
+    private void updateIconPadding() {
+        int start = imageView.getVisibility() == VISIBLE ? AndroidUtilities.dp(50) : 0;
+        int left = LocaleController.isRTL ? 0 : start;
+        int right = LocaleController.isRTL ? start : 0;
+        if (titleRhythm != null) titleRhythm.setPadding(left, right, 0);
+        else textView.setPadding(left, 0, right, 0);
+        setValuePadding(left, right, multiline ? AndroidUtilities.dp(12) : 0);
     }
 
     public void setTextAndValue(CharSequence text, CharSequence value, boolean divider) {
         textView.setText(text);
-        if (TextUtils.isEmpty(value)) {
-            valueTextView.setVisibility(GONE);
-        } else {
-            valueTextView.setVisibility(VISIBLE);
-        }
-        valueTextView.setText(value);
+        setValue(value);
         needDivider = divider;
         imageView.setVisibility(GONE);
+        updateIconPadding();
         setWillNotDraw(!divider);
     }
 
@@ -165,19 +169,16 @@ public class TextDetailSettingsCell extends FrameLayout {
 
     public void setTextAndValueAndIcon(String text, CharSequence value, int resId, boolean divider) {
         textView.setText(text);
-        valueTextView.setText(value);
+        setValue(value);
         imageView.setImageResource(resId);
         imageView.setVisibility(VISIBLE);
-        int left = LocaleController.isRTL ? 0 : AndroidUtilities.dp(50);
-        int right = LocaleController.isRTL ? AndroidUtilities.dp(50) : 0;
-        if (titleRhythm != null) titleRhythm.setPadding(left, right, 0);
-        else textView.setPadding(left, 0, right, 0);
-        setValuePadding(left, right, multiline ? AndroidUtilities.dp(12) : 0);
+        updateIconPadding();
         needDivider = divider;
         setWillNotDraw(!divider);
     }
 
     public void setValue(CharSequence value) {
+        valueTextView.setVisibility(TextUtils.isEmpty(value) ? GONE : VISIBLE);
         valueTextView.setText(value);
     }
 

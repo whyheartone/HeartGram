@@ -31,6 +31,8 @@ import org.telegram.ui.Components.LinkSpanDrawable;
 
 import java.util.ArrayList;
 
+import app.heartgram.settings.SettingsLabel;
+
 public class DialogsHintCell extends FrameLayout implements Theme.Colorable {
 
     private final LinearLayout parentView;
@@ -60,6 +62,8 @@ public class DialogsHintCell extends FrameLayout implements Theme.Colorable {
 
         contentView = new LinearLayout(context);
         contentView.setOrientation(LinearLayout.VERTICAL);
+        contentView.setGravity(Gravity.CENTER_VERTICAL);
+        contentView.setClipChildren(false);
         contentView.setPadding(LocaleController.isRTL ? dp(24) : 0, 0, LocaleController.isRTL ? 0 : dp(24), 0);
 
         titleView = new AnimatedEmojiSpan.TextViewEmojis(context);
@@ -162,9 +166,9 @@ public class DialogsHintCell extends FrameLayout implements Theme.Colorable {
     public void setText(CharSequence title, CharSequence subtitle, boolean showChevron, boolean error) {
         titleIsError = error;
         titleView.setVisibility(TextUtils.isEmpty(title) ? GONE : VISIBLE);
-        titleView.setText(title);
+        SettingsLabel.setStacked(titleView, title);
         titleView.setCompoundDrawables(null, null, null, null);
-        messageView.setText(subtitle);
+        SettingsLabel.setStacked(messageView, subtitle);
         chevronView.setVisibility(showChevron ? VISIBLE : GONE);
         closeView.setVisibility(GONE);
         final int padding = showChevron ? dp(24) : 0;
@@ -203,7 +207,8 @@ public class DialogsHintCell extends FrameLayout implements Theme.Colorable {
             MeasureSpec.makeMeasureSpec(contentView.getMeasuredWidth(), MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(AndroidUtilities.displaySize.y, MeasureSpec.AT_MOST)
         );
-        this.height = contentView.getMeasuredHeight() + getPaddingTop() + getPaddingBottom();
+        // Keep the pair together, including when a short label is smaller than the avatar or close target.
+        this.height = Math.max(dp(36), contentView.getMeasuredHeight()) + getPaddingTop() + getPaddingBottom();
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
 
         closeView.setTranslationY((getPaddingBottom() - getPaddingTop()) / 2f);

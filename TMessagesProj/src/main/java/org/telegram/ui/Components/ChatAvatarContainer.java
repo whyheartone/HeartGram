@@ -113,8 +113,8 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
     private int rightAvatarPadding = 0;
     StatusDrawable currentTypingDrawable;
 
-    private int lastWidth = -1;
-    private int largerWidth = -1;
+    private int lastTitleRoom = -1;
+    private int fadingTitleRoom;
 
 
     private AnimatorSet titleAnimation;
@@ -871,25 +871,45 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             starFgItem.measure(MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
         }
         setMeasuredDimension(width, MeasureSpec.getSize(heightMeasureSpec));
-        if (lastWidth != -1 && lastWidth != width && lastWidth > width) {
-            fadeOutToLessWidth(lastWidth);
+        if (lastTitleRoom > titleMaxWidth && width > 0) {
+            fadeOutToLessWidth(lastTitleRoom);
         }
-        SimpleTextView titleTextLargerCopyView = this.titleTextLargerCopyView.get();
-        if (titleTextLargerCopyView != null) {
-            int largerAvailableWidth = Math.max(0, largerWidth - reservedMenu - dp((avatarImageView.getVisibility() == VISIBLE ? avatarSizeInDp + 12 : 0) + 16));
-            titleTextLargerCopyView.measure(MeasureSpec.makeMeasureSpec(largerAvailableWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(24), MeasureSpec.AT_MOST));
-        }
-        lastWidth = width;
+        measureFadingLabel(titleTextLargerCopyView.get(), 24);
+        measureFadingLabel(subtitleTextLargerCopyView.get(), 20);
+        lastTitleRoom = titleMaxWidth;
     }
 
-    private void fadeOutToLessWidth(int largerWidth) {
-        this.largerWidth = largerWidth;
-        SimpleTextView titleTextLargerCopyView = this.titleTextLargerCopyView.get();
-        if (titleTextLargerCopyView != null) {
-            removeView(titleTextLargerCopyView);
+    private void measureFadingLabel(SimpleTextView label, int heightDp) {
+        if (label != null) {
+            label.measure(MeasureSpec.makeMeasureSpec(fadingTitleRoom, MeasureSpec.AT_MOST),
+                    MeasureSpec.makeMeasureSpec(dp(heightDp), MeasureSpec.AT_MOST));
         }
-        titleTextLargerCopyView = new SimpleTextView(getContext());
-        this.titleTextLargerCopyView.set(titleTextLargerCopyView);
+    }
+
+    private void fadeLabel(AtomicReference<SimpleTextView> reference, SimpleTextView copy, View source) {
+        SimpleTextView previous = reference.getAndSet(copy);
+        if (previous != null) {
+            previous.animate().cancel();
+            removeView(previous);
+        }
+        copy.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        copy.setTranslationY(source.getTranslationY());
+        copy.setVisibility(source.getVisibility());
+        copy.setAlpha(source.getAlpha());
+        addView(copy);
+        copy.animate().alpha(0).setDuration(350).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).withEndAction(() -> {
+            if (reference.compareAndSet(copy, null)) {
+                removeView(copy);
+                if (!allowDrawStories && titleTextLargerCopyView.get() == null && subtitleTextLargerCopyView.get() == null) {
+                    setClipChildren(true);
+                }
+            }
+        }).start();
+    }
+
+    private void fadeOutToLessWidth(int previousTitleRoom) {
+        fadingTitleRoom = previousTitleRoom;
+        SimpleTextView titleTextLargerCopyView = new SimpleTextView(getContext());
         ThemeBind.textColor(titleTextLargerCopyView, Theme.key_actionBarDefaultTitle, resourcesProvider);
         titleTextLargerCopyView.setTextSizePx(dp(glassMode ? 17.5f : 18));
         titleTextLargerCopyView.setGravity(isCentered() ? Gravity.CENTER_HORIZONTAL : Gravity.LEFT);
@@ -900,41 +920,21 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         titleTextLargerCopyView.setRightDrawableOutside(titleTextView.getRightDrawableOutside());
         titleTextLargerCopyView.setLeftDrawable(titleTextView.getLeftDrawable());
         titleTextLargerCopyView.setText(titleTextView.getText());
-        titleTextLargerCopyView.animate().alpha(0).setDuration(350).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).withEndAction(() -> {
-            SimpleTextView titleTextLargerCopyView2 = this.titleTextLargerCopyView.get();
-            if (titleTextLargerCopyView2 != null) {
-                removeView(titleTextLargerCopyView2);
-                this.titleTextLargerCopyView.set(null);
-            }
-        }).start();
-        addView(titleTextLargerCopyView);
+        fadeLabel(this.titleTextLargerCopyView, titleTextLargerCopyView, titleTextView);
 
-        SimpleTextView subtitleTextLargerCopyView = this.subtitleTextLargerCopyView.get();
-        if (subtitleTextLargerCopyView != null) {
-            removeView(subtitleTextLargerCopyView);
-        }
-        subtitleTextLargerCopyView = new SimpleTextView(getContext());
-        this.subtitleTextLargerCopyView.set(subtitleTextLargerCopyView);
+        SimpleTextView subtitleTextLargerCopyView = new SimpleTextView(getContext());
         ThemeBind.textColor(subtitleTextLargerCopyView, Theme.key_actionBarDefaultSubtitle, resourcesProvider);
         subtitleTextLargerCopyView.setTag(Theme.key_actionBarDefaultSubtitle);
-        subtitleTextLargerCopyView.setTextSizePx(dp(glassMode ? 13.5f : 14));
+        subtitleTextLargerCopyView.setTextSizePx(Math.round(getSubtitlePaint().getTextSize()));
+        subtitleTextLargerCopyView.setTypeface(getSubtitlePaint().getTypeface());
+        subtitleTextLargerCopyView.setPadding(0, 0, isCentered() ? 0 : dp(10), 0);
         subtitleTextLargerCopyView.setGravity(isCentered() ? Gravity.CENTER_HORIZONTAL : Gravity.LEFT);
         if (subtitleTextView != null) {
             subtitleTextLargerCopyView.setText(subtitleTextView.getText());
         } else if (animatedSubtitleTextView != null) {
             subtitleTextLargerCopyView.setText(animatedSubtitleTextView.getText());
         }
-        subtitleTextLargerCopyView.animate().alpha(0).setDuration(350).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).withEndAction(() -> {
-            SimpleTextView subtitleTextLargerCopyView2 = this.subtitleTextLargerCopyView.get();
-            if (subtitleTextLargerCopyView2 != null) {
-                removeView(subtitleTextLargerCopyView2);
-                this.subtitleTextLargerCopyView.set(null);
-                if (!allowDrawStories) {
-                    setClipChildren(true);
-                }
-            }
-        }).start();
-        addView(subtitleTextLargerCopyView);
+        fadeLabel(this.subtitleTextLargerCopyView, subtitleTextLargerCopyView, getSubtitleTextView());
 
         setClipChildren(false);
     }
@@ -1003,7 +1003,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         } else {
             titleTextView.layout(l, viewTop + dp(11) - titleTextView.getPaddingTop(), l + titleTextView.getMeasuredWidth(), viewTop + titleTextView.getTextHeight() + dp(11) - titleTextView.getPaddingTop() + titleTextView.getPaddingBottom());
             if (titleTextLargerCopyView != null) {
-                titleTextLargerCopyView.layout(l, viewTop + dp(10), l + titleTextLargerCopyView.getMeasuredWidth(), viewTop + titleTextLargerCopyView.getTextHeight() + dp(10));
+                titleTextLargerCopyView.layout(l, viewTop + dp(11), l + titleTextLargerCopyView.getMeasuredWidth(), viewTop + titleTextLargerCopyView.getTextHeight() + dp(11));
             }
         }
         if (communityItem != null) {

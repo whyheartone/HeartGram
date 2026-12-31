@@ -36,9 +36,57 @@ public final class FontLibrary {
         return Build.VERSION.SDK_INT>=26 && (HeartGramPrefs.prefs().getInt("font_axes_"+id,0) & (1<<index))!=0;
     }
     static int styleCount(int id) {
-        int count=0;
-        for(int i=0;i<8 && file(id,i).isFile();i++) count+=variable(id,i)?2:1;
-        return count;
+        return HeartGramPrefs.prefs().getInt("font_style_count_" + id, -1);
+    }
+
+    private static int styleKey(Typeface face) {
+        int weight = Build.VERSION.SDK_INT >= 28 ? face.getWeight() : face.isBold() ? 700 : 400;
+        return weight * 2 + (face.isItalic() ? 1 : 0);
+    }
+
+    static Map<Integer, Typeface> styles(int id, int axes) {
+        Map<Integer, Typeface> result = new TreeMap<>();
+        for (int i = 0; i < 8; i++) {
+            File source = file(id, i);
+            if (!source.isFile()) continue;
+            try {
+                Typeface face = Typeface.createFromFile(source);
+                if (result.containsKey(styleKey(face))) continue;
+                result.put(styleKey(face), face);
+                if (Build.VERSION.SDK_INT >= 26 && (axes & (1 << i)) != 0) {
+                    Typeface bold = new Typeface.Builder(source).setFontVariationSettings("'wght' 700")
+                            .setWeight(700).setItalic(face.isItalic()).build();
+                    if (bold != null && !result.containsKey(styleKey(bold))) result.put(styleKey(bold), bold);
+                }
+            } catch (RuntimeException ignored) {
+                // A missing sibling does not invalidate the other styles.
+            }
+        }
+        return result;
+    }
+
+    static Map<Integer, Typeface> styles(int id) {
+        return styles(id, HeartGramPrefs.prefs().getInt("font_axes_" + id, 0));
+    }
+
+    // Reindex pre-existing imports once, off the UI thread when the font list is opened.
+    static boolean indexStyles(int id) {
+        if (styleCount(id) >= 0) return false;
+        int axes = HeartGramPrefs.prefs().getInt("font_axes_" + id, 0);
+        for (int i = 0; i < 8; i++) {
+            File source = file(id, i);
+            if (source.isFile() && FontAxes.hasWeight(source)) axes |= 1 << i;
+        }
+        int count = styles(id, axes).size();
+        if (!file(id, 0).isFile()) return false;
+        HeartGramPrefs.prefs().edit().putInt("font_axes_" + id, axes)
+                .putInt("font_style_count_" + id, count).apply();
+        return true;
+    }
+
+    static int effectiveChoice() {
+        int id = choice();
+        return id > 0 && file(id, 0).isFile() && face(400, false) != null ? id : 0;
     }
 
     static int choice() { return HeartGramPrefs.prefs().getInt("font_choice",0); }
@@ -271,11 +319,16 @@ public final class FontLibrary {
             for (int i = 0; i < count; i++) {
                 pending.add(i == 0 && sample != null ? sample : readFont(family, uris, i));
             }
+            int axes = 0;
+            for (int i = 0; i < count; i++) {
+                if (FontAxes.hasWeight(pending.get(i)) || uris == null && family.paths[i].contains("wght")) {
+                    axes |= 1 << i;
+                }
+            }
             for (int i=count-1;i>=0;i--) if (!pending.get(i).renameTo(file(family.id,i))) throw new IOException();
-            int axes=0;
-            if(uris==null) for(int i=0;i<count;i++) if(family.paths[i].contains("wght")) axes|=1<<i;
             HeartGramPrefs.prefs().edit().putString("font_name_"+family.id,family.name)
-                    .putInt("font_axes_"+family.id,axes).apply();
+                    .putInt("font_axes_"+family.id,axes)
+                    .putInt("font_style_count_" + family.id, styles(family.id, axes).size()).apply();
         } finally {
             for (File tmp:pending) if (tmp.exists()) tmp.delete();
         }

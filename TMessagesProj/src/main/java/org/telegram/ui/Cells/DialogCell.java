@@ -115,6 +115,7 @@ import org.telegram.ui.Components.CheckBox2;
 import org.telegram.ui.Components.ColoredImageSpan;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.DialogCellTags;
+import org.telegram.ui.Components.DigitMetrics;
 import org.telegram.ui.Components.EmptyStubSpan;
 import org.telegram.ui.Components.ForegroundColorSpanThemable;
 import org.telegram.ui.Components.Forum.ForumBubbleDrawable;
@@ -712,6 +713,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private int pollVotesMentionLeft;
     private int mentionWidth;
     private StaticLayout mentionLayout;
+    private final DigitMetrics badgeDigits = new DigitMetrics();
 
     private boolean drawVerified;
     private boolean drawBotVerified;
@@ -3940,7 +3942,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         if (ChatObject.isMonoForum(localChat)) {
                             newMentionCount = 0;
                         }
-                        if (dialog != null && (unreadCount != newCount || markUnread != dialog.unread_mark || mentionCount != newMentionCount || reactionMentionCount != newReactionCout)) {
+                        if (dialog != null && (unreadCount != newCount || markUnread != dialog.unread_mark || mentionCount != newMentionCount || reactionMentionCount != newReactionCout || pollVotesMentionCount != newPollVotesCount)) {
                             unreadCount = newCount;
                             mentionCount = newMentionCount;
                             markUnread = dialog.unread_mark;
@@ -4097,7 +4099,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     String oldStr = String.format("%d", oldUnreadCount);
                     String newStr = String.format("%d", unreadCount);
 
-                    if (oldStr.length() == newStr.length()) {
+                    if (EmptyStubSpan.canSplitDigits(Theme.dialogs_countTextPaint2, oldStr, newStr)) {
                         SpannableStringBuilder oldSpannableStr = new SpannableStringBuilder(oldStr);
                         SpannableStringBuilder newSpannableStr = new SpannableStringBuilder(newStr);
                         SpannableStringBuilder stableStr = new SpannableStringBuilder(newStr);
@@ -4110,7 +4112,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                             }
                         }
 
-                        int countOldWidth = Math.max(dp(BADGE_TEXT_MIN_WIDTH), (int) Math.ceil(Math.max(Theme.dialogs_countTextPaint2.measureText(oldStr), Theme.dialogs_countTextPaint2.measureText(newStr))));
+                        int countOldWidth = Math.max(dp(BADGE_TEXT_MIN_WIDTH), EmptyStubSpan.layoutWidth(Theme.dialogs_countTextPaint2, oldSpannableStr, newSpannableStr, stableStr));
                         countOldLayout = new StaticLayout(oldSpannableStr, Theme.dialogs_countTextPaint2, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
                         countAnimationStableLayout = new StaticLayout(stableStr, Theme.dialogs_countTextPaint2, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
                         countAnimationInLayout = new StaticLayout(newSpannableStr, Theme.dialogs_countTextPaint2, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
@@ -5068,7 +5070,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         Theme.dialogs_countTextPaint2.setAlpha((int) ((1.0f - reorderIconProgress) * 255));
 
                         canvas.save();
-                        canvas.translate(mentionLeft + dp(BADGE_TEXT_PADDING), countTop + dp(4));
+                        canvas.translate(rect.centerX() - mentionLayout.getWidth() * .5f, badgeDigits.layoutTop(mentionLayout, rect.centerY()));
                         mentionLayout.draw(canvas);
                         canvas.restore();
                     } else {
@@ -5856,7 +5858,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
                 if (drawLayout != null) {
                     canvas.save();
-                    canvas.translate(countLeftLocal + dp(BADGE_TEXT_PADDING), countTop + dpf2(3));
+                    canvas.translate(rect.centerX() - drawLayout.getWidth() * .5f, badgeDigits.layoutTop(drawLayout, rect.centerY()));
                     drawLayout.draw(canvas);
                     canvas.restore();
                 }
@@ -5908,7 +5910,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 }
                 if (countAnimationStableLayout != null) {
                     canvas.save();
-                    canvas.translate(countLeft + dpf2(BADGE_TEXT_PADDING),  countTop + dpf2(3f));
+                    canvas.translate(rect.centerX() - countAnimationStableLayout.getWidth() * .5f, badgeDigits.layoutTop(countAnimationStableLayout, rect.centerY()));
                     countAnimationStableLayout.draw(canvas);
                     canvas.restore();
                 }
@@ -5917,12 +5919,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 Theme.dialogs_countTextPaint2.setAlpha((int) (textAlpha * progressHalf));
                 if (countAnimationInLayout != null) {
                     canvas.save();
-                    canvas.translate(countLeft + dpf2(BADGE_TEXT_PADDING),  (countAnimationIncrement ? dp(BADGE_GAP) : -dp(BADGE_GAP)) * (1f - progressHalf) + countTop + dpf2(3f));
+                    canvas.translate(rect.centerX() - countAnimationInLayout.getWidth() * .5f, (countAnimationIncrement ? dp(BADGE_GAP) : -dp(BADGE_GAP)) * (1f - progressHalf) + badgeDigits.layoutTop(countAnimationInLayout, rect.centerY()));
                     countAnimationInLayout.draw(canvas);
                     canvas.restore();
                 } else if (countLayout != null) {
                     canvas.save();
-                    canvas.translate(countLeft + dpf2(BADGE_TEXT_PADDING),  (countAnimationIncrement ? dp(BADGE_GAP) : -dp(BADGE_GAP)) * (1f - progressHalf) + countTop + dpf2(3f));
+                    canvas.translate(rect.centerX() - countLayout.getWidth() * .5f, (countAnimationIncrement ? dp(BADGE_GAP) : -dp(BADGE_GAP)) * (1f - progressHalf) + badgeDigits.layoutTop(countLayout, rect.centerY()));
                     countLayout.draw(canvas);
                     canvas.restore();
                 }
@@ -5930,7 +5932,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 if (countOldLayout != null) {
                     Theme.dialogs_countTextPaint2.setAlpha((int) (textAlpha * (1f - progressHalf)));
                     canvas.save();
-                    canvas.translate(countLeft + dpf2(BADGE_TEXT_PADDING), (countAnimationIncrement ? -dp(BADGE_GAP) : dp(BADGE_GAP)) * progressHalf + countTop + dpf2(3f));
+                    canvas.translate(rect.centerX() - countOldLayout.getWidth() * .5f, (countAnimationIncrement ? -dp(BADGE_GAP) : dp(BADGE_GAP)) * progressHalf + badgeDigits.layoutTop(countOldLayout, rect.centerY()));
                     countOldLayout.draw(canvas);
                     canvas.restore();
                 }

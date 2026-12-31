@@ -3142,40 +3142,40 @@ public class ContactsController extends BaseController {
         if (NekoConfig.nameOrder.Int() == 1) {
             if (firstName != null && firstName.length() > 0) {
                 if (maxLength > 0 && firstName.length() > maxLength + 2) {
-                    return firstName.substring(0, maxLength) + "…";
+                    return firstName.substring(0, app.heartgram.TextBoundaries.prefixEnd(firstName, maxLength)) + "…";
                 }
                 result.append(firstName);
                 if (lastName != null && lastName.length() > 0) {
                     result.append(" ");
                     if (maxLength > 0 && result.length() + lastName.length() > maxLength) {
-                        result.append(lastName.charAt(0));
+                        result.append(lastName, 0, app.heartgram.TextBoundaries.firstEnd(lastName));
                     } else {
                         result.append(lastName);
                     }
                 }
             } else if (lastName != null && lastName.length() > 0) {
                 if (maxLength > 0 && lastName.length() > maxLength + 2) {
-                    return lastName.substring(0, maxLength) + "…";
+                    return lastName.substring(0, app.heartgram.TextBoundaries.prefixEnd(lastName, maxLength)) + "…";
                 }
                 result.append(lastName);
             }
         } else {
             if (lastName != null && lastName.length() > 0) {
                 if (maxLength > 0 && lastName.length() > maxLength + 2) {
-                    return lastName.substring(0, maxLength) + "…";
+                    return lastName.substring(0, app.heartgram.TextBoundaries.prefixEnd(lastName, maxLength)) + "…";
                 }
                 result.append(lastName);
                 if (firstName != null && firstName.length() > 0) {
                     result.append(" ");
                     if (maxLength > 0 && result.length() + firstName.length() > maxLength) {
-                        result.append(firstName.charAt(0));
+                        result.append(firstName, 0, app.heartgram.TextBoundaries.firstEnd(firstName));
                     } else {
                         result.append(firstName);
                     }
                 }
             } else if (firstName != null && firstName.length() > 0) {
                 if (maxLength > 0 && firstName.length() > maxLength + 2) {
-                    return firstName.substring(0, maxLength) + "…";
+                    return firstName.substring(0, app.heartgram.TextBoundaries.prefixEnd(firstName, maxLength)) + "…";
                 }
                 result.append(firstName);
             }

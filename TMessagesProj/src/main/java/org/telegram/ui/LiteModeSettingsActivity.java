@@ -719,7 +719,13 @@ public class LiteModeSettingsActivity extends BaseFragment {
         private void updateCount(Item item, boolean animated) {
             enabled = preprocessFlagsCount(LiteMode.getValue(true) & item.flags);
             all = preprocessFlagsCount(item.flags);
-            countTextView.setText(String.format("%d/%d", enabled, all), animated && !LocaleController.isRTL);
+            String fraction = String.format("%d/%d", enabled, all);
+            int fractionWidth = app.heartgram.settings.SettingsLabel.fractionWidth(countTextView.getPaint(), fraction) + dp(1);
+            if (countTextView.getLayoutParams().width != fractionWidth) {
+                countTextView.getLayoutParams().width = fractionWidth;
+                countTextView.requestLayout();
+            }
+            countTextView.setText(fraction, animated && !LocaleController.isRTL);
         }
 
         private int preprocessFlagsCount(int flags) {
@@ -803,7 +809,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
         LinearLayout headerLayout;
         TextView headerTextView;
         AnimatedTextView headerOnView;
-        FrameLayout valuesView;
+        LinearLayout valuesView;
         TextView leftTextView;
         AnimatedTextView middleTextView;
         TextView rightTextView;
@@ -880,7 +886,9 @@ public class LiteModeSettingsActivity extends BaseFragment {
             seekBarView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             addView(seekBarView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38 + 6, Gravity.TOP, 6, 68, 6, 0));
 
-            valuesView = new FrameLayout(context);
+            valuesView = new LinearLayout(context);
+            valuesView.setLayoutDirection(LAYOUT_DIRECTION_LTR);
+            valuesView.setGravity(Gravity.CENTER_VERTICAL);
             valuesView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
 
             leftTextView = new TextView(context);
@@ -888,25 +896,18 @@ public class LiteModeSettingsActivity extends BaseFragment {
             leftTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
             leftTextView.setGravity(Gravity.LEFT);
             leftTextView.setText(LocaleController.getString(R.string.LiteBatteryDisabled));
-            valuesView.addView(leftTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL));
+            leftTextView.setTypeface(AndroidUtilities.regular());
+            leftTextView.setSingleLine();
+            leftTextView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            valuesView.addView(leftTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
 
-            middleTextView = new AnimatedTextView(context, false, true, true) {
-                @Override
-                protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                    int fullWidth = MeasureSpec.getSize(widthMeasureSpec);
-                    if (fullWidth <= 0) {
-                        fullWidth = AndroidUtilities.displaySize.x - dp(20);
-                    }
-                    float leftTextViewWidth = leftTextView.getPaint().measureText(leftTextView.getText().toString());
-                    float rightTextViewWidth = rightTextView.getPaint().measureText(rightTextView.getText().toString());
-                    super.onMeasure(MeasureSpec.makeMeasureSpec(Math.max(0, (int) (fullWidth - leftTextViewWidth - rightTextViewWidth)), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(24), MeasureSpec.EXACTLY));
-                }
-            };
+            middleTextView = new AnimatedTextView(context, false, true, true);
             middleTextView.setAnimationProperties(.45f, 0, 240, CubicBezierInterpolator.EASE_OUT_QUINT);
             middleTextView.setGravity(Gravity.CENTER_HORIZONTAL);
             middleTextView.setTextSize(dp(13));
+            middleTextView.getDrawable().setIncludeFontPadding(false);
             ThemeBind.textColor(middleTextView, Theme.key_windowBackgroundWhiteBlueText);
-            valuesView.addView(middleTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
+            valuesView.addView(middleTextView, LayoutHelper.createLinear(0, 24, 1f, 4, 0, 4, 0));
 
             batteryText = new SpannableStringBuilder("b");
             batteryIcon = new BatteryDrawable();
@@ -923,7 +924,10 @@ public class LiteModeSettingsActivity extends BaseFragment {
             rightTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
             rightTextView.setGravity(Gravity.RIGHT);
             rightTextView.setText(LocaleController.getString(R.string.LiteBatteryEnabled));
-            valuesView.addView(rightTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.CENTER_VERTICAL));
+            rightTextView.setTypeface(AndroidUtilities.regular());
+            rightTextView.setSingleLine();
+            rightTextView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            valuesView.addView(rightTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
 
             addView(valuesView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.FILL_HORIZONTAL, 21, 52, 21, 0));
 

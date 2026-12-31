@@ -278,10 +278,14 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
         }
 
         public static LoadingDrawable makeLoading(Layout layout, CharacterStyle span) {
-            return makeLoading(layout, span, 0);
+            return makeLoading(layout, span, 0, 0);
         }
 
         public static LoadingDrawable makeLoading(Layout layout, CharacterStyle span, float yOffset) {
+            return makeLoading(layout, span, 0, yOffset);
+        }
+
+        public static LoadingDrawable makeLoading(Layout layout, CharacterStyle span, float xOffset, float yOffset) {
             if (layout == null || span == null || !(layout.getText() instanceof Spanned)) {
                 return null;
             }
@@ -289,7 +293,8 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
             LinkPath path = new LinkPath(true);
             int start = spanned.getSpanStart(span);
             int end = spanned.getSpanEnd(span);
-            path.setCurrentLayout(layout, start, yOffset);
+            if (start < 0 || end <= start) return null;
+            path.setCurrentLayout(layout, start, xOffset, yOffset);
             layout.getSelectionPath(start, end, path);
             LoadingDrawable loadingDrawable = new LoadingDrawable();
             loadingDrawable.usePath(path);
@@ -537,7 +542,7 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
             if (currentLinkLoading != span) {
                 links.clearLoading(true);
                 currentLinkLoading = span;
-                LoadingDrawable drawable = LinkSpanDrawable.LinkCollector.makeLoading(getLayout(), span, getPaddingTop());
+                LoadingDrawable drawable = LinkSpanDrawable.LinkCollector.makeLoading(getLayout(), span, linkPathX(), linkPathY());
                 if (drawable != null) {
                     final int color = processColor(Theme.getColor(Theme.key_chat_linkSelectBackground, resourcesProvider));
                     drawable.setColors(
@@ -603,11 +608,18 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
         }
 
         public int getTextPaddingTop() {
-            int y = getPaddingTop();
-            if (getGravity() == Gravity.CENTER && getLayout() != null) {
-                y += Math.max(0, ((getHeight() - getPaddingTop() - getPaddingBottom()) - getLayout().getHeight()) / 2);
-            }
-            return y;
+            return getLayout() == null ? getCompoundPaddingTop() : getTotalPaddingTop();
+        }
+
+        // A parent collector draws in view coordinates. The local collector already
+        // translates its canvas, so applying top padding to the path again shifts it twice.
+        private int linkPathX() {
+            return isCustomLinkCollector ? getCompoundPaddingLeft() - getScrollX() : 0;
+        }
+
+        private int linkPathY() {
+            if (isCustomLinkCollector) return getTextPaddingTop() - getScrollY();
+            return disablePaddingsOffset || disablePaddingsOffsetY ? getPaddingTop() : 0;
         }
 
         public ClickableSpan hit(int x, int y) {
@@ -615,9 +627,8 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
             if (textLayout == null) {
                 return null;
             }
-            x -= getPaddingLeft();
-            x += getScrollX();
-            y -= getTextPaddingTop();
+            x += getScrollX() - getCompoundPaddingLeft();
+            y += getScrollY() - getTextPaddingTop();
             final int line = textLayout.getLineForVertical(y);
             final int off = textLayout.getOffsetForHorizontal(line, x);
             final float left = textLayout.getLineLeft(line);
@@ -691,7 +702,7 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
                         int start = buffer.getSpanStart(pressedLink.getSpan());
                         int end = buffer.getSpanEnd(pressedLink.getSpan());
                         LinkPath path = pressedLink.obtainNewPath();
-                        path.setCurrentLayout(textLayout, start, getPaddingTop());
+                        path.setCurrentLayout(textLayout, start, linkPathX(), linkPathY());
                         textLayout.getSelectionPath(start, end, path);
                         AndroidUtilities.runOnUIThread(() -> {
                             if (onLongPressListener != null && pressedLink == link) {
@@ -731,7 +742,7 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
             if (!isCustomLinkCollector) {
                 canvas.save();
                 if (!disablePaddingsOffset) {
-                    canvas.translate(disablePaddingsOffsetX ? 0 : getPaddingLeft(), disablePaddingsOffsetY ? 0 : getTextPaddingTop());
+                    canvas.translate(disablePaddingsOffsetX ? 0 : getCompoundPaddingLeft(), disablePaddingsOffsetY ? 0 : getTextPaddingTop());
                 }
                 if (links != null && links.draw(canvas)) {
                     invalidate();
@@ -742,11 +753,11 @@ public class LinkSpanDrawable<S extends CharacterStyle> {
             boolean restore = false;
             try {
                 Layout layout = getLayout();
-                float offset = (getGravity() & Gravity.CENTER_VERTICAL) != 0 && layout != null ? getPaddingTop() + (getHeight() - getPaddingTop() - getPaddingBottom() - layout.getHeight()) / 2f : 0;
-                if (offset != 0 || getPaddingLeft() != 0) {
+                int offset = getTextPaddingTop();
+                if (offset != 0 || getCompoundPaddingLeft() != 0) {
                     canvas.save();
                     restore = true;
-                    canvas.translate(getPaddingLeft(), offset);
+                    canvas.translate(getCompoundPaddingLeft(), offset);
                 }
                 stack = AnimatedEmojiSpan.update(emojiCacheType(), this, stack, getLayout());
                 if (emojiColorIsLink && (emojiColorFilter == null || emojiColorFilterColor != getPaint().linkColor)) {

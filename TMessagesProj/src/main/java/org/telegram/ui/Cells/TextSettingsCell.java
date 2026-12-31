@@ -153,37 +153,52 @@ public class TextSettingsCell extends FrameLayout {
     private void measureContent(int widthMeasureSpec, int cellHeight) {
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), cellHeight + (needDivider ? 1 : 0));
 
-        int availableWidth = getMeasuredWidth() - getPaddingLeft() - getPaddingRight() - AndroidUtilities.dp(34);
-        int width = betterLayout ? availableWidth : availableWidth / 2;
+        final boolean rtl = LocaleController.isRTL;
+        final MarginLayoutParams title = (MarginLayoutParams) textView.getLayoutParams();
+        final int content = getMeasuredWidth() - getPaddingLeft() - getPaddingRight();
+        final int start = rtl ? title.rightMargin : title.leftMargin;
+        final int end = rtl ? title.leftMargin : title.rightMargin;
+        final int gap = AndroidUtilities.dp(8);
+        final int available = Math.max(0, content - start);
+        final int imageLimit = Math.max(0, available - end);
         if (valueImageView.getVisibility() == VISIBLE) {
-            valueImageView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
+            valueImageView.measure(MeasureSpec.makeMeasureSpec(imageLimit, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
         }
 
         if (imageView.getVisibility() == VISIBLE) {
             if (imageViewIsColorful) {
                 imageView.measure(MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(28), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(28), MeasureSpec.EXACTLY));
             } else {
-                imageView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.AT_MOST));
+                imageView.measure(MeasureSpec.makeMeasureSpec(imageLimit, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.AT_MOST));
             }
-            if (betterLayout) width -= imageView.getMeasuredWidth() + AndroidUtilities.dp(8);
         }
 
-        if (valueBackupImageView != null) {
-            valueBackupImageView.measure(MeasureSpec.makeMeasureSpec(valueBackupImageView.getLayoutParams().height, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(valueBackupImageView.getLayoutParams().width, MeasureSpec.EXACTLY));
-            if (betterLayout) width -= valueBackupImageView.getMeasuredWidth() + AndroidUtilities.dp(8);
+        // setIcon() already moved the start margin. Reserve each visible end item
+        // once, including rows such as the double-tap reaction without a value label.
+        int trailing = AndroidUtilities.dp(padding - 4);
+        if (valueBackupImageView != null && valueBackupImageView.getVisibility() == VISIBLE) {
+            LayoutParams params = (LayoutParams) valueBackupImageView.getLayoutParams();
+            valueBackupImageView.measure(MeasureSpec.makeMeasureSpec(params.width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(params.height, MeasureSpec.EXACTLY));
+            trailing += valueBackupImageView.getMeasuredWidth() + gap;
         }
+        final int iconWidth = valueImageView.getVisibility() == VISIBLE ? valueImageView.getMeasuredWidth() + gap : 0;
         if (valueTextView.getVisibility() == VISIBLE) {
-            int valueLimit = Math.max(0, width);
+            MarginLayoutParams value = (MarginLayoutParams) valueTextView.getLayoutParams();
+            if (rtl) value.leftMargin = trailing;
+            else value.rightMargin = trailing;
+            int valueLimit = Math.max(0, available - trailing - iconWidth);
+            if (!betterLayout) valueLimit /= 2;
             if (betterLayout && !TextUtils.isEmpty(textView.getText())) {
                 // Keep room for a title prefix and ellipsis when a long end value
                 // would otherwise consume the entire row. Do not divide normal
                 // rows into fixed columns.
-                int content = Math.max(0, valueLimit - AndroidUtilities.dp(8));
+                int labelSpace = Math.max(0, valueLimit - gap);
                 int titleNeeded = (int) Math.ceil(android.text.Layout.getDesiredWidth(
                         textView.getText(), textView.getPaint()));
                 int prefixAndEllipsis = (int) Math.ceil(textView.getTextSize()
                         + textView.getPaint().measureText("…"));
-                valueLimit = content - Math.min(content / 2, Math.min(titleNeeded, prefixAndEllipsis));
+                valueLimit = labelSpace - Math.min(labelSpace / 2, Math.min(titleNeeded, prefixAndEllipsis));
             }
             valueTextView.measure(MeasureSpec.makeMeasureSpec(valueLimit,
                             valueLimit == 0 ? MeasureSpec.EXACTLY : MeasureSpec.AT_MOST),
@@ -196,23 +211,19 @@ public class TextSettingsCell extends FrameLayout {
                     valueTextView.measure(MeasureSpec.makeMeasureSpec(valueLimit, MeasureSpec.EXACTLY),
                             MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
                 }
-                width -= valueTextView.getMeasuredWidth() + AndroidUtilities.dp(8);
-            } else {
-                width = availableWidth - valueTextView.getMeasuredWidth() - AndroidUtilities.dp(8);
             }
-
-            if (valueImageView.getVisibility() == VISIBLE) {
-                MarginLayoutParams params = (MarginLayoutParams) valueImageView.getLayoutParams();
-                if (LocaleController.isRTL) {
-                    params.leftMargin = AndroidUtilities.dp(padding + 4) + valueTextView.getMeasuredWidth();
-                } else {
-                    params.rightMargin = AndroidUtilities.dp(padding + 4) + valueTextView.getMeasuredWidth();
-                }
-            }
-        } else {
-            width = availableWidth;
+            trailing += valueTextView.getMeasuredWidth() + gap;
         }
-        textView.measure(MeasureSpec.makeMeasureSpec(Math.max(0, width), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
+        if (valueImageView.getVisibility() == VISIBLE) {
+            MarginLayoutParams params = (MarginLayoutParams) valueImageView.getLayoutParams();
+            int iconMargin = Math.max(AndroidUtilities.dp(padding), trailing);
+            if (rtl) params.leftMargin = iconMargin;
+            else params.rightMargin = iconMargin;
+            trailing = iconMargin + iconWidth;
+        }
+        int width = Math.max(0, available - Math.max(end, trailing));
+        textView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(getMeasuredHeight(), MeasureSpec.EXACTLY));
     }
 
     @Override
@@ -466,11 +477,22 @@ public class TextSettingsCell extends FrameLayout {
         invalidate();
     }
 
+    public void clearValueBackupImage() {
+        if (valueBackupImageView != null) {
+            if (valueBackupImageView.getImageReceiver().getDrawable() instanceof AnimatedEmojiDrawable emoji) {
+                emoji.removeView(this);
+            }
+            valueBackupImageView.setImageDrawable(null);
+            valueBackupImageView.setVisibility(GONE);
+        }
+    }
+
     public BackupImageView getValueBackupImageView() {
         if (valueBackupImageView == null) {
             valueBackupImageView = new BackupImageView(getContext());
             addView(valueBackupImageView, LayoutHelper.createFrame(24, 24, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL, padding - 4, 0, padding - 4, 0));
         }
+        valueBackupImageView.setVisibility(VISIBLE);
         return valueBackupImageView;
     }
 

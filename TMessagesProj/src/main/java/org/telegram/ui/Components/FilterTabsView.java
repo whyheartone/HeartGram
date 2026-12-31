@@ -576,15 +576,7 @@ public class FilterTabsView extends FrameLayout {
                 canvas.drawRoundRect(rect, 11.5f * AndroidUtilities.density, 11.5f * AndroidUtilities.density, counterPaint);
 
                 if (animateCounterReplace) {
-                    float y = countTop;
-                    if (inCounter != null) {
-                        y += (dp(TAB_COUNTER_HEIGHT) - (inCounter.getLineBottom(0) - inCounter.getLineTop(0))) / 2f;
-                    } else if (outCounter != null) {
-                        y += (dp(TAB_COUNTER_HEIGHT) - (outCounter.getLineBottom(0) - outCounter.getLineTop(0))) / 2f;
-                    } else if (stableCounter != null) {
-                        y += (dp(TAB_COUNTER_HEIGHT) - (stableCounter.getLineBottom(0) - stableCounter.getLineTop(0))) / 2f;
-                    }
-                    y -= dp(0.5f);
+                    float baseline = counterDigits.baseline(textCounterPaint, rect.centerY());
 
                     float alpha = 1f;
                     if (showRemove) {
@@ -593,14 +585,14 @@ public class FilterTabsView extends FrameLayout {
                     if (inCounter != null) {
                         canvas.save();
                         textCounterPaint.setAlpha((int) (255 * alpha * changeProgress));
-                        canvas.translate(rect.left + (rect.width() - counterWidth) / 2, (1f - changeProgress) * dp(15) + y);
+                        canvas.translate(rect.centerX() - inCounter.getWidth() * .5f, (1f - changeProgress) * dp(15) + baseline - inCounter.getLineBaseline(0));
                         inCounter.draw(canvas);
                         canvas.restore();
                     }
                     if (outCounter != null) {
                         canvas.save();
                         textCounterPaint.setAlpha((int) (255 * alpha * (1f - changeProgress)));
-                        canvas.translate(rect.left + (rect.width() - counterWidth) / 2, changeProgress * -dp(15) + y);
+                        canvas.translate(rect.centerX() - outCounter.getWidth() * .5f, changeProgress * -dp(15) + baseline - outCounter.getLineBaseline(0));
                         outCounter.draw(canvas);
                         canvas.restore();
                     }
@@ -608,7 +600,7 @@ public class FilterTabsView extends FrameLayout {
                     if (stableCounter != null) {
                         canvas.save();
                         textCounterPaint.setAlpha((int) (255 * alpha));
-                        canvas.translate(rect.left + (rect.width() - counterWidth) / 2, y);
+                        canvas.translate(rect.centerX() - stableCounter.getWidth() * .5f, baseline - stableCounter.getLineBaseline(0));
                         stableCounter.draw(canvas);
                         canvas.restore();
                     }
@@ -618,7 +610,7 @@ public class FilterTabsView extends FrameLayout {
                         if (showRemove) {
                             textCounterPaint.setAlpha((int) (255 * (1.0f - editingStartAnimationProgress)));
                         }
-                        canvas.drawText(counterText, rect.left + (rect.width() - counterWidth) / 2, countTop + dp(12.5f), textCounterPaint);
+                        canvas.drawText(counterText, rect.left + (rect.width() - counterWidth) / 2, counterDigits.baseline(textCounterPaint, rect.centerY()), textCounterPaint);
                     }
                 }
 
@@ -701,10 +693,10 @@ public class FilterTabsView extends FrameLayout {
                 animateFromCountWidth = lastCountWidth;
                 animateFromCounterWidth = lastCounterWidth;
                 if (animateFromTabCount > 0 && currentTab.counter > 0) {
-                    String oldStr = String.valueOf(animateFromTabCount);
-                    String newStr = String.valueOf(currentTab.counter);
+                    String oldStr = String.format("%d", animateFromTabCount);
+                    String newStr = String.format("%d", currentTab.counter);
 
-                    if (oldStr.length() == newStr.length()) {
+                    if (EmptyStubSpan.canSplitDigits(textCounterPaint, oldStr, newStr)) {
                         SpannableStringBuilder oldSpannableStr = new SpannableStringBuilder(oldStr);
                         SpannableStringBuilder newSpannableStr = new SpannableStringBuilder(newStr);
                         SpannableStringBuilder stableStr = new SpannableStringBuilder(newStr);
@@ -717,14 +709,15 @@ public class FilterTabsView extends FrameLayout {
                             }
                         }
 
-                        int countOldWidth = (int) Math.ceil(Theme.dialogs_countTextPaint.measureText(oldStr));
+                        int countOldWidth = EmptyStubSpan.layoutWidth(textCounterPaint, oldSpannableStr, newSpannableStr, stableStr);
                         outCounter = new StaticLayout(oldSpannableStr, textCounterPaint, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
                         stableCounter = new StaticLayout(stableStr, textCounterPaint, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
                         inCounter = new StaticLayout(newSpannableStr, textCounterPaint, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
                     } else {
-                        int countOldWidth = (int) Math.ceil(Theme.dialogs_countTextPaint.measureText(oldStr));
+                        stableCounter = null;
+                        int countOldWidth = (int) Math.ceil(textCounterPaint.measureText(oldStr));
                         outCounter = new StaticLayout(oldStr, textCounterPaint, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
-                        int countNewWidth = (int) Math.ceil(Theme.dialogs_countTextPaint.measureText(newStr));
+                        int countNewWidth = (int) Math.ceil(textCounterPaint.measureText(newStr));
                         inCounter = new StaticLayout(newStr, textCounterPaint, countNewWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
                     }
                 }
@@ -899,6 +892,7 @@ public class FilterTabsView extends FrameLayout {
 
     public final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint textCounterPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final DigitMetrics counterDigits = new DigitMetrics();
     private final Paint deletePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Paint counterPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private ColorFilter emojiColorFilter = new PorterDuffColorFilter(0, PorterDuff.Mode.SRC_IN);
@@ -1288,6 +1282,7 @@ public class FilterTabsView extends FrameLayout {
 
             subtitleView = new TextView(context);
             subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            subtitleView.setTypeface(AndroidUtilities.regular());
             subtitleView.setSingleLine();
             subtitleView.setEllipsize(TextUtils.TruncateAt.END);
             subtitleView.setText(LocaleController.getString(R.string.FilterUnreadOnlyShown));

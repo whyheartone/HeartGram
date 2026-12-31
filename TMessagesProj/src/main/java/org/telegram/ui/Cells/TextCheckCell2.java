@@ -92,14 +92,8 @@ public class TextCheckCell2 extends FrameLayout {
         checkBoxClickArea.setVisibility(View.VISIBLE);
         if (!animated) animatedTextView.cancelAnimation();
         animatedTextView.setText(text, animated);
-        // Keep the title width stable while e.g. 9/13 changes to 10/13.
-        int slash = text == null ? -1 : text.indexOf('/');
-        int counterWidth = LayoutParams.WRAP_CONTENT;
-        if (slash > 0 && slash < text.length() - 1) {
-            String total = text.substring(slash + 1);
-            counterWidth = (int) Math.ceil(Math.max(animatedTextView.getPaint().measureText(text),
-                    animatedTextView.getPaint().measureText(total + "/" + total))) + dp(1);
-        }
+        int fraction = app.heartgram.settings.SettingsLabel.fractionWidth(animatedTextView.getPaint(), text);
+        int counterWidth = fraction < 0 ? LayoutParams.WRAP_CONTENT : fraction + dp(1);
         if (animatedTextView.getLayoutParams().width != counterWidth) {
             animatedTextView.getLayoutParams().width = counterWidth;
             collapseViewContainer.requestLayout();

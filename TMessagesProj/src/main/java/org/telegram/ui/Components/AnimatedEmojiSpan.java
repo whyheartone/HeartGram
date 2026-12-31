@@ -1031,8 +1031,8 @@ public class AnimatedEmojiSpan extends ReplacementSpan {
         @Override
         protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
-            float offsetY = (getGravity() & Gravity.CENTER_VERTICAL) != 0 && getLayout() != null ? getPaddingTop() + (getHeight() - getPaddingTop() - getPaddingBottom() - getLayout().getHeight()) / 2f : 0;
-            float offsetX = LocaleController.isRTL ? getPaddingRight() : getPaddingLeft();
+            float offsetY = getTotalPaddingTop();
+            float offsetX = getCompoundPaddingLeft();
             if (offsetY != 0 || offsetX != 0) {
                 canvas.save();
                 canvas.translate(offsetX, offsetY);

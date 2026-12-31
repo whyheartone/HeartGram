@@ -440,6 +440,12 @@ def test_hint_remeasures_on_font_and_padding_changes(tmp_path):
         TextPaint paint=new TextPaint();
         StaticLayout hintLayout;
         CharSequence hint;
+        static class Styled implements android.text.Spanned {
+            public int length(){return 4;}
+            public String toString(){return "link";}
+            public char charAt(int i){return toString().charAt(i);}
+            public CharSequence subSequence(int a, int b){return a==0 && b==4 ? this : toString().substring(a,b);}
+        }
         Object lastHintTypeface;
         SubstringLayoutAnimator hintAnimator, hintAnimatedDrawable;
         float lastHintSize, lastHintSpacing, lastHintScale;
@@ -475,6 +481,10 @@ def test_hint_remeasures_on_font_and_padding_changes(tmp_path):
             width=40;
             setHintText(hint);
             if (hintLayout.getText().length()!=19) throw new AssertionError("lost full hint");
+            setHintText(new Styled());
+            if (!(hintLayout.getText() instanceof Styled)) throw new AssertionError("formatting lost");
+            setHintText("link");
+            if (hintLayout.getText() instanceof Styled) throw new AssertionError("old formatting retained");
             hintAnimatedDrawable = new SubstringLayoutAnimator(this);
             setHintText("first", false);
             if (hintAnimatedDrawable.animating) throw new AssertionError("unexpected animation");
@@ -519,3 +529,241 @@ def test_alert_button_layout_counts_padding_and_minimum_width(tmp_path):
         }
     }
     """, "Buttons")
+
+
+def test_field_limits_and_animation_keep_whole_characters(tmp_path):
+    run_java(tmp_path, [JAVA / "app/heartgram/TextBoundaries.java"], {
+        "android.text.Spanned": """public interface Spanned extends CharSequence {
+            <T> T[] getSpans(int from, int to, Class<T> type);
+            int getSpanStart(Object span);
+            int getSpanEnd(Object span);
+        }""",
+        "android.text.Editable": """public interface Editable extends Spanned {
+            Editable replace(int from, int to, CharSequence content);
+            Editable delete(int from, int to);
+        }""",
+        "android.text.style.ReplacementSpan": "public class ReplacementSpan {}",
+    }, r"""
+        import android.text.style.ReplacementSpan;
+        import app.heartgram.TextBoundaries;
+
+        class Field implements android.text.Editable {
+            final StringBuilder value;
+            int start = -1, end = -1;
+            Field(String s) {value = new StringBuilder(s);}
+            public Field replace(int i, int j, CharSequence s) {value.replace(i, j, s.toString()); return this;}
+            public Field delete(int i, int j) {value.delete(i, j); return this;}
+            public int length() {return value.length();}
+            public char charAt(int i) {return value.charAt(i);}
+            public CharSequence subSequence(int i, int j) {return value.subSequence(i, j);}
+            public String toString() {return value.toString();}
+            public <T> T[] getSpans(int a, int b, Class<T> t) {
+                return (T[]) (a >= start && b <= end ? new ReplacementSpan[]{new ReplacementSpan()} : new ReplacementSpan[0]);
+            }
+            public int getSpanStart(Object span) {return start;}
+            public int getSpanEnd(Object span) {return end;}
+            static void check(boolean ok) {if (!ok) throw new AssertionError();}
+            public static void main(String[] args) {
+                for (String glyph : new String[]{"🎂", "𠮷", "е\u0301", "👩‍👩‍👦", "🇦🇲", "👍🏾", "1️⃣"}) {
+                    check(TextBoundaries.needsWholeLabel("A" + glyph));
+                    check(TextBoundaries.firstEnd(glyph + "name") == glyph.length());
+                    String base = "а".repeat(11);
+                    for (int i = 1; i < glyph.length(); i++) {
+                        Field field = new Field(base + glyph + "!");
+                        TextBoundaries.normalizeField(field, base.length() + i, false);
+                        check(field.toString().equals(base));
+                    }
+                    check(TextBoundaries.prefixEnd(base + glyph + "!", base.length() + glyph.length()) == base.length() + glyph.length());
+                }
+                check(!TextBoundaries.needsWholeLabel("Привет 42"));
+                Field custom = new Field("1234abc5");
+                custom.start = 4;
+                custom.end = 7;
+                check(TextBoundaries.prefixEnd(custom, 5) == 4 && TextBoundaries.prefixEnd(custom, 7) == 7);
+                check(TextBoundaries.needsWholeLabel(custom));
+                Field field = new Field("a\r\nb\nc");
+                TextBoundaries.normalizeField(field, 0, true);
+                check(field.toString().equals("a\r\nb\nc"));
+                TextBoundaries.normalizeField(field, 3, false);
+                check(field.toString().equals("a b"));
+                check(TextBoundaries.firstEnd("") == 0 && TextBoundaries.prefixEnd("🧑", 0) == 0);
+            }
+        }
+    """, "Field")
+
+
+def test_badges_reserve_rendered_width_and_avoid_splitting_proportional_digits(tmp_path):
+    components = JAVA / "org/telegram/ui/Components"
+    source = (components / "EmptyStubSpan.java").read_text("utf8")
+    helpers = source[source.index("    public static boolean canSplitDigits"):source.index("    @Override")]
+    run_java(tmp_path, [], {}, """
+        class Badge {
+            static class Paint {
+                float measureText(CharSequence text, int start, int end) {
+                    return text.charAt(start) == '1' ? 3.2f : 7.7f;
+                }
+            }
+            static class TextPaint extends Paint {}
+            static class Layout {
+                static float getDesiredWidth(CharSequence text, TextPaint p) {return Float.parseFloat(text.toString());}
+            }
+    """ + helpers + """
+            public static void main(String[] args) {
+                TextPaint p = new TextPaint();
+                if (canSplitDigits(p, "11", "18") || canSplitDigits(p, "19", "100")
+                     || canSplitDigits(p, "2K", "3K") || !canSplitDigits(p, "12", "13"))
+                    throw new AssertionError("incompatible columns");
+                if (layoutWidth(p, "11.1", "18.6", "14") != 19 || layoutWidth(p, "5", "8", "10.1") != 11)
+                    throw new AssertionError("narrow badge");
+            }
+        }
+    """, "Badge")
+    for path in (components / "FilterTabsView.java", components / "CounterView.java", components.parent / "Cells/DialogCell.java"):
+        code = path.read_text("utf8")
+        assert "EmptyStubSpan.canSplitDigits(" in code and "EmptyStubSpan.layoutWidth(" in code
+    tabs = (components / "FilterTabsView.java").read_text("utf8")
+    assert "counterDigits.baseline(textCounterPaint, rect.centerY())" in tabs
+    assert "Theme.dialogs_countTextPaint.measureText(oldStr)" not in tabs
+
+
+def test_import_reads_weight_axis_from_font_data_not_from_filename(tmp_path):
+    run_java(tmp_path, [JAVA / "app/heartgram/settings/FontAxes.java"], {}, """
+        import java.nio.file.*;
+        import java.nio.ByteBuffer;
+        import java.util.Arrays;
+
+        class AxisCheck {
+            static void check(boolean ok) {if (!ok) throw new AssertionError();}
+            public static void main(String[] args) throws Exception {
+                Path p = Paths.get(args[0]);
+                ByteBuffer b = ByteBuffer.allocate(96);
+                b.putInt(0x00010000).putShort((short)1);
+                b.position(12);
+                b.putInt(0x66766172).putInt(0).putInt(32).putInt(64);
+                b.position(32);
+                b.putInt(0x00010000).putShort((short)16).putShort((short)2);
+                b.putShort((short)2).putShort((short)24);
+                b.position(48);
+                b.putInt(0x77647468);
+                b.position(72);
+                b.putInt(0x77676874).putInt(100 << 16).putInt(400 << 16).putInt(800 << 16);
+                Files.write(p,b.array());
+                check(FontAxes.hasWeight(p.toFile()));
+                b.putInt(0,0x4f54544f);
+                Files.write(p,b.array());
+                check(FontAxes.hasWeight(p.toFile()));
+                for (int i = 0; i < b.capacity(); i++) {
+                    Files.write(p, Arrays.copyOf(b.array(), i));
+                    check(!FontAxes.hasWeight(p.toFile()));
+                }
+                for (int offset : new int[]{0, 4, 12, 20, 24, 32, 36, 40, 72, 80}) {
+                    int old = b.getInt(offset);
+                    b.putInt(offset, -1);
+                    Files.write(p, b.array());
+                    check(!FontAxes.hasWeight(p.toFile()));
+                    b.putInt(offset, old);
+                }
+            }
+        }
+    """, "app.heartgram.settings.AxisCheck", [tmp_path / "imported.tmp"])
+
+
+def test_dialog_hints_keep_normal_fonts_and_trim_excess_leading(tmp_path):
+    settings = JAVA / "app/heartgram/settings"
+    run_java(tmp_path, [settings / "SettingsLabel.java", settings / "SettingsTextRhythm.java"], {
+        "android.graphics.Typeface": "public class Typeface {public static Typeface DEFAULT;}",
+        "android.graphics.Rect": "public class Rect {public int top, bottom;}",
+        "android.graphics.Paint": """public class Paint {
+            public static class FontMetricsInt {
+                public int top=-17, ascent=-13, descent=4, bottom=5;
+            }
+            public FontMetricsInt fm = new FontMetricsInt();
+            public Paint() {}
+            public Paint(Paint other) {}
+            public void setTypeface(Typeface face) {}
+            public FontMetricsInt getFontMetricsInt(){return fm;}
+            public int getFontMetricsInt(FontMetricsInt out){return fm.descent-fm.ascent;}
+            public float getTextSize(){return 14;}
+            public void getTextBounds(String s,int start,int end,Rect ink){ink.top=-12; ink.bottom=3;}
+        }""",
+        "android.text.TextPaint": """public class TextPaint extends android.graphics.Paint {
+            public int getTextWidths(char[] s, int start, int count, float[] out) {
+                for (int i=0;i<count;i++) out[i]=i==1?3:8;
+                return count;
+            }
+            public float measureText(String s,int start,int end) {
+                float width=0;
+                for(int i=start;i<end;i++) width+=Character.digit(s.charAt(i),10)==1?3:8;
+                return width;
+            }
+            public float measureText(String s){return measureText(s,0,s.length());}
+        }""",
+        "android.text.TextUtils": """public class TextUtils {
+            public static boolean isEmpty(CharSequence c){return c==null || c.length()==0;}
+        }""",
+        "android.text.Spanned": "public interface Spanned extends CharSequence {int SPAN_EXCLUSIVE_EXCLUSIVE = 33;}",
+        "android.text.style.LineHeightSpan": """public interface LineHeightSpan {
+            void chooseHeight(CharSequence t,int a,int b,int y,int z,android.graphics.Paint.FontMetricsInt fm);
+        }""",
+        "android.text.SpannableString": """public class SpannableString implements Spanned {
+            final CharSequence text;
+            public android.text.style.LineHeightSpan height;
+            public SpannableString(CharSequence t){text=t;}
+            public void setSpan(Object s, int start,int end,int flags){height=(android.text.style.LineHeightSpan)s;}
+            public int length(){return text.length();}
+            public CharSequence subSequence(int s,int e){return text.subSequence(s,e);}
+            public char charAt(int i){return text.charAt(i);}
+        }""",
+        "android.widget.TextView": """public class TextView {
+            public android.text.TextPaint paint = new android.text.TextPaint();
+            public android.text.TextPaint getPaint(){return paint;}
+            public boolean pad;
+            public CharSequence text;
+            public void setText(CharSequence t){text=t;}
+            public void setIncludeFontPadding(boolean b){pad=b;}
+            public int getPaddingLeft(){return 0;}
+            public int getPaddingRight(){return 0;}
+            public int getPaddingTop(){return 0;}
+            public int getPaddingBottom(){return 0;}
+            public void setPadding(int l,int t,int r,int b){}
+        }""",
+    }, """
+        import android.widget.TextView;
+        import android.graphics.Paint.FontMetricsInt;
+        import android.text.SpannableString;
+        import app.heartgram.settings.SettingsLabel;
+        class StackedLabels {
+            static void check(boolean ok) {if (!ok) throw new AssertionError();}
+            public static void main(String[] args) {
+                TextView view = new TextView();
+                check(SettingsLabel.fractionWidth(view.paint, "1/13") == SettingsLabel.fractionWidth(view.paint, "10/13"));
+                check(SettingsLabel.fractionWidth(view.paint, "١/١٣") == SettingsLabel.fractionWidth(view.paint, "١٠/١٣"));
+                String title = "Аня празднует день рождения! 🎂";
+                SettingsLabel.setStacked(view, title);
+                check(view.pad && view.text == title);
+                view.paint.fm.top = -38;
+                view.paint.fm.bottom = 20;
+                SettingsLabel.setStacked(view, title);
+                check(!view.pad && view.text == title);
+                view.paint.fm.ascent = -25;
+                view.paint.fm.descent = 10;
+                SettingsLabel.setStacked(view, title);
+                check(!view.pad);
+                SpannableString label = (SpannableString)view.text;
+                FontMetricsInt line = new FontMetricsInt();
+                line.ascent = -25; line.descent = 10;
+                label.height.chooseHeight(title,0,title.length(),0,0,line);
+                check(line.ascent == -14 && line.descent == 4);
+                line.ascent = -32; line.descent = 13;
+                label.height.chooseHeight(title,0,title.length(),0,0,line);
+                check(line.ascent == -32 && line.descent == 13);
+                view.paint.fm = new FontMetricsInt();
+                SettingsLabel.setStacked(view, "Отправить подарок");
+                check(view.pad);
+            }
+        }
+    """, "StackedLabels")
+    hint = (JAVA / "org/telegram/ui/Cells/DialogsHintCell.java").read_text("utf8")
+    assert "SettingsLabel.setStacked(titleView, title)" in hint
+    assert "SettingsLabel.setStacked(messageView, subtitle)" in hint
+    assert "Math.max(dp(36), contentView.getMeasuredHeight())" in hint

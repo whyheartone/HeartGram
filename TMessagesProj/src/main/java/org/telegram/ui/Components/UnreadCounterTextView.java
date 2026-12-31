@@ -156,7 +156,7 @@ public class UnreadCounterTextView extends View {
     }
 
     public void setTextInfo(CharSequence text) {
-        layoutPaint.setTypeface(null);
+        layoutPaint.setTypeface(AndroidUtilities.regular());
         layoutTextWidth = (int) Math.ceil(Layout.getDesiredWidth(text, layoutPaint));
         icon = null;
         textLayout = new StaticLayout(text, layoutPaint, layoutTextWidth + 1, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, true);
@@ -165,7 +165,7 @@ public class UnreadCounterTextView extends View {
     }
 
     public void setTextInfo(Drawable icon, CharSequence text) {
-        layoutPaint.setTypeface(null);
+        layoutPaint.setTypeface(AndroidUtilities.regular());
         layoutTextWidth = (int) Math.ceil(Layout.getDesiredWidth(text, layoutPaint));
         this.icon = icon;
         textLayout = new StaticLayout(text, layoutPaint, layoutTextWidth + 1, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, true);

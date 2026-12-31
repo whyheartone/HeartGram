@@ -307,7 +307,15 @@ class ChatMessagePoll {
         int w = maxWidth - dp(messageObject.isOutOwner() ? 28 : 8);
 
         if (!cell.isBot) {
-            TextPaint textPaint = !public_voters && !multiple_choice ? Theme.chat_livePaint : Theme.chat_locationAddressPaint;
+            if (cell.animatedInfoLayout == null) {
+                cell.animatedInfoLayout = new AnimatedTextView.AnimatedTextDrawable(false, true, true);
+                cell.animatedInfoLayout.setCallback(cell);
+                cell.animatedInfoLayout.setGravity(Gravity.CENTER);
+                cell.animatedInfoLayout.setOverrideFullWidth(AndroidUtilities.displaySize.x);
+            }
+            cell.animatedInfoLayout.setTypeface(AndroidUtilities.regular());
+            cell.animatedInfoLayout.setTextSize(dp(13));
+            TextPaint textPaint = cell.animatedInfoLayout.getPaint();
             CharSequence votes;
             if (todo) {
                 TLRPC.TL_messageMediaToDo media = (TLRPC.TL_messageMediaToDo) m;
@@ -361,13 +369,6 @@ class ChatMessagePoll {
                 cell.animatedInfoLayout2 = null;
             }
 
-            if (cell.animatedInfoLayout == null) {
-                cell.animatedInfoLayout = new AnimatedTextView.AnimatedTextDrawable(false, true, true);
-                cell.animatedInfoLayout.setCallback(cell);
-                cell.animatedInfoLayout.setGravity(Gravity.CENTER);
-                cell.animatedInfoLayout.setOverrideFullWidth(AndroidUtilities.displaySize.x);
-            }
-            cell.animatedInfoLayout.setTextSize(dp(13));
             cell.animatedInfoLayout.setTextColor((!public_voters && !multiple_choice ? Theme.chat_livePaint : Theme.chat_locationAddressPaint).getColor());
             cell.animatedInfoLayout.setText(votes, !messageIdChanged);
             cell.infoLayout = null;

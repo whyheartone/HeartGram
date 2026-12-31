@@ -6000,8 +6000,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         @Override
         protected void onDraw(Canvas canvas) {
             canvas.save();
-            float offset = (getGravity() & Gravity.CENTER_VERTICAL) != 0 && getLayout() != null ? getPaddingTop() + (getHeight() - getPaddingTop() - getPaddingBottom() - getLayout().getHeight()) / 2f : getPaddingTop();
-            canvas.translate(getPaddingLeft(), offset);
+            float offset = getTotalPaddingTop();
+            canvas.translate(getCompoundPaddingLeft(), offset);
             rippleDrawable.draw(canvas);
             canvas.restore();
 
@@ -6009,7 +6009,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
             if (isResendingCode() || loadingDrawable.isDisappearing()) {
                 canvas.save();
-                canvas.translate(getPaddingLeft(), offset);
+                canvas.translate(getCompoundPaddingLeft(), offset);
                 loadingDrawable.draw(canvas);
                 canvas.restore();
                 invalidate();

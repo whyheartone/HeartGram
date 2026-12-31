@@ -258,7 +258,7 @@ public class CounterView extends View {
                 if (countLayout != null) {
                     CharSequence oldStr = currentText; // getStringOfCCount(currentCount);
 
-                    if (oldStr.length() == newStr.length() && !isText) {
+                    if (!isText && EmptyStubSpan.canSplitDigits(textPaint, oldStr, newStr)) {
                         SpannableStringBuilder oldSpannableStr = new SpannableStringBuilder(oldStr);
                         SpannableStringBuilder newSpannableStr = new SpannableStringBuilder(newStr);
                         SpannableStringBuilder stableStr = new SpannableStringBuilder(newStr);
@@ -271,7 +271,7 @@ public class CounterView extends View {
                             }
                         }
 
-                        int countOldWidth = Math.max(AndroidUtilities.dp(12), (int) Math.ceil(textPaint.measureText(oldStr.toString())));
+                        int countOldWidth = Math.max(AndroidUtilities.dp(12), EmptyStubSpan.layoutWidth(textPaint, oldSpannableStr, newSpannableStr, stableStr));
                         countOldLayout = new StaticLayout(oldSpannableStr, textPaint, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
                         countAnimationStableLayout = new StaticLayout(stableStr, textPaint, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
                         countAnimationInLayout = new StaticLayout(newSpannableStr, textPaint, countOldWidth, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false);
@@ -374,13 +374,13 @@ public class CounterView extends View {
                     boolean increment = reverseAnimation != countAnimationIncrement;
                     if (countAnimationInLayout != null) {
                         canvas.save();
-                        canvas.translate(countLeft, digits.layoutTop(countAnimationInLayout, rectF.centerY()) + (increment ? AndroidUtilities.dp(13) : -AndroidUtilities.dp(13)) * (1f - progressHalf));
+                        canvas.translate(countLeft + (countWidth - countAnimationInLayout.getWidth()) * .5f, digits.layoutTop(countAnimationInLayout, rectF.centerY()) + (increment ? AndroidUtilities.dp(13) : -AndroidUtilities.dp(13)) * (1f - progressHalf));
                         textPaint.setAlpha((int) (255 * progressHalf));
                         countAnimationInLayout.draw(canvas);
                         canvas.restore();
                     } else if (countLayout != null) {
                         canvas.save();
-                        canvas.translate(countLeft, digits.layoutTop(countLayout, rectF.centerY()) + (increment ? AndroidUtilities.dp(13) : -AndroidUtilities.dp(13)) * (1f - progressHalf));
+                        canvas.translate(countLeft + (countWidth - countLayout.getWidth()) * .5f, digits.layoutTop(countLayout, rectF.centerY()) + (increment ? AndroidUtilities.dp(13) : -AndroidUtilities.dp(13)) * (1f - progressHalf));
                         textPaint.setAlpha((int) (255 * progressHalf));
                         countLayout.draw(canvas);
                         canvas.restore();
@@ -388,7 +388,7 @@ public class CounterView extends View {
 
                     if (countOldLayout != null) {
                         canvas.save();
-                        canvas.translate(countLeft, digits.layoutTop(countOldLayout, rectF.centerY()) + (increment ? -AndroidUtilities.dp(13) : AndroidUtilities.dp(13)) * (progressHalf));
+                        canvas.translate(countLeft + (countWidth - countOldLayout.getWidth()) * .5f, digits.layoutTop(countOldLayout, rectF.centerY()) + (increment ? -AndroidUtilities.dp(13) : AndroidUtilities.dp(13)) * (progressHalf));
                         textPaint.setAlpha((int) (255 * (1f - progressHalf)));
                         countOldLayout.draw(canvas);
                         canvas.restore();
@@ -396,7 +396,7 @@ public class CounterView extends View {
 
                     if (countAnimationStableLayout != null) {
                         canvas.save();
-                        canvas.translate(countLeft, digits.layoutTop(countAnimationStableLayout, rectF.centerY()));
+                        canvas.translate(countLeft + (countWidth - countAnimationStableLayout.getWidth()) * .5f, digits.layoutTop(countAnimationStableLayout, rectF.centerY()));
                         textPaint.setAlpha(255);
                         countAnimationStableLayout.draw(canvas);
                         canvas.restore();

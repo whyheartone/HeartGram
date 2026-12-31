@@ -233,20 +233,13 @@ public class EditTextCell extends FrameLayout implements Theme.Colorable {
             @Override
             public void afterTextChanged(Editable editable) {
                 if (!ignoreEditText) {
-                    if (maxLength > 0 && editable != null && editable.length() > maxLength) {
-                        ignoreEditText = true;
-                        editText.setText(editable.subSequence(0, maxLength));
-                        editText.setSelection(editText.length());
+                    ignoreEditText = true;
+                    try {
+                        app.heartgram.TextBoundaries.normalizeField(editable, maxLength, multiline);
+                    } finally {
                         ignoreEditText = false;
                     }
                     EditTextCell.this.onTextChanged(editable);
-                }
-
-                if (!multiline) {
-                    int pos;
-                    while ((pos = editable.toString().indexOf("\n")) >= 0) {
-                        editable.delete(pos, pos + 1);
-                    }
                 }
             }
         });

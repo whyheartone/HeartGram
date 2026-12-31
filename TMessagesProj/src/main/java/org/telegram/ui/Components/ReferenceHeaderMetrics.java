@@ -13,13 +13,14 @@ public final class ReferenceHeaderMetrics {
     private ReferenceHeaderMetrics() {}
 
     public static boolean plainLabel(CharSequence text) {
-        if (!(text instanceof String) || text.length() == 0 || text.length() > 256) return false;
+        if (text == null || text.length() == 0 || text.length() > 256) return false;
+        if (text instanceof Spanned spans && spans.nextSpanTransition(-1, text.length(), Object.class) < text.length()) return false;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             // These are short, unstyled UI labels. Leave shaping, spans, emoji and rare marks
             // to Android; their bounds need not match a simple per-run Paint measurement.
             if (!(c >= ' ' && c <= '~' || c >= 'А' && c <= 'я' || c == 'Ё' || c == 'ё'
-                    || c == '·' || c == '…' || c == '–' || c == '—' || c == '\u00a0')) return false;
+                    || c == '«' || c == '»' || c == '“' || c == '”' || c == '·' || c == '…' || c == '–' || c == '—' || c == '\u00a0')) return false;
         }
         return true;
     }
@@ -34,7 +35,7 @@ public final class ReferenceHeaderMetrics {
         if (actual.ascent - actual.top + actual.bottom - actual.descent
                 <= ref.ascent - ref.top + ref.bottom - ref.descent) return text;
         final Rect ink = new Rect();
-        paint.getTextBounds((String) text, 0, text.length(), ink);
+        paint.getTextBounds(text.toString(), 0, text.length(), ink);
         if (ink.top < actual.ascent || ink.bottom > actual.descent) return text;
 
         final SpannableString display = new SpannableString(text);

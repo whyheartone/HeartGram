@@ -364,10 +364,11 @@ public class TypefaceHelper {
 
 
     private static Typeface lyricsTypeface;
+    private static volatile boolean lyricsTypefaceResolved;
 
     public static Typeface lyricsTypeface() {
-        if (lyricsTypeface != null) {
-            return lyricsTypeface;
+        if (lyricsTypefaceResolved) {
+            return lyricsTypeface != null ? lyricsTypeface : AndroidUtilities.bold();
         }
         Typeface base = null;
         for (String family : new String[]{"google-sans-display", "google-sans", "google-sans-text"}) {
@@ -387,13 +388,12 @@ public class TypefaceHelper {
                 }
             }
         }
-        if (base == null) {
-            lyricsTypeface = AndroidUtilities.bold();
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            lyricsTypeface = Typeface.create(base, 700, false);
-        } else {
-            lyricsTypeface = Typeface.create(base, Typeface.BOLD);
+        // Cache only the platform family. A fallback must follow in-app font changes.
+        if (base != null) {
+            lyricsTypeface = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                    ? Typeface.create(base, 700, false) : Typeface.create(base, Typeface.BOLD);
         }
-        return lyricsTypeface;
+        lyricsTypefaceResolved = true;
+        return lyricsTypeface != null ? lyricsTypeface : AndroidUtilities.bold();
     }
 }

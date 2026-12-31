@@ -2217,6 +2217,26 @@ public class StoriesController {
             }
         }
 
+        private ArrayList<TLRPC.MessageEntity> prepareCaption(CharSequence[] caption, int limit) {
+            if (caption[0].length() > limit) {
+                caption[0] = caption[0].subSequence(0, app.heartgram.TextBoundaries.prefixEnd(caption[0], limit));
+            }
+            if (!MessagesController.getInstance(currentAccount).storyEntitiesAllowed()) return new ArrayList<>();
+            ArrayList<TLRPC.MessageEntity> entities = MediaDataController.getInstance(currentAccount).getEntities(caption, true);
+            // Parsing markup can replace the CharSequence. Keep entity offsets inside the final text.
+            if (caption[0].length() > limit) {
+                int end = app.heartgram.TextBoundaries.prefixEnd(caption[0], limit);
+                caption[0] = caption[0].subSequence(0, end);
+                if (entities != null) {
+                    for (int i = entities.size() - 1; i >= 0; i--) {
+                        TLRPC.MessageEntity entity = entities.get(i);
+                        if (entity.offset >= end || entity.length > end - entity.offset) entities.remove(i);
+                    }
+                }
+            }
+            return entities;
+        }
+
         private void sendUploadedRequest(TLGen_InputFile uploadedFile) {
             if (canceled) {
                 return;
@@ -2334,17 +2354,7 @@ public class StoriesController {
                     if (entry.editedCaption && entry.caption != null) {
                         editStory.flags |= 2;
                         CharSequence[] caption = new CharSequence[]{entry.caption};
-                        if (caption[0].length() > captionLimit) {
-                            caption[0] = caption[0].subSequence(0, captionLimit);
-                        }
-                        if (MessagesController.getInstance(currentAccount).storyEntitiesAllowed()) {
-                            editStory.entities = MediaDataController.getInstance(currentAccount).getEntities(caption, true);
-                        } else {
-                            editStory.entities.clear();
-                        }
-                        if (caption[0].length() > captionLimit) {
-                            caption[0] = caption[0].subSequence(0, captionLimit);
-                        }
+                        editStory.entities = prepareCaption(caption, captionLimit);
                         editStory.caption = caption[0].toString();
                     }
 
@@ -2395,17 +2405,7 @@ public class StoriesController {
                     if (entry.caption != null) {
                         sendStory.flags |= 2;
                         CharSequence[] caption = new CharSequence[]{entry.caption};
-                        if (caption[0].length() > captionLimit) {
-                            caption[0] = caption[0].subSequence(0, captionLimit);
-                        }
-                        if (MessagesController.getInstance(currentAccount).storyEntitiesAllowed()) {
-                            sendStory.entities = MediaDataController.getInstance(currentAccount).getEntities(caption, true);
-                        } else {
-                            sendStory.entities.clear();
-                        }
-                        if (caption[0].length() > captionLimit) {
-                            caption[0] = caption[0].subSequence(0, captionLimit);
-                        }
+                        sendStory.entities = prepareCaption(caption, captionLimit);
                         sendStory.caption = caption[0].toString();
                     }
 

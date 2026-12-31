@@ -1206,8 +1206,8 @@ public class FolderBottomSheet extends BottomSheetWithRecyclerListView {
         @Override
         public void updateColors() {
             try {
-                if (titleTextView != null) {
-                    titleTextView.setEmojiColor(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
+                if (subtitleTextView != null) {
+                    subtitleTextView.setEmojiColor(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
                 }
             } catch (Exception e) {
                 FileLog.e(e);
@@ -1237,16 +1237,17 @@ public class FolderBottomSheet extends BottomSheetWithRecyclerListView {
             titleTextView.setTypeface(AndroidUtilities.bold());
             titleTextView.setGravity(Gravity.CENTER);
             titleTextView.setLineSpacing(dp(-1), 1.0f);
-            this.title = Emoji.replaceEmoji(new SpannableStringBuilder(title), titleTextView.getPaint().getFontMetricsInt(), false, 0.8f);
-            this.title = MessageObject.replaceAnimatedEmoji(this.title, titleEntities, titleTextView.getPaint().getFontMetricsInt(), false, 0.8f, 0);
             titleTextView.setText(getTitle());
-            titleTextView.setCacheType(titleNoanimate ? AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER : AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES);
-            titleTextView.setEmojiColor(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
             addView(titleTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 32, 78.3f, 32, 0));
 
             subtitleTextView = new AnimatedEmojiSpan.TextViewEmojis(context);
             ThemeBind.textColor(subtitleTextView, Theme.key_windowBackgroundWhiteBlackText);
             subtitleTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            subtitleTextView.setTypeface(AndroidUtilities.regular());
+            subtitleTextView.setCacheType(titleNoanimate ? AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER : AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES);
+            subtitleTextView.setEmojiColor(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
+            this.title = Emoji.replaceEmoji(new SpannableStringBuilder(title == null ? "" : title), subtitleTextView.getPaint().getFontMetricsInt(), false, 0.8f);
+            this.title = MessageObject.replaceAnimatedEmoji(this.title, titleEntities, subtitleTextView.getPaint().getFontMetricsInt(), false, 0.8f, 0);
             subtitleTextView.setLines(2);
             subtitleTextView.setGravity(Gravity.CENTER);
             subtitleTextView.setLineSpacing(0, 1.15f);
@@ -1276,10 +1277,15 @@ public class FolderBottomSheet extends BottomSheetWithRecyclerListView {
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(
-                MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(dp(172), MeasureSpec.EXACTLY)
-            );
+            int width = MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY);
+            int wrap = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+            measureChildWithMargins(titleTextView, width, 0, wrap, 0);
+            LayoutParams heading = (LayoutParams) titleTextView.getLayoutParams();
+            LayoutParams description = (LayoutParams) subtitleTextView.getLayoutParams();
+            description.topMargin = Math.max(dp(113), heading.topMargin + titleTextView.getMeasuredHeight() + dp(4));
+            description.bottomMargin = dp(12);
+            setMinimumHeight(dp(172));
+            super.onMeasure(width, heightMeasureSpec);
         }
 
         private class FoldersPreview extends View implements Theme.Colorable {

@@ -261,7 +261,8 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         pillMeasuredHint = hint;
         int hintWidth = TextUtils.isEmpty(hint) ? 0 : (int) Math.ceil(editText.getPaint().measureText(hint.toString()));
         int reserved = Math.max((int) animatorSearchFiltersWidth.getFactor() + dp(6), dp(48)) + hintWidth + dp(8);
-        measurePillChild(pillHost, reserved);
+        View host = pillStackController == null ? pillHost : pillStackController.getStackView();
+        measurePillChild(host, reserved);
         checkUi_editTextPaddings();
     }
 

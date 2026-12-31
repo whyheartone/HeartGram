@@ -32,7 +32,6 @@ import android.os.Build;
 import android.text.Editable;
 import android.text.Layout;
 import android.text.SpannableStringBuilder;
-import android.text.TextPaint;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -110,9 +109,7 @@ public class CaptionContainerView extends FrameLayout {
     private final LinearGradient fadeGradient = new LinearGradient(0, 0, 0, AndroidUtilities.dp(10), new int[] { 0xffff0000, 0x00000000 }, new float[] { 0.05f, 1 }, Shader.TileMode.CLAMP);
     private final Matrix matrix = new Matrix();
 
-    private Bitmap hintTextBitmap;
-    private final TextPaint hintTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-    private final Paint hintTextBitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Paint hintMaskPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private final FrameLayout rootView;
     private final SizeNotifierFrameLayout sizeNotifierFrameLayout;
@@ -354,7 +351,8 @@ public class CaptionContainerView extends FrameLayout {
         captionBlur = new BlurringShader.StoryBlurDrawer(blurManager, editText.getEditText(), customBlur() ? BlurringShader.StoryBlurDrawer.BLUR_TYPE_CAPTION : BlurringShader.StoryBlurDrawer.BLUR_TYPE_CAPTION_XFER);
         editText.getEditText().setHintColor(0xffffffff);
         editText.getEditText().setHintText(LocaleController.getString(R.string.AddCaption), false);
-        hintTextBitmapPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+        hintMaskPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+        hintMaskPaint.setAlpha(0xa5);
         editText.getEditText().setTranslationX(AndroidUtilities.dp(-44 + 18));
         if (isAtTop()) {
             editText.getEditText().setGravity(Gravity.TOP);
@@ -1274,20 +1272,22 @@ public class CaptionContainerView extends FrameLayout {
 
     private void drawHint(Canvas canvas, Runnable draw) {
         if (customBlur()) {
-            if (hintTextBitmap == null) {
+            final EditTextCaption e = editText.getEditText();
+            Layout layout = e.getHintLayoutEx();
+            if (layout == null || layout.getLineCount() == 0) {
                 draw.run();
                 return;
             }
-            final EditTextCaption e = editText.getEditText();
-            canvas.translate(-e.hintLayoutX, 0);
-            canvas.saveLayerAlpha(0, 0, hintTextBitmap.getWidth(), hintTextBitmap.getHeight(), 0xff, Canvas.ALL_SAVE_FLAG);
-            rectF.set(0, 1, hintTextBitmap.getWidth(), hintTextBitmap.getHeight() - 1);
-            drawBlur(captionBlur, canvas, rectF, 0, true, -editText.getX() - e.getPaddingLeft(), -editText.getY() - e.getPaddingTop() - e.getExtendedPaddingTop(), true, 1.0f);
-            canvas.save();
-            hintTextBitmapPaint.setAlpha(0xa5);
-            canvas.drawBitmap(hintTextBitmap, 0, 0, hintTextBitmapPaint);
-            canvas.restore();
-            canvas.restore();
+            // EditTextBoldCursor has translated to the actual (possibly RTL, ellipsized) hint.
+            float left = layout.getLineLeft(0) - dp(2);
+            float right = layout.getLineRight(0) + dp(2);
+            int height = layout.getHeight();
+            int save = canvas.saveLayer(left, 0, right, height, null);
+            rectF.set(left, 0, right, height);
+            drawBlur(captionBlur, canvas, rectF, 0, true, -editText.getX() - e.hintLayoutX, -editText.getY() - e.hintLayoutY, true, 1.0f);
+            canvas.saveLayer(left, 0, right, height, hintMaskPaint);
+            draw.run();
+            canvas.restoreToCount(save);
             return;
         }
         Paint blurPaint = captionBlur.getPaint(1f);
@@ -1447,26 +1447,6 @@ public class CaptionContainerView extends FrameLayout {
     }
 
     @Override
-    protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        if (customBlur()) {
-            if (hintTextBitmap != null) {
-                hintTextBitmap.recycle();
-                hintTextBitmap = null;
-            }
-            hintTextPaint.setColor(0xff000000);
-            hintTextPaint.setTypeface(editText.getEditText().getTypeface());
-            hintTextPaint.setTextSize(editText.getEditText().getTextSize());
-            final String text = LocaleController.getString(R.string.AddCaption);
-            final int w = (int) Math.ceil(hintTextPaint.measureText(text));
-            final int h = (int) Math.ceil(hintTextPaint.getFontMetrics().descent - hintTextPaint.getFontMetrics().ascent);
-            hintTextBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-            Canvas canvas = new Canvas(hintTextBitmap);
-            canvas.drawText(text, 0, -(int) hintTextPaint.getFontMetrics().ascent, hintTextPaint);
-        }
-    }
-
-    @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         if (blurBitmap != null) {
@@ -1474,10 +1454,6 @@ public class CaptionContainerView extends FrameLayout {
         }
         blurBitmapShader = null;
         blurPaint = null;
-        if (hintTextBitmap != null) {
-            hintTextBitmap.recycle();
-            hintTextBitmap = null;
-        }
     }
 
     public static class PeriodDrawable extends Drawable {

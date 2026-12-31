@@ -107,6 +107,7 @@ public class StickerEmptyView extends FrameLayout implements NotificationCenter.
         title = new SpoilersTextView(context);
 
         title.setTypeface(AndroidUtilities.bold());
+        new app.heartgram.settings.SettingsTextRhythm(title);
         title.setTag(Theme.key_windowBackgroundWhiteBlackText);
         ThemeBind.textColor(title, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
@@ -460,7 +461,7 @@ public class StickerEmptyView extends FrameLayout implements NotificationCenter.
                 text = text.subSequence(0, closestToCenterWhitespace) + "\n" + text.subSequence(closestToCenterWhitespace + 1, text.length());
             }
         }
-        subtitle.setText(text);
+        app.heartgram.settings.SettingsLabel.setStacked(subtitle, text);
     }
 
     private int getWhitespaceCount(CharSequence text) {

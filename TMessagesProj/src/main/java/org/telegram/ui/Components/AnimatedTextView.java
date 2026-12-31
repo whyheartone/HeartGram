@@ -503,8 +503,13 @@ public class AnimatedTextView extends View {
             // A later request supersedes any queued transition, including a return
             // to the current label. cancel() can synchronously call onAnimationEnd.
             toSetText = null;
+            boolean sameText = TextUtils.equals(text, currentText);
+            if (sameText && (text instanceof android.text.Spanned || currentText instanceof android.text.Spanned)) {
+                // A span can change without altering a single character, even on the same builder.
+                animated = false;
+            }
             if (animated) {
-                if (TextUtils.equals(text, currentText)) {
+                if (sameText) {
                     return;
                 }
 
@@ -575,7 +580,7 @@ public class AnimatedTextView extends View {
                 animator = null;
                 rawT = t = 0;
 
-                boolean textChanged = !TextUtils.equals(text, currentText);
+                boolean textChanged = !sameText || text instanceof android.text.Spanned || currentText instanceof android.text.Spanned;
                 boolean widthChanged = currentParts == null
                         || currentParts.length != 1
                         || currentParts[0] == null
@@ -632,9 +637,10 @@ public class AnimatedTextView extends View {
             resetOldHeight();
             isRTL = AndroidUtilities.isRTL(currentText);
 
+            final int available = width > 0 ? width : Math.max(1, Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y));
             // order execution matters
             RegionCallback onEqualRegion = (part, from, to) -> {
-                StaticLayout layout = makeLayout(part, width - (int) Math.ceil(Math.min(currentWidth, oldWidth)));
+                StaticLayout layout = makeLayout(part, Math.max(1, available - (int) Math.ceil(Math.max(currentWidth, oldWidth))));
                 final Part currentPart = new Part(layout, currentWidth, oldParts.size());
                 final Part oldPart = new Part(layout, oldWidth, currentParts.size());
                 currentParts.add(currentPart);
@@ -646,25 +652,32 @@ public class AnimatedTextView extends View {
                 includeOldPartHeight(oldPart);
             };
             RegionCallback onNewPart = (part, from, to) -> {
-                StaticLayout layout = makeLayout(part, width - (int) Math.ceil(currentWidth));
+                StaticLayout layout = makeLayout(part, Math.max(1, available - (int) Math.ceil(currentWidth)));
                 final Part currentPart = new Part(layout, currentWidth, -1);
                 currentParts.add(currentPart);
                 currentWidth += currentPart.width;
                 includeCurrentPartHeight(currentPart);
             };
             RegionCallback onOldPart = (part, from, to) -> {
-                StaticLayout layout = makeLayout(part, width - (int) Math.ceil(oldWidth));
+                StaticLayout layout = makeLayout(part, Math.max(1, available - (int) Math.ceil(oldWidth)));
                 final Part oldPart = new Part(layout, oldWidth, -1);
                 oldParts.add(oldPart);
                 oldWidth += oldPart.width;
                 includeOldPartHeight(oldPart);
             };
 
-            CharSequence from = splitByWords ? new WordSequence(oldText) : oldText;
-            CharSequence to = splitByWords ? new WordSequence(currentText) : currentText;
-
-            diff(from, to, onEqualRegion, onNewPart, onOldPart);
-//                betterDiff(from, to, onEqualRegion, onNewPart, onOldPart);
+            // If either side is ellipsized, the shared suffix may have different remaining widths.
+            // Keep each side intact in that case, just as for replacement spans and joined glyphs.
+            if (app.heartgram.TextBoundaries.needsWholeLabel(oldText) || app.heartgram.TextBoundaries.needsWholeLabel(currentText)
+                    || textPaint.measureText(oldText, 0, oldText.length()) > available
+                    || textPaint.measureText(currentText, 0, currentText.length()) > available) {
+                onOldPart.run(oldText, 0, oldText.length());
+                onNewPart.run(currentText, 0, currentText.length());
+            } else {
+                CharSequence from = splitByWords ? new WordSequence(oldText) : oldText;
+                CharSequence to = splitByWords ? new WordSequence(currentText) : currentText;
+                diff(from, to, onEqualRegion, onNewPart, onOldPart);
+            }
 
             clearCurrentParts();
             if (this.currentParts == null || this.currentParts.length != currentParts.size()) {
@@ -1274,6 +1287,16 @@ public class AnimatedTextView extends View {
         public void setBounds(@NonNull Rect bounds) {
             super.setBounds(bounds);
             this.bounds.set(bounds);
+        }
+
+        // Standalone hints do not have an AnimatedTextView to relay a change in parent width.
+        void setHintBounds(int left, int top, int right, int bottom) {
+            setBounds(left, top, right, bottom);
+            int width = right - left;
+            if (width > 0 && width != viewContentWidth) {
+                viewContentWidth = width;
+                rebuildMetricLayouts();
+            }
         }
 
         public void setBounds(@NonNull RectF bounds) {

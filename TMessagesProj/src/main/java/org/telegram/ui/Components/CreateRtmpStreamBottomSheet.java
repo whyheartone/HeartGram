@@ -325,12 +325,12 @@ public class CreateRtmpStreamBottomSheet extends BottomSheetWithRecyclerListView
 
         @Override
         public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
-            ((TextDetailCell) view).setTextAndValue(item.text, item.textValue, !item.hideDivider);
-            if (item.text instanceof SpannableStringBuilder) {
-                ((TextDetailCell) view).textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-                ((TextDetailCell) view).textView.setTranslationY(dp(2));
-                ((TextDetailCell) view).textView.setTypeface(AndroidUtilities.getTypeface("fonts/rmono.ttf"));
-            }
+            TextDetailCell cell = (TextDetailCell) view;
+            boolean streamKey = item.text instanceof SpannableStringBuilder;
+            cell.textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, streamKey ? 13 : 16);
+            cell.textView.setTranslationY(streamKey ? dp(2) : 0);
+            cell.textView.setTypeface(streamKey ? AndroidUtilities.getTypeface("fonts/rmono.ttf") : AndroidUtilities.regular());
+            cell.setTextAndValue(item.text, item.textValue, !item.hideDivider);
         }
 
         public static UItem of(CharSequence text, CharSequence value, boolean divider) {
