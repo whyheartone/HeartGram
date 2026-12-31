@@ -311,7 +311,10 @@ public class SimpleTextView extends View implements Drawable.Callback {
     }
 
     public void setGravity(int value) {
+        if (gravity == value) return;
         gravity = value;
+        requestLayout();
+        invalidate();
     }
 
     public void setTypeface(Typeface typeface) {
@@ -438,6 +441,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
                         width -= drawablePadding;
                     }
                 }
+                width = Math.max(0, width);
                 if (canHideRightDrawable && rightDrawableWidth != 0 && !rightDrawableOutside) {
                     CharSequence string = TextUtils.ellipsize(text, textPaint, width, TextUtils.TruncateAt.END);
                     if (!text.equals(string)) {
@@ -536,7 +540,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
             currentScrollDelay = SCROLL_DELAY_MS;
             checkUi_layerType();
         }
-        createLayout(width - getPaddingLeft() - getPaddingRight() - minusWidth - (leftDrawableOutside && leftDrawable != null ? leftDrawable.getIntrinsicWidth() + drawablePadding : 0) - (rightDrawableOutside && rightDrawable != null ? rightDrawable.getIntrinsicWidth() + drawablePadding : 0) - (rightDrawableOutside && rightDrawable2 != null ? rightDrawable2.getIntrinsicWidth() + drawablePadding : 0));
+        createLayout(layoutWidth(width));
 
         int finalHeight;
         if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
@@ -752,16 +756,32 @@ public class SimpleTextView extends View implements Drawable.Callback {
         }
     }
 
+    private int drawableTop(int height, int adjustment) {
+        // Center icons in the same padded content area as the label.
+        int slot = (gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.CENTER_VERTICAL
+                ? getMeasuredHeight() - getPaddingTop() - getPaddingBottom() : textHeight;
+        return getPaddingTop() + (slot - height) / 2 + adjustment;
+    }
+
+    private int layoutWidth(int width) {
+        int available = width - getPaddingLeft() - getPaddingRight() - minusWidth;
+        if (leftDrawableOutside && leftDrawable != null) available -= leftDrawable.getIntrinsicWidth() + drawablePadding;
+        if (rightDrawableOutside && rightDrawable != null) available -= rightDrawable.getIntrinsicWidth() + drawablePadding;
+        if (rightDrawableOutside && rightDrawable2 != null) available -= rightDrawable2.getIntrinsicWidth() + drawablePadding;
+        return Math.max(0, available);
+    }
+
     private boolean recreateLayoutMaybe() {
         if (wasLayout && getMeasuredHeight() != 0 && !buildFullLayout) {
             final int previousHeight = textHeight;
-            boolean result = createLayout(getMaxTextWidth() - getPaddingLeft() - getPaddingRight() - minusWidth);
+            final int previousWidth = textWidth;
+            boolean result = createLayout(layoutWidth(getMeasuredWidth()));
             if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.CENTER_VERTICAL) {
                 offsetY = getPaddingTop() + (getMeasuredHeight() - getPaddingTop() - getPaddingBottom() - textHeight) / 2;
             } else {
                 offsetY = getPaddingTop();
             }
-            if (textHeight != previousHeight) requestLayout();
+            if (textHeight != previousHeight || (widthWrapContent && textWidth != previousWidth)) requestLayout();
             return result;
         } else {
             requestLayout();
@@ -820,7 +840,9 @@ public class SimpleTextView extends View implements Drawable.Callback {
         if (paddingRight != padding) {
             paddingRight = padding;
 
-            int width = getMaxTextWidth() - getPaddingLeft() - getPaddingRight() - minusWidth;
+            if (text == null) return;
+            rightDrawableHidden = false;
+            int width = layoutWidth(getMeasuredWidth());
             if (leftDrawable != null && !leftDrawableOutside) {
                 width -= leftDrawable.getIntrinsicWidth();
                 width -= drawablePadding;
@@ -833,7 +855,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
                     width -= drawablePadding;
                 }
                 if (rightDrawable2 != null && !rightDrawableOutside) {
-                    rightDrawableWidth = (int) (rightDrawable2.getIntrinsicWidth() * rightDrawableScale);
+                    rightDrawableWidth += (int) (rightDrawable2.getIntrinsicWidth() * rightDrawableScale);
                     // width -= rightDrawableWidth;
                     width -= drawablePadding;
                 }
@@ -846,6 +868,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
                 }
             }
             if (canHideRightDrawable && rightDrawableWidth != 0 && !rightDrawableOutside) {
+                width = Math.max(0, width);
                 CharSequence string = TextUtils.ellipsize(text, textPaint, width, TextUtils.TruncateAt.END);
                 if (!text.equals(string)) {
                     rightDrawableHidden = true;
@@ -883,12 +906,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
             if ((gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.CENTER_HORIZONTAL) {
                 x += offsetX;
             }
-            int y;
-            if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.CENTER_VERTICAL) {
-                y = (getMeasuredHeight() - leftDrawable.getIntrinsicHeight()) / 2 + leftDrawableTopPadding;
-            } else {
-                y = getPaddingTop() + (textHeight - leftDrawable.getIntrinsicHeight()) / 2 + leftDrawableTopPadding;
-            }
+            int y = drawableTop(leftDrawable.getIntrinsicHeight(), leftDrawableTopPadding);
             leftDrawable.setBounds(x, y, x + leftDrawable.getIntrinsicWidth(), y + leftDrawable.getIntrinsicHeight());
             leftDrawable.draw(canvas);
             if ((gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.LEFT || (gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.CENTER_HORIZONTAL) {
@@ -903,12 +921,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
             if ((gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.CENTER_HORIZONTAL) {
                 x += offsetX + layoutOffsetX;
             }
-            int y;
-            if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.CENTER_VERTICAL) {
-                y = (getMeasuredHeight() - replacedDrawable.getIntrinsicHeight()) / 2 + leftDrawableTopPadding;
-            } else {
-                y = (textHeight - replacedDrawable.getIntrinsicHeight()) / 2 + leftDrawableTopPadding;
-            }
+            int y = drawableTop(replacedDrawable.getIntrinsicHeight(), leftDrawableTopPadding);
             replacedDrawable.setBounds(x, y, x + replacedDrawable.getIntrinsicWidth(), y + replacedDrawable.getIntrinsicHeight());
             replacedDrawable.draw(canvas);
             if (replacingDrawableTextIndex < 0) {
@@ -927,12 +940,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
             }
             int dw = (int) (rightDrawable.getIntrinsicWidth() * rightDrawableScale);
             int dh = (int) (rightDrawable.getIntrinsicHeight() * rightDrawableScale);
-            int y;
-            if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.CENTER_VERTICAL) {
-                y = (getMeasuredHeight() - dh) / 2 + rightDrawableTopPadding;
-            } else {
-                y = getPaddingTop() + (textHeight - dh) / 2 + rightDrawableTopPadding;
-            }
+            int y = drawableTop(dh, rightDrawableTopPadding);
             rightDrawable.setBounds(x, y, x + dw, y + dh);
             rightDrawableX = x + (dw >> 1); rightDrawableXFirst = rightDrawableX;
             rightDrawableY = y + (dh >> 1);
@@ -950,12 +958,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
             }
             int dw = (int) (rightDrawable2.getIntrinsicWidth() * rightDrawableScale);
             int dh = (int) (rightDrawable2.getIntrinsicHeight() * rightDrawableScale);
-            int y;
-            if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.CENTER_VERTICAL) {
-                y = (getMeasuredHeight() - dh) / 2 + rightDrawableTopPadding;
-            } else {
-                y = getPaddingTop() + (textHeight - dh) / 2 + rightDrawableTopPadding;
-            }
+            int y = drawableTop(dh, rightDrawableTopPadding);
             rightDrawable2.setBounds(x, y, x + dw, y + dh);
             rightDrawable2X = x + (dw >> 1); rightDrawable2XFirst = rightDrawable2X;
             rightDrawable2Y = y + (dh >> 1);
@@ -967,12 +970,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
         if (scrollingOffset != 0) {
             if (leftDrawable != null && !leftDrawableOutside) {
                 int x = (int) -scrollingOffset + nextScrollX;
-                int y;
-                if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.CENTER_VERTICAL) {
-                    y = (getMeasuredHeight() - leftDrawable.getIntrinsicHeight()) / 2 + leftDrawableTopPadding;
-                } else {
-                    y = getPaddingTop() + (textHeight - leftDrawable.getIntrinsicHeight()) / 2 + leftDrawableTopPadding;
-                }
+                int y = drawableTop(leftDrawable.getIntrinsicHeight(), leftDrawableTopPadding);
                 leftDrawable.setBounds(x, y, x + leftDrawable.getIntrinsicWidth(), y + leftDrawable.getIntrinsicHeight());
                 leftDrawable.draw(canvas);
             }
@@ -980,12 +978,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
                 int dw = (int) (rightDrawable.getIntrinsicWidth() * rightDrawableScale);
                 int dh = (int) (rightDrawable.getIntrinsicHeight() * rightDrawableScale);
                 int x = textOffsetX + textWidth + drawablePadding + (int) -scrollingOffset + nextScrollX;
-                int y;
-                if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.CENTER_VERTICAL) {
-                    y = (getMeasuredHeight() - dh) / 2 + rightDrawableTopPadding;
-                } else {
-                    y = getPaddingTop() + (textHeight - dh) / 2 + rightDrawableTopPadding;
-                }
+                int y = drawableTop(dh, rightDrawableTopPadding);
                 rightDrawable.setBounds(x, y, x + dw, y + dh);
                 rightDrawableX = x + (dw >> 1);
                 rightDrawableY = y + (dh >> 1);
@@ -998,12 +991,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
                 if (rightDrawable != null) {
                     x += (int) (rightDrawable.getIntrinsicWidth() * rightDrawableScale) + drawablePadding;
                 }
-                int y;
-                if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.CENTER_VERTICAL) {
-                    y = (getMeasuredHeight() - dh) / 2 + rightDrawableTopPadding;
-                } else {
-                    y = getPaddingTop() + (textHeight - dh) / 2 + rightDrawableTopPadding;
-                }
+                int y = drawableTop(dh, rightDrawableTopPadding);
                 rightDrawable2.setBounds(x, y, x + dw, y + dh);
                 rightDrawable2X = x + (dw >> 1);
                 rightDrawable2Y = y + (dh >> 1);
@@ -1072,12 +1060,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
                 }
                 int dw = (int) (rightDrawable.getIntrinsicWidth() * rightDrawableScale);
                 int dh = (int) (rightDrawable.getIntrinsicHeight() * rightDrawableScale);
-                int y;
-                if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.CENTER_VERTICAL) {
-                    y = (getMeasuredHeight() - dh) / 2 + rightDrawableTopPadding;
-                } else {
-                    y = getPaddingTop() + (textHeight - dh) / 2 + rightDrawableTopPadding;
-                }
+                int y = drawableTop(dh, rightDrawableTopPadding);
                 rightDrawable.setBounds(x, y, x + dw, y + dh);
                 rightDrawableX = x + (dw >> 1); rightDrawableXFirst = rightDrawableX;
                 rightDrawableY = y + (dh >> 1);
@@ -1095,12 +1078,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
                 }
                 int dw = (int) (rightDrawable2.getIntrinsicWidth() * rightDrawableScale);
                 int dh = (int) (rightDrawable2.getIntrinsicHeight() * rightDrawableScale);
-                int y;
-                if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.CENTER_VERTICAL) {
-                    y = (getMeasuredHeight() - dh) / 2 + rightDrawableTopPadding;
-                } else {
-                    y = getPaddingTop() + (textHeight - dh) / 2 + rightDrawableTopPadding;
-                }
+                int y = drawableTop(dh, rightDrawableTopPadding);
                 rightDrawable2.setBounds(x, y, x + dw, y + dh);
                 rightDrawable2X = x + (dw >> 1); rightDrawable2XFirst = rightDrawable2X;
                 rightDrawable2Y = y + (dh >> 1);
@@ -1141,12 +1119,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
             int x = 0;
             int dw = (int) (leftDrawable.getIntrinsicWidth());
             int dh = (int) (leftDrawable.getIntrinsicHeight());
-            int y;
-            if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.CENTER_VERTICAL) {
-                y = (getMeasuredHeight() - dh) / 2 + leftDrawableTopPadding;
-            } else {
-                y = getPaddingTop() + (textHeight - dh) / 2 + leftDrawableTopPadding;
-            }
+            int y = drawableTop(dh, leftDrawableTopPadding);
             leftDrawable.setBounds(x, y, x + dw, y + dh);
             leftDrawable.draw(canvas);
         }
@@ -1154,12 +1127,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
             int x = Math.min(textOffsetX + textWidth + drawablePadding + (scrollingOffset == 0 ? -nextScrollX : (int) -scrollingOffset) + nextScrollX, getMaxTextWidth() - paddingRight + drawablePadding);
             int dw = (int) (rightDrawable.getIntrinsicWidth() * rightDrawableScale);
             int dh = (int) (rightDrawable.getIntrinsicHeight() * rightDrawableScale);
-            int y;
-            if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.CENTER_VERTICAL) {
-                y = (getMeasuredHeight() - dh) / 2 + rightDrawableTopPadding;
-            } else {
-                y = getPaddingTop() + (textHeight - dh) / 2 + rightDrawableTopPadding;
-            }
+            int y = drawableTop(dh, rightDrawableTopPadding);
             rightDrawable.setBounds(x, y, x + dw, y + dh);
             rightDrawableX = x + (dw >> 1); rightDrawableXFirst = rightDrawableX;
             rightDrawableY = y + (dh >> 1);
@@ -1175,12 +1143,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
             }
             int dw = (int) (rightDrawable2.getIntrinsicWidth() * rightDrawableScale);
             int dh = (int) (rightDrawable2.getIntrinsicHeight() * rightDrawableScale);
-            int y;
-            if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.CENTER_VERTICAL) {
-                y = (getMeasuredHeight() - dh) / 2 + rightDrawableTopPadding;
-            } else {
-                y = getPaddingTop() + (textHeight - dh) / 2 + rightDrawableTopPadding;
-            }
+            int y = drawableTop(dh, rightDrawableTopPadding);
             rightDrawable2.setBounds(x, y, x + dw, y + dh);
             rightDrawable2X = x + (dw >> 1); rightDrawable2XFirst = rightDrawable2X;
             rightDrawable2Y = y + (dh >> 1);
@@ -1337,7 +1300,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
         if (this.fullLayoutAdditionalWidth != fullLayoutAdditionalWidth || this.fullLayoutLeftOffset != fullLayoutLeftOffset) {
             this.fullLayoutAdditionalWidth = fullLayoutAdditionalWidth;
             this.fullLayoutLeftOffset = fullLayoutLeftOffset;
-            createLayout(getMaxTextWidth() - getPaddingLeft() - getPaddingRight() - minusWidth);
+            createLayout(layoutWidth(getMeasuredWidth()));
         }
     }
 

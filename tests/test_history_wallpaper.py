@@ -122,3 +122,85 @@ def test_history_wallpaper(tmp_path):
             }
         }
     """, "org.telegram.ui.Components.chat.Check")
+
+
+def test_service_wallpaper_sampling(tmp_path):
+    source = JAVA / "org/telegram/ui/ActionBar/ServiceWallpaperSample.java"
+    run_java(tmp_path, [source], {
+        "android.os.Build": """public class Build {
+            public static class VERSION { public static int SDK_INT=31; }
+            public static class VERSION_CODES { public static final int O=26; }
+        }""",
+        "android.graphics.Bitmap": """public class Bitmap {
+            public enum Config {HARDWARE,ARGB_8888}
+            public int w,h,id=1; public boolean recycled; public Config config;
+            public Bitmap(int w,int h,Config config){this.w=w;this.h=h;this.config=config;}
+            public static Bitmap createBitmap(int w,int h,Config c){
+                if(w<1||h<1||w>120||h>120)throw new AssertionError("size");
+                return new Bitmap(w,h,c);
+            }
+            public static Bitmap createScaledBitmap(Bitmap b,int w,int h,boolean f){return createBitmap(w,h,b.config);}
+            public Bitmap copy(Config c,boolean b){return createBitmap(w,h,c);}
+            public int getWidth(){return w;} public int getHeight(){return h;}
+            public Config getConfig(){return config;} public int getGenerationId(){return id;}
+            public boolean isRecycled(){return recycled;}
+        }""",
+        "android.graphics.Rect": "public record Rect(int l,int t,int r,int b) {}",
+        "android.graphics.Canvas": """public class Canvas {
+            public Canvas(Bitmap b){} public void drawColor(int c){}
+            public void drawBitmap(Bitmap b,Rect src,Rect dst,Paint paint){
+                if(b.config==Bitmap.Config.HARDWARE)throw new AssertionError("hardware on software canvas");
+            }
+        }""",
+        "android.graphics.Paint": """public class Paint {
+            public static final int FILTER_BITMAP_FLAG=2;
+            public Paint(int flags){} public void setColorFilter(ColorFilter f){}
+        }""",
+        "android.graphics.ColorFilter": "public class ColorFilter {}",
+        "android.graphics.ColorMatrix": "public class ColorMatrix {public void setSaturation(float f){}}",
+        "android.graphics.ColorMatrixColorFilter":
+            "public class ColorMatrixColorFilter extends ColorFilter {public ColorMatrixColorFilter(ColorMatrix m){}}",
+        "android.graphics.drawable.Drawable": """import android.graphics.*;
+        public class Drawable {
+            public Rect bounds=new Rect(5,6,100,200);public ColorFilter filter=new ColorFilter();
+            public int getIntrinsicWidth(){return 100;}public int getIntrinsicHeight(){return 200;}
+            public Rect copyBounds(){return bounds;} public ColorFilter getColorFilter(){return filter;}
+            public void setColorFilter(ColorFilter f){filter=f;}
+            public void setBounds(int l,int t,int r,int b){bounds=new Rect(l,t,r,b);}
+            public void setBounds(Rect r){bounds=r;} public void draw(Canvas c){}
+        }""",
+        "android.graphics.drawable.BitmapDrawable": """import android.graphics.Bitmap;
+        public class BitmapDrawable extends Drawable {
+            Bitmap b;public BitmapDrawable(Bitmap b){this.b=b;}public Bitmap getBitmap(){return b;}
+        }""",
+        "org.telegram.messenger.AndroidUtilities":
+            "public class AndroidUtilities {public static void multiplyBrightnessColorMatrix(Object m,float f){}}",
+        "org.telegram.messenger.Utilities":
+            "public class Utilities {public static int count; public static void blurBitmap(Object b,int n){count++;}}",
+    }, """
+    import org.telegram.ui.ActionBar.ServiceWallpaperSample;
+    import org.telegram.messenger.Utilities;
+    import android.graphics.*;
+    import android.graphics.drawable.*;
+    class WallpaperSample {
+        public static void main(String[] args) {
+            var cache=new ServiceWallpaperSample();
+            var b=new Bitmap(1080,2400,Bitmap.Config.ARGB_8888);var d=new BitmapDrawable(b);
+            var first=cache.forChat(d,.5f);
+            for(int i=0;i<100;i++)if(cache.forChat(d,.5f)!=first)throw new AssertionError("cache");
+            if(Utilities.count!=1||first.w!=18||first.h!=40)throw new AssertionError("scale");
+            b.id++;
+            var changed=cache.forChat(d,.5f);
+            if(first==changed||changed==cache.forChat(d,.2f))throw new AssertionError("stale");
+            var bounds=d.bounds;var filter=d.filter;
+            cache.forTheme(d);
+            if(!bounds.equals(d.bounds)||filter!=d.filter)throw new AssertionError("mutated drawable");
+            b.recycled=true;
+            if(cache.forTheme(d)!=null)throw new AssertionError("recycled");
+            var wide=new BitmapDrawable(new Bitmap(8192,1,Bitmap.Config.HARDWARE));
+            var tall=new BitmapDrawable(new Bitmap(1,8192,Bitmap.Config.HARDWARE));
+            if(cache.forChat(wide,1).h!=1||cache.forTheme(tall).w!=1)throw new AssertionError("thin wallpaper");
+            if(cache.forTheme(wide).w!=120||cache.forTheme(null)!=null)throw new AssertionError("bound or reset");
+        }
+    }
+    """, "WallpaperSample")

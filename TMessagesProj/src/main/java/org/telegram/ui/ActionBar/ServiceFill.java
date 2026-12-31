@@ -15,13 +15,8 @@ import org.telegram.messenger.AndroidUtilities;
  */
 public final class ServiceFill {
 
-    private final Paint[] paints = new Paint[ServiceType.values().length];
-
-    {
-        for (int i = 0; i < paints.length; i++) {
-            paints[i] = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
-        }
-    }
+    private static final int TYPE_COUNT = ServiceType.values().length;
+    private final Paint[] paints = new Paint[TYPE_COUNT];
 
     private @Nullable Theme.ResourcesProvider resourcesProvider;
     private float width, height, x, y;
@@ -48,7 +43,11 @@ public final class ServiceFill {
 
     /** The view's paint of the type, set up now; it is set up again by the next call for the type. */
     public @NonNull Paint getPaint(@NonNull ServiceType type, float alpha) {
-        final Paint paint = paints[type.ordinal()];
+        final int index = type.ordinal();
+        Paint paint = paints[index];
+        if (paint == null) {
+            paints[index] = paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+        }
         apply(type, paint, alpha);
         return paint;
     }

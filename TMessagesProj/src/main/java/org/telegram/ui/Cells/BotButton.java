@@ -189,10 +189,11 @@ public class BotButton {
         canvas.restore();
 
         canvas.save();
-        int iconWithMarginPx = iconDrawable != null || animatedEmojiDrawable != null ? dp(24 + 2) : 0;
+        final int iconWidth = animatedEmojiDrawable != null ? dp(20) : iconDrawable != null ? dp(24) : 0;
+        final int iconWithMarginPx = iconWidth == 0 ? 0 : iconWidth + (title.isEmpty() ? 0 : dp(4));
         // getWidth() reflects the current ellipsis budget, including after a resize.
         title.ellipsize(Math.max(1, rect.width() - dp(15) - iconWithMarginPx));
-        float titleX = rect.left + (rect.width() - (title.getWidth() + (iconDrawable != null ? dp(4): 0)) - iconWithMarginPx) / 2f;
+        float titleX = rect.left + (rect.width() - title.getWidth() - iconWithMarginPx) / 2f;
         if (animatedEmojiDrawable != null) {
             final int top = (int) (rect.centerY() - dp(20) / 2f);
             animatedEmojiDrawable.setBounds(

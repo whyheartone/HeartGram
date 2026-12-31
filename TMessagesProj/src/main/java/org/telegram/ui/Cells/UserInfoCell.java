@@ -59,9 +59,8 @@ public class UserInfoCell extends View implements NotificationCenter.Notificatio
     private Text footer;
     private final ArrayList<Row> rows = new ArrayList<>();
     private Row groupsRow;
-    private float rowsWidth;
     private float rowsKeysWidth;
-    private float rowsValuesWidth;
+    private float keyWidth;
 
     private final RectF fullBounds = new RectF();
     private final ButtonBounce fullBounce = new ButtonBounce(this);
@@ -89,6 +88,10 @@ public class UserInfoCell extends View implements NotificationCenter.Notificatio
             this.value = new Text(value, 12, AndroidUtilities.bold());
             this.avatars = avatars;
         }
+
+        float height() {
+            return Math.max(dp(14), Math.max(key.getHeight(), value.getHeight()));
+        }
     }
     private Row addRow(CharSequence key, CharSequence value, boolean withAvatars) {
         if (!rows.isEmpty()) {
@@ -96,18 +99,23 @@ public class UserInfoCell extends View implements NotificationCenter.Notificatio
         }
         final Row row = new Row(key, value, withAvatars);
         rows.add(row);
-        height += dp(14);
-
+        height += row.height();
         rowsKeysWidth = Math.max(rowsKeysWidth, row.key.getCurrentWidth());
-        rowsValuesWidth = Math.max(rowsValuesWidth, row.value.getCurrentWidth() + (withAvatars ? dp(38) : 0));
         return row;
     }
 
     public static String displayDate(String date) {
-        final String[] parts = date.split("\\.");
+        if (date == null) return "";
+        final String[] parts = date.split("\\.", -1);
         if (parts.length != 2) return date;
-        final int month = Integer.parseInt(parts[0]);
-        final int year = Integer.parseInt(parts[1]);
+        final int month, year;
+        try {
+            month = Integer.parseInt(parts[0]);
+            year = Integer.parseInt(parts[1]);
+        } catch (NumberFormatException ignored) {
+            return date;
+        }
+        if (month < 1 || month > 12 || year < 1 || year > 9999) return date;
 
         final Calendar calendar = Calendar.getInstance();
         calendar.set(year, month - 1, 1, 0, 0, 0);
@@ -147,10 +155,7 @@ public class UserInfoCell extends View implements NotificationCenter.Notificatio
         width = 0;
         height = 0;
         rowsKeysWidth = 0;
-        rowsValuesWidth = 0;
         rows.clear();
-
-        final int maxWidth = (int) (AndroidUtilities.displaySize.x * .95f);
 
         height += dp(14);
         title = new Text(DialogObject.getName(dialogId), 14, AndroidUtilities.bold());
@@ -193,7 +198,7 @@ public class UserInfoCell extends View implements NotificationCenter.Notificatio
             groupsRow = null;
         }
 
-        rowsWidth = rowsKeysWidth + dp(7.66f) + rowsValuesWidth;
+        if (footer != null) footer.detach();
         if (user != null && !user.verified && !UserObject.isService(user.id)) {
             if (user.bot_verification_icon != 0) {
                 if (userFull != null && userFull.bot_verification != null) {
@@ -223,11 +228,13 @@ public class UserInfoCell extends View implements NotificationCenter.Notificatio
             height += dp(14);
         }
 
-        width = Math.max(width, title.getWidth());
-        width = Math.max(width, subtitle.getWidth());
-        width = Math.max(width, rowsWidth);
+        requestLayout();
+        invalidate();
+    }
 
-        width = Math.min(width + dp(32), maxWidth);
+    private float groupIconsWidth() {
+        int count = commonChats == null ? 0 : Math.min(3, commonChats.chats.size());
+        return dp(5) + groupsArrow.getIntrinsicWidth() * .8f + dp(count * 13);
     }
 
     @Override
@@ -242,9 +249,11 @@ public class UserInfoCell extends View implements NotificationCenter.Notificatio
                 final int count = commonChats.getCount();
                 if (groupsRow == null || count <= 0) {
                     set(dialogId, MessagesController.getInstance(currentAccount).getPeerSettings(dialogId));
-                    requestLayout();
                 } else {
-                    groupsRow.value = new Text(LocaleController.formatPluralString("Groups", count), 12, AndroidUtilities.bold());
+                    float previous = groupsRow.height();
+                    groupsRow.value.setText(LocaleController.formatPluralString("Groups", count));
+                    height += groupsRow.height() - previous;
+                    requestLayout();
                     groupsAvatars.setCount(Math.min(3, commonChats.chats.size()));
                     for (int i = 0; i < Math.min(3, commonChats.chats.size()); ++i) {
                         groupsAvatars.setObject(i, currentAccount, commonChats.chats.get(i));
@@ -274,8 +283,28 @@ public class UserInfoCell extends View implements NotificationCenter.Notificatio
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        final int width = MeasureSpec.getSize(widthMeasureSpec);
-        setMeasuredDimension(width, Math.max(0, (int) height + dp(16)));
+        final int available = MeasureSpec.getSize(widthMeasureSpec);
+        final int maxWidth = (int) (available * .95f);
+        if (title == null || subtitle == null) {
+            setMeasuredDimension(available, 0);
+            return;
+        }
+        float valuesWidth = 0;
+        for (int i = 0; i < rows.size(); i++) {
+            Row row = rows.get(i);
+            valuesWidth = Math.max(valuesWidth, row.value.getCurrentWidth() + (row.avatars ? groupIconsWidth() : 0));
+        }
+        width = Math.max(Math.max(title.getCurrentWidth(), subtitle.getCurrentWidth()), rowsKeysWidth + dp(7.66f) + valuesWidth);
+        if (footer != null && footer.isMultiline()) {
+            float previous = footer.getHeight();
+            footer.setMaxWidth(Math.max(1, Math.min(available * .5f, maxWidth - dp(32))));
+            height += footer.getHeight() - previous;
+            width = Math.max(width, footer.getCurrentWidth());
+        }
+        width = Math.min(width + dp(32), maxWidth);
+        float contentWidth = Math.max(0, width - dp(32) - dp(7.66f));
+        keyWidth = Math.min(rowsKeysWidth, Math.max(contentWidth * .6f, contentWidth - valuesWidth));
+        setMeasuredDimension(available, Math.max(0, (int) Math.ceil(height) + dp(16)));
     }
 
     public static boolean isEmpty(TLGen_PeerSettings settings) {
@@ -285,6 +314,7 @@ public class UserInfoCell extends View implements NotificationCenter.Notificatio
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
         super.onDraw(canvas);
+        if (title == null || subtitle == null) return;
 
         final int textColor = Theme.isCompactMode(resourcesProvider) ? Theme.getColor(Theme.key_chat_compact_actionText, resourcesProvider) : Color.WHITE;
         if (groupsArrowColor != textColor) {
@@ -325,33 +355,30 @@ public class UserInfoCell extends View implements NotificationCenter.Notificatio
             }
             canvas.save();
             final Row row = rows.get(i);
-            final float keyX = cx - width / 2.0f + dp(16) + rowsKeysWidth - row.key.getCurrentWidth();
-            final float valueX = cx - width / 2.0f + dp(16) + rowsKeysWidth + dp(7.66f);
-            row.key
-                .ellipsize(valueX - keyX - dp(7.66f))
-                .draw(canvas, keyX, row.key.getHeight() / 2.0f, textColor, 0.7f);
-            row.bounds.set(
-                cx - width / 2.0f + dp(16) + rowsKeysWidth + dp(7.66f),
-                Y,
-                cx - width / 2.0f + dp(16) + rowsKeysWidth + dp(7.66f) + row.value.getCurrentWidth() + (row.avatars ? dp(5) + groupsArrow.getIntrinsicWidth() * 0.8f + groupsAvatars.getMaxX() : 0),
-                Y + row.value.getHeight()
-            );
+            final float rowHeight = row.height();
+            final float contentWidth = Math.max(0, width - dp(32) - dp(7.66f));
+            final float valueX = l + dp(16) + keyWidth + dp(7.66f);
+            final float available = contentWidth - keyWidth;
+            final float groupWidth = row.avatars ? groupIconsWidth() : 0;
+            final float icons = available >= groupWidth + dp(16) ? groupWidth : 0;
+            row.key.ellipsize(keyWidth);
+            row.key.draw(canvas, l + dp(16) + keyWidth - row.key.getWidth(), rowHeight / 2f, textColor, 0.7f);
+            row.value.ellipsize(available - icons);
+            row.bounds.set(valueX, Y, valueX + row.value.getWidth() + icons, Y + rowHeight);
             if (groupsRow == row) {
                 groupsBounds.set(row.bounds);
                 groupsBounds.inset(-dp(4), -dp(2));
                 final float s = groupsBounce.getScale(0.025f);
-                canvas.scale(s, s, groupsBounds.centerX(), row.value.getHeight() / 2.0f);
+                canvas.scale(s, s, groupsBounds.centerX(), rowHeight / 2f);
                 if (groupsRipple != null) {
                     groupsRipple.setBounds((int) groupsBounds.left, (int) (groupsBounds.top - Y), (int) groupsBounds.right, (int) (groupsBounds.bottom - Y));
                     groupsRipple.draw(canvas);
                 }
             }
-            row.value
-                .ellipsize(cx + width / 2.0f - dp(8) - valueX)
-                .draw(canvas, valueX, row.value.getHeight() / 2.0f, textColor, 1.0f);
-            if (row.avatars) {
+            row.value.draw(canvas, valueX, rowHeight / 2f, textColor, 1.0f);
+            if (icons > 0) {
                 canvas.save();
-                canvas.translate(cx - width / 2.0f + dp(16) + rowsKeysWidth + dp(7.66f) + row.value.getCurrentWidth() + dp(4), dp(1));
+                canvas.translate(valueX + row.value.getWidth() + dp(4), (rowHeight - dp(13)) / 2f);
                 groupsAvatars.onDraw(canvas);
                 canvas.translate(groupsAvatars.getMaxX() + dp(1), dp(13) / 2.0f);
                 final float s = 0.8f;
@@ -360,8 +387,8 @@ public class UserInfoCell extends View implements NotificationCenter.Notificatio
                 canvas.restore();
             }
             canvas.restore();
-            canvas.translate(0, dp(14));
-            Y += dp(14);
+            canvas.translate(0, rowHeight);
+            Y += rowHeight;
         }
 
         if (footer != null) {

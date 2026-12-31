@@ -86,7 +86,7 @@ public class AnimatedTextView extends View {
                 this.toOppositeIndex = toOppositeIndex;
                 layout(offset);
 
-                if (getCallback() instanceof View) {
+                if (layout.getText() instanceof android.text.Spanned && getCallback() instanceof View) {
                     View view = (View) getCallback();
                     emoji = AnimatedEmojiSpan.update(emojiCacheType, view, emoji, layout);
                 }
@@ -112,17 +112,25 @@ public class AnimatedTextView extends View {
                 if (drawAlpha == 0) {
                     return;
                 }
-                // Composite opacity after spans draw: their colors can override paint alpha.
-                textPaint.setAlpha(255);
+                // Plain labels can fade directly. Spans and shadows can override
+                // paint alpha, so composite those together on a layer as before.
+                final int previousAlpha = textPaint.getAlpha();
+                final boolean composite = drawAlpha < 255 &&
+                        (shadowed || layout.getText() instanceof android.text.Spanned || textPaint.getShader() != null);
+                textPaint.setAlpha(composite ? 255 : drawAlpha);
                 if (shadowed) {
                     textPaint.setShadowLayer(shadowRadius, shadowDx, shadowDy, shadowColor);
                 }
-                final int saveCount = drawAlpha < 255
+                final int saveCount = composite
                         ? canvas.saveLayerAlpha(null, drawAlpha, Canvas.ALL_SAVE_FLAG) : -1;
-                layout.draw(canvas);
-                AnimatedEmojiSpan.drawAnimatedEmojis(canvas, layout, emoji, 0, null, 0, 0, 0, 1f, emojiColorFilter);
-                if (saveCount != -1) {
-                    canvas.restoreToCount(saveCount);
+                try {
+                    layout.draw(canvas);
+                    if (emoji != null) {
+                        AnimatedEmojiSpan.drawAnimatedEmojis(canvas, layout, emoji, 0, null, 0, 0, 0, 1f, emojiColorFilter);
+                    }
+                } finally {
+                    if (saveCount != -1) canvas.restoreToCount(saveCount);
+                    if (textPaint.getAlpha() != previousAlpha) textPaint.setAlpha(previousAlpha);
                 }
             }
         }
@@ -560,7 +568,7 @@ public class AnimatedTextView extends View {
 
                 boolean textChanged = !TextUtils.equals(text, currentText);
                 boolean widthChanged = currentParts == null
-                        || currentParts.length == 0
+                        || currentParts.length != 1
                         || currentParts[0] == null
                         || currentParts[0].layout == null
                         || currentParts[0].layout.getWidth() != width;
@@ -1096,33 +1104,11 @@ public class AnimatedTextView extends View {
         }
 
         public void setTextSize(float textSizePx) {
-            final float lastTextPaint = textPaint.getTextSize();
+            if (textPaint.getTextSize() == textSizePx) return;
             textPaint.setTextSize(textSizePx);
-            if (Math.abs(lastTextPaint - textSizePx) > 0.5f) {
-                final int width = overrideFullWidth > 0 ? overrideFullWidth : bounds.width();
-                if (currentParts != null) {
-                    // relayout parts:
-                    currentWidth = 0;
-                    resetCurrentHeight();
-                    for (int i = 0; i < currentParts.length; ++i) {
-                        StaticLayout layout = makeLayout(currentParts[i].layout.getText(), width - (int) Math.ceil(Math.min(currentWidth, oldWidth)));
-                        currentParts[i] = new Part(layout, currentParts[i].offset, currentParts[i].toOppositeIndex);
-                        currentWidth += currentParts[i].width;
-                        includeCurrentPartHeight(currentParts[i]);
-                    }
-                }
-                if (oldParts != null) {
-                    oldWidth = 0;
-                    resetOldHeight();
-                    for (int i = 0; i < oldParts.length; ++i) {
-                        StaticLayout layout = makeLayout(oldParts[i].layout.getText(), width - (int) Math.ceil(Math.min(currentWidth, oldWidth)));
-                        oldParts[i] = new Part(layout, oldParts[i].offset, oldParts[i].toOppositeIndex);
-                        oldWidth += oldParts[i].width;
-                        includeOldPartHeight(oldParts[i]);
-                    }
-                }
-                invalidateSelf();
-            }
+            // Recompute advances from the original text, including both sides of
+            // an animation. Replacing individual parts leaves stale offsets and emoji.
+            rebuildMetricLayouts();
         }
 
         public float getTextSize() {
@@ -1374,7 +1360,7 @@ public class AnimatedTextView extends View {
         }
         lastMaxWidth = width;
         if (adaptWidth && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) {
-            width = getPaddingLeft() + (int) Math.ceil(drawable.getWidth()) + getPaddingRight();
+            width = Math.min(width, getPaddingLeft() + (int) Math.ceil(drawable.getWidth()) + getPaddingRight());
         }
         setMeasuredDimension(width, height);
     }
@@ -1472,17 +1458,21 @@ public class AnimatedTextView extends View {
 
     /** Optional reference geometry for single-line header/status labels only. */
     public void useHeaderFontMetrics(int minimumSlotHeight, boolean clipsToLine) {
+        if (drawable.headerFontSlot == minimumSlotHeight && drawable.headerClipsToLine == clipsToLine) return;
         drawable.headerFontSlot = minimumSlotHeight;
         drawable.headerClipsToLine = clipsToLine;
         drawable.rebuildMetricLayouts();
     }
 
     public int getTextHeight() {
-        return getPaint().getFontMetricsInt().descent - getPaint().getFontMetricsInt().ascent;
+        Paint.FontMetricsInt metrics = getPaint().getFontMetricsInt();
+        return metrics.descent - metrics.ascent;
     }
 
     public void setTextSize(float textSizePx) {
+        final float oldWidth = drawable.getWidth();
         drawable.setTextSize(textSizePx);
+        if (adaptWidth && drawable.getWidth() != oldWidth) requestLayout();
     }
 
     public void setTextColor(int color) {

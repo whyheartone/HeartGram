@@ -120,6 +120,7 @@ import org.telegram.ui.ActionBar.MenuDrawable;
 import org.telegram.ui.ActionBar.ServiceFill;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ServiceBackground;
+import org.telegram.ui.ActionBar.ServiceWallpaperSample;
 import org.telegram.ui.ActionBar.ServiceType;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
@@ -3257,33 +3258,12 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
         checkBlur(null);
     }
 
-    private WeakReference<Drawable> lastDrawableToBlur;
+    private final ServiceWallpaperSample serviceSample = new ServiceWallpaperSample();
     private BitmapDrawable blurredDrawable;
     private BitmapDrawable checkBlur(Drawable d) {
-        if (lastDrawableToBlur != null && lastDrawableToBlur.get() == d) {
-            return blurredDrawable;
-        }
-        if (lastDrawableToBlur != null) {
-            lastDrawableToBlur.clear();
-        }
-        lastDrawableToBlur = null;
-        if (d == null || d.getIntrinsicWidth() == 0 || d.getIntrinsicHeight() == 0) {
-            return blurredDrawable = null;
-        }
-        lastDrawableToBlur = new WeakReference<>(d);
-
-        final int h = 24;
-        final int w = (int) ((float) d.getIntrinsicWidth() / d.getIntrinsicHeight() * h);
-        Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        d.setBounds(0, 0, w, h);
-        final ColorFilter wasColorFilter = d.getColorFilter();
-        ColorMatrix colorMatrix = new ColorMatrix();
-        colorMatrix.setSaturation(1.3f);
-        AndroidUtilities.multiplyBrightnessColorMatrix(colorMatrix, .94f);
-        d.setColorFilter(new ColorMatrixColorFilter(colorMatrix));
-        d.draw(new Canvas(bitmap));
-        d.setColorFilter(wasColorFilter);
-        Utilities.blurBitmap(bitmap, 3);
+        Bitmap bitmap = serviceSample.forTheme(d);
+        if (bitmap == null) return blurredDrawable = null;
+        if (blurredDrawable != null && blurredDrawable.getBitmap() == bitmap) return blurredDrawable;
         blurredDrawable = new BitmapDrawable(getContext().getResources(), bitmap);
         blurredDrawable.setFilterBitmap(true);
         return blurredDrawable;

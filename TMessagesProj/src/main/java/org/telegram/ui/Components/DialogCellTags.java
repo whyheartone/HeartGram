@@ -3,16 +3,9 @@ package org.telegram.ui.Components;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.LinearGradient;
-import android.graphics.Matrix;
 import android.graphics.Paint;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffXfermode;
-import android.graphics.Shader;
-import android.text.Layout;
 import android.text.SpannableStringBuilder;
-import android.text.StaticLayout;
+import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.View;
 
@@ -22,12 +15,11 @@ import org.telegram.messenger.Emoji;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
-import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.DialogsActivity;
 
 import java.util.ArrayList;
-import java.util.Locale;
 
 public class DialogCellTags {
 
@@ -52,16 +44,36 @@ public class DialogCellTags {
         private boolean hasColorKey;
         private int colorKey;
         int width;
-        private int textHeight;
+        private String name;
+        private long[] emojiKeys;
 
-        public static Tag asMore(View view, int n) {
+        private static long emojiKey(TLRPC.MessageEntity entity) {
+            return entity instanceof TLRPC.TL_messageEntityCustomEmoji emoji ? emoji.document_id : 0L;
+        }
+
+        boolean matches(MessagesController.DialogFilter filter) {
+            if (filter.color != colorId || !TextUtils.equals(filter.name, name)) return false;
+            int count = filter.entities == null ? 0 : filter.entities.size();
+            if (emojiKeys == null) return count == 0;
+            if (emojiKeys.length != count * 2) return false;
+            for (int i = 0; i < count; i++) {
+                TLRPC.MessageEntity entity = filter.entities.get(i);
+                if (emojiKeys[i * 2] != emojiKey(entity) || emojiKeys[i * 2 + 1] != range(entity)) return false;
+            }
+            return true;
+        }
+
+        private static long range(TLRPC.MessageEntity entity) {
+            return ((long) entity.offset << 32) | (entity.length & 0xffffffffL);
+        }
+
+        public static Tag asMore(int n) {
             Tag tag = new Tag();
             tag.filterId = n;
 
             String text = "+" + n;
-            tag.text = new Text(text, 10, AndroidUtilities.bold()).supportAnimatedEmojis(view);
+            tag.text = new Text(text, 10, AndroidUtilities.bold());
             tag.width = dp(2 * padDp) + (int) tag.text.getCurrentWidth();
-            tag.textHeight = (int) tag.text.getHeight();
 
             tag.colorKey = Theme.key_avatar_nameInMessageBlue;
             tag.hasColorKey = true;
@@ -70,19 +82,36 @@ public class DialogCellTags {
             return tag;
         }
 
-        public static Tag fromFilter(View view, int currentAccount, MessagesController.DialogFilter filter) {
+        public static Tag fromFilter(View view, MessagesController.DialogFilter filter) {
             Tag tag = new Tag();
             tag.filterId = filter.id;
             tag.colorId = filter.color;
 
-            CharSequence text = new SpannableStringBuilder((filter.name == null ? "" : filter.name).toUpperCase());
-            tag.text = new Text(text, 10, AndroidUtilities.bold()).supportAnimatedEmojis(view);
-            text = Emoji.replaceEmoji(text, tag.text.getFontMetricsInt(), false);
-            text = MessageObject.replaceAnimatedEmoji(text, filter.entities, tag.text.getFontMetricsInt());
-            tag.text.setText(text);
-            tag.text.setEmojiCacheType(AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER);
+            tag.name = filter.name;
+            String name = filter.name == null ? "" : filter.name;
+            String label = name.toUpperCase();
+            int count = filter.entities == null ? 0 : filter.entities.size();
+            // Expanding a letter (e.g. ß) would shift the UTF-16 offsets of emoji.
+            if (count > 0 && label.length() != name.length()) label = name;
+            TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            paint.setTextSize(dp(10));
+            paint.setTypeface(AndroidUtilities.bold());
+            Paint.FontMetricsInt metrics = paint.getFontMetricsInt();
+            CharSequence text = Emoji.replaceEmoji(new SpannableStringBuilder(label), metrics, false);
+            if (count > 0) {
+                tag.emojiKeys = new long[count * 2];
+                for (int i = 0; i < count; i++) {
+                    TLRPC.MessageEntity entity = filter.entities.get(i);
+                    tag.emojiKeys[i * 2] = emojiKey(entity);
+                    tag.emojiKeys[i * 2 + 1] = range(entity);
+                }
+                text = MessageObject.replaceAnimatedEmoji(text, filter.entities, metrics);
+            }
+            tag.text = new Text(text, paint);
+            if (count > 0) {
+                tag.text.setEmojiCacheType(AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER).supportAnimatedEmojis(view);
+            }
             tag.width = dp(2 * padDp) + (int) tag.text.getCurrentWidth();
-            tag.textHeight = (int) tag.text.getHeight();
 
             tag.colorKey = Theme.keys_avatar_nameInMessage[filter.color % Theme.keys_avatar_nameInMessage.length];
             tag.hasColorKey = true;
@@ -113,7 +142,7 @@ public class DialogCellTags {
 
         if (!(controller.folderTags && account.getUserConfig().isPremiumOrLocal())) {
             final boolean wasEmpty = tags.isEmpty();
-            tags.clear();
+            clear();
             return !wasEmpty;
         }
 
@@ -142,42 +171,31 @@ public class DialogCellTags {
 
         boolean changed = false;
 
-        // remove existing tags
-        for (int i = 0; i < tags.size(); ++i) {
-            Tag tag = tags.get(i);
-            MessagesController.DialogFilter filter = null;
-            for (int j = 0; j < filters.size(); ++j) {
-                if (filters.get(j).id == tag.filterId) {
-                    filter = filters.get(j);
-                    break;
-                }
-            }
-
-            if (filter == null) {
+        // A recycled row may have the same IDs in a different order. Reuse
+        // layouts where possible and unregister every label that leaves the row.
+        for (int i = 0; i < filters.size(); i++) {
+            MessagesController.DialogFilter filter = filters.get(i);
+            int index = i;
+            while (index < tags.size() && tags.get(index).filterId != filter.id) index++;
+            if (index == tags.size()) {
+                tags.add(i, Tag.fromFilter(parentView, filter));
                 changed = true;
-                tags.remove(i);
-                i--;
-            } else if (filter.color != tag.colorId || filter.name != null && tag.text != null && filter.name.length() != tag.text.getText().length()) {
-                tags.set(i, Tag.fromFilter(parentView, currentAccount, filter));
+                continue;
+            }
+            if (index != i) {
+                java.util.Collections.swap(tags, i, index);
+                changed = true;
+            }
+            Tag tag = tags.get(i);
+            if (!tag.matches(filter)) {
+                tag.text.detach();
+                tags.set(i, Tag.fromFilter(parentView, filter));
                 changed = true;
             }
         }
-
-        // add new tags
-        for (int i = 0; i < filters.size(); ++i) {
-            MessagesController.DialogFilter filter = filters.get(i);
-            Tag tag = null;
-            for (int j = 0; j < tags.size(); ++j) {
-                if (tags.get(j).filterId == filter.id) {
-                    tag = tags.get(j);
-                    break;
-                }
-            }
-
-            if (tag == null) {
-                changed = true;
-                tags.add(i, Tag.fromFilter(parentView, currentAccount, filter));
-            }
+        while (tags.size() > filters.size()) {
+            tags.remove(tags.size() - 1).text.detach();
+            changed = true;
         }
 
         filters.clear();
@@ -190,22 +208,15 @@ public class DialogCellTags {
     }
 
     public void clear() {
-
+        for (int i = 0; i < tags.size(); i++) tags.get(i).text.detach();
+        tags.clear();
+        moreTags = null;
     }
 
-//    private final static Paint ellipsizePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-//    private final static LinearGradient ellipsizeGradient;
-//    private final static Matrix ellipsizeMatrix = new Matrix();
-//    static {
-//        ellipsizePaint.setShader(ellipsizeGradient = new LinearGradient(0, 0, dp(12), 0, new int[]{0, 0xffffffff}, new float[]{0f, 1f}, Shader.TileMode.CLAMP));
-//        ellipsizePaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
-//    }
-
     public void draw(Canvas canvas, int width) {
+        if (width <= 0 || tags.isEmpty()) return;
+        canvas.save();
         canvas.clipRect(0, 0, width, dp(Tag.heightDp));
-        AndroidUtilities.rectTmp.set(0, 0, width, dp(Tag.heightDp));
-        canvas.saveLayerAlpha(AndroidUtilities.rectTmp, 0xFF, Canvas.ALL_SAVE_FLAG);
-//        canvas.save();
         if (LocaleController.isRTL) {
             canvas.translate(width, 0);
         }
@@ -227,7 +238,7 @@ public class DialogCellTags {
         if (i < tags.size()) {
             final int count = tags.size() - i;
             if (moreTags == null || moreTags.filterId != count) {
-                moreTags = Tag.asMore(parentView, count);
+                moreTags = Tag.asMore(count);
             }
             if (LocaleController.isRTL) {
                 canvas.translate(-moreTags.width, 0);
@@ -238,20 +249,6 @@ public class DialogCellTags {
                 canvas.translate(moreTags.width + dp(4), 0);
             }
         }
-//        canvas.restore();
-//        canvas.save();
-//        ellipsizeMatrix.reset();
-//        if (LocaleController.isRTL) {
-//            ellipsizeMatrix.postTranslate(0, 0);
-//            ellipsizeMatrix.postScale(-1, 1f);
-//            ellipsizeMatrix.postTranslate(dp(12), 0);
-//        } else {
-//            ellipsizeMatrix.postTranslate(width - dp(12), 0);
-//        }
-//        ellipsizeGradient.setLocalMatrix(ellipsizeMatrix);
-//        canvas.drawRect(0, 0, width, dp(Tag.heightDp), ellipsizePaint);
-//        canvas.restore();
         canvas.restore();
     }
-
 }

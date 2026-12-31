@@ -2050,6 +2050,7 @@ public class Theme {
 
     private static boolean isCustomTheme;
     private static int serviceMessageColor;
+    private static final ServiceWallpaperSample serviceSample = new ServiceWallpaperSample();
     private static final ServiceBackground serviceBackground = new ServiceBackground();
     private static int serviceSelectedMessageColor;
     public static int serviceMessageColorBackup;
@@ -8760,7 +8761,7 @@ public class Theme {
                 newBitmap = ((MotionBackgroundDrawable) drawable).getBitmap();
                 placement = SizeNotifierFrameLayout.servicePlacement((MotionBackgroundDrawable) drawable);
             } else if (drawable instanceof BitmapDrawable) {
-                newBitmap = checkBlur(drawable);
+                newBitmap = serviceSample.forTheme(drawable);
             }
             serviceBackground.setSource(ServiceType.ACTION, newBitmap, placement);
             serviceBackground.setSource(ServiceType.ACTION_SELECTED, newBitmap, placement);
@@ -8857,36 +8858,6 @@ public class Theme {
             serviceBackground.setMatrix(ServiceType.ACTION, null, 0xFF);
             serviceBackground.setMatrix(ServiceType.ACTION_SELECTED, null, 0xFF);
         }
-    }
-
-    private static WeakReference<Drawable> lastDrawableToBlur;
-    private static Bitmap blurredBitmap;
-    private static Bitmap checkBlur(Drawable d) {
-        if (lastDrawableToBlur != null && lastDrawableToBlur.get() == d) {
-            return blurredBitmap;
-        }
-        if (lastDrawableToBlur != null) {
-            lastDrawableToBlur.clear();
-        }
-        lastDrawableToBlur = null;
-        if (d == null || d.getIntrinsicWidth() == 0 || d.getIntrinsicHeight() == 0) {
-            return blurredBitmap = null;
-        }
-        lastDrawableToBlur = new WeakReference<>(d);
-
-        final int h = 24;
-        final int w = (int) ((float) d.getIntrinsicWidth() / d.getIntrinsicHeight() * h);
-        Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        d.setBounds(0, 0, w, h);
-        final ColorFilter wasColorFilter = d.getColorFilter();
-        ColorMatrix colorMatrix = new ColorMatrix();
-        colorMatrix.setSaturation(1.3f);
-        AndroidUtilities.multiplyBrightnessColorMatrix(colorMatrix, .94f);
-        d.setColorFilter(new ColorMatrixColorFilter(colorMatrix));
-        d.draw(new Canvas(bitmap));
-        d.setColorFilter(wasColorFilter);
-        Utilities.blurBitmap(bitmap, 3);
-        return blurredBitmap = bitmap;
     }
 
     public static void applyChatMessageSelectedBackgroundColor() {

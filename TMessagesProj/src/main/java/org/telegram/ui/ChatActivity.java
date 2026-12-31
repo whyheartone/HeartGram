@@ -280,6 +280,7 @@ import org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay;
 import org.telegram.ui.ActionBar.ServiceFill;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ServiceBackground;
+import org.telegram.ui.ActionBar.ServiceWallpaperSample;
 import org.telegram.ui.ActionBar.ServiceType;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
@@ -50143,10 +50144,9 @@ public class ChatActivity extends BaseFragment implements
             } else if (drawServiceGradient && backgroundDrawable instanceof MotionBackgroundDrawable) {
                 startServiceBitmap = ((MotionBackgroundDrawable) backgroundDrawable).getBitmap();
                 final boolean forceRecolorServiceMessages = isGiftTheme() && isDark;
-                if (forceRecolorServiceMessages) {
-                    startServiceBitmap = Bitmap.createBitmap(startServiceBitmap);
-                    Canvas tmpC = new Canvas(startServiceBitmap);
-                    tmpC.drawColor(0xCC222222);
+                if (forceRecolorServiceMessages && startServiceBitmap != null && !startServiceBitmap.isRecycled()) {
+                    startServiceBitmap = startServiceBitmap.copy(Bitmap.Config.ARGB_8888, true);
+                    if (startServiceBitmap != null) new Canvas(startServiceBitmap).drawColor(0xCC222222);
                 }
             } else if (backgroundDrawable != null) {
                 initServiceMessageColors(backgroundDrawable);
@@ -50448,7 +50448,7 @@ public class ChatActivity extends BaseFragment implements
         boolean drawServiceGradient;
         boolean drawSelectedGradient;
 
-        final Rect src = new Rect(), dst = new Rect();
+        private final ServiceWallpaperSample serviceSample = new ServiceWallpaperSample();
 
         private void initServiceMessageColors(Drawable backgroundDrawable) {
             if (parentThemeDelegate != null) return;
@@ -50482,30 +50482,19 @@ public class ChatActivity extends BaseFragment implements
             GlassSourceBitmap.Placement placement = null;
             if (drawServiceGradient) {
                 if (backgroundDrawable instanceof BitmapDrawable) {
-                    Bitmap picture = ((BitmapDrawable) backgroundDrawable).getBitmap();
-                    int w, h;
-                    if (picture.getWidth() > picture.getHeight()) {
-                        w = 40;
-                        h = (int) ((float) w / picture.getWidth() * picture.getHeight());
-                    } else {
-                        h = 40;
-                        w = (int) ((float) h / picture.getHeight() * picture.getWidth());
-                    }
-                    source = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-                    final Canvas canvas = new Canvas(source);
-                    src.set(0, 0, picture.getWidth(), picture.getHeight());
-                    dst.set(0, 0, w, h);
-                    canvas.drawBitmap(picture, src, dst, null);
-                    Utilities.blurBitmap(source, 3);
-                    canvas.drawColor(ColorUtils.setAlphaComponent(0xff000000, (int) (0xFF * dimAmount)));
+                    source = serviceSample.forChat((BitmapDrawable) backgroundDrawable, dimAmount);
                 } else {
                     source = ((MotionBackgroundDrawable) backgroundDrawable).getBitmap();
                     placement = SizeNotifierFrameLayout.servicePlacement((MotionBackgroundDrawable) backgroundDrawable);
-                    if (forceRecolorServiceMessages) {
-                        source = Bitmap.createBitmap(source);
-                        new Canvas(source).drawColor(0xCC222222);
+                    if (forceRecolorServiceMessages && source != null && !source.isRecycled()) {
+                        source = source.copy(Bitmap.Config.ARGB_8888, true);
+                        if (source != null) new Canvas(source).drawColor(0xCC222222);
                     }
                 }
+            }
+            if (source == null || source.isRecycled()) {
+                source = null;
+                drawServiceGradient = drawSelectedGradient = false;
             }
             serviceBackground.setSource(source, placement);
             serviceBackground.setColor(ServiceType.ACTION, serviceColor);

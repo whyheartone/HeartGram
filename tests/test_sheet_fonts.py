@@ -98,3 +98,146 @@ def test_plugin_card_font_padding(tmp_path):
         }
     }
     """, "app.heartgram.settings.FontLibrary")
+
+
+def test_live_label_metrics_and_contact_dates(tmp_path):
+    ui = JAVA / "org/telegram/ui"
+    simple = (ui / "ActionBar/SimpleTextView.java").read_text("utf8")
+    metrics = simple[simple.index("    private int drawableTop("):simple.index("    private boolean recreateLayoutMaybe(")]
+    info = (ui / "Cells/UserInfoCell.java").read_text("utf8")
+    date = info[info.index("    public static String displayDate("):info.index("    public UserInfoCell(")]
+    animated = (ui / "Components/AnimatedTextView.java").read_text("utf8")
+    resize = animated[animated.index("        public void setTextSize(float textSizePx)"):
+                      animated.index("        public float getTextSize()")]
+    run_java(tmp_path, [], {}, """
+    import java.util.Calendar;
+    class LiveMetrics {
+        static class Gravity { static int CENTER_VERTICAL=16, VERTICAL_GRAVITY_MASK=112; }
+        static class LocaleController { static String formatYearMont(long t,boolean b){return "formatted";} }
+        static class Icon { int getIntrinsicWidth(){return 17;} }
+        int gravity=16,textHeight=18,minusWidth=4,drawablePadding=3;
+        boolean leftDrawableOutside=true,rightDrawableOutside=true;
+        Icon leftDrawable=new Icon(),rightDrawable=new Icon(),rightDrawable2=new Icon();
+        int getPaddingTop(){return 15;} int getPaddingBottom(){return 3;}
+        int getPaddingLeft(){return 10;} int getPaddingRight(){return 6;}
+        int getMeasuredHeight(){return 60;}
+        static class Paint {
+            float size=12; float getTextSize(){return size;} void setTextSize(float v){size=v;}
+        }
+        Paint textPaint=new Paint();
+        int rebuilds;
+        void rebuildMetricLayouts(){rebuilds++;}
+    """ + metrics + date + resize + """
+        public static void main(String[] args) {
+            var v=new LiveMetrics();
+            if(v.drawableTop(20,0)!=26 || v.drawableTop(10,2)!=33) throw new AssertionError("center");
+            v.gravity=0;
+            if(v.drawableTop(12,0)!=18) throw new AssertionError("top");
+            if(v.layoutWidth(130)!=50 || v.layoutWidth(15)!=0) throw new AssertionError("outside");
+            v.leftDrawableOutside=false;
+            if(v.layoutWidth(130)!=70) throw new AssertionError("inside");
+            v.setTextSize(12); v.setTextSize(12.25f); v.setTextSize(12.25f);
+            if(v.rebuilds!=1) throw new AssertionError("fractional resize");
+            for(String raw:new String[]{"0.2025","13.2026","xx.2025","11.","2.99999999999"})
+                if(!raw.equals(displayDate(raw))) throw new AssertionError(raw);
+            if(!"formatted".equals(displayDate("01.2025"))) throw new AssertionError("valid date");
+        }
+    }
+    """, "LiveMetrics")
+
+
+def test_emoji_label_ownership_and_folder_changes(tmp_path):
+    ui = JAVA / "org/telegram/ui/Components"
+    source = (ui / "Text.java").read_text("utf8")
+    life = source[source.index("    private View.OnAttachStateChangeListener emojiListener;"):
+                  source.index("    public void setText(CharSequence text)")]
+    tags = (ui / "DialogCellTags.java").read_text("utf8")
+    match = tags[tags.index("        private String name;"):tags.index("        public static Tag asMore(")]
+    reconcile = tags[tags.index("        boolean changed = false;"):tags.index("    public boolean isEmpty()")]
+    run_java(tmp_path, [], {}, """
+    import java.util.*;
+    class Labels {
+        @interface NonNull {}
+        static class View {
+            interface OnAttachStateChangeListener {
+                void onViewAttachedToWindow(View v); void onViewDetachedFromWindow(View v);
+            }
+            boolean on=true;
+            List<OnAttachStateChangeListener> listeners=new ArrayList<>();
+            void addOnAttachStateChangeListener(OnAttachStateChangeListener l){listeners.add(l);}
+            void removeOnAttachStateChangeListener(OnAttachStateChangeListener l){listeners.remove(l);}
+            boolean isAttachedToWindow(){return on;}
+        }
+        static class AnimatedEmojiSpan {
+            static int active;
+            static Object update(int type,View v,Object prev,Object layout){
+                if(!v.on)throw new AssertionError("attached off screen");
+                if(prev==null)active++;
+                return new Object();
+            }
+            static void release(View v,Object o){active--;}
+        }
+        static class Text {
+            View parentView; boolean drawAnimatedEmojis; int animatedEmojisCacheType;
+            Object layout,animatedEmojis;
+    """ + life + """
+        }
+        static class TextUtils {static boolean equals(String a,String b){return Objects.equals(a,b);}}
+        static class TLRPC {
+            static class MessageEntity {int offset,length;}
+            static class TL_messageEntityCustomEmoji extends MessageEntity {long document_id;}
+        }
+        static class MessagesController {
+            static class DialogFilter {
+                int id,color; String name;
+                ArrayList<TLRPC.MessageEntity> entities=new ArrayList<>();
+                DialogFilter(int id,String name){this.id=id;this.name=name;}
+            }
+        }
+        static class Tag {
+            int colorId,filterId;
+            Text text=new Text();
+    """ + match + """
+            static Tag fromFilter(View parent,MessagesController.DialogFilter f) {
+                Tag t=new Tag();t.name=f.name;t.filterId=f.id;t.colorId=f.color;
+                t.text.supportAnimatedEmojis(parent);
+                return t;
+            }
+        }
+        View parentView=new View();
+        ArrayList<Tag> tags=new ArrayList<>();
+        boolean sync(MessagesController.DialogFilter... fs) {
+            var filters=new ArrayList<>(List.of(fs));
+    """ + reconcile + """
+        public static void main(String[] args) {
+            var a=new MessagesController.DialogFilter(1,"Work");
+            var b=new MessagesController.DialogFilter(2,"Home");
+            var list=new Labels();
+            list.sync(a,b);
+            var first=list.tags.get(0);
+            if(!list.sync(b,a)||list.tags.get(1)!=first||list.sync(b,a))throw new AssertionError("order");
+            for(int i=0;i<100;i++){
+                a.name=i%2==0?"Play":"Work";
+                if(!list.sync(b,a)||list.parentView.listeners.size()!=2||AnimatedEmojiSpan.active!=2)
+                    throw new AssertionError("stale tag or listener");
+            }
+            var v=list.parentView;
+            list.tags.get(1).text.supportAnimatedEmojis(v);
+            v.on=false;
+            for(var l:v.listeners)l.onViewDetachedFromWindow(v);
+            list.tags.get(1).text.setEmojiCacheType(4);
+            list.sync(a);
+            if(v.listeners.size()!=1||AnimatedEmojiSpan.active!=0)throw new AssertionError("detached");
+            v.on=true;v.listeners.get(0).onViewAttachedToWindow(v);
+            if(AnimatedEmojiSpan.active!=1)throw new AssertionError("reattach");
+            var emoji=new TLRPC.TL_messageEntityCustomEmoji();emoji.document_id=20;emoji.length=2;
+            a.entities.add(emoji);
+            Tag current=list.tags.get(0);current.emojiKeys=new long[]{20,2};
+            if(!current.matches(a))throw new AssertionError("emoji equality");
+            emoji.document_id=21;
+            if(current.matches(a))throw new AssertionError("emoji replacement");
+            list.sync();
+            if(!v.listeners.isEmpty()||AnimatedEmojiSpan.active!=0)throw new AssertionError("release");
+        }
+    }
+    """, "Labels")

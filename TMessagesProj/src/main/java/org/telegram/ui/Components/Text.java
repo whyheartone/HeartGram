@@ -14,6 +14,8 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.text.Layout;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
@@ -29,6 +31,7 @@ public class Text {
 
     public final TextPaint paint;
     private StaticLayout layout;
+    private CharSequence sourceText;
     private float width, left;
     private float maxWidth = 9999;
     private int maxLines = 1;
@@ -52,7 +55,9 @@ public class Text {
     }
 
     public Text setTextSizePx(float px) {
+        if (paint.getTextSize() == px) return this;
         paint.setTextSize(px);
+        rebuildLayout();
         return this;
     }
 
@@ -62,45 +67,78 @@ public class Text {
     private int animatedEmojisCacheType = AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES;
     private ColorFilter animatedEmojisColorFilter;
     private int animatedEmojisColorFilterColor;
+    private View.OnAttachStateChangeListener emojiListener;
+
     public Text supportAnimatedEmojis(View view) {
+        if (parentView == view) return this;
+        detach();
         drawAnimatedEmojis = true;
         parentView = view;
-        if (view.isAttachedToWindow()) {
-            animatedEmojis = AnimatedEmojiSpan.update(animatedEmojisCacheType, view, animatedEmojis, layout);
-        }
-        view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+        emojiListener = new View.OnAttachStateChangeListener() {
             @Override
             public void onViewAttachedToWindow(@NonNull View v) {
-                animatedEmojis = AnimatedEmojiSpan.update(animatedEmojisCacheType, view, animatedEmojis, layout);
+                if (parentView == v) updateEmojis();
             }
             @Override
             public void onViewDetachedFromWindow(@NonNull View v) {
-                AnimatedEmojiSpan.release(view, animatedEmojis);
+                if (parentView == v) releaseEmojis();
             }
-        });
+        };
+        view.addOnAttachStateChangeListener(emojiListener);
+        updateEmojis();
         return this;
     }
 
+    private void updateEmojis() {
+        if (parentView != null && parentView.isAttachedToWindow()) {
+            animatedEmojis = AnimatedEmojiSpan.update(animatedEmojisCacheType, parentView, animatedEmojis, layout);
+        }
+    }
+
+    private void releaseEmojis() {
+        if (animatedEmojis != null) {
+            AnimatedEmojiSpan.release(parentView, animatedEmojis);
+            animatedEmojis = null;
+        }
+    }
+
+    // Permanent replacement, unlike a temporary window detach during scrolling.
     public void detach() {
-        AnimatedEmojiSpan.release(parentView, animatedEmojis);
+        if (parentView == null) return;
+        parentView.removeOnAttachStateChangeListener(emojiListener);
+        releaseEmojis();
+        parentView = null;
+        emojiListener = null;
+        drawAnimatedEmojis = false;
     }
 
     public Text setEmojiCacheType(int cacheType) {
         if (animatedEmojisCacheType != cacheType) {
             animatedEmojisCacheType = cacheType;
-            if (drawAnimatedEmojis) {
-                AnimatedEmojiSpan.release(parentView, animatedEmojis);
-                animatedEmojis = AnimatedEmojiSpan.update(animatedEmojisCacheType, parentView, animatedEmojis, layout);
-            }
+            releaseEmojis();
+            updateEmojis();
         }
         return this;
     }
 
     public void setText(CharSequence text) {
+        sourceText = text == null ? "" : text;
+        rebuildLayout();
+    }
+
+    private void rebuildLayout() {
+        CharSequence text = sourceText;
         if (maxLines > 1 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             layout = StaticLayout.Builder.obtain(text, 0, text.length(), paint, (int) Math.max(maxWidth, 1)).setAlignment(align).setMaxLines(maxLines).setLineSpacing(lineSpacingAdd, 1.0f).build();
         } else {
-            layout = new StaticLayout(AndroidUtilities.replaceNewLines(text), paint, (int) Math.max(maxWidth, 1), align, 1f, lineSpacingAdd, false);
+            // The one-line preview must not consume the original line breaks or
+            // mutate the caller's spans before multiline() is applied.
+            if (TextUtils.indexOf(text, '\n') >= 0) {
+                text = text instanceof Spanned
+                        ? AndroidUtilities.replaceNewLines(new SpannableStringBuilder(text))
+                        : text.toString().replace('\n', ' ');
+            }
+            layout = new StaticLayout(text, paint, (int) Math.max(maxWidth, 1), align, 1f, lineSpacingAdd, false);
         }
         if (align == Layout.Alignment.ALIGN_CENTER) {
             width = layout.getWidth();
@@ -113,9 +151,7 @@ public class Text {
                 left = Math.min(left, layout.getLineLeft(i));
             }
         }
-        if (parentView != null && parentView.isAttachedToWindow()) {
-            animatedEmojis = AnimatedEmojiSpan.update(animatedEmojisCacheType, parentView, animatedEmojis, layout);
-        }
+        updateEmojis();
     }
 
     public float calculateRealWidth() {
@@ -127,8 +163,9 @@ public class Text {
     }
 
     public Text multiline(int maxLines) {
+        if (this.maxLines == maxLines) return this;
         this.maxLines = maxLines;
-        setText(layout.getText());
+        rebuildLayout();
         return this;
     }
 
@@ -139,7 +176,7 @@ public class Text {
     public Text align(Layout.Alignment align) {
         if (this.align != align) {
             this.align = align;
-            setText(layout.getText());
+            rebuildLayout();
         }
         return this;
     }
@@ -147,14 +184,15 @@ public class Text {
     public Text lineSpacing(float addPx) {
         if (this.lineSpacingAdd != addPx) {
             this.lineSpacingAdd = addPx;
-            setText(layout.getText());
+            rebuildLayout();
         }
         return this;
     }
 
     public Text setMaxWidth(float maxWidth) {
+        if (this.maxWidth == maxWidth) return this;
         this.maxWidth = maxWidth;
-        setText(layout.getText());
+        rebuildLayout();
         return this;
     }
 
@@ -269,7 +307,7 @@ public class Text {
 
 
     public void draw(Canvas canvas) {
-        if (layout == null) {
+        if (layout == null || (!doNotSave && ellipsizeWidth >= 0 && ellipsizeWidth <= 1 && width > ellipsizeWidth)) {
             return;
         }
         if (!doNotSave && ellipsizeWidth >= 0 && width > ellipsizeWidth) {
@@ -282,7 +320,7 @@ public class Text {
         } else {
             layout.draw(canvas);
         }
-        if (drawAnimatedEmojis) {
+        if (drawAnimatedEmojis && animatedEmojis != null) {
             if (animatedEmojisColorFilter == null || paint.getColor() != animatedEmojisColorFilterColor) {
                 animatedEmojisColorFilter = new PorterDuffColorFilter(animatedEmojisColorFilterColor = paint.getColor(), PorterDuff.Mode.SRC_IN);
             }
