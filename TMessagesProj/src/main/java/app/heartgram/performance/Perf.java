@@ -38,6 +38,11 @@ public enum Perf {
         if (stats != null) stats.roundSkipped();
     }
 
+    public static void roundSwitch(boolean front, long waitMs, long readyMs) {
+        PerformanceStats stats = active;
+        if (stats != null && waitMs >= 0 && readyMs >= 0) stats.roundSwitch(front, waitMs, readyMs);
+    }
+
     public static void roundEncoded(int width, int height, int targetFps, int targetBitrate,
                                     int frames, long bytes, long spanUs, long maxGapUs) {
         PerformanceStats stats = active;

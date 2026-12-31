@@ -683,7 +683,7 @@ public class EditTextBoldCursor extends EditTextEffects {
     @Override
     protected void onScrollChanged(int horiz, int vert, int oldHoriz, int oldVert) {
         super.onScrollChanged(horiz, vert, oldHoriz, oldVert);
-        if (horiz != oldHoriz) {
+        if (horiz != oldHoriz && getParent() != null) {
             getParent().requestDisallowInterceptTouchEvent(true);
         }
     }

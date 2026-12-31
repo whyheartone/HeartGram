@@ -541,11 +541,24 @@ class Handler {
 
 def test_round_preview_resolution_and_delivery(tmp_path):
     controller = ROUND.with_name("RoundVideoCameraController.java").read_text()
+    gl = ROUND.with_name("RoundVideoGlProcessor.java").read_text()
+    filters = gl[gl.index("    private void setInputTextureFilter(int "):gl.index("    private void drawFrame(boolean ")]
     side = controller[controller.index("    static int previewSide("):controller.index("    private void createRecordingPipeline(")]
     limit = next(line for line in controller.splitlines() if "static final int PREVIEW_SHORT_SIDE =" in line)
     run_java(tmp_path, "PreviewSizeTest", """
 class PreviewSizeTest {
-""" + limit + side + """
+    static final int outputSize = 480;
+    static class GLES11Ext {static final int GL_TEXTURE_EXTERNAL_OES = 1;}
+    static class GLES20 {
+        static final int GL_TEXTURE_MIN_FILTER = 1, GL_TEXTURE_MAG_FILTER = 2, GL_LINEAR = 3, GL_NEAREST = 4;
+        static int min, mag;
+        static void glBindTexture(int type, int id) {min = mag = 0;}
+        static void glTexParameteri(int type, int key, int value) {
+            if (key == GL_TEXTURE_MIN_FILTER) min = value;
+            if (key == GL_TEXTURE_MAG_FILTER) mag = value;
+        }
+    }
+""" + limit + side + filters + """
     public static void main(String[] args) {
         assert previewSide(1050, 1050, true) == 720;
         assert previewSide(1180, 1440, false) == 1080;
@@ -553,10 +566,14 @@ class PreviewSizeTest {
         assert previewSide(360, 800, true) == 360;
         assert previewSide(780, 500, true) == 500;
         assert previewSide(0, 0, true) == 1;
+        var renderer = new PreviewSizeTest();
+        renderer.setInputTextureFilter(1, 480);
+        assert GLES20.min == GLES20.GL_NEAREST && GLES20.mag == GLES20.GL_LINEAR;
+        renderer.setInputTextureFilter(2, 720);
+        assert GLES20.min == GLES20.GL_LINEAR && GLES20.mag == GLES20.GL_LINEAR;
     }
 }
 """)
-    gl = ROUND.with_name("RoundVideoGlProcessor.java").read_text()
     preview = gl[gl.index("    private void renderPreview(int "):]
     assert preview.index("previewBacklogged(") < preview.index("drawPreview(")
     assert "previewConsumedNs =" in gl[gl.index("void onPreviewShown("):].split("}", 1)[0]
@@ -584,7 +601,16 @@ class FlipTest {
             applyPendingCameraFlip(); // setCameraFacing synchronously publishes the requested side
         }
     }
-    static class SystemClock { static long elapsedRealtime() {return 100;} }
+    static long now = 100;
+    static class SystemClock { static long elapsedRealtime() {return now;} }
+    static class Perf {
+        static int completed;
+        static void roundSwitch(boolean front, long waitMs, long readyMs) {
+            if (completed == 0) assert !front && waitMs == 20 && readyMs == 50;
+            if (completed == 1) assert front && waitMs == 60;
+            completed++;
+        }
+    }
     static class FileLog {static void d(String s) {}}
     class Glyph {void spin() {spins++;}}
     Glyph flipGlyph = new Glyph();
@@ -598,8 +624,8 @@ class FlipTest {
     boolean cameraFlipQueued, cameraFlipInProgress, cameraFlipSessionReady, cameraFlipFirstFrameReady, busy, dualOn;
     int opens, spins, armed, swaps;
     float pipK;
-    long cameraFlipStartedRealtimeMs;
-    long getCameraFlipElapsedMs() {return 0;}
+    long cameraFlipStartedRealtimeMs, queuedFlipTapMs, activeFlipTapMs;
+    long getCameraFlipElapsedMs() {return now - cameraFlipStartedRealtimeMs;}
     void updateButtons() {}
     void updateRoundVideoZoomSlider(boolean v) {}
     void startSwap() {swaps++;}
@@ -616,11 +642,14 @@ class FlipTest {
     }
     void check() {
         switchCamera();
+        now = 110;
         switchCamera(); // even a second tap before onCameraSwitchStarted counts
         assert opens == 1 && cameraFlipQueued && spins == 2;
+        now = 120;
         beginCameraFlip(facing);
         configured();
         assert opens == 1;
+        now = 170;
         frame();
         assert opens == 2 && facing == RoundVideoSession.CameraFacing.FRONT;
         beginCameraFlip(facing);
@@ -649,6 +678,7 @@ class FlipTest {
         pipK = 1;
         switchCamera();
         assert swaps == 1 && opens == 4;
+        assert Perf.completed == 3;
     }
     public static void main(String[] args) {new FlipTest().check();}
 }

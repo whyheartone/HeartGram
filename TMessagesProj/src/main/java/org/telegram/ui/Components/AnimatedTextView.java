@@ -206,9 +206,16 @@ public class AnimatedTextView extends View {
         public boolean ignoreRTL;
         public boolean updateAll;
 
-        private int overrideFullWidth;
+        private int overrideFullWidth, viewContentWidth;
         public void setOverrideFullWidth(int value) {
             overrideFullWidth = value;
+        }
+
+        private int layoutWidth() {
+            // A wrapping view draws into its current text width. Relayout of a larger
+            // font still has the full space offered by the parent.
+            if (overrideFullWidth > 0) return overrideFullWidth;
+            return viewContentWidth > 0 ? viewContentWidth : bounds.width();
         }
 
         private float rightPadding;
@@ -467,13 +474,14 @@ public class AnimatedTextView extends View {
         }
 
         public void cancelAnimation() {
+            toSetText = null;
             if (animator != null) {
                 animator.cancel();
             }
         }
 
         public boolean isAnimating() {
-            return animator != null && animator.isRunning();
+            return animator != null && animator.isStarted();
         }
 
         public void setText(CharSequence text) {
@@ -491,7 +499,10 @@ public class AnimatedTextView extends View {
             if (text == null) {
                 text = "";
             }
-            final int width = overrideFullWidth > 0 ? overrideFullWidth : bounds.width();
+            final int width = layoutWidth();
+            // A later request supersedes any queued transition, including a return
+            // to the current label. cancel() can synchronously call onAnimationEnd.
+            toSetText = null;
             if (animated) {
                 if (TextUtils.equals(text, currentText)) {
                     return;
@@ -545,9 +556,9 @@ public class AnimatedTextView extends View {
                         animator = null;
 
                         if (toSetText != null) {
-                            setText(toSetText, true, toSetTextMoveDown);
+                            CharSequence next = toSetText;
                             toSetText = null;
-                            toSetTextMoveDown = false;
+                            setText(next, true, toSetTextMoveDown);
                         } else if (onAnimationFinishListener != null) {
                             onAnimationFinishListener.run();
                         }
@@ -562,8 +573,6 @@ public class AnimatedTextView extends View {
                     animator.cancel();
                 }
                 animator = null;
-                toSetText = null;
-                toSetTextMoveDown = false;
                 rawT = t = 0;
 
                 boolean textChanged = !TextUtils.equals(text, currentText);
@@ -598,7 +607,7 @@ public class AnimatedTextView extends View {
         // Recreate both sides of an active transition without restarting its clock.
         private void rebuildMetricLayouts() {
             if (currentText == null) return;
-            final int width = overrideFullWidth > 0 ? overrideFullWidth : bounds.width();
+            final int width = layoutWidth();
             if (oldText != null && oldParts != null) {
                 buildTransitionParts(width);
             } else {
@@ -1312,6 +1321,7 @@ public class AnimatedTextView extends View {
     private Drawable backgroundDrawable;
     private final AnimatedTextDrawable drawable;
     private int lastMaxWidth, maxWidth;
+    private boolean wrapsWidth;
 
     private CharSequence toSetText;
     private boolean toSetMoveDown;
@@ -1333,18 +1343,26 @@ public class AnimatedTextView extends View {
         super(context);
         drawable = new AnimatedTextDrawable(splitByWords, preserveIndex, startFromEnd, enforceByLetter, startEndDiff);
         drawable.setCallback(this);
-        drawable.setOnAnimationFinishListener(() -> {
-            if (toSetText != null) {
-                // wrapped toSetText here to do requestLayout()
-                AnimatedTextView.this.setText(toSetText, toSetMoveDown, true);
-                toSetText = null;
-                toSetMoveDown = false;
-            }
-        });
+        drawable.setOnAnimationFinishListener(this::onLabelAnimationEnd);
+    }
+
+    private void onLabelAnimationEnd() {
+        if (toSetText != null) {
+            CharSequence next = toSetText;
+            toSetText = null;
+            setText(next, true, toSetMoveDown);
+        }
+        // The previous, wider label was retained for the duration of the animation.
+        if (wrapsWidth && getMeasuredWidth() != Math.min(lastMaxWidth,
+                getPaddingLeft() + (int) Math.ceil(drawable.getWidth()) + getPaddingRight())) {
+            requestLayout();
+        }
     }
 
     public void setMaxWidth(int width) {
+        if (maxWidth == width) return;
         maxWidth = width;
+        requestLayout();
     }
 
     @Override
@@ -1354,12 +1372,16 @@ public class AnimatedTextView extends View {
         if (maxWidth > 0) {
             width = Math.min(width, maxWidth);
         }
-        if (lastMaxWidth != width && getLayoutParams().width != 0) {
+        int contentWidth = Math.max(0, width - getPaddingLeft() - getPaddingRight());
+        // Weighted rows can have a zero-width pass before their final measurement.
+        if (contentWidth > 0 && drawable.viewContentWidth != contentWidth) {
+            drawable.viewContentWidth = contentWidth;
             drawable.setBounds(getPaddingLeft(), getPaddingTop(), width - getPaddingRight(), height - getPaddingBottom());
-            drawable.setText(drawable.getText(), false, true);
+            drawable.rebuildMetricLayouts();
         }
         lastMaxWidth = width;
-        if (adaptWidth && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) {
+        wrapsWidth = adaptWidth && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST;
+        if (wrapsWidth) {
             width = Math.min(width, getPaddingLeft() + (int) Math.ceil(drawable.getWidth()) + getPaddingRight());
         }
         setMeasuredDimension(width, height);
@@ -1391,6 +1413,7 @@ public class AnimatedTextView extends View {
     }
 
     public void cancelAnimation() {
+        toSetText = null;
         drawable.cancelAnimation();
     }
 
@@ -1411,6 +1434,7 @@ public class AnimatedTextView extends View {
         }
         animated = !first && animated;
         first = false;
+        toSetText = null;
         if (animated && !TextUtils.equals(text, drawable.getText())) {
             if (drawable.allowCancel) {
                 if (drawable.animator != null) {
@@ -1423,10 +1447,10 @@ public class AnimatedTextView extends View {
                 return;
             }
         }
-        int wasWidth = (int) drawable.getWidth();
+        int wasWidth = (int) Math.ceil(drawable.getWidth());
         drawable.setBounds(getPaddingLeft(), getPaddingTop(), lastMaxWidth - getPaddingRight(), getMeasuredHeight() - getPaddingBottom());
         drawable.setText(text, animated, moveDown);
-        if (wasWidth < drawable.getWidth() || !animated && wasWidth != drawable.getWidth()) {
+        if (wasWidth != (int) Math.ceil(drawable.getWidth())) {
             requestLayout();
         }
     }

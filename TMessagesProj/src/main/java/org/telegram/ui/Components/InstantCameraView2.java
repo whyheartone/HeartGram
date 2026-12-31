@@ -60,6 +60,7 @@ import androidx.core.graphics.ColorUtils;
 
 import app.exteraless.camera.InstantCameraZoomSlider;
 import app.exteraless.chats.ChatsConfig;
+import app.heartgram.performance.Perf;
 import xyz.nextalone.nagram.NaConfig;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -156,6 +157,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private boolean cameraFlipSessionReady;
     private boolean cameraFlipFirstFrameReady;
     private boolean cameraFlipQueued;
+    private long queuedFlipTapMs, activeFlipTapMs;
     private long cameraFlipStartedRealtimeMs;
     private Bitmap lastBitmap;
     private long lastVisibleDurationMs;
@@ -2633,6 +2635,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         flipGlyph.spin();
         // Keep only the requested side. Two taps during the same open cancel each other.
         cameraFlipQueued = !cameraFlipQueued;
+        queuedFlipTapMs = cameraFlipQueued ? SystemClock.elapsedRealtime() : 0L;
         applyPendingCameraFlip();
     }
 
@@ -2649,6 +2652,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 capabilities.getRequestedFacing() == RoundVideoSession.CameraFacing.FRONT
                         ? RoundVideoSession.CameraFacing.BACK
                         : RoundVideoSession.CameraFacing.FRONT;
+        activeFlipTapMs = queuedFlipTapMs;
         session.armFlip();
         session.setCameraFacing(facing);
     }
@@ -3245,14 +3249,21 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private void maybeFinishCameraFlip() {
         if (!cameraFlipInProgress || !cameraFlipSessionReady || !cameraFlipFirstFrameReady) return;
         cameraFlipInProgress = false;
+        long readyMs = getCameraFlipElapsedMs();
+        if (activeFlipTapMs != 0 && capabilities != null) {
+            Perf.roundSwitch(capabilities.getRequestedFacing() == RoundVideoSession.CameraFacing.FRONT,
+                    cameraFlipStartedRealtimeMs - activeFlipTapMs, readyMs);
+        }
+        activeFlipTapMs = 0L;
         updateRoundVideoZoomSlider(true);
-        FileLog.d("RoundVideo camera flip completed: elapsedMs=" + getCameraFlipElapsedMs());
+        FileLog.d("RoundVideo camera flip completed: elapsedMs=" + readyMs);
         updateButtons();
         applyPendingCameraFlip();
     }
 
     private void resetCameraFlip() {
         cameraFlipQueued = false;
+        queuedFlipTapMs = activeFlipTapMs = 0L;
         cameraFlipInProgress = false;
         cameraFlipSessionReady = false;
         cameraFlipFirstFrameReady = false;

@@ -1351,16 +1351,17 @@ final class RoundVideoGlProcessor {
 
     private void setInputTextureFilter(int id, int cropSize) {
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, id);
-        int filter = cropSize == outputSize ? GLES20.GL_NEAREST : GLES20.GL_LINEAR;
         GLES20.glTexParameteri(
                 GLES11Ext.GL_TEXTURE_EXTERNAL_OES,
                 GLES20.GL_TEXTURE_MIN_FILTER,
-                filter
+                cropSize == outputSize ? GLES20.GL_NEAREST : GLES20.GL_LINEAR
         );
+        // The preview can magnify even a 1:1 encoder crop. Interpolate the camera
+        // texture in this pass instead of scaling up blocks of repeated pixels.
         GLES20.glTexParameteri(
                 GLES11Ext.GL_TEXTURE_EXTERNAL_OES,
                 GLES20.GL_TEXTURE_MAG_FILTER,
-                filter
+                GLES20.GL_LINEAR
         );
     }
 
@@ -2119,7 +2120,7 @@ final class RoundVideoGlProcessor {
 
     @NonNull
     private String inputFilterName(int cropSize) {
-        return cropSize == outputSize ? "NEAREST" : "LINEAR";
+        return cropSize == outputSize ? "NEAREST/LINEAR" : "LINEAR";
     }
 
     private static long elapsedMs(long startedNs) {

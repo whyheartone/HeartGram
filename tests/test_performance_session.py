@@ -101,7 +101,13 @@ def test_session_aggregates_and_bounded_output(tmp_path):
             Perf.roundEncoded(576, 576, 60, 3000000, 60, 300000, 983333, 33333);
             Perf.roundEncoded(480, 480, 30, 1800000, 1, 2000, 0, 0);
             Perf.roundEncoded(321, 321, 30, 1800000, 0, 0, 0, 0);
+            Perf.roundSwitch(true, 0, 23);
+            Perf.roundSwitch(false, 80, 175);
+            Perf.roundSwitch(false, -1, 9);
             String next = report(stats);
+            contains(next, "tapToStart n=2 avg=40.00");
+            contains(next, "startToFrontReady n=1 avg=23.00");
+            contains(next, "startToBackReady n=1 avg=175.00");
             contains(next, "input fps=60.0 n=1");
             contains(next, "back Camera2 source=1920x1080");
             contains(next, "  input n=0");

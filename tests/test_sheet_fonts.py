@@ -243,6 +243,102 @@ def test_emoji_label_ownership_and_folder_changes(tmp_path):
     """, "Labels")
 
 
+def test_animated_labels_keep_the_last_requested_state_and_parent_width(tmp_path):
+    source = (JAVA / "org/telegram/ui/Components/AnimatedTextView.java").read_text("utf8")
+    sizing = source[source.index("        private int layoutWidth()"):source.index("        private float rightPadding;")]
+    measure = source[source.index("    private void onLabelAnimationEnd()"):source.index("    @Override\n    protected void onDraw(Canvas canvas)", source.index("    private void onLabelAnimationEnd()"))]
+    submit = source[source.index("    private boolean first = true;"):source.index("    public void setSizeableBackground(")]
+    run_java(tmp_path, [], {}, """
+    class LabelView {
+        int width, pad, layouts;
+        static class MeasureSpec {
+            static final int AT_MOST = 1;
+            static int getMode(int value) {return AT_MOST;}
+            static int getSize(int value) {return value;}
+        }
+        protected void onMeasure(int w, int h) {}
+        void setMeasuredDimension(int w, int h) {width = w;}
+        int getMeasuredWidth() {return width;}
+        int getMeasuredHeight() {return 40;}
+        int getPaddingTop() {return 0;}
+        int getPaddingBottom() {return 0;}
+        int getPaddingLeft() {return pad;}
+        int getPaddingRight() {return pad;}
+        void requestLayout() {layouts++;}
+    }
+    class Labels extends LabelView {
+        static class TextUtils {static boolean equals(CharSequence a, CharSequence b){return java.util.Objects.equals(a,b);}}
+        static class Looper {static int myLooper(){return 0;} static int getMainLooper(){return 0;}}
+        static class AndroidUtilities {static void runOnUIThread(Runnable r){r.run();}}
+        int maxWidth, lastMaxWidth;
+        boolean wrapsWidth, adaptWidth = true, toSetMoveDown;
+        CharSequence toSetText;
+        class Render {
+            int viewContentWidth, overrideFullWidth, drawn, previous, rebuilds;
+            boolean allowCancel, down;
+            Render bounds = this, animator;
+            CharSequence text;
+            int width() {return drawn;}
+            void setBounds(int l,int t,int r,int b){drawn=r-l;}
+            void rebuildMetricLayouts(){rebuilds++;}
+            int getWidth(){return Math.max(previous,text == null ? 0 : text.length() * 10);}
+            CharSequence getText(){return text;}
+            boolean isAnimating(){return animator != null;}
+            void cancel(){previous=0; animator=null; onLabelAnimationEnd();}
+            void setText(CharSequence value, boolean animate, boolean moveDown){
+                if (animate && TextUtils.equals(text, value)) return;
+                if (isAnimating()) cancel();
+                if (animate) {previous=getWidth(); animator=this;}
+                text=value; down=moveDown;
+            }
+    """ + sizing + """
+        }
+        Render drawable = new Render();
+        static void check(boolean ok){if(!ok) throw new AssertionError();}
+    """ + measure + submit + """
+        void verify() {
+            setText("123456", false, false);
+            onMeasure(120,40);
+            check(width==60);
+            drawable.setBounds(0,0,width,40);
+            check(drawable.layoutWidth()==120);
+            setText("123",true,true);
+            setText("12",true,false);
+            onMeasure(0,40);
+            check(drawable.rebuilds==1 && drawable.isAnimating());
+            pad=6;
+            onMeasure(120,40);
+            check(drawable.layoutWidth()==108 && drawable.rebuilds==2 && drawable.isAnimating());
+            drawable.cancel();
+            check(drawable.isAnimating() && !drawable.down && "12".equals(drawable.text));
+            int before=layouts;
+            drawable.cancel();
+            check(layouts>before);
+            onMeasure(120,40);
+            check(width==32);
+            setText("13",true,false);
+            setText("14",true,true);
+            setText("13",true,true);
+            drawable.cancel();
+            check(!drawable.isAnimating() && "13".equals(drawable.text));
+            setText("15",true,true);
+            setText("16",true,true);
+            setText("17",false,true);
+            check(!drawable.isAnimating() && "17".equals(drawable.text));
+            before=layouts;
+            setMaxWidth(90);
+            setMaxWidth(90);
+            check(layouts==before+1);
+            onMeasure(120,40);
+            check(drawable.layoutWidth()==78);
+            drawable.overrideFullWidth=200;
+            check(drawable.layoutWidth()==200);
+        }
+        public static void main(String[] args) {new Labels().verify();}
+    }
+    """, "Labels")
+
+
 def test_search_selection_uses_one_line_without_font_padding(tmp_path):
     source = (JAVA / "org/telegram/ui/Components/EditTextBoldCursor.java").read_text("utf8")
     methods = source[source.index("    private boolean restoreSearchFontPadding;"):

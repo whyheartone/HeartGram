@@ -35,6 +35,12 @@ final class PerformanceStats {
             System.arraycopy(other.buckets, 0, buckets, 0, buckets.length);
         }
 
+        Times snapshot() {
+            Times copy = new Times();
+            copy.copyFrom(this);
+            return copy;
+        }
+
         void add(long ns) {
             if (ns < 0) return;
             count++;
@@ -80,10 +86,10 @@ final class PerformanceStats {
         void append(StringBuilder out, String thread, Perf key) {
             // Never make a rendering thread wait for string formatting or disk I/O.
             long used, paired, samples, slow, verySlow;
-            Times copy = new Times();
+            Times copy;
             synchronized (this) {
                 if (wall.count == 0) return;
-                copy.copyFrom(wall);
+                copy = wall.snapshot();
                 used = cpu;
                 paired = pairedWall;
                 samples = cpuCount;
@@ -174,6 +180,7 @@ final class PerformanceStats {
 
     private final ArrayList<Round> rounds = new ArrayList<>();
     private final ArrayList<String> encodings = new ArrayList<>();
+    private final Times tapToStart = new Times(), frontReady = new Times(), backReady = new Times();
     private Round round;
     private int extraRounds, extraEncodings;
 
@@ -205,6 +212,27 @@ final class PerformanceStats {
 
     synchronized void roundSkipped() {
         if (round != null) round.skipped++;
+    }
+
+    // Asynchronous intervals are not time spent blocking the main thread.
+    synchronized void roundSwitch(boolean front, long waitMs, long readyMs) {
+        tapToStart.add(waitMs * MS);
+        (front ? frontReady : backReady).add(readyMs * MS);
+    }
+
+    private void appendSwitches(StringBuilder out) {
+        Times waiting, front, back;
+        synchronized (this) {
+            if (tapToStart.count == 0) return;
+            waiting = tapToStart.snapshot();
+            front = frontReady.snapshot();
+            back = backReady.snapshot();
+        }
+        out.append("\n[round video camera switches, ms] Completed taps only. Ready = session and first frame.\n");
+        waiting.append(out.append("  tapToStart"));
+        front.append(out.append("\n  startToFrontReady"));
+        back.append(out.append("\n  startToBackReady"));
+        out.append('\n');
     }
 
     // One encoder segment can cover several lenses. The timestamps span n-1 intervals.
@@ -326,6 +354,7 @@ final class PerformanceStats {
             out.append("\n[round video frame intervals, ms] extraStreams=").append(extra).append('\n');
             for (Round segment : completed) segment.append(out);
         }
+        appendSwitches(out);
         synchronized (this) {
             if (!encodings.isEmpty()) {
                 out.append("\n[round video encoder output per segment] extraSegments=").append(extraEncodings).append('\n');
