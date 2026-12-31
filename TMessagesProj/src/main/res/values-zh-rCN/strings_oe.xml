@@ -8,7 +8,6 @@
     <string name="OpenExteraAppearance">外观</string>
     <string name="OpenExteraOther">其他</string>
     <string name="OpenExteraLinks">链接</string>
-    <string name="OpenExteraSource">源代码</string>
     <string name="QrTitleLink">链接</string>
     <string name="QrTitleWifi">Wi-Fi 网络</string>
     <string name="QrTitleLogin">Telegram 登录码</string>
@@ -47,4 +46,5 @@
     <string name="OEProfileJoinDateUnknown">无法获取加入日期</string>
     <string name="AppIconsSelect">选择</string>
     <string name="AppIconsKeep">就用这个</string>
+    <string name="HeartGramIntroMessage">HeartGram 是使用 **Telegram API** 的非官方客户端。</string>
 </resources>

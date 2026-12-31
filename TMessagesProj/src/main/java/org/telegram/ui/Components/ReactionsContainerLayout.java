@@ -1648,14 +1648,10 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         setTransitionProgress(0);
         setAlpha(1f);
         notificationsLocker.lock();
-        ObjectAnimator animator;
-        if (allowSmoothEnterTransition()) {
-            animator = ObjectAnimator.ofFloat(this, ReactionsContainerLayout.TRANSITION_PROGRESS_VALUE, 0f, 1f).setDuration(250);
-            animator.setInterpolator(new OvershootInterpolator(0.5f));
-        } else {
-            animator = ObjectAnimator.ofFloat(this, ReactionsContainerLayout.TRANSITION_PROGRESS_VALUE, 0f, 1f).setDuration(250);
-            animator.setInterpolator(new OvershootInterpolator(0.5f));
-        }
+        ObjectAnimator animator = ObjectAnimator.ofFloat(this, TRANSITION_PROGRESS_VALUE, 0f, 1f);
+        animator.setDuration(animatePopup ? 220 : 250);
+        animator.setInterpolator(animatePopup ? new android.view.animation.DecelerateInterpolator(1.5f)
+                : new OvershootInterpolator(0.5f));
         animator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {

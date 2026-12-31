@@ -8,7 +8,6 @@
     <string name="OpenExteraAppearance">Apariencia</string>
     <string name="OpenExteraOther">Otros</string>
     <string name="OpenExteraLinks">Enlaces</string>
-    <string name="OpenExteraSource">Código fuente</string>
     <string name="QrTitleLink">Enlace</string>
     <string name="QrTitleWifi">Red Wi-Fi</string>
     <string name="QrTitleLogin">Código de inicio de sesión de Telegram</string>
@@ -47,4 +46,5 @@
     <string name="OEProfileJoinDateUnknown">La fecha de unión no está disponible</string>
     <string name="AppIconsSelect">Seleccionar</string>
     <string name="AppIconsKeep">Quedarme con este</string>
+    <string name="HeartGramIntroMessage">HeartGram es un cliente no oficial\nque utiliza la **API de Telegram**.</string>
 </resources>

@@ -12,7 +12,6 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCell;
-import org.telegram.ui.Cells.TextInfoPrivacyCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.RecyclerListView;
 
@@ -54,11 +53,6 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
     private int sourceRow;
     private int linksDividerRow;
 
-    private int designHeaderRow;
-    private int designerRow;
-    private int designStudioRow;
-    private int designDividerRow;
-
     @Override
     protected void updateRows() {
         super.updateRows();
@@ -80,11 +74,6 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
         channelRow = addRow("channel");
         sourceRow = addRow("source");
         linksDividerRow = addRow();
-
-        designHeaderRow = addRow("designHeader");
-        designerRow = addRow("designer");
-        designStudioRow = addRow("designStudio");
-        designDividerRow = addRow();
     }
 
     @Override
@@ -204,10 +193,6 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
         } else if (position == sourceRow) {
             org.telegram.messenger.browser.Browser.openUrl(getParentActivity(),
                     "https://github.com/whyheartone/HeartGram");
-        } else if (position == designerRow) {
-            org.telegram.messenger.browser.Browser.openUrl(getParentActivity(), "https://github.com/exteraless/exteraless");
-        } else if (position == designStudioRow) {
-            org.telegram.messenger.browser.Browser.openUrl(getParentActivity(), "https://github.com/risin42/NagramX");
         }
     }
 
@@ -254,9 +239,7 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
             switch (holder.getItemViewType()) {
                 case TYPE_HEADER: {
                     HeaderCell cell = (HeaderCell) holder.itemView;
-                    if (position == designHeaderRow) {
-                        cell.setText(getString(R.string.OpenExteraDesignSection));
-                    } else if (position == privacyHeaderRow) {
+                    if (position == privacyHeaderRow) {
                         cell.setText(app.heartgram.HeartGramLabels.privacy());
                     } else if (position == categoriesHeaderRow) {
                         cell.setText(getString(R.string.OpenExteraCategories));
@@ -295,20 +278,9 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
                 case TYPE_SETTINGS: {
                     TextSettingsCell cell = (TextSettingsCell) holder.itemView;
                     final boolean channel = position == channelRow;
-                    final int title = channel ? R.string.ProfileChannel : position == sourceRow ? R.string.OpenExteraSource
-                            : position == designerRow ? R.string.OpenExteraDesigner : R.string.OpenExteraDesignStudio;
-                    cell.setTextAndValue(getString(title), channel ? "@heartgramclient" : "GitHub",
-                            false, channel || position == designerRow, true);
-                    cell.setIcon(channel ? R.drawable.msg_channel : R.drawable.msg_language);
-                    break;
-                }
-                case TYPE_INFO_PRIVACY: {
-                    TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
-                    if (position == designDividerRow) {
-                        cell.setText(null);
-                        cell.setBackground(Theme.getThemedDrawable(mContext,
-                                R.drawable.greydivider_bottom, Theme.key_windowBackgroundGrayShadow));
-                    }
+                    cell.setTextAndValue(channel ? getString(R.string.ProfileChannel) : "GitHub",
+                            channel ? "@heartgramclient" : "whyheartone/HeartGram", false, channel, true);
+                    cell.setIcon(channel ? R.drawable.msg_channel : R.drawable.github_logo_white);
                     break;
                 }
             }
@@ -323,17 +295,14 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
         public int getItemViewType(int position) {
             if (position == aboutRow) {
                 return TYPE_ABOUT;
-            } else if (position == categoriesHeaderRow || position == privacyHeaderRow || position == linksHeaderRow
-                    || position == designHeaderRow) {
+            } else if (position == categoriesHeaderRow || position == privacyHeaderRow || position == linksHeaderRow) {
                 return TYPE_HEADER;
             } else if (position == categoriesDividerRow || position == privacyDividerRow || position == linksDividerRow) {
                 // Промежуток между секциями — тень фиксированной высоты. TextInfoPrivacyCell
                 // здесь держал высоту под подпись, которой нет, и оставлял пустое поле.
                 return TYPE_SHADOW;
-            } else if (position == designDividerRow) {
-                return TYPE_INFO_PRIVACY;
             }
-            if (position == channelRow || position == sourceRow || position == designerRow || position == designStudioRow) {
+            if (position == channelRow || position == sourceRow) {
                 return TYPE_SETTINGS;
             }
             return TYPE_TEXT;

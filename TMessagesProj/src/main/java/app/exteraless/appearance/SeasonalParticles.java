@@ -25,11 +25,12 @@ public final class SeasonalParticles {
     private static final Bitmap[] PETALS = new Bitmap[3], LEAVES = new Bitmap[3], LIGHTS = new Bitmap[1];
 
     private final SeasonalEffect kind;
+    private final boolean wallpaper;
     private final SnowflakesEffect snow;
     private final Paint paint;
     private final Bitmap[] images;
     private final Matrix[] poses;
-    private final float[] distance;
+    private final float[] lanePhase;
     private final int[] opacity;
     private final float[] transform;
     private final ViewFrameClock clock;
@@ -48,6 +49,7 @@ public final class SeasonalParticles {
 
     private SeasonalParticles(SeasonalEffect kind, boolean wallpaper, boolean whiteSnow) {
         this.kind = kind;
+        this.wallpaper = wallpaper;
         if (kind == SeasonalEffect.SNOW) {
             clock = null;
             snow = new SnowflakesEffect(wallpaper ? 1 : 0);
@@ -56,7 +58,7 @@ public final class SeasonalParticles {
             images = null;
             poses = null;
             transform = null;
-            distance = null;
+            lanePhase = null;
             opacity = null;
             return;
         }
@@ -71,7 +73,7 @@ public final class SeasonalParticles {
         poses = new Matrix[limit];
         transform = new float[9];
         transform[8] = 1;
-        distance = new float[limit];
+        lanePhase = new float[wallpaper ? 4 : 6];
         opacity = new int[limit];
     }
 
@@ -97,10 +99,22 @@ public final class SeasonalParticles {
             height = h;
             float unit = AndroidUtilities.density;
             float area = w * (float) h / (unit * unit);
-            int base = Math.max(8, Math.round(area / 16000f));
-            float density = kind == SeasonalEffect.LEAVES ? .6f : .8f;
-            count = Math.min(poses.length, Math.max(2, Math.round(base * density * (lite ? .4f : video ? .65f : 1f))));
-            for (int i = 0; i < count; i++) layout(i, unit, dt);
+            // Keep each lane populated even after a long run. Independent per-sprite
+            // velocities used to bunch up, especially with just a handful over video.
+            final int lanes = lanePhase.length;
+            final float budget = lite ? .52f : video ? .86f : 1f;
+            final float perSprite = kind == SeasonalEffect.LEAVES ? 11400f : 9900f;
+            final int minRows = wallpaper ? (lite ? 3 : 5) : 1;
+            final int rows = Math.min(poses.length / lanes,
+                    Math.max(minRows, Math.round(area * budget / (perSprite * lanes))));
+            count = rows * lanes;
+            float span = height + 40 * unit;
+            for (int lane = 0; lane < lanes; lane++) {
+                float depth = ((lane * 7 + 3) % 11) * .1f;
+                float speed = kind == SeasonalEffect.FIREFLIES ? 6 + depth * 6 : 27 + depth * 24;
+                lanePhase[lane] = (lanePhase[lane] + dt * unit * speed / span) % 1f;
+            }
+            for (int i = 0; i < count; i++) layout(i, unit, span, rows);
         }
         for (int i = 0; i < count; i++) {
             paint.setAlpha(opacity[i]);
@@ -108,26 +122,26 @@ public final class SeasonalParticles {
         }
     }
 
-    private void layout(int i, float unit, float dt) {
-        int seed = (i + 71) * 0x9e3779b1;
+    private void layout(int i, float unit, float span, int rows) {
+        final int lanes = lanePhase.length, lane = i % lanes;
+        final int seed = (i + 71) * 0x9e3779b1;
         float depth = ((seed >>> 8) & 255) / 255f;
         float phase = (seed & 255) / 256f;
         float sway = time * (.65f + .52f * depth) + i * 2.4f;
         boolean light = kind == SeasonalEffect.FIREFLIES;
-        float side = unit * ((kind == SeasonalEffect.SAKURA ? 10 : 14) + depth * 8);
-        float span = height + 2 * side;
-        if (poses[i] == null) {
-            poses[i] = new Matrix();
-            distance[i] = span * phase;
-        }
-        distance[i] = (distance[i] + dt * unit * (light ? 5 + depth * 6 : 24 + depth * 34)) % span;
+        float side = unit * ((kind == SeasonalEffect.SAKURA ? 11 : 14) + depth * 8);
+        if (poses[i] == null) poses[i] = new Matrix();
         float wave = (float) Math.sin(sway);
-        float x = width * ((seed >>> 16) / 65536f)
-                + unit * (19 * wave + 21 * (float) Math.sin(.31f * time + phase * 4));
-        float y = (light ? span - distance[i] : distance[i]) - side
-                + unit * (light ? 10 : 3) * (float) Math.cos(sway * 1.7);
-        float tilt = light ? 1f : 1f - .64f * wave * wave;
-        opacity[i] = (int) (light ? 150 + 95 * wave : 140 + 82 * depth);
+        float laneWidth = width / (float) lanes;
+        float drift = Math.min(unit * 19, laneWidth * .19f);
+        float x = laneWidth * (lane + .5f + ((seed >>> 16) / 65536f - .5f) * .48f)
+                + drift * (wave + .75f * (float) Math.sin(.31f * time + phase * 4));
+        float stagger = .15f + .7f * ((lane * .618034f + .25f) % 1f);
+        float progress = (lanePhase[lane] + (i / lanes + stagger + .3f * (phase - .5f)) / rows) % 1f;
+        float y = (light ? 1f - progress : progress) * span - 20 * unit
+                + unit * (light ? 8 : 3) * (float) Math.cos(sway * 1.7);
+        float tilt = light ? 1f : 1f - .52f * wave * wave;
+        opacity[i] = (int) (light ? 170 + 72 * wave : 155 + 75 * depth);
         // Combine scale, rotation about the sprite centre and translation in one matrix write.
         double angle = Math.toRadians(78 * wave + i * 47);
         float c = (light ? 1f : (float) Math.cos(angle)) * side / 48;

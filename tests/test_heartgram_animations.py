@@ -551,7 +551,10 @@ class Regression {
         void setAlpha(int a) { assert a > 0 && a <= 255; }
     }
     static class Matrix {
+        float x, y;
         void setValues(float[] m) {
+            x = m[2] + 24 * (m[0] + m[1]);
+            y = m[5] + 24 * (m[3] + m[4]);
             assert m.length == 9 && m[8] == 1;
             for (float x : m) assert Float.isFinite(x);
             assert m[0]*m[4] - m[1]*m[3] > 0;
@@ -645,6 +648,21 @@ class Regression {
                 float before = effect.time;
                 effect.draw(v, c, true, false);
                 assert effect.time == before && v.pending != null;
+                assert effect.count >= (full ? 20 : 12);
+                // Across two minutes, no empty horizontal band or lane on video wallpaper.
+                for (int tick=1;tick<=2000;tick++) {
+                    v.vsync(5000 + tick * 60L);
+                    effect.draw(v, c, true, true);
+                    int columns=0, bands=0;
+                    for (int k=0;k<effect.count;k++) {
+                        Matrix m=effect.poses[k];
+                        if(m.x>=0 && m.x<v.getWidth() && m.y>=0 && m.y<v.getHeight()){
+                            columns |= 1 << (int)(m.x*4/v.getWidth());
+                            bands |= 1 << (int)(m.y*2/v.getHeight());
+                        }
+                    }
+                    assert columns==15 && bands==3 : mode+" tick="+tick;
+                }
                 SeasonalParticles.obtain(null, mode, false, false);
                 assert SeasonalParticles.obtain(effect, SeasonalEffect.OFF, true, true) == null;
             }

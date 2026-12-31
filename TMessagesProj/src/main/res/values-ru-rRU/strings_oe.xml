@@ -13,7 +13,6 @@
     <string name="OpenExteraOther">Прочее</string>
 
     <string name="OpenExteraLinks">Ссылки</string>
-    <string name="OpenExteraSource">Исходный код</string>
     <string name="QrTitleLink">Ссылка</string>
     <string name="QrTitleWifi">Сеть Wi-Fi</string>
     <string name="QrTitleLogin">Код входа в Telegram</string>
@@ -64,4 +63,5 @@
     <string name="OEProfileJoinDateUnknown">Дата вступления недоступна</string>
     <string name="AppIconsSelect">Выбрать</string>
     <string name="AppIconsKeep">Оставить эту</string>
+    <string name="HeartGramIntroMessage">HeartGram — неофициальный клиент\nна базе **Telegram API**.</string>
 </resources>

@@ -15,7 +15,6 @@
     <string name="OpenExteraOther">Other</string>
 
     <string name="OpenExteraLinks">Links</string>
-    <string name="OpenExteraSource">Source Code</string>
     <string name="QrTitleLink">Link</string>
     <string name="QrTitleWifi">Wi-Fi network</string>
     <string name="QrTitleLogin">Telegram login code</string>
@@ -57,9 +56,6 @@
     <string name="AppIconInfoTurbo"><!-- сюда подпись --></string>
     <string name="AppIconInfoNox"><!-- сюда подпись --></string>
     <string name="OpenExteraPreferences">HeartGram Preferences</string>
-    <string name="OpenExteraDesignSection">Credits</string>
-    <string name="OpenExteraDesigner">Based on exteraless</string>
-    <string name="OpenExteraDesignStudio">Thanks to NagramX</string>
     <string name="OEDownloadEmojiPacks">Download emoji packs</string>
 
     <string name="OESubtitles">Subtitles</string>
@@ -94,4 +90,5 @@
     <string name="OEProfileJoinedChannel">You subscribed to **%1$s** on %2$s</string>
     <string name="OEProfileChatCreated">**%1$s** was created on %2$s</string>
     <string name="OEProfileJoinDateUnknown">Join date is unavailable</string>
+    <string name="HeartGramIntroMessage">HeartGram is an unofficial client\nusing the **Telegram API**.</string>
 </resources>
