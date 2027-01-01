@@ -223,6 +223,13 @@ public class IconPackManager {
             }
             IconPack pack = iconOwnerMap.get(name);
             if (pack == null) {
+                int alias = BaseIconPacks.fallbackIcon(resId);
+                if (alias != 0) {
+                    name = getResourceName(resources, alias);
+                    if (name != null) pack = iconOwnerMap.get(name);
+                }
+            }
+            if (pack == null) {
                 missing.add(resId);
                 return null;
             }
@@ -262,6 +269,13 @@ public class IconPackManager {
                 return null;
             }
             String relative = pack.getIcons().get(name);
+            if (relative == null) {
+                int alias = BaseIconPacks.fallbackIcon(resId);
+                if (alias != 0) {
+                    String fallback = getResourceName(iconsResources, alias);
+                    if (fallback != null) relative = pack.getIcons().get(fallback);
+                }
+            }
             if (relative == null) {
                 return null;
             }

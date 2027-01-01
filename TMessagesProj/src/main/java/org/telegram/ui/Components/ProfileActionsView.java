@@ -320,8 +320,7 @@ public class ProfileActionsView extends View {
         for (int i = 0; i < actions.size(); i++) {
             Action action = actions.get(i);
             if (action.text != null) {
-                action.text.setMaxWidth(itemWidth - dp(2));
-                action.textScale = action.text.getLineCount() >= 3 ? 0.75f : action.text.getLineCount() >= 2 ? 0.85f : 1.0f;
+                action.text.setMaxWidth(Math.max(1f, itemWidth - dp(2)));
             }
         }
     }
@@ -632,7 +631,8 @@ public class ProfileActionsView extends View {
         final int drawableSize = dp(24);
         final float drawableR = drawableSize * 0.5f;
 
-        final float drawableTop = Math.max(0, (targetHeight - action.text.getHeight() * action.textScale) / 3f + dpf2(2f));
+        action.fitClassicLabel();
+        final float drawableTop = cy - (drawableSize + textPadding + action.labelInkHeight * action.textScale) / 2f;
         action.setBounds(
             (int) (cx - drawableR),
             (int) (drawableTop),
@@ -661,14 +661,14 @@ public class ProfileActionsView extends View {
         final float cx = action.rect.centerX();
         final float cy = action.rect.centerY();
         fraction *= action.getScale();
-        canvas.scale(fraction, fraction, cx, cy);
         canvas.clipRect(action.rect);
+        canvas.scale(fraction, fraction, cx, cy);
 
         updateBounds(action);
 
-        final float textY = action.bounds.bottom + action.bounds.top - action.text.getHeight() * action.textScale / 2.0f - dp(6f);
+        final float textY = action.bounds.bottom + textPadding - action.labelTopOffset * action.textScale;
         canvas.save();
-        canvas.scale(action.textScale, action.textScale, cx, textY + action.text.getHeight() * action.textScale / 2.0f);
+        canvas.scale(action.textScale, action.textScale, cx, textY);
         action.text.draw(canvas, cx - action.text.getWidth() / 2f, textY, textColor, alpha);
         canvas.restore();
 
@@ -1294,6 +1294,8 @@ public class ProfileActionsView extends View {
         private float textScale = 1.0f;
         private float labelFitWidth = -1;
         private float labelTopOffset;
+        private Layout measuredLabel;
+        private float labelInkHeight;
 
         private final RectF container = new RectF();
         private final RectF containerInView = new RectF();
@@ -1532,11 +1534,30 @@ public class ProfileActionsView extends View {
             containerRadiusInView = containerRadius * appear * fraction;
         }
 
+        void fitClassicLabel() {
+            if (text.paint.getTypeface() != AndroidUtilities.bold()) {
+                setText(title);
+                text.setMaxWidth(Math.max(1f, getItemWidth() - dp(2)));
+            }
+            if (measuredLabel == text.getLayout()) return;
+            measuredLabel = text.getLayout();
+            final Rect ink = ProfileUiHelper.measureLabelInk(text);
+            labelTopOffset = ink.top;
+            labelInkHeight = ink.height();
+            final float preferred = text.getLineCount() >= 3 ? .75f : text.getLineCount() == 2 ? .85f : 1f;
+            final float room = Math.max(1f, targetHeight - dp(24) - textPadding - dp(4));
+            textScale = Math.min(preferred, room / Math.max(1f, labelInkHeight));
+        }
+
         void fitLabel(float columnWidth) {
+            if (text.paint.getTypeface() != AndroidUtilities.bold()) {
+                text = ProfileUiHelper.createLabel(title);
+                labelFitWidth = -1;
+            }
             if (labelFitWidth != columnWidth) {
                 labelFitWidth = columnWidth;
                 textScale = ProfileUiHelper.fitLabel(text, title, columnWidth);
-                labelTopOffset = ProfileUiHelper.getLabelTopOffset(text);
+                labelTopOffset = ProfileUiHelper.getLabelTopOffset(text, textScale);
             }
         }
 

@@ -6,7 +6,6 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
-import android.graphics.Typeface;
 import android.os.SystemClock;
 import android.text.TextPaint;
 import android.view.HapticFeedbackConstants;
@@ -17,7 +16,6 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.utils.roundvideo.RoundVideoShapes;
 
 import java.util.ArrayList;
-import java.util.Locale;
 
 /**
  * The zoom dial, drawn on the circle: a tap on the circle shows
@@ -61,7 +59,7 @@ public class VideoMessageZoomDial extends View {
 
     public VideoMessageZoomDial(Context context) {
         super(context);
-        label.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        label.setTypeface(AndroidUtilities.regular());
         label.setTextAlign(Paint.Align.CENTER);
         tick.setStrokeCap(Paint.Cap.ROUND);
         disc.setColor(0x6B000000);
@@ -99,6 +97,7 @@ public class VideoMessageZoomDial extends View {
     }
 
     public void resetGesture() {
+        label.setTypeface(AndroidUtilities.regular());
         down = moved = dialing = false;
         removeCallbacks(endDialing);
         removeCallbacks(hide);
@@ -179,7 +178,7 @@ public class VideoMessageZoomDial extends View {
             return;
         }
         final float w = getWidth(), h = getHeight(), R = Math.min(w, h) / 2f, cx = w / 2f, cy = h / 2f;
-        final float d = AndroidUtilities.dp(1);
+        final float d = AndroidUtilities.density;
         // the soft vignette along the bottom while dialing (off: the scale alone, with its own fade)
         if (VIGNETTE && dialK > 0.01f) {
             vignette.setShader(new RadialGradient(cx, cy, R, new int[]{0x00000000, 0x00000000, (int) (0x70 * dialK) << 24},
@@ -218,13 +217,13 @@ public class VideoMessageZoomDial extends View {
                     label.setTextSize(16 * d);
                     label.setColor(YELLOW);
                     label.setAlpha((int) (255 * rowA * fade));
-                    canvas.drawText(format(ratio), x, y + 5.5f * d, label);
+                    canvas.drawText(format(ratio), x, baseline(y), label);
                 } else {
                     label.setTextSize(15 * d);
                     label.setColor(0xFFFFFFFF);
                     label.setAlpha((int) (230 * rowA * fade));
                     label.setShadowLayer(3 * d, 0, d, 0x66000000);
-                    canvas.drawText(plain(l), x, y + 5f * d, label);
+                    canvas.drawText(plain(l), x, baseline(y), label);
                     label.clearShadowLayer();
                 }
                 canvas.restore();
@@ -254,7 +253,7 @@ public class VideoMessageZoomDial extends View {
                     label.setColor(0xFFFFFFFF);
                     label.setAlpha((int) (220 * a * fade));
                     final float lr = edgeK(ang, 8 * d, tickR) * R - 5 * d - 24 * d;
-                    canvas.drawText(plain((float) Math.pow(2, lg)), cx + c * lr, cy + sn * lr + 4 * d, label); // only the multiple
+                    canvas.drawText(plain((float) Math.pow(2, lg)), cx + c * lr, baseline(cy + sn * lr), label);
                 }
             }
             // the middle: a yellow triangle pointing in, the value over it
@@ -272,7 +271,7 @@ public class VideoMessageZoomDial extends View {
             label.setTextSize(14 * d);
             label.setColor(YELLOW);
             label.setAlpha((int) (255 * a));
-            canvas.drawText(format(ratio), cx, ty - 22 * d, label);
+            canvas.drawText(format(ratio), cx, baseline(ty - 27 * d), label);
         }
         if (moving) invalidate();
     }
@@ -290,19 +289,38 @@ public class VideoMessageZoomDial extends View {
         return best;
     }
 
-    private static String plain(float r) {
-        return Math.abs(r - Math.round(r)) < 0.05f ? String.valueOf(Math.round(r)) : String.format(Locale.US, ".%d", Math.round(r * 10) % 10);
+    private float baseline(float centerY) {
+        return centerY - (label.ascent() + label.descent()) * .5f;
     }
 
-    private static String format(float r) {
-        if (Math.abs(r - Math.round(r)) < 0.05f) return String.format(Locale.US, "%d×", Math.round(r));
-        return String.format(Locale.US, "%.1f×", r);
+    // Tick labels repeat across frames. The live readout only changes at 0.1×.
+    private final android.util.SparseArray<String> ticks = new android.util.SparseArray<>();
+    private int shownTenths = -1;
+    private String shownRatio;
+
+    private String plain(float r) {
+        int n = Math.round(r * 10);
+        String s = ticks.get(n);
+        if (s == null) {
+            s = n % 10 == 0 ? Integer.toString(n / 10) : (n < 10 ? "" : Integer.toString(n / 10)) + "." + n % 10;
+            ticks.put(n, s);
+        }
+        return s;
+    }
+
+    private String format(float r) {
+        int n = Math.round(r * 10);
+        if (n != shownTenths) {
+            shownTenths = n;
+            shownRatio = (n % 10 == 0 ? Integer.toString(n / 10) : n / 10 + "." + n % 10) + "×";
+        }
+        return shownRatio;
     }
 
     /** The circle's touches while the dial is on (the camera view routes single-finger touches here first). */
     public boolean handleTouch(MotionEvent e) {
         if (maxRatio <= minRatio) return false;
-        final float d = AndroidUtilities.dp(1);
+        final float d = AndroidUtilities.density;
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 removeCallbacks(endDialing);
@@ -329,7 +347,8 @@ public class VideoMessageZoomDial extends View {
                     if (tickLog != lastTickLog) {
                         lastTickLog = tickLog;
                         try {
-                            performHapticFeedback(tickLog % 10 == 0 ? HapticFeedbackConstants.KEYBOARD_TAP : HapticFeedbackConstants.CLOCK_TICK);
+                            app.heartgram.Haptics.replace(this, app.heartgram.Haptics.Action.CAMERA,
+                                    tickLog % 10 == 0 ? HapticFeedbackConstants.KEYBOARD_TAP : HapticFeedbackConstants.CLOCK_TICK);
                         } catch (Exception ignore) {
                         }
                     }
@@ -382,7 +401,7 @@ public class VideoMessageZoomDial extends View {
                             ratio = hit;
                             if (listener != null) listener.onZoom(hit);
                             try {
-                                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                                app.heartgram.Haptics.replace(this, app.heartgram.Haptics.Action.CAMERA, HapticFeedbackConstants.KEYBOARD_TAP);
                             } catch (Exception ignore) {
                             }
                             removeCallbacks(hide);

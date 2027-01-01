@@ -11,6 +11,155 @@ def method(code, signature):
     return code[start:end + 6]
 
 
+def test_profile_action_ink_center_and_caption_threshold(tmp_path):
+    profile = (JAVA / "com/exteragram/messenger/utils/ui/ProfileUiHelper.java").read_text()
+    caption = (UI / "Components/EditTextCaption.java").read_text()
+    run_java(tmp_path, [], {}, """
+    class LabelProbe {
+        static final float MATERIAL3_LABEL_MARGIN_TOP_DP=6, MATERIAL3_LABEL_HEIGHT_DP=20;
+        static float dpf2(float n) {return n * 3.125f;}
+        static class Rect {
+            int t,b;
+            void offset(int x,int y){t+=y; b+=y;}
+            void set(int l,int top,int r,int bottom){t=top; b=bottom;}
+            void union(Rect r){
+                if(r.isEmpty())return;
+                if(isEmpty()){t=r.t; b=r.b;}
+                else {t=Math.min(t,r.t); b=Math.max(b,r.b);}
+            }
+            boolean isEmpty(){return b<=t;}
+            float exactCenterY(){return (t+b)*.5f;}
+        }
+        static class Text {
+            Text paint=this;
+            String s; int top,bottom,baseline,lines=1;
+            Text getLayout(){return this;}
+            String getText(){return s;}
+            int getLineCount(){return lines;}
+            int getLineStart(int line){return line*s.length()/lines;}
+            int getLineVisibleEnd(int line){return getLineStart(line+1);}
+            int getLineBaseline(int line){return baseline+line*46;}
+            int getHeight(){return 60;}
+            void getTextBounds(String value,int start,int end,Rect r){
+                if(!value.equals(s) || end-start!=s.length()/lines) throw new AssertionError();
+                r.t=top; r.b=bottom;
+            }
+        }
+        MEASURE
+        OFFSET
+        void check(String title,int top,int bottom,int baseline,float center) {
+            Text text=new Text(); text.s=title; text.top=top; text.bottom=bottom; text.baseline=baseline;
+            for(float scale:new float[]{1f,.91f,.8f}){
+                float y=getLabelTopOffset(text,scale)+center*scale;
+                if(Math.abs(y-50f)>.001f)throw new AssertionError(title);
+            }
+        }
+        static class Layout {
+            int lines=1; int right;
+            int getLineCount(){return lines;}
+            int getLineRight(int i){return right;}
+        }
+        Layout layout;
+        Layout getLayout(){return layout;}
+        int getWidth(){return 400;}
+        int getPaddingLeft(){return 15;}
+        int getPaddingRight(){return 25;}
+        NEAR
+        public static void main(String[] args) {
+            LabelProbe p=new LabelProbe();
+            p.check("Настройки",-32,6,47,34);
+            p.check("選擇照片",-40,4,50,32);
+            p.check("Измен…",-32,0,45,29);
+            p.check("",0,0,50,30);
+            Text wrapped=new Text(); wrapped.s="選擇照片"; wrapped.lines=2;
+            wrapped.top=-40; wrapped.bottom=4; wrapped.baseline=50;
+            Rect ink=measureLabelInk(wrapped);
+            if(ink.t!=10 || ink.b!=100) throw new AssertionError("multiline ink");
+            if(p.isNearRightCaption(48))throw new AssertionError();
+            p.layout=new Layout();
+            for(int x:new int[]{0,311,312,358,300}) {
+                p.layout.right=x;
+                if(p.isNearRightCaption(48)!=(x>=312))throw new AssertionError();
+            }
+            p.layout.lines=2;
+            if(!p.isNearRightCaption(48))throw new AssertionError();
+        }
+    }
+    """.replace("MEASURE",method(profile,"    public static Rect measureLabelInk("))
+       .replace("OFFSET",method(profile,"    public static float getLabelTopOffset("))
+       .replace("NEAR",method(caption,"    public boolean isNearRightCaption(")), "LabelProbe")
+
+
+def test_leak_check_uses_natural_collection(tmp_path):
+    source = (JAVA / "org/telegram/messenger/utils/LeakDetector.java").read_text()
+    assert "System.gc(" not in source
+    run_java(tmp_path, [], {}, """
+    import java.util.*;
+    class LeakProbe {
+        final int LEAK_THRESHOLD=5;
+        int live=5;
+        LeakProbe registry=this;
+        Set<Class<?>> reportedLeaks=new HashSet<>();
+        Map<Class<?>,java.lang.ref.WeakReference<Object>> pendingRecheck=new HashMap<>();
+        Set<Class<?>> keySetUnchecked(){return Set.of(String.class);}
+        int countLiveInstances(Class<?> kind){return live;}
+        CHECK
+        CONFIRM
+        public static void main(String[] args) {
+            LeakProbe p=new LeakProbe();
+            p.check();
+            if(p.pendingRecheck.size()!=1 || !p.reportedLeaks.isEmpty())throw new AssertionError();
+            p.live=4; p.check();
+            if(!p.pendingRecheck.isEmpty() || !p.reportedLeaks.isEmpty())throw new AssertionError();
+            p.live=7; p.check();
+            p.pendingRecheck.get(String.class).clear(); p.check(); p.check();
+            if(!p.pendingRecheck.isEmpty() || p.reportedLeaks.size()!=1)throw new AssertionError();
+        }
+    }
+    """.replace("CHECK",method(source,"    private void check()"))
+       .replace("CONFIRM",method(source,"    private void confirmLeak(")),"LeakProbe")
+
+
+def test_gift_and_profile_pack_fallbacks(tmp_path):
+    import re
+    packs = (JAVA / "app/exteraless/icons/BaseIconPacks.java").read_text()
+    aliases = dict(re.findall(r"ids.put\(R.drawable\.(\w+), R.drawable\.(\w+)\);", packs))
+    assert {"filled_gift_send","filled_crown_on","filled_crown_off","filled_share","outline_profile_photo"} <= aliases.keys()
+    assert not aliases.keys() & set(aliases.values())
+    for theme in ("Solar","Remix"):
+        entries = method(packs,"    private static SparseIntArray build" + theme + "(")
+        assert set(aliases.values()) <= set(re.findall(r"map.put\(R.drawable\.(\w+),",entries))
+    ids = ", ".join(f"{name}={i}" for i,name in enumerate(sorted(set(aliases) | set(aliases.values())),1))
+    run_java(tmp_path, [], {}, """
+    class PackProbe {
+        static class R {static class drawable {static int IDS;}}
+        static class SparseIntArray {
+            java.util.Map<Integer,Integer> map=new java.util.HashMap<>();
+            SparseIntArray(int n){}
+            void put(int k,int v){map.put(k,v);}
+            int get(int k){return get(k,0);}
+            int get(int k,int d){return map.getOrDefault(k,d);}
+        }
+        static SparseIntArray active=new SparseIntArray(1);
+        static SparseIntArray getMap(int n){return active;}
+        static int getSelected(){return 1;}
+        ALIASES
+        FALLBACK
+        ICON
+        public static void main(String[] args) {
+            int id=R.drawable.filled_gift_send;
+            if(getIcon(id)!=id)throw new AssertionError();
+            active.put(R.drawable.gift,111);
+            if(getIcon(id)!=111)throw new AssertionError();
+            active.put(id,222);
+            if(getIcon(id)!=222 || getIcon(500)!=500)throw new AssertionError();
+        }
+    }
+    """.replace("IDS", ids).replace("ALIASES",method(packs,"    private static final class Aliases {"))
+       .replace("FALLBACK",method(packs,"    static int fallbackIcon("))
+       .replace("ICON",method(packs,"    public static int getIcon(")), "PackProbe")
+
+
 def test_font_line_metrics(tmp_path):
     fonts = JAVA.parent / "assets/fonts"
     run_java(tmp_path, [JAVA / "app/heartgram/settings/FontLineMetrics.java"], {}, """
@@ -553,9 +702,22 @@ def test_optional_broken_font_does_not_remove_primary_styles(tmp_path):
                 Typeface build(){return new Typeface(styles);}
             }
             static Typeface createFromFile(FileStub file){return new Typeface("regular");}
+            static Typeface create(Typeface face,int weight,boolean italic){
+                return new Typeface(face.styles()+"@"+weight+(italic?"i":""));
+            }
         }
+        static class HeartGramPrefs {
+            static HeartGramPrefs prefs(){return new HeartGramPrefs();}
+            int getInt(String key,int fallback){return "font_weight".equals(key) ? 700 : fallback;}
+        }
+        static Typeface legacyFace(Typeface face,int weight,boolean italic){return face;}
         PREVIEW
+        STYLED
         public static void main(String[] args) {
+            Typeface stack=preview(1,List.of(2));
+            if(!styled(stack,400,false).styles().equals("family1+family2@700")
+                || !styled(stack,700,true).styles().equals("family1+family2@900i")
+                || styled(null,400,false)!=null)throw new AssertionError("preview weight");
             for(int extra : new int[]{0, 1, 3, 4})
                 if(!preview(1,List.of(extra)).styles().equals("family1"))throw new AssertionError(extra);
             if(!preview(1,List.of(2)).styles().equals("family1+family2"))throw new AssertionError();
@@ -573,7 +735,8 @@ def test_optional_broken_font_does_not_remove_primary_styles(tmp_path):
             if(!preview(1,order).styles().equals("regular"))throw new AssertionError();
         }
     }
-    """.replace("PREVIEW", method(src, "    static Typeface preview(")), "app.heartgram.settings.FontStackProbe")
+""".replace("PREVIEW", method(src, "    static Typeface preview("))
+       .replace("STYLED", method(src, "    static Typeface styled(")), "app.heartgram.settings.FontStackProbe")
 
 
 def test_saved_attachment_and_other_side_composers(tmp_path):
@@ -610,7 +773,11 @@ def test_saved_attachment_and_other_side_composers(tmp_path):
         boolean voiceLiveClipActive(){return voice;}
         boolean isCaptionNearAttach(){return near;}
         boolean attachHiddenBySend(boolean above){return above;}
+        Object attachButton = new Object();
+        boolean isInInput;
+        void checkAttachButton(boolean menu,int duration) {isInInput=menu;}
         ChatActivitySideControlsButtonsLayout sideButtons = new ChatActivitySideControlsButtonsLayout();
+        IN_SAVED
         SAVED
         SIDEBAR
         SIDE
@@ -622,9 +789,11 @@ def test_saved_attachment_and_other_side_composers(tmp_path):
         }
         void run() {
             if (!isAttachInSideButtons()) throw new AssertionError("empty saved list");
-            expect(true,false,true);
+            expect(true,true,false);
             near=true;
             expect(true,false,true);
+            near=false;
+            expect(true,true,false);
             expect(false,false,false);
             chatMode=MODE_SAVED;
             threadMessageId=33;
@@ -641,7 +810,15 @@ def test_saved_attachment_and_other_side_composers(tmp_path):
             }
             dictationButtonsHidden=0;
             NekoConfig.useChatAttachMediaMenu.value=true;
+            expect(true,false,false);
+            if(isInInput) throw new AssertionError("short saved draft needs clip");
+            near=true;
             expect(true,false,true);
+            if(!isInInput) throw new AssertionError("long saved draft needs menu");
+            near=false;
+            expect(true,false,false);
+            if(isInInput) throw new AssertionError("clip after deleting");
+            near=true;
             ChatsConfig.keepAttachButton.value=true;
             expect(true,false,false);
             NekoConfig.useChatAttachMediaMenu.value=false;
@@ -649,6 +826,7 @@ def test_saved_attachment_and_other_side_composers(tmp_path):
             dialog_id=19;
             if (isAttachInSideButtons()) throw new AssertionError("ordinary chat");
             isComments=true;
+            near=true;
             if (!isAttachInSideButtons()) throw new AssertionError("comments");
             expect(true,false,true);
             near=false;
@@ -658,7 +836,8 @@ def test_saved_attachment_and_other_side_composers(tmp_path):
         }
         public static void main(String[] args) { new AttachProbe().run(); }
     }
-    """.replace("        SAVED\n", method(chat,"    private boolean isSavedMessagesSidebar(") + "\n")
+    """.replace("        IN_SAVED\n", method(enter,"    private boolean isSavedSideAttachment(") + "\n")
+       .replace("        SAVED\n", method(chat,"    private boolean isSavedMessagesSidebar(") + "\n")
        .replace("        SIDEBAR\n", method(chat,"    private boolean isSidebarAttach(") + "\n")
        .replace("        SIDE\n", method(chat,"    private boolean isAttachInSideButtons(") + "\n")
        .replace("        UPDATE\n", method(enter,"    private boolean updateSideAttachment(") + "\n"), "AttachProbe")

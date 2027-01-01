@@ -181,6 +181,8 @@ final class PerformanceStats {
     private final ArrayList<Round> rounds = new ArrayList<>();
     private final ArrayList<String> encodings = new ArrayList<>();
     private final Times tapToStart = new Times(), frontReady = new Times(), backReady = new Times();
+    private final Times tapToReady = new Times();
+    private int switchTaps, switchPairs, switchDispatches, pipSwaps, interruptedSwitches, droppedTaps;
     private Round round;
     private int extraRounds, extraEncodings;
 
@@ -214,22 +216,44 @@ final class PerformanceStats {
         if (round != null) round.skipped++;
     }
 
+    synchronized void roundSwitchEvent(Perf.SwitchEvent event) {
+        switch (event) {
+            case TAP: switchTaps++; break;
+            case PAIR: switchPairs++; break;
+            case DISPATCH: switchDispatches++; break;
+            case PIP: pipSwaps++; break;
+            case INTERRUPTED: interruptedSwitches++; break;
+            case DROPPED: droppedTaps++; break;
+        }
+    }
+
     // Asynchronous intervals are not time spent blocking the main thread.
     synchronized void roundSwitch(boolean front, long waitMs, long readyMs) {
         tapToStart.add(waitMs * MS);
+        tapToReady.add((waitMs + readyMs) * MS);
         (front ? frontReady : backReady).add(readyMs * MS);
     }
 
     private void appendSwitches(StringBuilder out) {
-        Times waiting, front, back;
+        Times waiting, front, back, total;
         synchronized (this) {
+            if (tapToStart.count == 0 && switchTaps == 0 && switchDispatches == 0 && pipSwaps == 0
+                    && interruptedSwitches == 0 && droppedTaps == 0) return;
+            // Report observed counts independently. A capture can start/end mid-switch.
+            out.append("\n[round video camera switches, ms] Events during capture.\n")
+                    .append("  taps=").append(switchTaps).append(" cancelledPairs=").append(switchPairs)
+                    .append(" dispatched=").append(switchDispatches).append(" completed=").append(tapToStart.count)
+                    .append(" interrupted=").append(interruptedSwitches).append(" droppedQueued=").append(droppedTaps)
+                    .append(" pipSwaps=").append(pipSwaps).append('\n');
             if (tapToStart.count == 0) return;
             waiting = tapToStart.snapshot();
+            total = tapToReady.snapshot();
             front = frontReady.snapshot();
             back = backReady.snapshot();
         }
-        out.append("\n[round video camera switches, ms] Completed taps only. Ready = session and first frame.\n");
+        out.append("  Completed timings only. Ready = session and first frame.\n");
         waiting.append(out.append("  tapToStart"));
+        total.append(out.append("\n  tapToReady"));
         front.append(out.append("\n  startToFrontReady"));
         back.append(out.append("\n  startToBackReady"));
         out.append('\n');

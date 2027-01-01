@@ -38,6 +38,13 @@ public enum Perf {
         if (stats != null) stats.roundSkipped();
     }
 
+    public enum SwitchEvent { TAP, PAIR, DISPATCH, PIP, INTERRUPTED, DROPPED }
+
+    public static void roundSwitchEvent(SwitchEvent event) {
+        PerformanceStats stats = active;
+        if (stats != null) stats.roundSwitchEvent(event);
+    }
+
     public static void roundSwitch(boolean front, long waitMs, long readyMs) {
         PerformanceStats stats = active;
         if (stats != null && waitMs >= 0 && readyMs >= 0) stats.roundSwitch(front, waitMs, readyMs);

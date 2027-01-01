@@ -4218,11 +4218,21 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private static void updateCompactHeaderPaints() {
         if (compactHeaderBoldPaint == null) {
             compactHeaderBoldPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-            compactHeaderBoldPaint.setTypeface(AndroidUtilities.bold());
             compactHeaderTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             compactForwardBoldPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-            compactForwardBoldPaint.setTypeface(AndroidUtilities.bold());
             compactForwardTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        }
+        // These paints outlive a font change. Use the same family and
+        // fallback chain as bubble replies, including the regular weight.
+        final Typeface nameFace = Theme.chat_replyNamePaint.getTypeface();
+        final Typeface textFace = Theme.chat_replyTextPaint.getTypeface();
+        if (compactHeaderBoldPaint.getTypeface() != nameFace) {
+            compactHeaderBoldPaint.setTypeface(nameFace);
+            compactForwardBoldPaint.setTypeface(nameFace);
+        }
+        if (compactHeaderTextPaint.getTypeface() != textFace) {
+            compactHeaderTextPaint.setTypeface(textFace);
+            compactForwardTextPaint.setTypeface(textFace);
         }
         final float replySize = Theme.chat_msgTextPaint.getTextSize() * COMPACT_REPLY_TEXT_SCALE;
         compactHeaderBoldPaint.setTextSize(replySize);
@@ -22757,6 +22767,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private CompactHeaderRow compactCommentRow;
     private StaticLayout compactCommentLayout;
     private String compactCommentText;
+    private int compactCommentMaxWidth;
+    private float compactCommentTextSize;
+    private Typeface compactCommentTypeface;
 
     // compact mode: comments are a single muted line at the bottom, like the reply row
     private void drawCompactCommentRow(Canvas canvas) {
@@ -22770,9 +22783,18 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         updateCompactHeaderPaints();
         final int count = getRepliesCount();
         final String text = isRepliesChat ? getString(R.string.ViewInChat) : count == 0 ? getString(R.string.LeaveAComment) : formatPluralString("CommentsCount", count);
-        if (compactCommentLayout == null || !text.equals(compactCommentText)) {
+        // StaticLayout shares the mutable paint. Remember the metrics used
+        // when measuring instead of reading them back from the old layout.
+        final int maxWidth = getCompactContentWidth();
+        if (compactCommentLayout == null || !text.equals(compactCommentText)
+                || compactCommentMaxWidth != maxWidth
+                || compactCommentTextSize != compactForwardTextPaint.getTextSize()
+                || compactCommentTypeface != compactForwardTextPaint.getTypeface()) {
             compactCommentText = text;
-            compactCommentLayout = makeCompactHeaderLine(text, compactForwardTextPaint, getCompactContentWidth());
+            compactCommentMaxWidth = maxWidth;
+            compactCommentTextSize = compactForwardTextPaint.getTextSize();
+            compactCommentTypeface = compactForwardTextPaint.getTypeface();
+            compactCommentLayout = makeCompactHeaderLine(text, compactForwardTextPaint, maxWidth);
         }
         // comments are a call to action: accent colored, unlike the muted reply row
         final int color = getThemedColor(Theme.key_chat_inPreviewInstantText);

@@ -114,7 +114,7 @@ public final class SeasonalParticles {
             time += dt;
             width = w;
             height = h;
-            if (rain != null) rain.update(width, height, dt, motion, lite, video);
+            if (rain != null) rain.update(width, height, now, motion, lite, video);
             else updateSprites(dt, video);
         }
         if (rain != null) {
@@ -192,59 +192,108 @@ public final class SeasonalParticles {
         return value - (float) Math.floor(value / period) * period;
     }
 
-    // Three draw calls regardless of the number of drops. Each layer has its own
-    // speed and line weight. Drops in a group travel together, even across a wrap.
+    // A view owns its buffers, but all chats sample the same field at a given
+    // drawing time. No retained views, generator state or per-drop frame objects.
     private static final class Rain {
         private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float[][] lines;
-        private final float[] phase = new float[3];
+        private final float[][] glints;
         private final int[] used = new int[3];
+        private boolean highlights;
 
         Rain(boolean wallpaper) {
-            lines = new float[3][(wallpaper ? 64 : 24) * 4];
+            // At 200% split 192 drops (72 in small surfaces) between depth planes.
+            int middle = wallpaper ? 64 : 24;
+            lines = new float[][] {new float[middle * 6], new float[middle * 4], new float[middle * 2]};
+            glints = wallpaper ? new float[][] {new float[lines[1].length], new float[lines[2].length]} : null;
             stroke.setStrokeCap(Paint.Cap.ROUND);
-            stroke.setColor(0xffc7e8ff);
         }
 
-        void update(int w, int h, float dt, SeasonalMotion motion, boolean lite, boolean video) {
+        // Stable jitter in [-.5, .5). Use the fall number to change lanes only
+        // while a drop is offscreen. Adjacent drops can still share a lane.
+        private static float jitter(int seed) {
+            seed = (seed ^ (seed >>> 16)) * 0x7feb352d;
+            seed = (seed ^ (seed >>> 15)) * 0x846ca68b;
+            return ((seed ^ (seed >>> 16)) >>> 8) * (1f / 16777216f) - .5f;
+        }
+
+        void update(int w, int h, long drawingTime, SeasonalMotion motion, boolean lite, boolean video) {
             float unit = AndroidUtilities.density;
             float budget = lite ? .52f : video ? .82f : 1f;
-            int base = Math.min(lines[0].length / 8, Math.max(lite ? 2 : 4,
+            int base = Math.min(lines[1].length / 8, Math.max(lite ? 2 : 4,
                     Math.round(w * (float) h * budget / (unit * unit * 12000f))));
-            int perLayer = Math.max(1, Math.round(base * motion.amount / 100f));
+            int middle = Math.max(1, Math.round(base * motion.amount / 100f));
             float spread = motion.spread * .01f;
-            float margin = 26 * unit, span = h + margin * 2;
-            float across = w + margin * 2;
+            float margin = 30 * unit, span = h + margin * 2;
+            float side = unit * (2f + 31f * Math.abs(motion.slope)), across = w + side * 2;
+            float reference = glints != null ? 860f : 220f;
+            float streakSpan = Math.max(.60f * unit * reference, Math.min(1.25f * unit * reference, span));
+            highlights = glints != null && !lite && !video;
+            // Keep the user's angle as the prevailing wind. The tangent of
+            // the lateral displacement sets the streak direction, even at 0°.
+            double t = drawingTime * .001;
+            float wind = motion.slope / (1f + Math.abs(motion.slope));
+            float gust = wind * (float) (.14 * Math.cos(.8 * t) + .032 * Math.cos(1.9 * t));
+            float slope = motion.slope - wind * (float) (.112 * Math.sin(.8 * t) + .0608 * Math.sin(1.9 * t));
             for (int layer = 0; layer < lines.length; layer++) {
                 float[] batch = lines[layer];
-                phase[layer] = (phase[layer] + dt * unit * (240 + layer * 125) / span) % 1f;
+                float[] heads = highlights && layer > 0 ? glints[layer - 1] : null;
+                int count = layer == 0 ? middle + middle / 2 : layer == 1 ? middle : (middle + 1) / 2;
+                // A fixed traversal period prevents a one-pixel resize (IME,
+                // insets) multiplying into a different cycle at high uptime.
+                double rate = (layer == 0 ? 265 : layer == 1 ? 455 : 690) / (double) reference;
                 int at = 0;
-                for (int i = 0; i < perLayer; i++) {
-                    int group = i / 3;
-                    int seed = (i + 17 + layer * 79) * 0x9e3779b1;
-                    float a = ((seed >>> 16) / 65536f) - .5f;
-                    float b = ((seed & 65535) / 65536f) - .5f;
-                    float x = across * (.15f + group * .618034f + layer * .376f)
-                            + a * (12 * unit + spread * w);
-                    float progress = phase[layer] + group * .414214f + layer * .72f
-                            + b * (18 * unit + spread * h) / span;
-                    float y = wrap(progress, 1f) * span - margin;
-                    x = wrap(x + (y - h * .5f) * motion.slope, across) - margin;
-                    float length = unit * (7 + layer * 3 + b * 3);
-                    batch[at++] = x;
-                    batch[at++] = y;
-                    batch[at++] = x + length * motion.slope;
-                    batch[at++] = y + length;
+                for (int start = 0; start < count; start += 3) {
+                    int group = start / 3 + layer * 97 + 1;
+                    double frequency = rate * (1f + .32f * jitter(group));
+                    float velocity = span * (float) frequency;
+                    // Use doubles for uptime so long-running phones don't lose
+                    // sub-frame motion. No integration step or catch-up loop.
+                    double fall = t * frequency + group * .41421356237;
+                    int end = Math.min(start + 3, count);
+                    for (int i = start; i < end; i++) {
+                        int seed = group * 31 + i;
+                        float dx = jitter(seed);
+                        float dy = jitter(seed + 1009);
+                        double progress = fall + dy * (18 * unit + spread * h) / span;
+                        int cycle = (int) Math.floor(progress);
+                        float y = (float) (progress - cycle) * span - margin;
+                        float lane = .5f + jitter(group + cycle * 0x9e3779b9);
+                        float x = wrap(across * lane + dx * (12 * unit + spread * w)
+                                + (y - h * .5f) * motion.slope + velocity * gust, across) - side;
+                        float length = streakSpan * (float) frequency * (.021f + .012f * jitter(seed + 2053));
+                        float endX = x + length * slope;
+                        float endY = y + length;
+                        if (heads != null) {
+                            heads[at] = x + .72f * length * slope;
+                            heads[at + 1] = y + .72f * length;
+                            heads[at + 2] = endX;
+                            heads[at + 3] = endY;
+                        }
+                        batch[at++] = x;
+                        batch[at++] = y;
+                        batch[at++] = endX;
+                        batch[at++] = endY;
+                    }
                 }
                 used[layer] = at;
             }
         }
 
         void draw(Canvas canvas) {
+            stroke.setColor(0xffafcfe6);
             for (int layer = 0; layer < lines.length; layer++) {
-                stroke.setStrokeWidth(AndroidUtilities.density * (.63f + .23f * layer));
-                stroke.setAlpha(72 + layer * 39);
+                stroke.setStrokeWidth(AndroidUtilities.density * (.50f + .29f * layer));
+                stroke.setAlpha(58 + layer * 26);
                 canvas.drawLines(lines[layer], 0, used[layer], stroke);
+            }
+            if (highlights) {
+                stroke.setColor(0xfff1faff);
+                for (int layer = 1; layer < lines.length; layer++) {
+                    stroke.setStrokeWidth(AndroidUtilities.density * (layer == 1 ? .85f : 1.24f));
+                    stroke.setAlpha(layer == 1 ? 75 : 125);
+                    canvas.drawLines(glints[layer - 1], 0, used[layer], stroke);
+                }
             }
         }
     }

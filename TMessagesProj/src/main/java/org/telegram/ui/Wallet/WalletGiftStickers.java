@@ -640,7 +640,7 @@ final class WalletGiftStickers extends View {
             wake();
         });
         host.showCellMenu(cell, menu);
-        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        Haptics.replace(this, Haptics.Action.CONTEXT, HapticFeedbackConstants.LONG_PRESS);
     }
 
     boolean touch(MotionEvent event) {

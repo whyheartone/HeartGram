@@ -516,7 +516,7 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
         var order = new ArrayList<>(draft);
         Utilities.globalQueue.postRunnable(() -> {
             if (generation != previewGeneration) return;
-            Typeface face = FontLibrary.preview(primary, order);
+            Typeface face = FontLibrary.styled(FontLibrary.preview(primary, order), 400, false);
             AndroidUtilities.runOnUIThread(() -> {
                 if (face != null && generation == previewGeneration && sample.getParent() == body) sample.setTypeface(face);
             });

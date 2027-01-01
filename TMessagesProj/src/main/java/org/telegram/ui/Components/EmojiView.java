@@ -3319,6 +3319,8 @@ public class EmojiView extends FrameLayout implements
         private final OvershootInterpolator appearScaleInterpolator = new OvershootInterpolator(3f);
 
         void drawAnimatedEmoji(Canvas canvas, ImageViewEmoji imageView, AnimatedEmojiDrawable drawable) {
+            final ImageReceiver receiver = drawable.getImageReceiver();
+            if (receiver == null) return;
             final int top = imageView.getPaddingTop() + (int) (imageView.getHeight() * .03f);
             AndroidUtilities.rectTmp2.set(imageView.getPaddingLeft(), top, imageView.getWidth() - imageView.getPaddingRight(), top + imageView.getMeasuredHeight() - imageView.getPaddingBottom() - imageView.getPaddingTop());
             float scale = 1, alpha = 1;
@@ -3337,16 +3339,20 @@ public class EmojiView extends FrameLayout implements
                     alpha *= alphaT;
                 }
             }
-            drawable.setAlpha((int) (255 * alpha));
-            drawable.setBounds(AndroidUtilities.rectTmp2);
-            drawable.setColorFilter(animatedEmojiTextColorFilter);
-            if (scale != 1) {
-                canvas.save();
-                canvas.scale(scale, scale, AndroidUtilities.rectTmp2.centerX(), AndroidUtilities.rectTmp2.centerY());
-                drawable.draw(canvas);
-                canvas.restore();
-            } else {
-                drawable.draw(canvas);
+            // The same cached emoji may also be visible in recents or the input.
+            final float previousAlpha = receiver.getAlpha();
+            final var previousFilter = drawable.getColorFilter();
+            if (scale != 1) canvas.save();
+            try {
+                if (scale != 1) {
+                    canvas.scale(scale, scale, AndroidUtilities.rectTmp2.centerX(), AndroidUtilities.rectTmp2.centerY());
+                }
+                if (previousFilter != animatedEmojiTextColorFilter) drawable.setColorFilter(animatedEmojiTextColorFilter);
+                drawable.draw(canvas, AndroidUtilities.rectTmp2, alpha);
+            } finally {
+                if (scale != 1) canvas.restore();
+                if (previousAlpha != alpha) receiver.setAlpha(previousAlpha);
+                if (previousFilter != animatedEmojiTextColorFilter) drawable.setColorFilter(previousFilter);
             }
         }
 

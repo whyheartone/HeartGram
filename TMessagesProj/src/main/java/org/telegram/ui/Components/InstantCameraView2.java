@@ -30,11 +30,8 @@ import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.SystemClock;
 import android.text.TextUtils;
-import android.view.FrameMetrics;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.HapticFeedbackConstants;
@@ -44,7 +41,6 @@ import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
-import android.view.Window;
 import android.view.WindowManager;
 import android.view.animation.AnimationUtils;
 import android.view.animation.DecelerateInterpolator;
@@ -55,7 +51,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.RequiresApi;
 import androidx.core.graphics.ColorUtils;
 
 import app.exteraless.camera.InstantCameraZoomSlider;
@@ -105,8 +100,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private final int currentAccount;
     private final int recordingGuid;
     private final boolean secretChat;
-    /** Only the circle and one camera, no display metadata: a secret chat, or the server hasn't enabled them. Read once per recording. */
-    private boolean plainRound;
+    private boolean shapesEnabled, dualAllowed;
     private final View parentView;
     private final CameraContainer cameraContainer;
     private final RoundVideoProgressView progressView;
@@ -201,7 +195,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         this.resourcesProvider = resourcesProvider;
         recordingGuid = delegate.getClassGuid();
         secretChat = delegate.isSecretChat();
-        updatePlainRound();
+        updateRecordingFeatures();
         parentView = delegate.getFragmentView();
         setWillNotDraw(false);
 
@@ -350,6 +344,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             }
         };
         buttonsLayout.setOrientation(LinearLayout.HORIZONTAL);
+        buttonsLayout.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         // no shared pill: each button is its own glass island (+3 dp for the glass's shadow), in a row on the stop's
         // centre line: flash, then flip
         buttonsLayout.setClipChildren(false);
@@ -394,9 +389,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         dualButton.setContentDescription("Dual camera");
         setDualEnabled(false, false);
         dualButton.setOnClickListener(v -> toggleDual());
-        buttonsLayout.addView(dualButton, LayoutHelper.createLinear(island, island, ROW_GAP - 6, 0, 0, 0));
+        buttonsLayout.addView(dualButton, 0, LayoutHelper.createLinear(island, island));
         ScaleStateListAnimator.apply(dualButton, .08f, 1.4f);
-        // shapes: an island before the stop, opening to the left into the shapes
+        // The shape picker expands above the row without moving the flip target.
         shapeIsland = new VideoMessageShapeIsland(context);
         if (resourcesProvider != null && resourcesProvider.isDark()) shapeIsland.setColors(0xFFD0D0D0, 0xFFF2F2F2);
         currentShape = savedShape();
@@ -410,16 +405,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 startShapeMorph();
             }
 
-            @Override
-            public void onOpenChanged(float openWidthPx, boolean open) {
-                // the islands on its left make room (the flash partly off the edge), on the island's own spring
-                final float shift = open ? -(openWidthPx - dp(VideoMessageShapeIsland.CLOSED_DP)) : 0f;
-                buttonsLayout.animate().translationXBy(0).cancel();
-                buttonsLayout.animate().translationX(rowBaseX + shift).setDuration(380)
-                        .setInterpolator(CubicBezierInterpolator.EASE_OUT_BACK).start();
-            }
         });
-        addView(shapeIsland, LayoutHelper.createFrame(VideoMessageShapeIsland.OPEN_DP + 6, ISLAND + 6, Gravity.LEFT | Gravity.TOP));
+        addView(shapeIsland, LayoutHelper.createFrame(VideoMessageShapeIsland.OPEN_DP + 6,
+                ISLAND + 6 + VideoMessageShapeIsland.RISE_DP, Gravity.LEFT | Gravity.TOP));
 
         flipGlyph = new VideoMessageGlyph(VideoMessageGlyph.FLIP);
         flipGlyph.setFrameDriven(true);
@@ -481,7 +469,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         zoomSlider.setBlurBackground(factory.create(zoomSlider, colorProvider));
         shapeGlass = factory.create(shapeIsland, colorProvider);
         shapeGlass.setPadding(0);
-        shapeIsland.setGlass(shapeGlass);
+        pickerGlass = factory.create(shapeIsland, colorProvider);
+        pickerGlass.setPadding(0);
+        shapeIsland.setGlass(shapeGlass, pickerGlass);
         for (View button : new View[]{flashButton, switchCameraButton, dualButton}) {
             BlurredBackgroundDrawable island = factory.create(button, colorProvider);
             island.setPadding(dp(3));
@@ -523,7 +513,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     /** What the camera asked of the window goes with the camera, whichever way it is closed. */
     private void restoreWindow() {
         setDisplayRate(false);
-        watchWindowFrames(false);
         final Activity activity = AndroidUtilities.findActivity(getContext());
         if (activity != null) {
             activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -649,7 +638,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     @Override
     public void showCamera(boolean fromPaused) {
         setDisplayRate(true);
-        watchWindowFrames(true);
         if (session != null) {
             if (!closing) return;
             // a new recording while the cancelled one is still on its way out (its genie / dust): that one ends now,
@@ -680,7 +668,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         lastVisibleDurationMs = 0L;
         progressView.setProgress(0f);
         showInitialPlaceholder();
-        updatePlainRound();
+        updateRecordingFeatures();
         boolean sixtyFps = ChatsConfig.extendedFramesPerSecond.Bool();
         int profile = ChatsConfig.roundVideoQuality.Int();
         int bitrate = RoundVideoSession.profileBitrate(profile, sixtyFps);
@@ -712,7 +700,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 .setFrameRate(sixtyFps ? RoundVideoSession.FrameRate.FPS_60 : RoundVideoSession.FrameRate.FPS_30)
                 .setCompositionEnabled(SharedSettings.roundVideoComposition.get())
                 .setAppendOnlyOutput(secretChat)
-                .setDisplayMetadataEnabled(!plainRound)
+                .setDisplayMetadataEnabled(shapesEnabled || dualAllowed)
                 .setListener(sessionListener)
                 .setOutputListener(upload)
                 .setScreenFlashController(this::setScreenFlashEnabled)
@@ -731,8 +719,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         zoomDial.setRatio(1f);
         currentShape = savedShape();
         session.setDisplayShape(currentShape);
-        shapeIsland.setVisibility(plainRound ? GONE : VISIBLE);
-        shapeIsland.setOpen(false);
+        shapeIsland.setVisibility(shapesEnabled ? VISIBLE : GONE);
+        shapeIsland.resetOpen();
         shapeIsland.setSelected(currentShape);
         shapeIsland.animate().cancel();
         shapeIsland.setAlpha(1f);
@@ -1029,10 +1017,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     public boolean dispatchTouchEvent(MotionEvent event) {
         // the open shapes island closes on a touch anywhere else; off the controls that touch does nothing more
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN && shapeIsland.isOpen()) {
-            shapeIsland.getHitRect(shapeHit);
-            final float x = event.getX() - (shapeIsland.getParent() == this ? 0 : ((View) shapeIsland.getParent()).getLeft());
-            final float y = event.getY() - (shapeIsland.getParent() == this ? 0 : ((View) shapeIsland.getParent()).getTop());
-            if (!shapeHit.contains((int) x, (int) y)) {
+            if (!shapeIsland.hitsControl(event.getX() - shapeIsland.getX(), event.getY() - shapeIsland.getY())) {
                 shapeIsland.setOpen(false);
                 if (!hitsChild(buttonsLayout, event.getX(), event.getY())) {
                     shapeCloseGesture = true;
@@ -1048,7 +1033,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         return super.dispatchTouchEvent(event);
     }
 
-    private final Rect shapeHit = new Rect();
 
     private static boolean hitsChild(ViewGroup g, float x, float y) {
         if (g == null || g.getVisibility() != VISIBLE || g.getAlpha() <= 0.01f) return false;
@@ -1263,7 +1247,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private void setDualEnabled(boolean enabled, boolean animated) {
-        dualButton.setVisibility(plainRound || isDualRuledOut() ? GONE : VISIBLE);
+        dualButton.setVisibility(!dualAllowed || isDualRuledOut() ? GONE : VISIBLE);
         dualButton.setEnabled(enabled);
         dualButton.setClickable(enabled);
         dualButton.animate().cancel();
@@ -1279,13 +1263,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private int savedShape() {
-        if (plainRound) return RoundVideoShapes.CIRCLE;
+        if (!shapesEnabled) return RoundVideoShapes.CIRCLE;
         int shape = MessagesController.getGlobalMainSettings().getInt("vm_last_shape", RoundVideoShapes.CIRCLE);
         return shape >= 0 && shape < RoundVideoShapes.COUNT ? shape : RoundVideoShapes.CIRCLE;
     }
 
-    private void updatePlainRound() {
-        plainRound = secretChat || !MessagesController.getInstance(currentAccount).config.roundVideoEffectsEnabled.get();
+    private void updateRecordingFeatures() {
+        shapesEnabled = !secretChat && delegate.getRecordControlsAnchor(anchorLoc);
+        dualAllowed = !secretChat && MessagesController.getInstance(currentAccount).config.roundVideoEffectsEnabled.get();
     }
 
     /** A dimmed island says "not now"; where both cameras cannot be had at all there is no island. */
@@ -1295,7 +1280,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     private void updateDualAvailability() {
         if (dualButton == null || session == null) return;
-        final boolean available = !plainRound && session.isDualPipAvailable();
+        final boolean available = dualAllowed && session.isDualPipAvailable();
         if (available == dualButton.isEnabled()) {
             if (!available && dualButton.getVisibility() == VISIBLE && isDualRuledOut()) setDualEnabled(false, false);
             return;
@@ -1326,7 +1311,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         syncShapeCut();
         if (dualIcon != null) dualIcon.setActive(dualOn);
         try {
-            dualButton.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            app.heartgram.Haptics.replace(dualButton, app.heartgram.Haptics.Action.CAMERA, HapticFeedbackConstants.KEYBOARD_TAP);
         } catch (Exception ignore) {}
         startPipLoop();
     }
@@ -1631,13 +1616,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                         if (dualIcon != null) dualIcon.setCorner(corner);
                     }
                     try {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        app.heartgram.Haptics.replace(view, app.heartgram.Haptics.Action.CAMERA, HapticFeedbackConstants.KEYBOARD_TAP);
                     } catch (Exception ignore) {}
                 } else if (event.getActionMasked() == MotionEvent.ACTION_UP) {
                     // a tap: the cameras trade places
                     startSwap();
                     try {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        app.heartgram.Haptics.replace(view, app.heartgram.Haptics.Action.CAMERA, HapticFeedbackConstants.KEYBOARD_TAP);
                     } catch (Exception ignore) {}
                 }
                 if (pipVelocity != null) {
@@ -1654,7 +1639,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     // shapes: each radius is its own spring from where it is, with its speed: a new shape mid-morph carries on with
     // the inertia, each shape slightly overshoots itself and settles
     private VideoMessageShapeIsland shapeIsland;
-    private float rowBaseX;
     private int currentShape;
     private final float[] shapeR = new float[RoundVideoShapes.SAMPLES];
     private final float[] shapeV = new float[RoundVideoShapes.SAMPLES];
@@ -1858,52 +1842,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     private float savedRefreshRate = Float.NaN;
 
-    /** The window at 60 Hz while the camera is up: the GL preview (the camera, the swap, the flip) and the views compose
+    /** The window at 60 Hz while the camera is up: the GL preview and the views compose
      *  on the same beat (at 120 Hz the two drift and the swap shows every other frame). */
-    // The window's own frames, timed while the camera records: the camera switch's turn is paced by what one costs.
-    private Object windowFrameListener;
-    private float windowFrameCostMs;
-    private static final int WINDOW_FRAMES_TO_SKIP = 8;
-    private int windowFramesSeen;
-
-    private void watchWindowFrames(boolean watch) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || watch == (windowFrameListener != null)) return;
-        Activity activity = delegate.getParentActivity();
-        if (activity == null) activity = AndroidUtilities.findActivity(getContext());
-        if (activity == null) return;
-        if (watch) {
-            windowFrameCostMs = 0f;
-            windowFramesSeen = 0;
-            windowFrameListener = WindowFrames.watch(activity.getWindow(), this::onWindowFrame);
-        } else {
-            WindowFrames.unwatch(activity.getWindow(), windowFrameListener);
-            windowFrameListener = null;
-        }
-    }
-
-    @RequiresApi(api = Build.VERSION_CODES.N)
-    private static final class WindowFrames {
-        static Object watch(Window window, Utilities.Callback<Long> onFrame) {
-            final Window.OnFrameMetricsAvailableListener listener = (w, metrics, dropped) ->
-                    onFrame.run(metrics.getMetric(FrameMetrics.TOTAL_DURATION));
-            window.addOnFrameMetricsAvailableListener(listener, new Handler(Looper.getMainLooper()));
-            return listener;
-        }
-
-        static void unwatch(Window window, Object listener) {
-            window.removeOnFrameMetricsAvailableListener((Window.OnFrameMetricsAvailableListener) listener);
-        }
-    }
-
-    private void onWindowFrame(Long costNs) {
-        // a turn's own frames are held up by each other, and the first ones by the opening
-        if (session == null || stateInfo == null || stateInfo.getState() != RoundVideoSession.State.RECORDING
-                || cameraFlipInProgress || session.isShapeTurning() || ++windowFramesSeen <= WINDOW_FRAMES_TO_SKIP) return;
-        final float costMs = costNs / 1_000_000f;
-        windowFrameCostMs = windowFrameCostMs == 0f ? costMs : windowFrameCostMs + (costMs - windowFrameCostMs) * 0.1f;
-        session.setWindowFrameCost((long) (windowFrameCostMs * 1_000_000f));
-    }
-
     private void setDisplayRate(boolean camera) {
         Activity activity = delegate.getParentActivity();
         if (activity == null) activity = AndroidUtilities.findActivity(getContext());
@@ -2139,6 +2079,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (sentHidden) return; // sent: they stay gone through the flight
         if (show == rowShown) return;
         rowShown = show;
+        if (!show) shapeIsland.setOpen(false);
         if (!show) zoomDial.setShown(false);
         animateArcFade(show);
         if (!show && lastBitmap != null && !lastBitmap.isRecycled()) {
@@ -2212,7 +2153,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private static int cameraControlGap(int width, int count) {
-        return Math.max(dp(6), (width - count * dp(ISLAND)) / Math.max(1, count));
+        return Math.max(0, Math.min(dp(14), (width - count * dp(ISLAND)) / Math.max(1, count)));
     }
 
     private static int zoomPanelBottom(int circleBottom, int controlsTop) {
@@ -2233,23 +2174,27 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             lockLeft = lockCx - anchorLoc[0] - dp(ISLAND / 2f);
             y = lockCy - anchorLoc[1] - dp(ISLAND / 2f + 3);
         }
-        shapeIsland.setVisibility(plainRound ? GONE : VISIBLE);
-        final int rowLeft = dp(16);
-        rowBaseX = rowLeft - dp(3);
-        buttonsLayout.setTranslationX(rowBaseX + (shapeIsland.isOpen() ? -(dp(VideoMessageShapeIsland.OPEN_DP) - dp(VideoMessageShapeIsland.CLOSED_DP)) : 0));
-        buttonsLayout.setTranslationY(y);
-        int count = plainRound ? 0 : 1;
+        int count = shapesEnabled ? 1 : 0;
         for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
             if (buttonsLayout.getChildAt(i).getVisibility() != GONE) count++;
         }
-        final int gap = cameraControlGap(lockLeft - rowLeft, count);
-        shapeIsland.setTranslationX(lockLeft - gap - shapeIsland.getLayoutParams().width + dp(3));
-        shapeIsland.setTranslationY(y);
-        for (int i = 1; i < buttonsLayout.getChildCount(); i++) {
+        final int gap = cameraControlGap(lockLeft - dp(8), count);
+        final int step = dp(ISLAND) + gap;
+        final int start = lockLeft - step * count - dp(3);
+        shapeIsland.setTranslationX(start);
+        shapeIsland.setTranslationY(y - dp(VideoMessageShapeIsland.RISE_DP));
+        shapeIsland.setPickerWidth(lockLeft - start - dp(9)); // 3dp inset + 6dp clearance from play-once
+        buttonsLayout.setTranslationX(start + (shapesEnabled ? step : 0));
+        buttonsLayout.setTranslationY(y);
+        boolean first = true;
+        for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
             final View child = buttonsLayout.getChildAt(i);
+            if (child.getVisibility() == GONE) continue;
             final LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
-            if (lp.leftMargin != gap - dp(6)) {
-                lp.leftMargin = gap - dp(6);
+            int margin = first ? 0 : step - lp.width;
+            first = false;
+            if (lp.leftMargin != margin) {
+                lp.leftMargin = margin;
                 child.setLayoutParams(lp);
             }
         }
@@ -2634,6 +2579,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 || stateInfo.getState() != RoundVideoSession.State.RECORDING) return;
         flipGlyph.spin();
         // Keep only the requested side. Two taps during the same open cancel each other.
+        Perf.roundSwitchEvent(Perf.SwitchEvent.TAP);
+        if (cameraFlipQueued) Perf.roundSwitchEvent(Perf.SwitchEvent.PAIR);
         cameraFlipQueued = !cameraFlipQueued;
         queuedFlipTapMs = cameraFlipQueued ? SystemClock.elapsedRealtime() : 0L;
         applyPendingCameraFlip();
@@ -2645,6 +2592,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         // setCameraFacing synchronously publishes a new state.
         cameraFlipQueued = false;
         if (dualOn && pipK > 0.95f) {
+            Perf.roundSwitchEvent(Perf.SwitchEvent.PIP);
             startSwap();
             return;
         }
@@ -2653,7 +2601,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                         ? RoundVideoSession.CameraFacing.BACK
                         : RoundVideoSession.CameraFacing.FRONT;
         activeFlipTapMs = queuedFlipTapMs;
-        session.armFlip();
+        Perf.roundSwitchEvent(Perf.SwitchEvent.DISPATCH);
+        // Both preview and encoder must cut to the selected camera immediately.
         session.setCameraFacing(facing);
     }
 
@@ -2737,7 +2686,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         flashLevelActive = true;
         flashLevelLastTick = Math.round(flashLevel * 10);
         try {
-            flashButton.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            app.heartgram.Haptics.replace(flashButton, app.heartgram.Haptics.Action.CAMERA, HapticFeedbackConstants.LONG_PRESS);
         } catch (Exception ignore) {}
         if (flashLevelView == null) {
             flashLevelView = new View(getContext()) {
@@ -2814,7 +2763,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             if (tickNow != flashLevelLastTick) {
                 flashLevelLastTick = tickNow;
                 try {
-                    flashButton.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    app.heartgram.Haptics.replace(flashButton, app.heartgram.Haptics.Action.CAMERA, HapticFeedbackConstants.CLOCK_TICK);
                 } catch (Exception ignore) {}
             }
             applyScreenBrightness(lv);
@@ -2831,7 +2780,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private final View frontLight;
-    private BlurredBackgroundDrawable shapeGlass;
+    private BlurredBackgroundDrawable shapeGlass, pickerGlass;
     private ValueAnimator frontLightAnimator;
 
     /** The warm light behind the circle and the window's brightness, together over 0.25 s. */
@@ -2851,6 +2800,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 b.invalidate();
             }
             if (shapeGlass != null) shapeGlass.updateColors();
+            if (pickerGlass != null) pickerGlass.updateColors();
             shapeIsland.invalidate();
             Activity activity = delegate.getParentActivity();
             if (activity == null) return;
@@ -3262,6 +3212,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private void resetCameraFlip() {
+        if (activeFlipTapMs != 0) Perf.roundSwitchEvent(Perf.SwitchEvent.INTERRUPTED);
+        if (cameraFlipQueued) Perf.roundSwitchEvent(Perf.SwitchEvent.DROPPED);
         cameraFlipQueued = false;
         queuedFlipTapMs = activeFlipTapMs = 0L;
         cameraFlipInProgress = false;

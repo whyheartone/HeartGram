@@ -22,9 +22,8 @@
  *   - All public methods must be called on the main thread.
  *   - Each class is reported at most once — no repeated notifications for the same leak.
  *   - Notification is posted on the main thread.
- *   - When a potential leak is detected, GC is requested and the class is re-checked after
- *     GC_RECHECK_DELAY_MS before a notification is posted. This eliminates false positives
- *     caused by objects that are reachable but already eligible for collection.
+ *   - Confirm a suspected leak only after the runtime has collected a weak
+ *     marker. Do not force a collection on the UI thread during navigation.
  */
 
 package org.telegram.messenger.utils;
@@ -55,12 +54,6 @@ public final class LeakDetector {
 
     /** How often (in ms) the detector scans for leaks. */
     private static final long CHECK_INTERVAL_MS = 1_000L;
-
-    /**
-     * Delay (in ms) between requesting GC and re-checking a suspected class.
-     * Long enough for GC to run, short enough not to delay real reports.
-     */
-    private static final long GC_RECHECK_DELAY_MS = 2_000L;
 
     // -------------------------------------------------------------------------
     // Singleton
@@ -93,11 +86,7 @@ public final class LeakDetector {
     /** Classes already confirmed as leaking — won't trigger another notification. */
     private final Set<Class<?>> reportedLeaks = new HashSet<>();
 
-    /**
-     * Classes currently in the "GC requested, awaiting re-check" state.
-     * Value = instance count at the moment of suspicion.
-     */
-    private final Map<Class<?>, Integer> pendingRecheck = new HashMap<>();
+    private final Map<Class<?>, java.lang.ref.WeakReference<Object>> pendingRecheck = new HashMap<>();
 
     private boolean running;
 
@@ -130,6 +119,7 @@ public final class LeakDetector {
     public void stop() {
         if (!running) return;
         running = false;
+        pendingRecheck.clear();
         AndroidUtilities.cancelRunOnUIThread(checkRunnable);
     }
 
@@ -155,7 +145,11 @@ public final class LeakDetector {
     @MainThread
     private void check() {
         final Set<Class<?>> keys = registry.keySetUnchecked();
-        if (keys == null) return;
+        if (keys == null) {
+            pendingRecheck.clear();
+            return;
+        }
+        if (!pendingRecheck.isEmpty()) pendingRecheck.keySet().retainAll(keys);
 
         // Copy keys — iterator() calls on individual lists may trigger
         // internal ReferenceList cleanup which can mutate the map.
@@ -165,14 +159,12 @@ public final class LeakDetector {
             final int count = countLiveInstances(clazz);
 
             if (count >= LEAK_THRESHOLD) {
-                if (!pendingRecheck.containsKey(clazz)) {
-                    // First time we've seen this class over the threshold.
-                    // Request GC and schedule a confirmation re-check.
-                    pendingRecheck.put(clazz, count);
-                    System.gc();
-                    AndroidUtilities.runOnUIThread(() -> confirmLeak(clazz), GC_RECHECK_DELAY_MS);
+                final java.lang.ref.WeakReference<Object> marker = pendingRecheck.get(clazz);
+                if (marker == null) {
+                    pendingRecheck.put(clazz, new java.lang.ref.WeakReference<>(new Object()));
+                } else if (marker.get() == null) {
+                    confirmLeak(clazz);
                 }
-                // If already pending, do nothing — confirmLeak() will handle it.
             } else {
                 // Count dropped below threshold before re-check fired (GC already helped).
                 pendingRecheck.remove(clazz);

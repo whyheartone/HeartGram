@@ -1158,7 +1158,7 @@ public class ReactionsLayoutInBubble {
                 canvas.save();
                 canvas.scale(bounceScale, bounceScale, x + w / 2f, y + height / 2f);
             }
-            float rad = height / 2f;
+            float rad = app.exteraless.appearance.AppearanceConfig.getAvatarCorners((float) height);
             final ServiceFill serviceFill = getServiceFill();
             if (getDrawServiceShaderBackground() > 0 && serviceFill != null && !drawBgOnlyIfChosen) {
                 drawRoundRect(canvas, AndroidUtilities.rectTmp, rad, serviceFill.getPaint(ServiceType.ACTION, alpha * getDrawServiceShaderBackground()));

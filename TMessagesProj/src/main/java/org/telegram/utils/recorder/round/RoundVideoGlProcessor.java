@@ -597,13 +597,12 @@ final class RoundVideoGlProcessor {
         return cameraSurface;
     }
 
-    /** The shape, PiP and turn programs compiled while the camera opens, not on their first frame. */
+    /** Prewarm only the programs used by the normal recorder. */
     private void prewarmPrograms() {
         if (!started) return;
         try {
             if (shapeRenderer == null) shapeRenderer = new RoundVideoShapeRenderer();
             if (dualInputEnabled && pipRenderer == null) pipRenderer = new RoundVideoPipRenderer();
-            if (turnRenderer == null) turnRenderer = new RoundVideoTurnRenderer();
         } catch (RuntimeException e) {
             reportError(e);
         }
@@ -1051,7 +1050,7 @@ final class RoundVideoGlProcessor {
                     + ", targetBlurRadiusPx=" + overlayRenderer.getSwitchTargetBlurRadiusPx()
                     + ", overdueBlurGrowth=" + SWITCH_OVERDUE_BLUR_GROWTH
                     + ", revealMs="
-                    + (switchCrossfadeDurationNs + switchUnblurDurationNs) / 1_000_000L);
+                    + (switchFlips ? switchCrossfadeDurationNs + switchUnblurDurationNs : 0L) / 1_000_000L);
             firstCameraTimestamp = -1;
             currentHandler.removeCallbacks(switchFrameRunnable);
             currentHandler.post(switchFrameRunnable);
@@ -1451,7 +1450,7 @@ final class RoundVideoGlProcessor {
                 overlayRenderer.captureSwitchFrame(cameraTexture, matrix, true);
                 hasNewCameraFrame = true;
                 if (firstNewFrame) {
-                    notifySelectedFrame();
+                    if (switchFlips) notifySelectedFrame();
                     long now = SystemClock.elapsedRealtimeNanos();
                     long waitNs = now - cameraSwitchStartNs;
                     int updatedAverageMs = RoundVideoSwitchTimingStore.recordAndGetAverageMs(
@@ -1465,14 +1464,14 @@ final class RoundVideoGlProcessor {
                     switchState = SWITCH_CROSSFADE;
                     switchStageStartNs = now;
                 }
-                if ((switchState == SWITCH_CROSSFADE || switchState == SWITCH_UNBLUR_NEW) && !switchFlips) {
-                    Handler currentHandler = handler;
-                    if (currentHandler != null) {
-                        currentHandler.removeCallbacks(switchFrameRunnable);
-                    }
-                    drawSwitchFrame();
-                }
-                return;
+                if (switchFlips) return;
+                // Only synthesize frames during the hardware handover. Use the
+                // first valid frame immediately for both preview and encoder.
+                Handler currentHandler = handler;
+                if (currentHandler != null) currentHandler.removeCallbacks(switchFrameRunnable);
+                overlayRenderer.finishCameraSwitch(SystemClock.elapsedRealtimeNanos());
+                switchState = SWITCH_NONE;
+                switchPreview = false;
             }
 
             hasCameraFrame = true;

@@ -326,7 +326,10 @@ public final class FontLibrary {
                 loaded = true;
             }
         }
-        Typeface face = active;
+        return styled(active, weight, italic);
+    }
+
+    static Typeface styled(Typeface face, int weight, boolean italic) {
         if (face==null) return null;
         weight = Math.max(100, Math.min(900, weight + HeartGramPrefs.prefs().getInt("font_weight",400) - 400));
         if (Build.VERSION.SDK_INT < 29) return legacyFace(face, weight, italic);

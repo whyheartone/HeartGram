@@ -14750,7 +14750,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                             if (delegate != null && getVisibility() == VISIBLE) {
                                 delegate.onAttachButtonHidden();
                             }
-                        } else {
+                        } else if (!isSavedSideAttachment()) {
                             checkAttachButton(true, 150);
                         }
                     }
@@ -14889,7 +14889,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                                 attachButton.setScaleY(0.5f);
                             }
                         } else {
-                            checkAttachButton(true, 0);
+                            if (!isSavedSideAttachment()) checkAttachButton(true, 0);
                             updateFieldRight(1);
                         }
                     }
@@ -24240,6 +24240,11 @@ public class ChatActivityEnterView extends FrameLayout implements
         attachButtonAnimator.start();
     }
 
+    private boolean isSavedSideAttachment() {
+        return sideButtons != null && !isStories && dialog_id > 0
+                && dialog_id == UserConfig.getInstance(currentAccount).getClientUserId();
+    }
+
     // Saved Messages may have no overflow menu. Use the same control on draft
     // restore, first keystroke, subsequent line wraps and sidebar changes.
     private boolean updateSideAttachment(boolean sending, boolean animated) {
@@ -24249,10 +24254,13 @@ public class ChatActivityEnterView extends FrameLayout implements
             sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, false, animated);
             return false;
         }
-        boolean saved = !isStories && dialog_id > 0 && dialog_id == UserConfig.getInstance(currentAccount).getClientUserId();
         boolean alternateMenu = !isStories && NekoConfig.useChatAttachMediaMenu.Bool();
-        boolean above = saved || isCaptionNearAttach();
-        boolean show = above && (!alternateMenu || saved && !app.exteraless.chats.ChatsConfig.keepAttachButton.Bool());
+        boolean above = isCaptionNearAttach();
+        boolean savedMenu = alternateMenu && isSavedSideAttachment();
+        boolean show = above && (!alternateMenu || savedMenu && !app.exteraless.chats.ChatsConfig.keepAttachButton.Bool());
+        // The alternate composer owns its inline slot. Swap the clip for the
+        // menu only once the attachment shortcut is visible above Send.
+        if (savedMenu && attachButton != null && isInInput != show) checkAttachButton(show, animated ? 150 : 0);
         sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, show, animated);
         return !alternateMenu && !attachHiddenBySend(above);
     }

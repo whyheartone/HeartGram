@@ -335,6 +335,9 @@ def test_zoom_presets_cross_lenses_and_follow_recording_rate(tmp_path):
     policy = source[source.index("    public void setRecordingFrameRate("):
                     source.index("    private void flushPendingZoom()")]
     dial = (JAVA / "org/telegram/ui/Components/VideoMessageZoomDial.java").read_text()
+    labels = dial[dial.index("    private final android.util.SparseArray<String> ticks"):
+                  dial.index("    /** The circle's touches")].replace("android.util.SparseArray","java.util.HashMap")
+    labels = labels.replace("HashMap<String>", "HashMap<Integer,String>")
     stops = dial[dial.index("    public void setRatioRange("):dial.index("    public void setRatio(")]
     run_java(tmp_path, "ZoomMode", """
 class ZoomMode {
@@ -349,7 +352,12 @@ class ZoomMode {
     void invalidate() {}
     POLICY
     STOPS
+    LABELS
     void verify() {
+        assert plain(.5f).equals(".5") && plain(1.5f).equals("1.5");
+        assert plain(1.99f).equals("2") && plain(2f)==plain(2.01f);
+        assert format(.5f).equals("0.5×") && format(2f).equals("2×");
+        assert format(9.98f)==format(10f) && format(10f).equals("10×");
         setRecordingFrameRate(60);
         assert getZoomUpdateIntervalMs() == 16;
         setRecordingFrameRate(30);
@@ -366,7 +374,97 @@ class ZoomMode {
     }
     public static void main(String[] args) { new ZoomMode().verify(); }
 }
-""".replace("POLICY", policy.replace("@Override", "")).replace("STOPS", stops))
+""".replace("POLICY", policy.replace("@Override", "")).replace("STOPS", stops).replace("LABELS",labels))
+
+
+def test_shape_row_above_controls_and_feature_flags(tmp_path):
+    ui = JAVA / "org/telegram/ui/Components"
+    view = (ui / "InstantCameraView2.java").read_text()
+    shape = (ui / "VideoMessageShapeIsland.java").read_text()
+    def body(src, start):
+        i = src.index(start)
+        return src[i:src.index("\n    }", i)+6]
+    draw = body(shape, "    @Override protected void onDraw(")
+    animation = draw[draw.index("final float target"):draw.index("final int inset")]
+    assert ".setDisplayMetadataEnabled(shapesEnabled || dualAllowed)" in view
+    assert view.index("buttonsLayout.addView(flashButton") < view.index("buttonsLayout.addView(switchCameraButton")
+    assert "buttonsLayout.addView(dualButton, 0," in view
+    run_java(tmp_path,"ShapeTest","""
+class ShapeTest {
+    boolean secretChat, shapesEnabled, dualAllowed, anchored, effects;
+    int currentAccount; int[] anchorLoc = new int[2];
+    ShapeTest delegate=this, config=this, roundVideoEffectsEnabled=this;
+    static ShapeTest MessagesController=new ShapeTest();
+    ShapeTest getInstance(int id){return this;}
+    boolean get(){return effects;}
+    boolean getRecordControlsAnchor(int[] xy){return anchored;}
+    FEATURES
+    static class AndroidUtilities {static int dp(int d){return d;}}
+    static class RoundVideoShapes {static int COUNT=4;}
+    static class ChatActivityEnterView {static final int VM_ISLAND=44, VM_ROW_GAP=16;}
+    ShapeTest listener;
+    void onOpenChanged(float width, boolean open){}
+    static class SystemClock {static long now; static long uptimeMillis(){return now;}}
+    CONSTANTS
+    boolean open,enabled=true; float openK,startK,alpha=1f; long started; int pickerWidth,downTarget;
+    void invalidate(){}
+    void postInvalidateOnAnimation(){}
+    void removeCallbacks(Object o){}
+    void postDelayed(Object o,int ms){}
+    Object closeRunnable;
+    int getHeight(){return CLOSED_DP+6+RISE_DP;}
+    float getAlpha(){return alpha;}
+    boolean isEnabled(){return enabled;}
+    WIDTH
+    HIT
+    OPEN_METHOD
+    RESET
+    void draw(){ANIMATION}
+    void test(){
+        anchored=true;
+        updateRecordingFeatures();
+        assert shapesEnabled && !dualAllowed;
+        MessagesController.effects=true;
+        updateRecordingFeatures();
+        assert shapesEnabled && dualAllowed;
+        secretChat=true;
+        updateRecordingFeatures();
+        assert !shapesEnabled && !dualAllowed;
+        for(int w:new int[]{160,174,240}){
+            setPickerWidth(w);
+            assert pickerWidth==Math.min(w,176);
+            assert targetAt(25,85)==TRIGGER && targetAt(25,25)==OUTSIDE;
+            setOpen(true);
+            draw();
+            assert openK==0 && targetAt(25,25)==OUTSIDE;
+            SystemClock.now+=100; draw();
+            assert openK>0 && openK<1;
+            SystemClock.now+=150; draw();
+            for(int i=0;i<4;i++)assert targetAt(3+(i+.5f)*pickerWidth/4,25)==i;
+            assert targetAt(25,85)==TRIGGER;
+            assert targetAt(83,85)==OUTSIDE && targetAt(141,85)==OUTSIDE;
+            assert targetAt(3+pickerWidth,25)==OUTSIDE;
+            setOpen(false);
+            SystemClock.now+=50; draw();
+            float closing=openK;
+            assert closing>0 && closing<1 && targetAt(25,25)==OUTSIDE;
+            setOpen(true); draw();
+            assert Math.abs(openK-closing)<.001f;
+            resetOpen(); draw();
+            assert !open && openK==0;
+        }
+        alpha=0;
+        assert targetAt(25,81)==OUTSIDE;
+    }
+    public static void main(String[] args){new ShapeTest().test();}
+}
+""".replace("FEATURES",body(view,"    private void updateRecordingFeatures()"))
+   .replace("CONSTANTS",shape[shape.index("    public static final int CLOSED_DP"):shape.index("    private final Paint stroke")])
+   .replace("WIDTH",body(shape,"    public void setPickerWidth("))
+   .replace("HIT",body(shape,"    private int targetAt("))
+   .replace("OPEN_METHOD",body(shape,"    public void setOpen("))
+   .replace("RESET",body(shape,"    public void resetOpen("))
+   .replace("ANIMATION",animation))
 
 
 def test_video_controls_follow_preview_and_visible_buttons(tmp_path):
@@ -388,11 +486,13 @@ class ControlTest {
     LAYOUT
     GUARD
     public static void main(String[] args) {
-        // At 360dp the stop begins at 300, and the flash begins at 16.
+        // A right-aligned group keeps the flip target next to stop even without dual.
         for (int count = 2; count <= 4; count++) {
             int gap = cameraControlGap(284, count);
-            int last = 16 + count * (ISLAND + gap);
-            assert last <= 300 && last > 300 - count;
+            assert gap == 14;
+            int start = 300 - count * (ISLAND + gap);
+            assert start >= 16 && start + (count - 1) * (ISLAND + gap) == 242;
+            assert cameraControlGap(count * (ISLAND + 5), count) == 5;
         }
         assert zoomPanelBottom(495, 604) == 595;
         assert zoomPanelBottom(495, 592) == 592;
@@ -604,6 +704,9 @@ class FlipTest {
     static long now = 100;
     static class SystemClock { static long elapsedRealtime() {return now;} }
     static class Perf {
+        enum SwitchEvent { TAP, PAIR, DISPATCH, PIP, INTERRUPTED, DROPPED }
+        static int[] events = new int[SwitchEvent.values().length];
+        static void roundSwitchEvent(SwitchEvent event) { events[event.ordinal()]++; }
         static int completed;
         static void roundSwitch(boolean front, long waitMs, long readyMs) {
             if (completed == 0) assert !front && waitMs == 20 && readyMs == 50;
@@ -664,7 +767,7 @@ class FlipTest {
         frame(); // the other order, no timer needed
         assert opens == 3;
         configured();
-        assert opens == 4 && armed == 4 && busy;
+        assert opens == 4 && armed == 0 && busy;
         beginCameraFlip(facing);
         switchCamera();
         state = RoundVideoSession.State.PAUSING;
@@ -679,10 +782,65 @@ class FlipTest {
         switchCamera();
         assert swaps == 1 && opens == 4;
         assert Perf.completed == 3;
+        assert java.util.Arrays.equals(Perf.events, new int[]{8,1,4,1,1,1});
     }
     public static void main(String[] args) {new FlipTest().check();}
 }
 """)
+
+
+def test_physical_switch_uses_first_valid_frame_for_both_sinks(tmp_path):
+    gl = ROUND.with_name("RoundVideoGlProcessor.java").read_text()
+    start = gl.index("            if (switchState != SWITCH_NONE) {", gl.index("drawLiveFlip(cameraTexture, matrix, timestamp);"))
+    end = gl.index("            hasCameraFrame = true;",start)
+    sinks = gl[gl.index("            if (presentationTime < presentationTimeLimitNs)",end):
+               gl.index("        } catch (RuntimeException e)",end)]
+    notify = gl[gl.index("    private void renderPreviewAndNotify("):gl.index("    private void renderPreview(int")]
+    run_java(tmp_path,"CutTest","""
+class CutTest {
+    static final int SWITCH_NONE=0, SWITCH_CROSSFADE=2, STARTUP_BLACK_MAX_CHANNEL=3;
+    static final long STARTUP_BLACK_TIMEOUT_NS=100000000;
+    static class SystemClock {static long elapsedRealtimeNanos(){return 10000;}}
+    static class RoundVideoSwitchTimingStore {
+        static int recordAndGetAverageMs(int from,int to,int wait){return wait;}
+    }
+    static class Handler {boolean cancelled; void removeCallbacks(Object task){cancelled=true;}}
+    Handler handler=new Handler();
+    int switchState=1, switchFromFacing,switchToFacing, encoded,preview,notified;
+    boolean switchPreview=true, newCameraSessionReady, hasNewCameraFrame, switchFlips;
+    long switchBlackSinceNs,cameraSwitchStartNs,switchStageStartNs,presentationTimeLimitNs=99;
+    Object switchFrameRunnable;
+    CutTest overlayRenderer=this, diagnostics=this;
+    Runnable dualSwitchFrameListener=()->{
+        assert preview==7 && encoded==7;
+        notified++;
+    };
+    void log(String s){}
+    int probeCameraFrameMax(int texture,float[] m){return texture;}
+    void captureSwitchFrame(int texture,float[] m,boolean b){assert texture==7;}
+    void finishCameraSwitch(long t){assert handler.cancelled;}
+    void submitFrame(long time){encoded=(int)time;}
+    void renderPreview(int texture,float[] m){preview=texture;}
+    void frame(int cameraTexture){
+        float[] matrix=null;
+        long presentationTime=cameraTexture;
+        SWITCH_BODY
+        SINKS
+    }
+    NOTIFY
+    public static void main(String[] args) {
+        CutTest c = new CutTest();
+        c.frame(5);
+        c.newCameraSessionReady=true;
+        c.frame(0);
+        assert !c.handler.cancelled && c.encoded==0 && c.preview==0 && c.notified==0;
+        c.frame(7);
+        assert c.switchState==SWITCH_NONE && !c.switchPreview && c.notified==1;
+        c.frame(8);
+        assert c.encoded==8 && c.preview==8 && c.notified==1;
+    }
+}
+""".replace("SWITCH_BODY",gl[start:end]).replace("SINKS",sinks).replace("NOTIFY",notify.replace("@NonNull ","")))
 
 
 def test_codec_gap_ignores_first_frame_and_out_of_order_samples(tmp_path):

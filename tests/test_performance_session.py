@@ -119,11 +119,17 @@ def test_session_aggregates_and_bounded_output(tmp_path):
             Perf.roundEncoded(576, 576, 60, 3000000, 60, 300000, 983333, 33333);
             Perf.roundEncoded(480, 480, 30, 1800000, 1, 2000, 0, 0);
             Perf.roundEncoded(321, 321, 30, 1800000, 0, 0, 0, 0);
+            for (int i=0; i<5; i++) Perf.roundSwitchEvent(Perf.SwitchEvent.TAP);
+            for (Perf.SwitchEvent e: Perf.SwitchEvent.values()) if(e != Perf.SwitchEvent.TAP) Perf.roundSwitchEvent(e);
+            String interrupted = report(stats);
+            contains(interrupted,"taps=5 cancelledPairs=1 dispatched=1 completed=0 interrupted=1 droppedQueued=1 pipSwaps=1");
+            check(!interrupted.contains("tapToReady"));
             Perf.roundSwitch(true, 0, 23);
             Perf.roundSwitch(false, 80, 175);
             Perf.roundSwitch(false, -1, 9);
             String next = report(stats);
             contains(next, "tapToStart n=2 avg=40.00");
+            contains(next, "tapToReady n=2 avg=139.00");
             contains(next, "startToFrontReady n=1 avg=23.00");
             contains(next, "startToBackReady n=1 avg=175.00");
             contains(next, "input fps=60.0 n=1");

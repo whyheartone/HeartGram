@@ -18,7 +18,7 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 
-import android.graphics.Paint;
+import android.graphics.Rect;
 import android.text.TextUtils;
 import android.view.View;
 
@@ -113,9 +113,26 @@ public final class ProfileUiHelper {
         return new Text(title, MATERIAL3_LABEL_TEXT_SIZE_DP, AndroidUtilities.bold());
     }
 
-    public static float getLabelTopOffset(Text label) {
-        final Paint.FontMetricsInt fontMetrics = label.getFontMetricsInt();
-        return dpf2(MATERIAL3_LABEL_MARGIN_TOP_DP) + fontMetrics.ascent - fontMetrics.top;
+    // Measure the visible glyphs after wrapping/ellipsizing. The outer metrics
+    // of the primary font can differ considerably from those of a CJK fallback.
+    public static Rect measureLabelInk(Text label) {
+        final String text = label.getLayout().getText().toString();
+        final Rect ink = new Rect(), line = new Rect();
+        for (int i = 0; i < label.getLineCount(); i++) {
+            final int start = label.getLayout().getLineStart(i);
+            final int end = label.getLayout().getLineVisibleEnd(i);
+            if (start >= end) continue;
+            label.paint.getTextBounds(text, start, end, line);
+            line.offset(0, label.getLayout().getLineBaseline(i));
+            ink.union(line);
+        }
+        if (ink.isEmpty()) ink.set(0, 0, 1, (int) label.getHeight());
+        return ink;
+    }
+
+    public static float getLabelTopOffset(Text label, float scale) {
+        return dpf2(MATERIAL3_LABEL_MARGIN_TOP_DP + MATERIAL3_LABEL_HEIGHT_DP / 2f)
+                - measureLabelInk(label).exactCenterY() * scale;
     }
 
     public static float fitLabel(Text label, CharSequence title, float columnWidth) {

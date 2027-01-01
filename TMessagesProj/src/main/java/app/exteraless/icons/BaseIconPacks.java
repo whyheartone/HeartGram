@@ -116,7 +116,55 @@ public final class BaseIconPacks {
      */
     public static int getIcon(int resId) {
         SparseIntArray map = getMap(getSelected());
-        return map == null ? resId : map.get(resId, resId);
+        if (map == null) return resId;
+        int direct = map.get(resId);
+        if (direct != 0) return direct;
+        int alias = fallbackIcon(resId);
+        return alias == 0 ? resId : map.get(alias, resId);
+    }
+
+    // New Telegram actions have their own resource IDs. Older packs may only
+    // provide the equivalent toolbar icon. Never redirect a stock drawable.
+    static int fallbackIcon(int resId) {
+        return Aliases.ids.get(resId);
+    }
+
+    private static final class Aliases {
+        static final SparseIntArray ids = new SparseIntArray(32);
+        static {
+            ids.put(R.drawable.filled_gift_send, R.drawable.gift);
+            ids.put(R.drawable.menu_transfer, R.drawable.msg_send);
+            ids.put(R.drawable.menu_feature_transfer, R.drawable.msg_send);
+            ids.put(R.drawable.filled_crown_on, R.drawable.filter_crown);
+            ids.put(R.drawable.menu_wear, R.drawable.filter_crown);
+            ids.put(R.drawable.filled_crown_off, R.drawable.msg_remove);
+            ids.put(R.drawable.filled_share, R.drawable.filled_button_share);
+            ids.put(R.drawable.filled_gift_sell_on, R.drawable.menu_shop);
+            ids.put(R.drawable.filled_gift_sell_off, R.drawable.menu_tag_delete);
+            ids.put(R.drawable.filled_add_album, R.drawable.menu_album_add);
+            ids.put(R.drawable.menu_hide_from_profile, R.drawable.menu_hide_gift);
+            ids.put(R.drawable.menu_show_on_profile, R.drawable.msg_unarchive);
+            ids.put(R.drawable.filled_card_add, R.drawable.msg_add);
+            ids.put(R.drawable.filled_card_remove, R.drawable.msg_remove);
+            ids.put(R.drawable.filled_card_color, R.drawable.filter_palette);
+            ids.put(R.drawable.filled_card_color_28, R.drawable.filter_palette);
+            ids.put(R.drawable.filled_reactions, R.drawable.msg_reactions_filled);
+            ids.put(R.drawable.outline_question_mark, R.drawable.msg_help);
+            ids.put(R.drawable.settings_dollar_circle, R.drawable.filter_money);
+            ids.put(R.drawable.report, R.drawable.msg_report);
+            ids.put(R.drawable.leave, R.drawable.msg_leave);
+            ids.put(R.drawable.outline_profile_message_24, R.drawable.filled_profile_message_24);
+            ids.put(R.drawable.outline_profile_mute_24, R.drawable.filled_profile_mute_24);
+            ids.put(R.drawable.outline_profile_unmute_24, R.drawable.filled_profile_unmute_24);
+            ids.put(R.drawable.outline_profile_call_24, R.drawable.filled_profile_call_24);
+            ids.put(R.drawable.outline_profile_video_24, R.drawable.filled_profile_video_24);
+            ids.put(R.drawable.outline_profile_member_24, R.drawable.filled_profile_member_24);
+            ids.put(R.drawable.outline_profile_story, R.drawable.filled_profile_story);
+            ids.put(R.drawable.outline_profile_stop_24, R.drawable.filled_profile_stop_24);
+            ids.put(R.drawable.outline_profile_photo, R.drawable.filled_profile_photo);
+            ids.put(R.drawable.outline_profile_edit_24, R.drawable.filled_profile_edit_24);
+            ids.put(R.drawable.outline_profile_settings, R.drawable.filled_profile_settings);
+        }
     }
 
     // ---- карты ----

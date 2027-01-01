@@ -210,7 +210,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import android.graphics.Typeface;
 
 import tw.nekomimi.nekogram.NekoConfig;
 
@@ -314,7 +313,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                 d.restart();
             });
             if (topView.subtitleView[0] != null) {
-                topView.subtitleView[0].setTypeface(Typeface.DEFAULT);
+                topView.subtitleView[0].setTypeface(AndroidUtilities.regular());
             }
         }
         return this;

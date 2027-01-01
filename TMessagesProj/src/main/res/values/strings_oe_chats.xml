@@ -24,7 +24,8 @@
     <string name="OEChatsCameraType">Camera Type</string>
     <string name="OEChatsCameraDiagnostics">Camera diagnostics</string>
     <string name="OECameraDiagnosticEffectsAvailable">Shapes and dual camera are enabled for this account outside secret chats. Dual camera also requires device support.</string>
-    <string name="OECameraDiagnosticEffectsUnavailable">Shapes and dual camera are unavailable. Telegram has not enabled them in the current settings for this account.</string>
+    <string name="HGRoundShape">Video message shape</string>
+    <string name="OECameraDiagnosticEffectsUnavailable">Video message shapes are available in regular chats. Dual camera is disabled for this account.</string>
     <string name="OECameraDiagnosticDetected">Camera IDs Android exposes · %1$d standalone, %2$d additional modules</string>
     <string name="OECameraDiagnosticEmpty">Android returned no cameras.</string>
     <string name="OECameraDiagnosticReadError">Couldn’t read camera information (%1$s)</string>

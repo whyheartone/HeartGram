@@ -23,7 +23,8 @@
     <string name="OEChatsCameraType">Тип камеры</string>
     <string name="OEChatsCameraDiagnostics">Диагностика камер</string>
     <string name="OECameraDiagnosticEffectsAvailable">Формы кружков и двойная камера доступны для этого аккаунта вне секретных чатов. Для двойной камеры нужна поддержка устройства.</string>
-    <string name="OECameraDiagnosticEffectsUnavailable">Формы кружков и двойная камера недоступны. В текущих настройках от Telegram для этого аккаунта они выключены.</string>
+    <string name="HGRoundShape">Форма видеосообщения</string>
+    <string name="OECameraDiagnosticEffectsUnavailable">Формы кружков доступны в обычных чатах. Двойная камера для этого аккаунта отключена.</string>
     <string name="OECameraDiagnosticDetected">Android показывает камер отдельно — %1$d, дополнительных модулей — %2$d</string>
     <string name="OECameraDiagnosticEmpty">Android не вернул ни одной камеры.</string>
     <string name="OECameraDiagnosticReadError">Не удалось прочитать данные камеры (%1$s)</string>
