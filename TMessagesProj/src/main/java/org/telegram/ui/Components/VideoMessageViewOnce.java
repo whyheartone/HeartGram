@@ -35,7 +35,10 @@ public class VideoMessageViewOnce {
     private static final float GLYPH_K = 22f / 24f; // the glyph at 22 dp
     // room round the island, in island sides: fire (flare over the top) and air (sparks and smoke)
     private static final float FIRE_T = 16f / 52f, FIRE_L = 6f / 52f, FIRE_B = 4f / 52f;
-    private static final float AIR_T = 2.4f, AIR_L = 1.3f, AIR_B = 0.5f;
+    // At full press the content grows to 110%. Leave space for the lifted
+    // top edge, the whole particle field and the flash's 3dp shadow.
+    static final int AIR_GAP_DP = 60;
+    private static final float AIR_T = 1.1f, AIR_L = 1.3f, AIR_B = 0.5f;
     private static final int TINT = 0xE6FF7320;
 
     private final View host;
@@ -437,6 +440,7 @@ public class VideoMessageViewOnce {
         airShader.setFloatUniform("uAmount", smokeAmount[0], smokeAmount[1]);
         airShader.setFloatUniform("uOrigin", l, t);
         airShader.setFloatUniform("uPt", pt);
+        airShader.setFloatUniform("uRiseScale", 2.4f / AIR_T);
         airPaint.setAlpha((int) (255 * airAlpha));
         canvas.drawRect(l, t, l + w, t + h, airPaint);
         host.invalidate();
@@ -679,6 +683,7 @@ public class VideoMessageViewOnce {
         uniform float2 uSparks;
         uniform float2 uSmoke;
         uniform float2 uAmount;
+        uniform float uRiseScale;
         uniform float2 uOrigin;
         uniform float uPt;
         """ + COMMON + """
@@ -778,6 +783,9 @@ public class VideoMessageViewOnce {
         half4 main(float2 fc) {
             float2 point = (fc - uOrigin) / uPt;
             float2 q = (point - uCenter) / uRadius;
+            // Fit the original 2.4-diameter flight above the rim. Keep the
+            // emission ring, flame and star burst at their original size.
+            q.y += min(0.0, q.y + 1.0) * (uRiseScale - 1.0);
             float4 color = float4(0.0);
             if (uSmoke.x >= 0.0) {
                 float4 cloud = smokeCloud(q, uSmoke.x, uAmount.x, uSeed);

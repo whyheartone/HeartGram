@@ -30,7 +30,7 @@ public class VideoMessageShapeIsland extends View {
     private final Path[] glyphs = new Path[RoundVideoShapes.COUNT];
     private BlurredBackgroundDrawable glass, pickerGlass;
     private Listener listener;
-    private int selected, pickerWidth, downTarget = OUTSIDE;
+    private int selected, pickerWidth, triggerOffset, downTarget = OUTSIDE;
     private boolean open;
     private float openK, startK;
     private long started;
@@ -78,10 +78,14 @@ public class VideoMessageShapeIsland extends View {
         return AndroidUtilities.dp(CLOSED_DP); // the trigger no longer expands into the bottom row
     }
 
-    public void setPickerWidth(int available) {
+    public void setPickerWidth(int available, int triggerX) {
         final int width = Math.min(AndroidUtilities.dp(OPEN_DP), Math.max(AndroidUtilities.dp(CLOSED_DP), available));
-        if (width != pickerWidth) {
+        final int offset = Math.max(0, Math.min(triggerX, width - AndroidUtilities.dp(CLOSED_DP)));
+        if (width != pickerWidth || offset != triggerOffset) {
             pickerWidth = width;
+            triggerOffset = offset;
+            setPivotX(offset + AndroidUtilities.dp(3 + CLOSED_DP / 2));
+            setPivotY(AndroidUtilities.dp(RISE_DP + 3 + CLOSED_DP / 2));
             invalidate();
         }
     }
@@ -143,10 +147,10 @@ public class VideoMessageShapeIsland extends View {
         }
         final int inset = AndroidUtilities.dp(3), size = AndroidUtilities.dp(CLOSED_DP);
         final int rise = AndroidUtilities.dp(RISE_DP);
-        final float cx = inset + size / 2f, cy = inset + size / 2f;
+        final float cx = inset + triggerOffset + size / 2f, cy = inset + size / 2f;
         if (glass != null) {
             glass.setRadius(size / 2f);
-            glass.setBounds(inset, inset + rise, inset + size, inset + rise + size);
+            glass.setBounds(inset + triggerOffset, inset + rise, inset + triggerOffset + size, inset + rise + size);
             glass.draw(canvas);
         }
         glyph(canvas, selected, cx, cy + rise, 1f, open);
@@ -156,20 +160,22 @@ public class VideoMessageShapeIsland extends View {
         // trigger. Each glyph scales uniformly in its final slot.
         final float lift = ease(openK / .62f);
         final float expand = ease((openK - .35f) / .60f);
+        final int left = inset + Math.round(triggerOffset * (1f - expand));
         final int width = size + Math.round((pickerWidth - size) * expand);
         canvas.translate(0, (1f - lift) * rise);
         final float scale = .68f + .32f * lift;
         canvas.scale(scale, scale, cx, cy);
         if (pickerGlass != null) {
             pickerGlass.setRadius(size / 2f);
-            pickerGlass.setBounds(inset, inset, inset + width, inset + size);
+            pickerGlass.setBounds(left, inset, left + width, inset + size);
             pickerGlass.setAlpha(Math.round(255 * lift));
             pickerGlass.draw(canvas);
         }
+        if (expand < 1f) glyph(canvas, selected, cx, cy, lift * (1f - expand), true);
         float step = pickerWidth / (float) RoundVideoShapes.COUNT;
         for (int i = 0; i < RoundVideoShapes.COUNT; i++) {
             final float x = inset + (i + .5f) * step;
-            final float appear = i == 0 ? lift : ease((width - (x - inset)) / (step * .48f));
+            final float appear = expand * ease(Math.min(x - left, left + width - x) / (step * .48f));
             if (appear <= 0f) continue;
             canvas.save();
             canvas.scale(appear, appear, x, cy);
@@ -189,12 +195,15 @@ public class VideoMessageShapeIsland extends View {
         if (getAlpha() < .1f || !isEnabled()) return OUTSIDE;
         int inset = AndroidUtilities.dp(3), size = AndroidUtilities.dp(CLOSED_DP);
         int rise = AndroidUtilities.dp(RISE_DP);
-        if (x >= 0 && x < size + 2 * inset && y >= rise && y < getHeight()) return TRIGGER;
+        if (x >= triggerOffset && x < triggerOffset + size + 2 * inset && y >= rise && y < getHeight()) return TRIGGER;
         if (open && openK >= .62f && x >= inset && x < inset + pickerWidth && y >= 0 && y < size + 2 * inset) {
-            final float width = size + (pickerWidth - size) * ease((openK - .35f) / .60f);
+            final float expand = ease((openK - .35f) / .60f);
+            final float left = inset + Math.round(triggerOffset * (1f - expand));
+            final float right = left + size + Math.round((pickerWidth - size) * expand);
             final float step = pickerWidth / (float) RoundVideoShapes.COUNT;
             final int slot = (int) ((x - inset) / step);
-            if (x >= inset + width || (slot + .7f) * step > width) return OUTSIDE;
+            final float center = inset + (slot + .5f) * step;
+            if (x < left || x >= right || Math.min(center - left, right - center) < step * .2f) return OUTSIDE;
             return slot;
         }
         return OUTSIDE;

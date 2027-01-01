@@ -249,15 +249,16 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
     // ---------- зум ----------
 
     /**
-     * Ставит зум в очередь вместо немедленной отправки в камеру.
-     *
-     * Слайдер двигается по каждому событию касания, а камера принимает изменения
-     * не чаще кадра записи; без очереди лишние вызовы копятся в очереди камеры
-     * и зум отстаёт от пальца.
+     * Первый запрос кружка уходит сразу. При перетаскивании оставляем
+     * последнее значение на кадр записи, чтобы камера успевала за пальцем.
      */
     private void applyZoom(float value) {
         pendingZoom = value;
-        scheduleZoomFlush();
+        if (backend == Backend.ROUND_VIDEO && !zoomFlushScheduled) {
+            flushPendingZoom();
+        } else {
+            scheduleZoomFlush();
+        }
     }
 
     private void scheduleZoomFlush() {
@@ -290,9 +291,9 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
 
     @Override
     protected boolean animateLensChange(float from, float to) {
-        // With a separate camera module the first request below 1x starts a rebind.
-        // Send the destination, not the first intermediate animation frame.
-        return backend != Backend.ROUND_VIDEO || rvFrontFace || !crossesWideLens(from, to);
+        // The selector has its own spring. Send a single target to the recorder,
+        // including when CameraX needs to reopen on a separate ultrawide module.
+        return backend != Backend.ROUND_VIDEO;
     }
 
     private long getZoomUpdateIntervalMs() {

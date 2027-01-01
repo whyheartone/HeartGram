@@ -354,9 +354,11 @@ class ZoomMode {
         assert getZoomUpdateIntervalMs() == 33;
         assert !animateLensChange(1f, 0.5f);
         assert !animateLensChange(0.6f, 1f);
-        assert animateLensChange(1f, 2f);
+        assert !animateLensChange(1f, 2f);
         rvFrontFace = true;
-        assert animateLensChange(0.9f, 1f);
+        assert !animateLensChange(0.9f, 1f);
+        backend = Backend.CAMERA_X;
+        assert animateLensChange(1f, 2f);
         setRatioRange(0.6f, 10f);
         assert lenses.equals(java.util.Arrays.asList(0.6f, 1f, 2f, 4f, 8f));
         setRatioRange(1f, 3f);
@@ -365,6 +367,66 @@ class ZoomMode {
     public static void main(String[] args) { new ZoomMode().verify(); }
 }
 """.replace("POLICY", policy.replace("@Override", "")).replace("STOPS", stops).replace("LABELS",labels))
+
+
+def test_round_zoom_immediate_first_request_and_latest_frame(tmp_path):
+    slider = (JAVA / "app/exteraless/camera/InstantCameraZoomSlider.java").read_text()
+    controller = ROUND.with_name("RoundVideoCameraController.java").read_text()
+    dispatch = slider[slider.index("    private void applyZoom(float value)"):
+                      slider.index("    private void sendZoomToCamera(")]
+    queue = controller[controller.index("    boolean setZoom(float progress)"):
+                       controller.index("    boolean setTorchEnabled(")]
+    run_java(tmp_path, "ZoomDispatch", """
+class ZoomDispatch {
+    enum Backend { ROUND_VIDEO, CAMERA_X, NONE }
+    Backend backend = Backend.ROUND_VIDEO;
+    static class SystemClock {static long now; static long uptimeMillis(){return now;}}
+    static class Build {static class VERSION {static int SDK_INT;}
+                        static class VERSION_CODES {static final int Q=29;}}
+    static class Handler {
+        Runnable task; int posts;
+        boolean hasCallbacks(Runnable r){return task==r;}
+        void removeCallbacks(Runnable r){if(task==r)task=null;}
+        boolean post(Runnable r){assert task==null;task=r;posts++;return true;}
+        void run(){Runnable r=task;task=null;r.run();}
+    }
+    Handler frame=new Handler(), cameraHandler=new Handler();
+    int rvFrameRate=30;
+    ZoomDispatch cameraXSession;
+    int getRecordingFrameRate(){return 30;}
+    boolean active=true, zoomFlushScheduled;
+    float pendingZoom, lastAppliedZoom=Float.NaN, zoomProgress, captured;
+    long lastZoomAppliedAt;
+    Runnable zoomFlushRunnable=this::flushPendingZoom, applyZoomRunnable=()->captured=zoomProgress;
+    void postOnAnimation(Runnable r){frame.post(r);}
+    void removeCallbacks(Runnable r){frame.removeCallbacks(r);}
+    float clamp(float p,float min,float max){return Math.max(min, Math.min(max,p));}
+    void sendZoomToCamera(float value){assert setZoom(value);}
+    DISPATCH
+    QUEUE
+    void check(int api){
+        Build.VERSION.SDK_INT=api;
+        SystemClock.now=0;
+        applyZoom(.1f);
+        assert frame.task==null && cameraHandler.posts==1 && zoomProgress==.1f;
+        SystemClock.now=8;
+        applyZoom(.2f);applyZoom(.3f);
+        assert frame.posts==1 && zoomProgress==.1f;
+        SystemClock.now=34;
+        frame.run();
+        assert frame.task==null && zoomProgress==.3f;
+        assert cameraHandler.posts==(api>=29?1:2);
+        cameraHandler.run();
+        assert captured==.3f;
+        applyZoom(.3f);
+        assert cameraHandler.task==null;
+        applyZoom(.5f);
+        resetZoomThrottle();
+        assert frame.task==null && cameraHandler.task==null;
+    }
+    public static void main(String[] args){new ZoomDispatch().check(25);new ZoomDispatch().check(37);}
+}
+""".replace("DISPATCH",dispatch.replace("@Override","")).replace("QUEUE",queue))
 
 
 def test_shape_row_above_controls_and_feature_flags(tmp_path):
@@ -396,7 +458,9 @@ class ShapeTest {
     void onOpenChanged(float width, boolean open){}
     static class SystemClock {static long now; static long uptimeMillis(){return now;}}
     CONSTANTS
-    boolean open,enabled=true; float openK,startK,alpha=1f; long started; int pickerWidth,downTarget;
+    boolean open,enabled=true; float openK,startK,alpha=1f; long started; int pickerWidth,triggerOffset,downTarget;
+    void setPivotX(float x){}
+    void setPivotY(float y){}
     void invalidate(){}
     void postInvalidateOnAnimation(){}
     void removeCallbacks(Object o){}
@@ -422,7 +486,7 @@ class ShapeTest {
         updateRecordingFeatures();
         assert !shapesEnabled && !dualAllowed;
         for(int w:new int[]{160,174,240}){
-            setPickerWidth(w);
+            setPickerWidth(w,0);
             assert pickerWidth==Math.min(w,176);
             assert targetAt(25,85)==TRIGGER && targetAt(25,25)==OUTSIDE;
             setOpen(true);
@@ -449,8 +513,16 @@ class ShapeTest {
             resetOpen(); draw();
             assert !open && openK==0;
         }
+        setPickerWidth(176,82);
+        assert targetAt(107,85)==TRIGGER;
+        assert targetAt(49,85)==OUTSIDE && targetAt(165,85)==OUTSIDE;
+        setOpen(true);
+        SystemClock.now+=160; draw();
+        assert targetAt(25,25)==OUTSIDE && targetAt(113,25)==2;
+        SystemClock.now+=90; draw();
+        for(int i=0;i<4;i++)assert targetAt(25+44*i,25)==i;
         alpha=0;
-        assert targetAt(25,81)==OUTSIDE;
+        assert targetAt(107,81)==OUTSIDE;
     }
     public static void main(String[] args){new ShapeTest().test();}
 }
@@ -466,6 +538,10 @@ class ShapeTest {
 
 def test_video_controls_follow_preview_and_visible_buttons(tmp_path):
     source = (JAVA / "org/telegram/ui/Components/InstantCameraView2.java").read_text()
+    fire = (JAVA / "org/telegram/ui/Components/VideoMessageViewOnce.java").read_text()
+    air = fire[fire.index("    static final int AIR_GAP_DP"):fire.index(";",fire.index("private static final float AIR_T"))+1]
+    rise = source[source.index("    private static final int FLASH_RISE"):source.index(";",source.index("private static final int FLASH_RISE"))+1]
+    place = source[source.index("    private void placeRow()"):source.index("    private boolean isRecordingState()")]
     layout = source[source.index("    private static int cameraControlGap("):
                     source.index("    /** Align the visible controls")]
     finish = source[source.index("    private boolean isSendFinishing()"):
@@ -473,7 +549,51 @@ def test_video_controls_follow_preview_and_visible_buttons(tmp_path):
     run_java(tmp_path, "ControlTest", """
 class ControlTest {
     static final int ISLAND = 44;
-    static int dp(int size) { return size; }
+    static class ChatActivityEnterView {static final int VM_ROW_GAP=16;}
+    static class VideoMessageShapeIsland {static final int RISE_DP=60, OPEN_DP=176;}
+    static class VideoMessageViewOnce {AIR_CONSTANTS}
+    RISE_CONSTANTS
+    static int dp(float size) { return (int)Math.ceil(size); }
+    static final int GONE=8,VISIBLE=0,CONTAINER_INSET=0;
+    static class Box {
+        int x,y,bottom,visibility,offset,width;
+        void setTranslationX(int v){x=v;}
+        void setTranslationY(int v){y=v;}
+        void setPickerWidth(int w,int t){width=w;offset=t;}
+        int getVisibility(){return visibility;}
+        int getBottom(){return bottom;}
+        void offsetTopAndBottom(int d){bottom+=d;}
+    }
+    Box buttonsLayout=new Box(),flashButton=new Box(),switchCameraButton=new Box(),dualButton=new Box(),
+        shapeIsland=new Box(),zoomSlider=new Box(),cameraContainer=new Box();
+    boolean useHeartZoom=true,shapesEnabled=true;
+    int[] anchorLoc=new int[2];
+    int stopY;
+    int getMeasuredWidth(){return 360;}
+    int getMeasuredHeight(){return 800;}
+    int getPaddingBottom(){return 0;}
+    ControlTest delegate=this;
+    boolean getRecordControlsAnchor(int[] a){a[0]=322;a[1]=stopY;return true;}
+    void getLocationInWindow(int[] a){a[0]=a[1]=0;}
+    PLACE_ROW
+    void verifyRow(){
+        cameraContainer.bottom=395;
+        for(int y:new int[]{660,405}){
+            stopY=y;
+            for(int visibility:new int[]{GONE,VISIBLE}){
+                dualButton.visibility=visibility;
+                placeRow();
+                assert flashButton.x+25==322 && switchCameraButton.x+58==flashButton.x;
+                assert shapeIsland.x+shapeIsland.offset+58==switchCameraButton.x;
+                assert shapeIsland.width==176 && shapeIsland.x+shapeIsland.width+6<flashButton.x;
+                assert buttonsLayout.y+FLASH_RISE+25==stopY;
+                assert zoomSlider.bottom<=buttonsLayout.y+3;
+                float onceCenter=stopY-60;
+                float airTop=onceCenter-44*1.1f*(.5f+VideoMessageViewOnce.AIR_T);
+                assert airTop>buttonsLayout.y+50;
+            }
+        }
+    }
     enum State { RECORDING, FINISHING, COMPLETED }
     ControlTest session = this, pendingSend = this;
     ControlTest getStateInfo() { return this; }
@@ -496,6 +616,7 @@ class ControlTest {
         assert zoomPanelBottom(410, 450) < 410;
         assert zoomPanelBottom(440, 350) <= 350;
         ControlTest t = new ControlTest();
+        t.verifyRow();
         assert t.isSendFinishing();
         t.state = State.RECORDING;
         assert !t.isSendFinishing();
@@ -504,7 +625,8 @@ class ControlTest {
         assert !t.isSendFinishing();
     }
 }
-""".replace("LAYOUT", layout).replace("GUARD", finish.replace("RoundVideoSession.", "")))
+""".replace("LAYOUT", layout).replace("GUARD", finish.replace("RoundVideoSession.", ""))
+   .replace("AIR_CONSTANTS",air).replace("RISE_CONSTANTS",rise).replace("PLACE_ROW",place))
 
 
 def test_pinch_continuity_and_ultrawide_range(tmp_path):

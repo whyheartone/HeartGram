@@ -1879,9 +1879,9 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         private boolean vmOnceHint;
 
-        /** Over the view-once island, the tail pointing down at its centre. */
+        /** Leave the column above the island free for the flame and flash control. */
         private void showVmOnceHint() {
-            final HintView2 hint = new HintView2(getContext(), HintView2.DIRECTION_BOTTOM);
+            final HintView2 hint = new HintView2(getContext(), HintView2.DIRECTION_RIGHT);
             hint.setRounding(13);
             if (parentFragment != null && AndroidUtilities.computePerceivedBrightness(getThemedColor(Theme.key_windowBackgroundWhite)) < .5f) {
                 // Night: the glass a step lighter than the dim around it (the popup menu's tone)
@@ -1901,22 +1901,22 @@ public class ChatActivityEnterView extends FrameLayout implements
             hint.setMaxWidthPx(HintView2.cutInFancyHalf(hint.getText(), hint.getTextPaint()));
             if (vmOnceOn()) hint.setIcon(R.raw.fire_on);
             if (!vmOnceOn()) MessagesController.getGlobalMainSettings().edit().putInt("voiceoncehint", MessagesController.getGlobalMainSettings().getInt("voiceoncehint", 0) + 1).apply();
-            addView(hint, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 200, Gravity.TOP));
+            hint.setPadding(dp(8), 0, 0, 0);
+            addView(hint, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP));
             onceHint = hint;
             vmOnceHint = true;
             hint.setOnHiddenListener(() -> {
                 removeView(hint);
                 if (onceHint == hint) onceHint = null;
             });
-            vmPlaceOnceHint(hint, onceRect.centerX(), onceRect.top - dp(4));
+            vmPlaceOnceHint(hint, onceRect);
         }
 
-        /** The tail can't come closer to the bubble's end than its corner and base: the bubble may reach the edge further
-         *  so its tip is on the island's centre. */
-        private void vmPlaceOnceHint(HintView2 hint, float x, float y) {
-            final int right = getMeasuredWidth() > 0 ? Math.max(dp(2), Math.round(getMeasuredWidth() - x - dpf2(25))) : dp(8);
-            if (hint.getPaddingRight() != right || hint.getPaddingLeft() != dp(8)) hint.setPadding(dp(8), 0, right, 0);
-            hint.showAt(x, y, true);
+        private void vmPlaceOnceHint(HintView2 hint, RectF island) {
+            final float x = island.left - dp(8);
+            final int right = Math.max(0, Math.round(getMeasuredWidth() - x));
+            if (hint.getPaddingRight() != right) hint.setPadding(dp(8), 0, right, 0);
+            hint.showAt(x, island.centerY(), true);
         }
 
         public void hideHintView() {
@@ -2412,7 +2412,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     rectF.left, rectF.top - onceSize - onceOffset, rectF.right, rectF.top - onceOffset
                 );
                 if (onceHint != null && vmOnceHint && onceHint instanceof HintView2 && !(onceHint instanceof TailHint)) {
-                    if (onceHint.isShowing()) vmPlaceOnceHint(onceHint, rectF.centerX(), rectF.top - dp(4)); // (once hidden it stays so)
+                    if (onceHint.isShowing()) vmPlaceOnceHint(onceHint, rectF);
                 } else if (onceHint != null) {
                     onceHint.setJointPx(0, rectF.centerY());
                     onceHint.invalidate();

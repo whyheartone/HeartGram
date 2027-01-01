@@ -601,9 +601,18 @@ final class RoundVideoCameraController {
         zoomProgress = clamp(progress, 0f, 1f);
         Handler handler = cameraHandler;
         if (!active || handler == null) return false;
-        handler.removeCallbacks(applyZoomRunnable);
-        handler.post(applyZoomRunnable);
-        return true;
+        return postLatestZoom(handler, applyZoomRunnable);
+    }
+
+    // Both callbacks read the latest volatile zoomProgress when they run. Keep
+    // their queue position during a burst of input instead of postponing zoom.
+    private static boolean postLatestZoom(Handler handler, Runnable request) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (handler.hasCallbacks(request)) return true;
+        } else {
+            handler.removeCallbacks(request);
+        }
+        return handler.post(request);
     }
 
     boolean setTorchEnabled(boolean enabled) {
@@ -877,8 +886,7 @@ final class RoundVideoCameraController {
                     return;
                 }
             }
-            mainHandler.removeCallbacks(applyCameraXZoom);
-            mainHandler.post(applyCameraXZoom);
+            postLatestZoom(mainHandler, applyCameraXZoom);
             return;
         }
         if (dualActiveMode && Math.abs(targetRatio - 1f) > 0.01f) {
