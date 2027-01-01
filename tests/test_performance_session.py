@@ -2,6 +2,24 @@
 from test_hg4_websupport import JAVA, run_java
 
 PERF = JAVA / "app/heartgram/performance"
+
+
+def test_performance_is_in_version_debug_menu_only():
+    settings = (JAVA / "app/exteraless/settings/OpenExteraSettingsActivity.java").read_text("utf-8")
+    assert "performanceRow" not in settings and "PerformancePanel" not in settings
+    ui = JAVA / "org/telegram/ui"
+    main = (ui / "SettingsActivity.java").read_text("utf-8")
+    debug = (ui / "DebugSettingsActivity.java").read_text("utf-8")
+    legacy = (ui / "ProfileActivity.java").read_text("utf-8")
+    assert main.index("versionView.setOnLongClickListener") < main.index("new DebugSettingsActivity()")
+    section = debug.split('items.add(UItem.asHeader("App"));', 1)[1].split('if (!BuildVars.DEBUG_VERSION)', 1)[0]
+    assert "UItem.asButton(ID_HEARTGRAM_PERFORMANCE," in section
+    assert "PerformancePanel.show(this)" in debug.split("case ID_HEARTGRAM_PERFORMANCE:", 1)[1].split("break;", 1)[0]
+    menu = legacy.split("getString(R.string.DebugMenu));", 1)[1].split("items = new CharSequence[]{", 1)[1].split("};", 1)[0]
+    index = next(i for i, line in enumerate(menu.strip().splitlines()) if "PerformancePanel.title()" in line)
+    assert "PerformancePanel.show(ProfileActivity.this)" in legacy.split(f"else if (which == {index}) {{", 1)[1].split("}", 1)[0]
+
+
 CORE = [PERF / "Perf.java", PERF / "PerformanceStats.java"]
 DEBUG = "public class Debug { public static long cpu; public static long threadCpuTimeNanos() {return cpu;} }"
 
@@ -221,7 +239,8 @@ def test_session_foreground_timeout_persistence_and_cleanup(tmp_path):
                 public Window getWindow(){return window;}
                 public Activity getWindowManager(){return this;}
                 public Activity getDefaultDisplay(){return this;}
-                public float getRefreshRate(){return 120;}
+                public float rate=120;
+                public float getRefreshRate(){return rate;}
             }""",
         "android.view.View": """
             public class View {
@@ -250,7 +269,8 @@ def test_session_foreground_timeout_persistence_and_cleanup(tmp_path):
                 public static final int UNKNOWN_DELAY_DURATION=0, INPUT_HANDLING_DURATION=1, ANIMATION_DURATION=2,
                     LAYOUT_MEASURE_DURATION=3,DRAW_DURATION=4,SYNC_DURATION=5,COMMAND_ISSUE_DURATION=6,
                     SWAP_BUFFERS_DURATION=7,GPU_DURATION=8,TOTAL_DURATION=9,DEADLINE=10,FIRST_DRAW_FRAME=11;
-                public long[] data = new long[12];
+                public static final int INTENDED_VSYNC_TIMESTAMP=12;
+                public long[] data = new long[13];
                 public long getMetric(int i){return data[i];}
             }""",
         "org.telegram.messenger.ApplicationLoader": "public class ApplicationLoader {public static android.app.Application applicationContext = new android.app.Application();}",
@@ -287,12 +307,21 @@ def test_session_foreground_timeout_persistence_and_cleanup(tmp_path):
             frame.data[FrameMetrics.FIRST_DRAW_FRAME]=0;
             frame.data[FrameMetrics.DEADLINE]=16666666;
             frame.data[FrameMetrics.TOTAL_DURATION]=11000000;
+            frame.data[FrameMetrics.INTENDED_VSYNC_TIMESTAMP]=12345678;
+            first.onFrameMetricsAvailable(a.window,frame,0);
+            frame.data[FrameMetrics.DEADLINE]=45124530000L;
             first.onFrameMetricsAvailable(a.window,frame,0);
             Build.VERSION.SDK_INT=24;
             first.onFrameMetricsAvailable(a.window,frame,0);
-            Handler.advance(60000);
-            check(read().contains("checkpoint") && read().contains("estimated=1"));
-            check(read().contains("excluded=1 missedReports=2") && read().contains("late=1 (50.0%)"));
+            Handler.advance(1000);
+            a.rate=60;
+            a.window.root.getViewTreeObserver().listener.onPreDraw();
+            first.onFrameMetricsAvailable(a.window,frame,0);
+            Handler.advance(59000);
+            check(read().contains("checkpoint") && read().contains("estimated=3"));
+            check(read().contains("rejectedDeadlines=1 maxRejectedMs=45124.53 repeatedVsync=1"));
+            check(read().contains("Late counts are approximate"));
+            check(read().contains("excluded=1 missedReports=2") && read().contains("late=2 (50.0%)"));
             app.watcher.onActivityResumed(b);
             app.watcher.onActivityPaused(a);
             check(Perf.active!=null && a.window.listener==null);
@@ -310,7 +339,7 @@ def test_session_foreground_timeout_persistence_and_cleanup(tmp_path):
             check(app.watcher==null && Handler.pending()==0 && HandlerThread.live==0);
             String report = read();
             check(report.contains("final") && report.contains("foregroundMs=600000 processCpuMs=600000"));
-            check(report.contains("ChatActivity n=2") && report.contains("missedReports=2"));
+            check(report.contains("ChatActivity n=4") && report.contains("missedReports=2"));
             File previous = PerformanceSession.lastReport();
             File untouched = new File(previous.getParentFile(), "keep.txt");
             check(untouched.createNewFile());

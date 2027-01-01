@@ -113,6 +113,7 @@ public class DebugSettingsActivity extends UniversalFragment {
     private static final int ID_SIM_BIND_NEGATIVE = 56;
     private static final int ID_SIM_BIND_POSITIVE = 57;
     private static final int ID_SIM_BIND_CHANGED = 58;
+    private static final int ID_HEARTGRAM_PERFORMANCE = 59;
 
     @Override
     public boolean onFragmentCreate() {
@@ -179,6 +180,7 @@ public class DebugSettingsActivity extends UniversalFragment {
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader("App"));
+        items.add(UItem.asButton(ID_HEARTGRAM_PERFORMANCE, app.heartgram.performance.PerformancePanel.title()));
         if (!BuildVars.DEBUG_VERSION) {
             items.add(UItem.asCheck(ID_LOGS, getString(R.string.DebugMenuEnableLogs)).setChecked(BuildVars.LOGS_ENABLED));
         }
@@ -276,6 +278,9 @@ public class DebugSettingsActivity extends UniversalFragment {
                 break;
             case ID_RESET_DIALOGS:
                 getMessagesController().forceResetDialogs();
+                break;
+            case ID_HEARTGRAM_PERFORMANCE:
+                app.heartgram.performance.PerformancePanel.show(this);
                 break;
             case ID_LOGS: {
                 BuildVars.LOGS_ENABLED = !BuildVars.LOGS_ENABLED;

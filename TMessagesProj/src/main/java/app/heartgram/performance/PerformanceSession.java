@@ -190,17 +190,19 @@ final class PerformanceSession implements Application.ActivityLifecycleCallbacks
         private final Window window;
         private final View root;
         private final String fallback;
-        private final long interval;
+        private final Activity activity;
+        private volatile long interval;
+        private long nextRateCheck;
+        private long lastVsync;
         private volatile String name;
         private Class<?> lastScreen;
         private volatile boolean attached;
 
         TrackedWindow(Activity activity) {
+            this.activity = activity;
             window = activity.getWindow();
             root = window.peekDecorView();
             fallback = screenName(activity.getClass());
-            float rate = activity.getWindowManager().getDefaultDisplay().getRefreshRate();
-            interval = (long) (1e9 / (rate > 1 ? rate : 60));
             name = fallback;
             onPreDraw();
             try {
@@ -226,6 +228,12 @@ final class PerformanceSession implements Application.ActivityLifecycleCallbacks
         }
 
         @Override public boolean onPreDraw() {
+            long now = SystemClock.uptimeMillis();
+            if (now >= nextRateCheck) {
+                float rate = activity.getWindowManager().getDefaultDisplay().getRefreshRate();
+                interval = Math.round(1e9 / (rate > 1 && rate <= 1000 ? rate : 60));
+                nextRateCheck = now + 1000;
+            }
             BaseFragment top = LaunchActivity.getLastFragmentIncludeMainTabs();
             Class<?> type = top != null ? top.getClass() : null;
             if (type != lastScreen) {
@@ -243,9 +251,26 @@ final class PerformanceSession implements Application.ActivityLifecycleCallbacks
                 stats.firstDraws++;
                 return;
             }
+            // Count callbacks separately from distinct vsyncs. A device can
+            // report more window samples than physical refreshes.
+            if (Build.VERSION.SDK_INT >= 26) {
+                long vsync = frame.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP);
+                if (vsync > 0) {
+                    if (vsync == lastVsync) stats.repeatedVsync++;
+                    lastVsync = vsync;
+                }
+            }
+            long period = interval;
             long deadline = Build.VERSION.SDK_INT >= 31 ? frame.getMetric(FrameMetrics.DEADLINE) : 0;
+            // DEADLINE is a duration in ns. Some devices report tens of seconds
+            // per frame. Don't let those values hide slow frames in the report.
+            if (deadline > Math.max(100_000_000L, 6 * period)) {
+                stats.rejectedDeadlines++;
+                stats.maxRejectedDeadline = Math.max(stats.maxRejectedDeadline, deadline);
+                deadline = 0;
+            }
             if (deadline <= 0) {
-                deadline = interval;
+                deadline = period;
                 stats.estimated++;
             }
             long[] phase = stats.stages;

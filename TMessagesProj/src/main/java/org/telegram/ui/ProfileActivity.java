@@ -5163,7 +5163,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? getString(SharedConfig.useSystemBoldFont ? R.string.DebugMenuDontUseSystemBoldFont : R.string.DebugMenuUseSystemBoldFont) : null,
                                 getString(R.string.DebugMenuReloadAppConfig),
                                 !SharedConfig.forceForumTabs ? getString(R.string.DebugMenuForceForumTabs) : getString(R.string.DebugMenuDoNotForceForumTabs),
-                                getString(R.string.DebugMenuMakeMemoryDump)
+                                getString(R.string.DebugMenuMakeMemoryDump),
+                                app.heartgram.performance.PerformancePanel.title()
                         };
 
                         builder.setItems(items, (dialog, which) -> {
@@ -5455,6 +5456,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                                 SharedConfig.toggleForceForumTabs();
                             } else if (which == 37) {
                                 FileLog.getInstance().dumpMemory(true);
+                            } else if (which == 38) {
+                                app.heartgram.performance.PerformancePanel.show(ProfileActivity.this);
                             }
                         });
                         builder.setNegativeButton(getString("Cancel", R.string.Cancel), null);

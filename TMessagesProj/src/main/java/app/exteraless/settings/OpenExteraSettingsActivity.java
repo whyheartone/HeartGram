@@ -15,7 +15,6 @@ import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.RecyclerListView;
 
-import app.heartgram.performance.PerformancePanel;
 import app.heartgram.settings.ProjectLink;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
@@ -44,7 +43,6 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
     private int appearanceRow;
     private int chatsRow;
     private int pluginsRow;
-    private int performanceRow;
     private int otherRow;
     private int privacyHeaderRow;
     private int ayuRow;
@@ -70,7 +68,6 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
         appearanceRow = addRow("appearance");
         chatsRow = addRow("chats");
         pluginsRow = addRow("plugins");
-        performanceRow = addRow("performance");
         otherRow = addRow("other");
         categoriesDividerRow = addRow();
 
@@ -188,8 +185,6 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
             presentFragment(new OpenExteraChatsActivity());
         } else if (position == pluginsRow) {
             presentFragment(new app.exteraless.plugins.ui.PluginsActivity());
-        } else if (position == performanceRow) {
-            PerformancePanel.show(this);
         } else if (position == otherRow) {
             presentFragment(new OpenExteraOtherActivity());
         } else if (position == ayuRow) {
@@ -267,8 +262,6 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
                         cell.setTextAndIcon(getString(R.string.OpenExteraChats), R.drawable.msg_discussion, true);
                     } else if (position == pluginsRow) {
                         cell.setTextAndIcon(getString(R.string.OpenExteraPlugins), R.drawable.msg_plugins, true);
-                    } else if (position == performanceRow) {
-                        cell.setTextAndIcon(PerformancePanel.title(), R.drawable.msg_speed, true);
                     } else if (position == ayuRow) {
                         cell.setTextAndIcon("AyuMoments", R.drawable.ayu_ghost, true);
                         cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);

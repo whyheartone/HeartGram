@@ -262,6 +262,7 @@ final class PerformanceStats {
     final long[] stages = new long[STAGES.length];
     volatile int generation;
     long droppedReports, firstDraws, unavailable, estimated, overflow;
+    long rejectedDeadlines, maxRejectedDeadline, repeatedVsync;
     private int stackOverflow;
 
     PerformanceStats() {
@@ -320,7 +321,7 @@ final class PerformanceStats {
     }
 
     private static String ms(long ns) {
-        long hundredths = (ns + 5000) / 10000;
+        long hundredths = ns / 10000 + (ns % 10000 >= 5000 ? 1 : 0);
         long fraction = hundredths % 100;
         return (hundredths / 100) + (fraction < 10 ? ".0" : ".") + fraction;
     }
@@ -331,6 +332,10 @@ final class PerformanceStats {
                 .append(" overflowFrames=").append(overflow).append('\n');
         out.append("deadline (estimated=").append(estimated).append(')');
         budgets.append(out);
+        out.append("\nrejectedDeadlines=").append(rejectedDeadlines)
+                .append(" maxRejectedMs=").append(ms(maxRejectedDeadline))
+                .append(" repeatedVsync=").append(repeatedVsync);
+        if (estimated > 0) out.append("\nEstimated budgets use the display refresh period. Late counts are approximate.");
         out.append("\nStages can overlap. worstAt is elapsed foreground time.\n");
         all.append(out, "ALL");
         ArrayList<Map.Entry<String, Frames>> rows = new ArrayList<>(screens.entrySet());
