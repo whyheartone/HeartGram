@@ -37,8 +37,8 @@ public class VideoMessageViewOnce {
     private static final float FIRE_T = 16f / 52f, FIRE_L = 6f / 52f, FIRE_B = 4f / 52f;
     // At full press the content grows to 110%. Leave space for the lifted
     // top edge, the whole particle field and the flash's 3dp shadow.
-    static final int AIR_GAP_DP = 60;
-    private static final float AIR_T = 1.1f, AIR_L = 1.3f, AIR_B = 0.5f;
+    static final int AIR_GAP_DP = 28;
+    private static final float AIR_T = .45f, AIR_L = 1.3f, AIR_B = 0.5f;
     private static final int TINT = 0xE6FF7320;
 
     private final View host;

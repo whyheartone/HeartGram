@@ -123,7 +123,11 @@ def test_session_aggregates_and_bounded_output(tmp_path):
             Perf.roundReply(22310000, 59800, 576, 576, false);
             for (int i=0; i<5; i++) Perf.roundSwitchEvent(Perf.SwitchEvent.TAP);
             for (Perf.SwitchEvent e: Perf.SwitchEvent.values()) if(e != Perf.SwitchEvent.TAP) Perf.roundSwitchEvent(e);
+            Perf.roundEvent(Perf.RoundEvent.RETURN_TO_1X);
+            Perf.roundEvent(Perf.RoundEvent.RETRY_CAMERA);
             String interrupted = report(stats);
+            contains(interrupted,"0ms RETURN_TO_1X");
+            contains(interrupted,"ms RETRY_CAMERA");
             contains(interrupted,"taps=5 cancelledPairs=1 dispatched=1 completed=0 interrupted=1 droppedQueued=1 pipSwaps=1");
             check(!interrupted.contains("tapToReady"));
             Perf.roundSwitch(true, 0, 23);

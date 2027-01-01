@@ -494,7 +494,7 @@ public abstract class CameraZoomSliderView extends View {
         return (metrics.descent - metrics.ascent) + AndroidUtilities.dp(6f) * 2f;
     }
 
-    private float centeredChildLeft(float available, float width) {
+    protected float centeredChildLeft(float available, float width) {
         return getPaddingLeft() + (int) ((available - width) / 2f);
     }
 

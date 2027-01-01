@@ -633,7 +633,10 @@ public final class RoundVideoSession {
     private ExoPlayer player;
 
     private final Runnable durationLimitRunnable = () -> {
-        if (state == State.RECORDING) pauseRecording();
+        if (state == State.RECORDING) {
+            app.heartgram.performance.Perf.roundEvent(app.heartgram.performance.Perf.RoundEvent.LIMIT);
+            pauseRecording();
+        }
     };
 
     private final Runnable previewProgressRunnable = new Runnable() {
@@ -1239,6 +1242,7 @@ public final class RoundVideoSession {
 
     /** Ends the active segment early and previews what was recorded instead of failing. */
     private void handleSegmentInterrupted(@NonNull Exception error) {
+        app.heartgram.performance.Perf.roundEvent(app.heartgram.performance.Perf.RoundEvent.INTERRUPTED);
         diagnostics.error("recording segment interrupted in state=" + state, error);
         if (state == State.RECORDING) {
             pauseRecording();
@@ -1254,6 +1258,7 @@ public final class RoundVideoSession {
      */
     private void handleSegmentError(@NonNull Exception error) {
         if (state == State.RECORDING) {
+            app.heartgram.performance.Perf.roundEvent(app.heartgram.performance.Perf.RoundEvent.ERROR);
             diagnostics.error("recording segment failed", error);
             segmentFailed = true;
             pauseRecording();

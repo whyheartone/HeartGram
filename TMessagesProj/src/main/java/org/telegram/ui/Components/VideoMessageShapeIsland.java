@@ -32,7 +32,7 @@ public class VideoMessageShapeIsland extends View {
     private Listener listener;
     private int selected, pickerWidth, triggerOffset, downTarget = OUTSIDE;
     private boolean open;
-    private float openK, startK;
+    private float openK, startK, velocity, startVelocity;
     private long started;
     private int idle = 0xFF404040, accent = 0xFF2C9BF0;
     private final Runnable closeRunnable = () -> setOpen(false);
@@ -97,7 +97,7 @@ public class VideoMessageShapeIsland extends View {
     public void resetOpen() {
         removeCallbacks(closeRunnable);
         open = false;
-        openK = startK = 0;
+        openK = startK = velocity = startVelocity = 0;
         downTarget = OUTSIDE;
         invalidate();
     }
@@ -113,6 +113,7 @@ public class VideoMessageShapeIsland extends View {
         removeCallbacks(closeRunnable);
         if (open) postDelayed(closeRunnable, 4000);
         startK = openK;
+        startVelocity = velocity;
         started = SystemClock.uptimeMillis();
         if (listener != null) listener.onOpenChanged(pickerWidth, open);
         invalidate();
@@ -140,10 +141,24 @@ public class VideoMessageShapeIsland extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         final float target = open ? 1f : 0f;
-        if (openK != target) {
-            final float delta = (SystemClock.uptimeMillis() - started) / (open ? 250f : 190f);
-            openK = open ? Math.min(1f, startK + delta) : Math.max(0f, startK - delta);
-            if (openK != target) postInvalidateOnAnimation();
+        if (openK != target || velocity != 0f) {
+            // Analytic damped spring. Retain velocity when a tap reverses the motion.
+            final float t = (SystemClock.uptimeMillis() - started) / 1000f;
+            // Telegram's 380 ms spring with 0.8 damping, evaluated at frame time.
+            final float w0 = (float) (2 * Math.PI / .38);
+            final float decay = .8f * w0, omega = .6f * w0;
+            final float a = startK - target, b = (startVelocity + decay * a) / omega;
+            final float cos = (float) Math.cos(omega * t), sin = (float) Math.sin(omega * t);
+            final float envelope = (float) Math.exp(-decay * t);
+            final float distance = envelope * (a * cos + b * sin);
+            velocity = envelope * omega * (b * cos - a * sin) - decay * distance;
+            openK = target + distance;
+            if (Math.abs(distance) < .001f && Math.abs(velocity) < .01f || t >= .6f) {
+                openK = target;
+                velocity = 0f;
+            } else {
+                postInvalidateOnAnimation();
+            }
         }
         final int inset = AndroidUtilities.dp(3), size = AndroidUtilities.dp(CLOSED_DP);
         final int rise = AndroidUtilities.dp(RISE_DP);
@@ -158,12 +173,12 @@ public class VideoMessageShapeIsland extends View {
         canvas.save();
         // Lift a round bead first. Extend the glass only after it clears the
         // trigger. Each glyph scales uniformly in its final slot.
-        final float lift = ease(openK / .62f);
-        final float expand = ease((openK - .35f) / .60f);
+        final float lift = Math.min(1f, openK);
+        final float expand = ease((openK - .32f) / .68f);
         final int left = inset + Math.round(triggerOffset * (1f - expand));
         final int width = size + Math.round((pickerWidth - size) * expand);
-        canvas.translate(0, (1f - lift) * rise);
-        final float scale = .68f + .32f * lift;
+        canvas.translate(0, (1f - openK) * rise);
+        final float scale = .76f + .24f * openK;
         canvas.scale(scale, scale, cx, cy);
         if (pickerGlass != null) {
             pickerGlass.setRadius(size / 2f);
@@ -196,8 +211,8 @@ public class VideoMessageShapeIsland extends View {
         int inset = AndroidUtilities.dp(3), size = AndroidUtilities.dp(CLOSED_DP);
         int rise = AndroidUtilities.dp(RISE_DP);
         if (x >= triggerOffset && x < triggerOffset + size + 2 * inset && y >= rise && y < getHeight()) return TRIGGER;
-        if (open && openK >= .62f && x >= inset && x < inset + pickerWidth && y >= 0 && y < size + 2 * inset) {
-            final float expand = ease((openK - .35f) / .60f);
+        if (open && openK >= .68f && x >= inset && x < inset + pickerWidth && y >= 0 && y < size + 2 * inset) {
+            final float expand = ease((openK - .32f) / .68f);
             final float left = inset + Math.round(triggerOffset * (1f - expand));
             final float right = left + size + Math.round((pickerWidth - size) * expand);
             final float step = pickerWidth / (float) RoundVideoShapes.COUNT;

@@ -199,6 +199,9 @@ final class RoundVideoCameraController {
     private boolean cameraXUseSeparateUltrawide;
     private boolean cameraXSeparateUltrawideUnavailable;
     private float cameraXPendingZoomRatio = Float.NaN;
+    private float lastRearRatio = 1f;
+    private long returnedToMainAt;
+    private boolean retriedMainLens;
     private CameraXInput cameraXActiveInput;
     private CameraXInput cameraXStandbyInput;
     private SurfaceRequest cameraXPendingStandby;
@@ -417,6 +420,7 @@ final class RoundVideoCameraController {
         active = true;
         stopping = false;
         frameRateFallbackAttempted = false;
+        retriedMainLens = false;
         firstFrameReceived = false;
         firstFrameRecoveryAttempted = false;
         commonStartRecorder = null;
@@ -872,6 +876,18 @@ final class RoundVideoCameraController {
         float targetRatio = minimumZoomRatio + zoomProgress * (maximumZoomRatio - minimumZoomRatio);
         if (useCameraX) {
             CameraXInput input = cameraXActiveInput;
+            if (input != null && input.facing() == RoundVideoSession.CameraFacing.BACK) {
+                if (Math.abs(targetRatio - 1f) < .001f) {
+                    targetRatio = 1f;
+                    if (lastRearRatio > 1.001f) {
+                        returnedToMainAt = SystemClock.elapsedRealtime();
+                        Perf.roundEvent(Perf.RoundEvent.RETURN_TO_1X);
+                    }
+                } else {
+                    returnedToMainAt = 0;
+                }
+                lastRearRatio = targetRatio;
+            }
             if (input != null && !cameraXSeparateUltrawideUnavailable
                     && input.separateUltrawide() < 1f && (input.ultrawideActive() || input.minZoom() >= 0.95f)
                     && input.facing() == RoundVideoSession.CameraFacing.BACK) {
@@ -909,6 +925,7 @@ final class RoundVideoCameraController {
             if (cameraXSession.isRecorderUltrawideActive()) {
                 ratio /= cameraXSession.getRecorderUltrawideRatio(false);
             }
+            if (Math.abs(ratio - 1f) < .001f) ratio = 1f;
             cameraXSession.setZoomRatio(Math.max(state.getMinZoomRatio(), Math.min(state.getMaxZoomRatio(), ratio)));
         }
     }
@@ -1107,7 +1124,57 @@ final class RoundVideoCameraController {
         });
     }
 
+    private boolean canRetryMainLens(long now) {
+        return !retriedMainLens && returnedToMainAt > 0 && now - returnedToMainAt <= 1000
+                && active && !stopping && !switchingCamera && cameraXConfigured && !cameraXOpening
+                && activeFacing == RoundVideoSession.CameraFacing.BACK && requestedFacing == activeFacing
+                && recorder != null && recorder.isStarted() && glProcessor != null && !glProcessor.isDualPipActive();
+    }
+
+    private boolean lostOnlyStandby(Exception error) {
+        if (!(error instanceof CameraXSession.CameraStateFailure failure)
+                || cameraXStandbyInput == null || cameraXActiveInput == null
+                || cameraXStandbyInput.facing() == activeFacing || requestedFacing != activeFacing
+                || switchingCamera || !cameraXConfigured || cameraXOpening
+                || recorder == null || !recorder.isStarted() || glProcessor == null || glProcessor.isDualPipActive()) {
+            return false;
+        }
+        return failure.facing == (cameraXStandbyInput.facing() == RoundVideoSession.CameraFacing.FRONT
+                ? androidx.camera.core.CameraSelector.LENS_FACING_FRONT : androidx.camera.core.CameraSelector.LENS_FACING_BACK);
+    }
+
     private void onCameraXError(Exception error) {
+        if (lostOnlyStandby(error)) {
+            // Never warm-switch to a dead input. Some devices close both streams together.
+            cameraXStandbyInput = null;
+            Perf.roundEvent(Perf.RoundEvent.STANDBY_LOSS);
+            int generation = cameraXGeneration;
+            Handler handler = cameraHandler;
+            if (handler != null && handler.postDelayed(() -> {
+                if (generation == cameraXGeneration && active && !stopping && !switchingCamera
+                        && glProcessor != null && SystemClock.elapsedRealtimeNanos() - glProcessor.lastFrameTimeNs() > 600_000_000L) {
+                    handleActiveCameraXError(error);
+                }
+            }, 750)) return;
+        }
+        handleActiveCameraXError(error);
+    }
+
+    private void handleActiveCameraXError(Exception error) {
+        // A logical lens handoff can lose the concurrent CameraX session.
+        // Rebind once without standby and retain the encoder and audio timeline.
+        if (canRetryMainLens(SystemClock.elapsedRealtime())) {
+            retriedMainLens = true;
+            Perf.roundEvent(Perf.RoundEvent.RETRY_CAMERA);
+            diagnostics.error("retrying main camera after zoom", error);
+            cameraXPendingZoomRatio = 1f;
+            switchingCamera = notifySwitchCompletion = true;
+            callback.onCameraSwitchStarted(activeFacing);
+            glProcessor.beginCameraSwitch(activeFacing, activeFacing, true);
+            cameraXConfigured = false;
+            openCameraXIfReady();
+            return;
+        }
         if (!cameraXUseSeparateUltrawide || cameraXActiveInput != null && !cameraXActiveInput.ultrawideActive()) {
             reportCameraLoss(error);
             return;
@@ -1208,6 +1275,8 @@ final class RoundVideoCameraController {
             targetRatio = minimumZoomRatio + zoomProgress * (maximumZoomRatio - minimumZoomRatio);
         }
         cameraXActiveInput = input;
+        returnedToMainAt = 0;
+        lastRearRatio = 1f;
         cameraId = input.id();
         characteristics = cameraId == null ? null : cameraManager.getCameraCharacteristics(cameraId);
         selectedFacing = activeFacing = input.facing();
@@ -3331,6 +3400,7 @@ final class RoundVideoCameraController {
             reportError(error);
             return;
         }
+        Perf.roundEvent(Perf.RoundEvent.CAMERA_LOSS);
         diagnostics.error("camera lost while recording", error);
         callback.onSegmentInterrupted(error);
     }

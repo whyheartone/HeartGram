@@ -1134,6 +1134,15 @@ public class CameraXSession {
         }
     }
 
+    public static final class CameraStateFailure extends IllegalStateException {
+        public final int facing;
+
+        private CameraStateFailure(Camera camera, CameraState.StateError error) {
+            super("CameraX error " + error.getCode(), error.getCause());
+            facing = camera.getCameraInfo().getLensFacing();
+        }
+    }
+
     private void observeCameraState(Camera camera) {
         try {
             camera.getCameraInfo().getCameraState().observe(lifecycle, state -> {
@@ -1146,7 +1155,7 @@ public class CameraXSession {
                     FileLog.e(error.getCause());
                 }
                 if (error.getType() == CameraState.ErrorType.CRITICAL) {
-                    IllegalStateException failure = new IllegalStateException("CameraX error " + error.getCode(), error.getCause());
+                    CameraStateFailure failure = new CameraStateFailure(camera, error);
                     app.exteraless.crash.CrashLog.reportFailure("camera_state_" + error.getCode(), failure);
                     if (recorderErrorListener != null) recorderErrorListener.accept(failure);
                 }

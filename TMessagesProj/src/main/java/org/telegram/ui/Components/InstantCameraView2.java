@@ -546,6 +546,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (session == null || stateInfo == null) return;
         final RoundVideoSession.State state = stateInfo.getState();
         if (state == RoundVideoSession.State.RECORDING) {
+            Perf.roundEvent(Perf.RoundEvent.STOP);
             pauseForPreview();
         } else if (resumingFromPreview && (state == RoundVideoSession.State.STARTING || state == RoundVideoSession.State.RESUMING)) {
             // the host already shows the recording UI: the stop is kept for the moment the camera records
@@ -855,6 +856,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     ) {
         if (session == null || stateInfo == null) return;
         if (state == 3) {
+            Perf.roundEvent(Perf.RoundEvent.PREVIEW);
             pauseForPreview();
             return;
         }
@@ -1086,6 +1088,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (session == null || stateInfo == null) return;
         final RoundVideoSession.State state = stateInfo.getState();
         if (state == RoundVideoSession.State.RECORDING) {
+            Perf.roundEvent(Perf.RoundEvent.HIDDEN);
             pauseForPreview();
         } else if (resumingFromPreview && (state == RoundVideoSession.State.STARTING || state == RoundVideoSession.State.RESUMING)) {
             if (session.pauseWhenRecordingStarts()) postRecordStopped(2);
@@ -1105,7 +1108,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (anchored) {
             final int lockCx = anchorLoc[0], lockCy = anchorLoc[1];
             getLocationInWindow(anchorLoc);
-            controlsTop = lockCy - anchorLoc[1] - dp(ISLAND / 2f + FLASH_RISE);
+            controlsTop = lockCy - anchorLoc[1] - dp(ISLAND * 1.5f + 20);
             rowTop = lockCy - anchorLoc[1] - dp(ISLAND) / 2;
             columnLeft = lockCx - anchorLoc[0] - dp(ISLAND) / 2;
         }
@@ -1738,12 +1741,25 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (useHeartZoom) zoomSlider.setRoundVideoZoomRatio(zoomRatioShown);
     }
 
-    /** The dial animates its own ticks. The camera gets the requested ratio immediately. */
+    /** The dial's lens / drag: to that ratio on a short spring in log scale. */
     private void zoomTo(float ratio) {
         if (useHeartZoom || session == null || capabilities == null) return;
         if (zoomAnimator != null) zoomAnimator.cancel();
-        zoomRatioShown = clampDialRatio(ratio);
-        applyDialZoom();
+        if (zoomDial.isDragging() || InstantCameraZoomSlider.crossesWideLens(zoomRatioShown, ratio)) {
+            // Drag directly, and request the final lens ratio before CameraX starts rebinding.
+            zoomRatioShown = clampDialRatio(ratio);
+            applyDialZoom();
+            return;
+        }
+        final float from = (float) Math.log(zoomRatioShown), to = (float) Math.log(clampDialRatio(ratio));
+        zoomAnimator = ValueAnimator.ofFloat(from, to);
+        zoomAnimator.addUpdateListener(a -> {
+            zoomRatioShown = (float) Math.exp((float) a.getAnimatedValue());
+            applyDialZoom();
+        });
+        zoomAnimator.setDuration(260);
+        zoomAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        zoomAnimator.start();
     }
 
     /** The record button held and slid up beside the lock: k 0..1 → 1×..max in log scale, the dial on. */
@@ -2162,8 +2178,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         shapeIsland.setPickerWidth(pickerRight - pickerLeft, trigger - pickerLeft);
         if (useHeartZoom && zoomSlider.getVisibility() == VISIBLE) {
             final int circleBottom = cameraContainer.getBottom() - dp(CONTAINER_INSET);
-            final int controlsTop = y + dp(3) - dp(FLASH_RISE);
+            // The flash occupies only the right column. Keep the original preview
+            // and dial heights, reserving horizontal space only where they meet.
+            final int controlsTop = y + dp(3) - dp(ISLAND + 20);
             final int bottom = zoomPanelBottom(circleBottom, controlsTop);
+            final int reserve = bottom > y - dp(FLASH_RISE)
+                    && bottom - dp(64) < y - dp(FLASH_RISE) + dp(ISLAND + 6)
+                    ? Math.max(0, getMeasuredWidth() - column) : 0;
+            if (zoomSlider.getPaddingRight() != reserve) zoomSlider.setPadding(0, 0, reserve, 0);
             zoomSlider.offsetTopAndBottom(bottom - zoomSlider.getBottom());
         }
     }

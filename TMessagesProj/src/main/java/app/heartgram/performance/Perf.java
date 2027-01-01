@@ -38,6 +38,13 @@ public enum Perf {
         if (stats != null) stats.roundSkipped();
     }
 
+    public enum RoundEvent { PICK_FRONT, PICK_BACK, RETURN_TO_1X, RETRY_CAMERA, STANDBY_LOSS, CAMERA_LOSS, INTERRUPTED, ERROR, STOP, HIDDEN, PREVIEW, LIMIT }
+
+    public static void roundEvent(RoundEvent event) {
+        PerformanceStats stats = active;
+        if (stats != null) stats.roundEvent(event);
+    }
+
     public enum SwitchEvent { TAP, PAIR, DISPATCH, PIP, INTERRUPTED, DROPPED }
 
     public static void roundSwitchEvent(SwitchEvent event) {

@@ -1242,6 +1242,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                 if (cameraMode == 2 && pendingCameraFront == null) {
                     recordAudioVideoRunnableStarted = false;
                     calledRecordRunnable = false;
+                    if (!audioVideoButtonContainer.isAttachedToWindow()) return;
+                    cameraChoiceGesture = true;
+                    audioVideoButtonContainer.requestDisallowInterceptTouchEvent(true);
                     showCameraSelectionPopup(audioVideoButtonContainer, () -> {
                         pendingCameraFront = true;
                         proceedWithVideoRecording();
@@ -4817,7 +4820,12 @@ public class ChatActivityEnterView extends FrameLayout implements
                 if (isLiveComment) return false;
                 if (NekoConfig.useChatAttachMediaMenu.Bool() && !isStories)
                     return super.onTouchEvent(motionEvent);
-                if (hgCameraPopupDrag(motionEvent)) {
+                if (motionEvent.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    cameraChoiceGesture = false;
+                } else if (cameraChoiceGesture) {
+                    // This stream belongs to the picker even if dismiss() synchronously
+                    // starts the recorder and the parent sends another CANCEL.
+                    hgCameraPopupDrag(motionEvent);
                     return true;
                 }
                 if (dictGestureCommitted) { // [DICTATION] after the commit: moving back or lifting does nothing (no send, no cancel)
@@ -24463,32 +24471,15 @@ public class ChatActivityEnterView extends FrameLayout implements
             return;
         }
         isInVideoMode = true;
-        // initialize state that would have been set in recordAudioVideoRunnable
-        delegate.onPreAudioVideoRecord();
-        calledRecordRunnable = true;
-        recordAudioVideoRunnableStarted = false;
-        if (slideText != null) {
-            slideText.setAlpha(1.0f);
-            slideText.setTranslationY(0);
-        }
-        audioToSendPath = null;
-        audioToSend = null;
-        // initialize camera and start recording
-        if (!CameraController.getInstance().isCameraInitied()) {
-            CameraController.getInstance().initCamera(onFinishInitCameraRunnable);
-        } else {
-            onFinishInitCameraRunnable.run();
-        }
-        if (!recordingAudioVideo) {
-            recordingAudioVideo = true;
-            updateRecordInterface(RECORD_STATE_ENTER, true);
-            if (recordCircle != null) {
-                recordCircle.showWaves(false, false);
-            }
-            if (recordTimerView != null) {
-                recordTimerView.reset();
-            }
-        }
+        AndroidUtilities.cancelRunOnUIThread(recordAudioVideoRunnable);
+        startedDraggingX = -1;
+        slideToCancelProgress = 1f;
+        vmHoldZoomReset();
+        app.heartgram.performance.Perf.roundEvent(Boolean.TRUE.equals(pendingCameraFront)
+                ? app.heartgram.performance.Perf.RoundEvent.PICK_FRONT : app.heartgram.performance.Perf.RoundEvent.PICK_BACK);
+        // A popup selection is a new locked recording, never a resume of the previous preview.
+        recordAudioVideoRunnable.run();
+        if (!recordingAudioVideo) return;
         // setup recording mode
         delegate.onSwitchRecordMode(isInVideoMode());
         setRecordVideoButtonVisible(isInVideoMode(), true);
@@ -24498,6 +24489,8 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     // выбор камеры для кружка одним жестом: зажал кнопку, повёл палец на пункт, отпустил — пункт выбран
+    private boolean cameraChoiceGesture;
+    private final int[] cameraItemLocation = new int[2];
     private ActionBarMenuSubItem[] hgCameraItems;
     private ActionBarMenuSubItem hgCameraHover;
 
@@ -24505,7 +24498,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (hgCameraItems == null) {
             return null;
         }
-        int[] loc = new int[2];
+        int[] loc = cameraItemLocation;
         for (ActionBarMenuSubItem item : hgCameraItems) {
             if (item == null || !item.isAttachedToWindow()) {
                 continue;
@@ -24561,6 +24554,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             return;
         }
 
+        if (cameraSelectionPopup != null && cameraSelectionPopup.isShowing()) return;
         final boolean[] cameraSelected = {false};
 
         ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout = new ActionBarPopupWindow.ActionBarPopupWindowLayout(parentActivity, R.drawable.popup_fixed_alert4, resourcesProvider);
@@ -24570,10 +24564,9 @@ public class ChatActivityEnterView extends FrameLayout implements
         ActionBarMenuSubItem frontItem = new ActionBarMenuSubItem(getContext(), true, false, resourcesProvider);
         frontItem.setTextAndIcon(getString(R.string.CameraInVideoMessagesFront), R.drawable.msg_openprofile_solar);
         frontItem.setOnClickListener(v -> {
+            if (cameraSelected[0] || cameraSelectionPopup == null || hgCameraItems == null || hgCameraItems[0] != v) return;
             cameraSelected[0] = true;
-            if (cameraSelectionPopup != null && cameraSelectionPopup.isShowing()) {
-                cameraSelectionPopup.dismiss();
-            }
+            cameraSelectionPopup.dismiss();
             onFrontSelected.run();
         });
         frontItem.setMinimumWidth(dp(196));
@@ -24582,10 +24575,9 @@ public class ChatActivityEnterView extends FrameLayout implements
         ActionBarMenuSubItem rearItem = new ActionBarMenuSubItem(getContext(), false, true, resourcesProvider);
         rearItem.setTextAndIcon(getString(R.string.CameraInVideoMessagesRear), R.drawable.msg_rear_camera_solar);
         rearItem.setOnClickListener(v -> {
+            if (cameraSelected[0] || cameraSelectionPopup == null || hgCameraItems == null || hgCameraItems[1] != v) return;
             cameraSelected[0] = true;
-            if (cameraSelectionPopup != null && cameraSelectionPopup.isShowing()) {
-                cameraSelectionPopup.dismiss();
-            }
+            cameraSelectionPopup.dismiss();
             onRearSelected.run();
         });
         rearItem.setMinimumWidth(dp(196));
@@ -24604,7 +24596,11 @@ public class ChatActivityEnterView extends FrameLayout implements
         cameraSelectionPopup.setInputMethodMode(ActionBarPopupWindow.INPUT_METHOD_NOT_NEEDED);
         cameraSelectionPopup.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED);
         cameraSelectionPopup.getContentView().setFocusableInTouchMode(true);
-        cameraSelectionPopup.setOnDismissListener(() -> {
+        final ActionBarPopupWindow picker = cameraSelectionPopup;
+        picker.setOnDismissListener(() -> {
+            if (cameraSelectionPopup != picker) return;
+            hgCameraItems = null;
+            hgCameraHover = null;
             if (!cameraSelected[0]) {
                 // reset state only when popup is dismissed without selection
                 calledRecordRunnable = false;

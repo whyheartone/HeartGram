@@ -185,6 +185,16 @@ final class PerformanceStats {
     private final Times tapToStart = new Times(), frontReady = new Times(), backReady = new Times();
     private final Times tapToReady = new Times();
     private int switchTaps, switchPairs, switchDispatches, pipSwaps, interruptedSwitches, droppedTaps;
+    private final java.util.ArrayDeque<String> roundEvents = new java.util.ArrayDeque<>();
+    private long firstEventNs;
+
+    synchronized void roundEvent(Perf.RoundEvent event) {
+        long now = System.nanoTime();
+        if (roundEvents.isEmpty()) firstEventNs = now;
+        if (roundEvents.size() >= 48) roundEvents.removeFirst();
+        roundEvents.addLast((now - firstEventNs) / 1_000_000L + "ms " + event);
+    }
+
     private Round round;
     private int extraRounds, extraEncodings;
 
@@ -395,6 +405,12 @@ final class PerformanceStats {
             for (Round segment : completed) segment.append(out);
         }
         appendSwitches(out);
+        synchronized (this) {
+            if (!roundEvents.isEmpty()) {
+                out.append("\n[round recording events, relative to first event]\n");
+                for (String line : roundEvents) out.append("  ").append(line).append('\n');
+            }
+        }
         synchronized (this) {
             if (!encodings.isEmpty()) {
                 out.append("\n[round video encoder output per segment] extraSegments=").append(extraEncodings).append('\n');

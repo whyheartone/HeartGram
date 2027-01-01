@@ -168,7 +168,7 @@ final class RoundVideoGlProcessor {
     private volatile float pipCx, pipCy, pipR, pipAlpha = 1f, pipSwap;
     private int gpuTimingFrame;
     private int outputSizeCheckFrame;
-    private long lastFrameTime;
+    private volatile long lastFrameTime;
     private long primaryTimestampNs, secondaryTimestampNs;
     private long firstCameraTimestamp = -1;
     private long firstPresentationTime;
@@ -715,6 +715,10 @@ final class RoundVideoGlProcessor {
     // the first preview frame GL drew with the PiP (and its own cut), and whether the view has shown it
     private volatile long pipCutFirstNs;
     private volatile boolean pipCutShown;
+
+    boolean isDualPipActive() { return pipOn; }
+
+    long lastFrameTimeNs() { return lastFrameTime; }
 
     boolean isPipCutShown() {
         return pipCutShown;

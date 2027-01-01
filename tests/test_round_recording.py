@@ -354,9 +354,9 @@ class ZoomMode {
         assert getZoomUpdateIntervalMs() == 33;
         assert !animateLensChange(1f, 0.5f);
         assert !animateLensChange(0.6f, 1f);
-        assert !animateLensChange(1f, 2f);
+        assert animateLensChange(1f, 2f);
         rvFrontFace = true;
-        assert !animateLensChange(0.9f, 1f);
+        assert animateLensChange(0.9f, 1f);
         backend = Backend.CAMERA_X;
         assert animateLensChange(1f, 2f);
         setRatioRange(0.6f, 10f);
@@ -369,11 +369,48 @@ class ZoomMode {
 """.replace("POLICY", policy.replace("@Override", "")).replace("STOPS", stops).replace("LABELS",labels))
 
 
+def test_camera_choice_owns_release_and_dismiss_cancel(tmp_path):
+    source = (JAVA / "org/telegram/ui/Components/ChatActivityEnterView.java").read_text()
+    start = source.index("                if (motionEvent.getActionMasked() == MotionEvent.ACTION_DOWN) {\n                    cameraChoiceGesture = false;")
+    routing = source[start:source.index("                if (dictGestureCommitted)",start)]
+    pick = source[source.index("    private void proceedWithVideoRecording()"):source.index("    private boolean cameraChoiceGesture;")]
+    assert "recordAudioVideoRunnable.run();" in pick and "startLockTransition();" in pick
+    run_java(tmp_path,"MotionEvent","""
+class MotionEvent {
+    static int ACTION_DOWN=0, ACTION_UP=1, ACTION_CANCEL=3;
+    boolean cameraChoiceGesture, showing=true;
+    int action, starts;
+    int getActionMasked(){return action;}
+    boolean hgCameraPopupDrag(MotionEvent event){
+        if(!showing) return false;
+        if(action==ACTION_UP){ starts++; showing=false; }
+        return true;
+    }
+    boolean touch(int what){
+        action=what;
+        MotionEvent motionEvent=this;
+        ROUTING
+        return false;
+    }
+    public static void main(String[] args){
+        MotionEvent event=new MotionEvent();
+        assert !event.touch(ACTION_DOWN);
+        event.cameraChoiceGesture=true;
+        assert event.touch(ACTION_UP) && event.starts==1;
+        assert event.touch(ACTION_CANCEL) && event.starts==1;
+        assert !event.touch(ACTION_DOWN) && !event.touch(ACTION_UP);
+    }
+}
+""".replace("ROUTING",routing))
+
+
 def test_round_zoom_immediate_first_request_and_latest_frame(tmp_path):
     slider = (JAVA / "app/exteraless/camera/InstantCameraZoomSlider.java").read_text()
     controller = ROUND.with_name("RoundVideoCameraController.java").read_text()
     dispatch = slider[slider.index("    private void applyZoom(float value)"):
-                      slider.index("    private void sendZoomToCamera(")]
+                      slider.index("    protected float centeredChildLeft(")]
+    dispatch += slider[slider.index("    public void setRecordingFrameRate("):
+                       slider.index("    private void sendZoomToCamera(")]
     queue = controller[controller.index("    boolean setZoom(float progress)"):
                        controller.index("    boolean setTorchEnabled(")]
     run_java(tmp_path, "ZoomDispatch", """
@@ -394,7 +431,7 @@ class ZoomDispatch {
     int rvFrameRate=30;
     ZoomDispatch cameraXSession;
     int getRecordingFrameRate(){return 30;}
-    boolean active=true, zoomFlushScheduled;
+    boolean active=true, zoomFlushScheduled, rvFrontFace;
     float pendingZoom, lastAppliedZoom=Float.NaN, zoomProgress, captured;
     long lastZoomAppliedAt;
     Runnable zoomFlushRunnable=this::flushPendingZoom, applyZoomRunnable=()->captured=zoomProgress;
@@ -458,7 +495,7 @@ class ShapeTest {
     void onOpenChanged(float width, boolean open){}
     static class SystemClock {static long now; static long uptimeMillis(){return now;}}
     CONSTANTS
-    boolean open,enabled=true; float openK,startK,alpha=1f; long started; int pickerWidth,triggerOffset,downTarget;
+    boolean open,enabled=true; float openK,startK,velocity,startVelocity,alpha=1f; long started; int pickerWidth,triggerOffset,downTarget;
     void setPivotX(float x){}
     void setPivotY(float y){}
     void invalidate(){}
@@ -492,12 +529,14 @@ class ShapeTest {
             setOpen(true);
             draw();
             assert openK==0 && targetAt(25,25)==OUTSIDE;
-            SystemClock.now+=100; draw();
+            SystemClock.now+=40; draw();
             assert openK>0 && openK<1;
             assert targetAt(145,25)==OUTSIDE;
-            SystemClock.now+=60; draw();
-            assert targetAt(25,25)==0 && targetAt(145,25)==OUTSIDE;
             SystemClock.now+=90; draw();
+            assert targetAt(25,25)==0 && targetAt(145,25)==OUTSIDE;
+            SystemClock.now+=196; draw();
+            assert openK>1.014f && openK<1.016f;
+            SystemClock.now+=330; draw();
             for(int i=0;i<4;i++)assert targetAt(3+(i+.5f)*pickerWidth/4,25)==i;
             assert targetAt(25,85)==TRIGGER;
             assert targetAt(83,85)==OUTSIDE && targetAt(141,85)==OUTSIDE;
@@ -508,7 +547,7 @@ class ShapeTest {
             assert closing>0 && closing<1 && targetAt(25,25)==OUTSIDE;
             setOpen(true); draw();
             assert Math.abs(openK-closing)<.001f;
-            SystemClock.now+=75; draw();
+            SystemClock.now+=610; draw();
             assert openK==1;
             resetOpen(); draw();
             assert !open && openK==0;
@@ -517,9 +556,9 @@ class ShapeTest {
         assert targetAt(107,85)==TRIGGER;
         assert targetAt(49,85)==OUTSIDE && targetAt(165,85)==OUTSIDE;
         setOpen(true);
-        SystemClock.now+=160; draw();
+        SystemClock.now+=130; draw();
         assert targetAt(25,25)==OUTSIDE && targetAt(113,25)==2;
-        SystemClock.now+=90; draw();
+        SystemClock.now+=400; draw();
         for(int i=0;i<4;i++)assert targetAt(25+44*i,25)==i;
         alpha=0;
         assert targetAt(107,81)==OUTSIDE;
@@ -556,7 +595,9 @@ class ControlTest {
     static int dp(float size) { return (int)Math.ceil(size); }
     static final int GONE=8,VISIBLE=0,CONTAINER_INSET=0;
     static class Box {
-        int x,y,bottom,visibility,offset,width;
+        int x,y,bottom,visibility,offset,width,padding;
+        int getPaddingRight(){return padding;}
+        void setPadding(int l,int t,int r,int b){padding=r;}
         void setTranslationX(int v){x=v;}
         void setTranslationY(int v){y=v;}
         void setPickerWidth(int w,int t){width=w;offset=t;}
@@ -587,7 +628,10 @@ class ControlTest {
                 assert shapeIsland.x+shapeIsland.offset+58==switchCameraButton.x;
                 assert shapeIsland.width==176 && shapeIsland.x+shapeIsland.width+6<flashButton.x;
                 assert buttonsLayout.y+FLASH_RISE+25==stopY;
-                assert zoomSlider.bottom<=buttonsLayout.y+3;
+                assert zoomSlider.bottom<=buttonsLayout.y+3 || zoomSlider.bottom-64>=buttonsLayout.y+50
+                    || 360-zoomSlider.padding<=flashButton.x;
+                if(y==660)assert zoomSlider.bottom==495;
+                assert FLASH_RISE<140;
                 float onceCenter=stopY-60;
                 float airTop=onceCenter-44*1.1f*(.5f+VideoMessageViewOnce.AIR_T);
                 assert airTop>buttonsLayout.y+50;
@@ -720,6 +764,63 @@ class RoundVideoSession {
 }
 """.replace("DEFAULTS", defaults).replace("WIDE", wide).replace("PAUSE", pause)
         .replace("app.exteraless.chats.", ""))
+
+
+def test_main_lens_recovery_is_bounded_and_excludes_explicit_stop(tmp_path):
+    source = ROUND.with_name("RoundVideoCameraController.java").read_text()
+    retry = source[source.index("    private boolean canRetryMainLens("):source.index("    private void handleActiveCameraXError(")]
+    retry = retry.replace("androidx.camera.core.CameraSelector.", "CameraSelector.")
+    run_java(tmp_path, "RoundVideoSession", """
+class RoundVideoSession {
+    enum CameraFacing { BACK, FRONT }
+    CameraFacing activeFacing=CameraFacing.BACK, requestedFacing=activeFacing;
+    boolean active=true, cameraXConfigured=true, stopping, switchingCamera, cameraXOpening, retriedMainLens, pip;
+    long returnedToMainAt=100;
+    static class CameraSelector { static final int LENS_FACING_FRONT=0,LENS_FACING_BACK=1; }
+    static class CameraXSession {
+        static class CameraStateFailure extends Exception { int facing; }
+    }
+    static class Perf {
+        enum RoundEvent { STANDBY_LOSS }
+        static void roundEvent(RoundEvent event) {}
+    }
+    static class SystemClock { static long elapsedRealtimeNanos(){return 900_000_000L;} }
+    static class Handler {
+        Runnable task;
+        boolean postDelayed(Runnable action,long ms){task=action;return true;}
+    }
+    Handler cameraHandler=new Handler();
+    int cameraXGeneration, losses;
+    long frame;
+    long lastFrameTimeNs(){return frame;}
+    void handleActiveCameraXError(Exception error){losses++;}
+    record Input(CameraFacing facing){}
+    Input cameraXActiveInput=new Input(CameraFacing.BACK), cameraXStandbyInput=new Input(CameraFacing.FRONT);
+    RoundVideoSession recorder=this,glProcessor=this;
+    boolean isStarted(){return true;}
+    boolean isDualPipActive(){return pip;}
+    RETRY
+    void verify(){
+        assert canRetryMainLens(200);
+        var error=new CameraXSession.CameraStateFailure();
+        assert lostOnlyStandby(error);
+        pip=true; assert !lostOnlyStandby(error); pip=false;
+        error.facing=1; assert !lostOnlyStandby(error); error.facing=0;
+        onCameraXError(error);
+        assert cameraXStandbyInput==null && losses==0;
+        frame=850_000_000L; cameraHandler.task.run(); assert losses==0;
+        frame=100_000_000L; cameraHandler.task.run(); assert losses==1;
+        cameraXGeneration++; cameraHandler.task.run(); assert losses==1;
+        assert !canRetryMainLens(1101);
+        stopping=true; assert !canRetryMainLens(200); stopping=false;
+        pip=true; assert !canRetryMainLens(200); pip=false;
+        switchingCamera=true; assert !canRetryMainLens(200); switchingCamera=false;
+        requestedFacing=CameraFacing.FRONT; assert !canRetryMainLens(200); requestedFacing=activeFacing;
+        retriedMainLens=true; assert !canRetryMainLens(200);
+    }
+    public static void main(String[] args){new RoundVideoSession().verify();}
+}
+""".replace("RETRY",retry))
 
 
 def test_camerax_pause_releases_the_segment(tmp_path):
