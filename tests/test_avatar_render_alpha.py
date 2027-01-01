@@ -12,7 +12,10 @@ def test_placeholder_render_alpha(tmp_path):
     receiver = (SRC / 'messenger/ImageReceiver.java').read_text()
     setter = re.search(r'public void setAlpha\(int alpha\) \{[^{}]+\}', avatar).group()
     color = re.search(r'namePaint\.setColor\((ColorUtils\.setAlphaComponent\(getThemedColor\(Theme\.key_avatar_text\), alpha\))\);', avatar).group(1)
-    placeholder = re.search(r'drawDrawable\(canvas, staticThumbDrawable, (\(int\) \([^)]*\)), null, thumbOrientation, thumbInvert, backgroundThreadDrawHolder\);', receiver).group(1)
+    # Telegram 13.5 no longer passes a background draw holder. Extract the alpha
+    # argument from both placeholder paths without depending on trailing parameters.
+    placeholders = re.findall(r'drawDrawable\(canvas,\s*staticThumbDrawable,\s*([^,]+),', receiver)
+    assert len(placeholders) == 2, "expected both the shader and plain placeholder paths"
     case = '''class AvatarRenderCheck {
     int alpha = 255;
     static class Theme { static int key_avatar_text; }
@@ -29,7 +32,7 @@ def test_placeholder_render_alpha(tmp_path):
         setAlpha(supplied);
         if (COLOR != ((expected << 24) | 0x654321)) throw new AssertionError(supplied);
     }
-    void checkReceiver(float overrideAlpha, int expected) { check(PLACEHOLDER, expected); }
+    void checkReceiver(float overrideAlpha, int expected) { CHECKS }
     public static void main(String[] args) {
         AvatarRenderCheck c = new AvatarRenderCheck();
         for (int i = 0; i <= 255; ++i) c.check(i, i);
@@ -40,8 +43,40 @@ def test_placeholder_render_alpha(tmp_path):
         c.check(Integer.MAX_VALUE, 255); c.check(Integer.MIN_VALUE, 0);
         c.check(256, 255); c.check(-1, 0); c.check(197, 197);
     }
-}'''.replace('SETTER', setter).replace('COLOR', color).replace('PLACEHOLDER', placeholder)
+}'''.replace('SETTER', setter).replace('COLOR', color).replace('CHECKS', '\n'.join(
+        f'check({alpha}, expected);' for alpha in placeholders
+    ))
     java = tmp_path / 'AvatarRenderCheck.java'
     java.write_text(case)
     subprocess.run(['javac', str(java)], check=True)
     subprocess.run(['java', '-cp', str(tmp_path), 'AvatarRenderCheck'], check=True)
+
+
+def test_next_channel_avatar_scales_with_user_corners(tmp_path):
+    from test_hg4_websupport import run_java
+
+    source = (SRC / 'ui/ChatPullingDownDrawable.java').read_text(encoding="utf-8")
+    start = source.index('    private int avatarRadius(')
+    method = source[start:source.index('\n    }', start) + 6]
+    run_java(tmp_path, [], {"app.exteraless.appearance.AppearanceConfig": """
+        public class AppearanceConfig {
+            public static int getAvatarCorners(float size) {return (int)(size / 4f);}
+        }
+    """}, """
+        class ChannelAvatar {
+            boolean isTopic, drawFolderBackground, emptyStub;
+            METHOD
+            public static void main(String[] args) {
+                ChannelAvatar preview = new ChannelAvatar();
+                for (int mode = 0; mode < 4; mode++) {
+                    preview.isTopic = mode == 1;
+                    preview.drawFolderBackground = mode == 2;
+                    preview.emptyStub = mode == 3;
+                    for (int size : new int[]{8, 40, 56, 120}) {
+                        if (preview.avatarRadius(size) != size / (mode == 0 ? 4 : 2))
+                            throw new AssertionError(mode + "/" + size);
+                    }
+                }
+            }
+        }
+    """.replace("METHOD", method), "ChannelAvatar")
