@@ -80,17 +80,21 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
         simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
         simpleActionBar.setTitle(switch(page) {
             case GOOGLE -> "Google Fonts";
-            case FALLBACK -> tr("Запасной шрифт","Fallback font");
+            case FALLBACK -> tr("Запасные шрифты","Fallback fonts");
             case DETAIL -> family.name();
             default -> tr("Шрифты","Fonts");
         });
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick(){
             @Override public void onItemClick(int id) {
                 if (id==-1) finishFragment();
+                if (id==3 && page==FALLBACK) saveFallbacks();
                 if (id==2 && filterButton != null) app.exteraless.appearance.GlassMenuHelper.showChoices(
                         FontsActivity.this, filterButton, filters, filter, i -> {filter=i; refreshList();}, false);
             }
         });
+        if (page==FALLBACK) {
+            simpleActionBar.createMenu().addItem(3, R.drawable.ic_ab_done).setContentDescription(tr("Применить", "Apply"));
+        }
         if (page==GOOGLE) {
             var menu=simpleActionBar.createMenu();
             menu.addItem(1,R.drawable.outline_header_search).setIsSearchField(true)
@@ -118,8 +122,9 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
                     wrapper.removeAllViews();
                     wrapper.addView(row(f.name(), local ? tr("Установлен","Installed") : category(f.category()),
                             local ? preview(f) : Typeface.DEFAULT, null, i == 0, i == getItemCount()-1, () -> {
-                                if (local) presentFragment(new FontsActivity(DETAIL, f));
-                                else showInstallSheet(f);
+                            if (!local) showInstallSheet(f);
+                            else if (onFallbackPicked != null) returnFallback(f.id());
+                            else presentFragment(new FontsActivity(DETAIL, f));
                             }), new FrameLayout.LayoutParams(-1, -2));
                 }
             });
@@ -227,7 +232,7 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
     private Typeface preview(Family f){
         Typeface t=samples.get(f.id());
         if (t==null) {
-            t=FontLibrary.preview(f.id(),0);
+            t=FontLibrary.preview(f.id(),java.util.Collections.emptyList());
             if (t==null) return Typeface.DEFAULT;
             samples.put(f.id(),t);
         }
@@ -327,7 +332,7 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
                 boolean updated = false;
                 for (int id : missing) updated |= FontLibrary.indexStyles(id);
                 if (updated) AndroidUtilities.runOnUIThread(() -> {
-                    if (missing.contains(FontLibrary.choice()) || missing.contains(FontLibrary.fallback())) FontLibrary.reset();
+                    if (missing.contains(FontLibrary.choice()) || !java.util.Collections.disjoint(missing, FontLibrary.fallbacks(FontLibrary.choice()))) FontLibrary.reset();
                     if (getParentActivity() == null || body == null) return;
                     samples.evictAll();
                     readInstalled();
@@ -389,8 +394,10 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
     private void refresh(){
         body.removeAllViews();
         int id=FontLibrary.effectiveChoice();
-        int fallback=FontLibrary.fallback();
-        if (!has(fallback)) fallback = 0;
+        if (page == FALLBACK) {
+            fallbackPage(id);
+            return;
+        }
         if(page==DETAIL){
             boolean local=has(family.id());
             if (!local) return;
@@ -422,38 +429,18 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
             boolean system=NekoConfig.typeface.Bool();
             body.addView(row(tr("Встроенный","Built-in"),null,builtIn,id==0&&!system,true,false,()->choose(0,false)));
             body.addView(row(tr("Системный","System"),null,Typeface.DEFAULT,id==0&&system,false,true,()->choose(0,true)));
-        } else {
-            TextView sample = text("Аа Бб · Aa Bb · 日本語 あいう · 中文 汉字", 18,
-                    Theme.key_windowBackgroundWhiteBlackText, AndroidUtilities.regular());
-            sample.setPadding(dp(16), dp(12), dp(16), dp(12));
-            sample.setBackground(shape(color(Theme.key_windowBackgroundWhite), 18, 18));
-            body.addView(sample);
-            TextView note = text(tr(
-                    "Запасной шрифт используется для символов, которых нет в основном. Если их нет в обоих, Android подберёт системный шрифт.",
-                    "Missing characters use the fallback font. If neither font contains a character, Android chooses a system font."),
-                    14, Theme.key_windowBackgroundWhiteGrayText);
-            note.setTag(RecyclerListView.TAG_NOT_SECTION);
-            note.setPadding(dp(12), dp(8), dp(12), dp(16));
-            body.addView(note);
-            body.addView(row(tr("Системный","System"),null,Typeface.DEFAULT,fallback==0,true,true,()->backup(0)));
         }
         heading(tr("Свои шрифты","Custom fonts"));
-        String backupName=tr("Системный","System");
         for(Family f:installed){
-            if(f.id()==fallback) backupName=f.name();
-            if(page==FALLBACK && f.id()==id) continue;
             int count=FontLibrary.styleCount(f.id());
-            View v=row(f.name(),count < 0 ? null : tr("Начертаний · ","Styles · ")+count,preview(f),(page==FALLBACK?fallback:id)==f.id(),f==installed.get(0),false,()->{
-                if(page==FALLBACK) backup(f.id());
-                else if(id==f.id()) presentFragment(new FontsActivity(DETAIL,f));
+            View v=row(f.name(),count < 0 ? null : tr("Начертаний · ","Styles · ")+count,preview(f),id==f.id(),f==installed.get(0),false,()->{
+                if(id==f.id()) presentFragment(new FontsActivity(DETAIL,f));
                 else choose(f.id(),false);
             });
             ((ViewGroup)v).getChildAt(0).setOnLongClickListener(x->{presentFragment(new FontsActivity(DETAIL,f));return true;});
             body.addView(v);
         }
-        View addFont = row(tr("Добавить шрифт","Add font"),null,null,null,installed.isEmpty(),true,null);
-        ((ViewGroup) addFont).getChildAt(0).setOnClickListener(this::showAddFont);
-        body.addView(addFont);
+        addFontRow(installed.isEmpty());
         TextView help=text(tr("Выберите до 8 файлов одного семейства за раз. Удерживайте шрифт, чтобы посмотреть начертания или удалить его.","Pick up to 8 styles from one family at a time. Hold a font to view styles or remove it."),13,Theme.key_windowBackgroundWhiteGrayText);
         help.setTag(RecyclerListView.TAG_NOT_SECTION);
         help.setPadding(dp(12),dp(8),dp(12),0);
@@ -470,8 +457,140 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
                         changed();
                     }, false));
             body.addView(weightRow);
-            if(Build.VERSION.SDK_INT>=29) body.addView(row(tr("Запасной шрифт","Fallback font"),backupName,Typeface.DEFAULT,null,false,true,()->presentFragment(new FontsActivity(FALLBACK,null))));
+            if(Build.VERSION.SDK_INT>=29) body.addView(row(tr("Запасные шрифты","Fallback fonts"),fallbackSummary(id),Typeface.DEFAULT,null,false,true,()->presentFragment(new FontsActivity(FALLBACK,null))));
         }
+    }
+
+    private int fallbackPrimary;
+    private ArrayList<Integer> draft;
+    private volatile int previewGeneration;
+    private java.util.function.IntConsumer onFallbackPicked;
+
+    private void appendFallback(int id) {
+        if (draft != null && id != fallbackPrimary && !draft.contains(id) && draft.size() < FontFallbacks.LIMIT) {
+            draft.add(id);
+        }
+    }
+
+    private void returnFallback(int id) {
+        onFallbackPicked.accept(id);
+        finishFragment();
+    }
+
+    private void saveFallbacks() {
+        if (draft != null && fallbackPrimary > 0 && fallbackPrimary == FontLibrary.effectiveChoice()
+                && !draft.equals(FontLibrary.fallbacks(fallbackPrimary))) {
+            var editor = HeartGramPrefs.prefs().edit();
+            FontLibrary.rememberFallbacks(editor, fallbackPrimary, draft);
+            editor.apply();
+            changed();
+        }
+        finishFragment();
+    }
+
+    private String fallbackSummary(int primary) {
+        ArrayList<String> names = new ArrayList<>();
+        for (int id : FontLibrary.fallbacks(primary)) {
+            for (Family f : installed) if (f.id() == id) names.add(f.name());
+        }
+        names.add(tr("Системный", "System"));
+        return android.text.TextUtils.join(" → ", names);
+    }
+
+    private void fallbackPage(int primary) {
+        if (primary <= 0) {
+            heading(tr("Сначала выберите свой шрифт", "Choose a custom font first"));
+            return;
+        }
+        if (draft == null || fallbackPrimary != primary) {
+            fallbackPrimary = primary;
+            draft = FontLibrary.fallbacks(primary);
+        }
+        draft.removeIf(id -> !has(id));
+        TextView sample = text("Аа Бб · Aa Bb · 日本語 あいう · 中文 汉字", 18,
+                Theme.key_windowBackgroundWhiteBlackText, AndroidUtilities.regular());
+        sample.setPadding(dp(16), dp(12), dp(16), dp(12));
+        sample.setBackground(shape(color(Theme.key_windowBackgroundWhite), 18, 18));
+        body.addView(sample);
+        int generation = ++previewGeneration;
+        var order = new ArrayList<>(draft);
+        Utilities.globalQueue.postRunnable(() -> {
+            if (generation != previewGeneration) return;
+            Typeface face = FontLibrary.preview(primary, order);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (face != null && generation == previewGeneration && sample.getParent() == body) sample.setTypeface(face);
+            });
+        });
+        TextView note = text(tr("Если в основном шрифте нет символа, его ищем по списку сверху вниз, затем в системных шрифтах. Нажмите галочку, чтобы сохранить порядок.",
+                "Missing characters are looked up in order, then in system fonts. Tap the checkmark to save."),
+                14, Theme.key_windowBackgroundWhiteGrayText);
+        note.setTag(RecyclerListView.TAG_NOT_SECTION);
+        note.setPadding(dp(12), dp(8), dp(12), dp(4));
+        body.addView(note);
+        if (!draft.isEmpty()) heading(tr("Порядок подстановки", "Fallback order"));
+        for (int i = 0; i < draft.size(); i++) {
+            int id = draft.get(i);
+            for (Family f : installed) if (f.id() == id) fallbackRow(f, i, i == 0, i == draft.size() - 1);
+        }
+        if (draft.size() == FontFallbacks.LIMIT) return;
+        heading(tr("Добавить в список", "Add to list"));
+        boolean first = true;
+        for (Family f : installed) {
+            if (f.id() == primary || draft.contains(f.id())) continue;
+            fallbackRow(f, -1, first, false);
+            first = false;
+        }
+        addFontRow(first);
+    }
+
+    private void fallbackRow(Family f, int index, boolean first, boolean last) {
+        LinearLayout line = new LinearLayout(getParentActivity());
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setMinimumHeight(dp(56));
+        line.setPadding(dp(12), dp(4), dp(4), dp(4));
+        line.setBackground(shape(color(Theme.key_windowBackgroundWhite), first ? 22 : 4, last ? 22 : 4));
+        TextView label = text((index < 0 ? "" : (index + 1) + ". ") + f.name(), 16, Theme.key_windowBackgroundWhiteBlackText);
+        line.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+        if (index < 0) {
+            line.setOnClickListener(v -> {
+                appendFallback(f.id());
+                refresh();
+            });
+            ImageView add = new ImageView(getParentActivity());
+            add.setImageResource(R.drawable.msg_add);
+            add.setColorFilter(color(Theme.key_windowBackgroundWhiteBlueText));
+            line.addView(add, dp(48), dp(48));
+        } else {
+            if (index > 0) fallbackAction(line, R.drawable.msg_go_up, tr("Выше", "Move up"), f,
+                    () -> java.util.Collections.swap(draft, index, index - 1));
+            if (index + 1 < draft.size()) fallbackAction(line, R.drawable.msg_go_down, tr("Ниже", "Move down"), f,
+                    () -> java.util.Collections.swap(draft, index, index + 1));
+            fallbackAction(line, R.drawable.msg_delete, tr("Убрать из списка", "Remove from list"), f,
+                    () -> draft.remove(index));
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(2);
+        body.addView(line, params);
+    }
+
+    private void fallbackAction(LinearLayout line, int icon, String description, Family f, Runnable action) {
+        ImageView button = new ImageView(getParentActivity());
+        button.setImageResource(icon);
+        button.setContentDescription(description + " · " + f.name());
+        button.setBackground(Theme.createRadSelectorDrawable(color(Theme.key_listSelector), 24, 24));
+        button.setColorFilter(color(Theme.key_windowBackgroundWhiteBlueText));
+        button.setOnClickListener(v -> {
+            if (line.getParent() != body) return;
+            action.run();
+            refresh();
+        });
+        line.addView(button, dp(48), dp(48));
+    }
+
+    private void addFontRow(boolean first) {
+        View addFont = row(tr("Добавить шрифт","Add font"),null,null,null,first,true,null);
+        ((ViewGroup) addFont).getChildAt(0).setOnClickListener(this::showAddFont);
+        body.addView(addFont);
     }
 
     private void showAddFont(View anchor) {
@@ -480,7 +599,11 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
                         new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
                                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK))
                 .add(R.drawable.hg_fonts, tr("Из Google Fonts", "From Google Fonts"),
-                        () -> presentFragment(new FontsActivity(GOOGLE, null)))
+                        () -> {
+                            FontsActivity catalog = new FontsActivity(GOOGLE, null);
+                            if (page == FALLBACK) catalog.onFallbackPicked = this::appendFallback;
+                            presentFragment(catalog);
+                        })
                 .show();
     }
 
@@ -514,7 +637,7 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
         CheckBoxCell apply = new CheckBoxCell(getParentActivity(), CheckBoxCell.TYPE_CHECK_BOX_ROUND, 16, getResourceProvider());
         apply.setText(tr("Применить после установки", "Apply after installation"), "", true, false);
         apply.setOnClickListener(v -> apply.setChecked(!apply.isChecked(), true));
-        content.addView(apply);
+        if (onFallbackPicked == null) content.addView(apply);
         ScrollView scroll = new ScrollView(getParentActivity());
         scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(content);
@@ -555,11 +678,9 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
         int previous = FontLibrary.choice();
         boolean wasSystem = NekoConfig.typeface.Bool();
         if (previous == id && system == wasSystem) return;
-        int previousFallback = FontLibrary.fallback();
         applyChoice(id, system);
         BulletinFactory.of(this).createUndoBulletin(tr("Шрифт изменён", "Font changed"), () -> {
             if (previous != 0 && !FontLibrary.file(previous, 0).isFile()) return;
-            HeartGramPrefs.prefs().edit().putInt("font_fallback", previousFallback).apply();
             applyChoice(previous, wasSystem);
         }, null).show();
     }
@@ -567,12 +688,11 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
     private void applyChoice(int id, boolean system) {
         NekoConfig.typeface.setConfigBool(system);
         var editor=HeartGramPrefs.prefs().edit().putInt("font_choice",id);
-        if(id==FontLibrary.fallback()) editor.remove("font_fallback");
+        if (Build.VERSION.SDK_INT >= 29 && HeartGramPrefs.prefs().contains("font_fallback")) {
+            int previous = FontLibrary.choice();
+            FontLibrary.rememberFallbacks(editor, previous, FontLibrary.fallbacks(previous));
+        }
         editor.apply();
-        changed();
-    }
-    private void backup(int id){
-        HeartGramPrefs.prefs().edit().putInt("font_fallback",id).apply();
         changed();
     }
     private void changed(){
@@ -595,7 +715,7 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
                 FontLibrary.removeFiles(id);
                 var editor=HeartGramPrefs.prefs().edit().remove("font_name_"+id).remove("font_axes_"+id).remove("font_style_count_"+id);
                 if(FontLibrary.choice()==id) editor.remove("font_choice");
-                if(FontLibrary.fallback()==id) editor.remove("font_fallback");
+                FontLibrary.forgetFamily(editor, id);
                 editor.apply();
                 samples.remove(id);
                 FontLibrary.reset();
@@ -634,7 +754,12 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
                     loading=false;
                     if(getParentActivity()==null) return;
                     readInstalled();
-                    if (page == GOOGLE) {
+                    if (page == FALLBACK) {
+                        appendFallback(f.id());
+                        refresh();
+                    } else if (onFallbackPicked != null) {
+                        returnFallback(f.id());
+                    } else if (page == GOOGLE) {
                         list.getAdapter().notifyDataSetChanged();
                         if (apply) choose(f.id(), false);
                         else BulletinFactory.of(this).createSimpleBulletin(R.raw.info, tr("Шрифт установлен", "Font installed")).show();

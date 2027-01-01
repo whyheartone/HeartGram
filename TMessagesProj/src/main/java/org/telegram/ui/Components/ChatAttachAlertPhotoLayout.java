@@ -4517,20 +4517,23 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) gridView.getLayoutParams();
         lp.topMargin = -listAdditionalH;
 
+        final int oldItemSize = itemSize;
         gridSpacing.update(availableWidth, dp(PADDING), itemsPerRow, gapAt(itemsPerRow));
         itemSize = gridSpacing.getCellSize();
 
-        // the cells take their size from the layout; the columns move the camera's space row (a position per column count)
-        if (oldItemsPerRow != itemsPerRow) {
-            AndroidUtilities.runOnUIThread(() -> adapter.notifyDataSetChanged());
-        }
-
         layoutManager.setSpanCount(itemsPerRow);
         final int insetsTop = parentAlert.getHeaderRowHeight(); // + parentAlert.getSafeInsetTop();
-        final int newSize = gridExtraSpaceFor(itemsPerRow, itemSize, availableHeight);
-        if (gridExtraSpace != newSize && !isZooming()) {
+        if (!isZooming()) {
+            final int newSize = gridExtraSpaceFor(itemsPerRow, itemSize, availableHeight);
+            final boolean resizeSpacer = gridExtraSpace != newSize;
             gridExtraSpace = newSize;
-            adapter.notifyDataSetChanged();
+            // Before the grid measures, bind a changed camera row / cell size once.
+            // Keyboard and inset changes usually resize only the trailing spacer.
+            if (oldItemsPerRow != itemsPerRow || oldItemSize != itemSize) {
+                adapter.notifyDataSetChanged();
+            } else if (resizeSpacer) {
+                adapter.notifyItemChanged(adapter.getItemCount() - 1);
+            }
         }
         int paddingTop;
         if (parentAlert.isLandscapeSheet()) {

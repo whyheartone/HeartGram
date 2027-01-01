@@ -11996,7 +11996,12 @@ public class ChatActivityEnterView extends FrameLayout implements
                     return ChatActivityEnterView.this.getSendRestInWindow(out);
                 }
                 @Override public void setNativeButtonsHidden(float t) {
+                    boolean visibilityChanged = (t > 0f) != (dictationButtonsHidden > 0f);
                     dictationButtonsHidden = t;
+                    if (visibilityChanged && sideButtons != null) {
+                        if (t > 0f) updateSideAttachment(false, false);
+                        else checkSendButton(false);
+                    }
                     if (t >= 1f || t <= 0f) {
                         final Editable ed = messageEditText.getText();
                         showAiButton(messageEditText.getLineCount() > 2 && ed != null && !TextUtils.isEmpty(ed.toString().trim()));
@@ -14431,6 +14436,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     public void checkSendButton(boolean animated) {
         if (editingMessageObject != null || recordingAudioVideo) {
+            updateSideAttachment(false, animated);
             return;
         }
         if (pausePreviewPending()) { // [VOICE-PAUSE-FLICKER]
@@ -14442,7 +14448,11 @@ public class ChatActivityEnterView extends FrameLayout implements
         updateSendButtonPaid();
         final CharSequence message = messageEditText == null ? "" : AndroidUtilities.getTrimmedString(messageEditText.getTextToUse());
         boolean shownSendButton = false;
+        if (sideButtons != null && message.length() == 0 && !forceShowSendButton && !richDraftActive) {
+            updateSideAttachment(false, animated);
+        }
         if (slowModeTimer > 0 && slowModeTimer != Integer.MAX_VALUE && !isSlowModeIgnored()) {
+            updateSideAttachment(false, animated);
             if (slowModeButton.getVisibility() != VISIBLE) {
                 if (animated) {
                     if (runningAnimationType == 5) {
@@ -14657,11 +14667,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             } else {
                 color = getThemedColor(Theme.key_chat_messagePanelSend);
             }
-            boolean captionNearAttach = isCaptionNearAttach();
-            // a recording (paused too) has its own panel in the input: the attach button is neither in it nor over it
-            final boolean recordShown = recordInterfaceState != 0 || audioToSend != null || videoToSendMessageObject != null;
-            // при наборе текста скрепка исчезает совсем: ни внутри поля, ни плавающей кнопкой (если не включена боковая)
-            final boolean attachInInput = false;
+            final boolean attachInInput = updateSideAttachment(true, animated);
 
             if (color != sendButtonBackgroundColor) {
                 sendButtonBackgroundColor = color;
@@ -14693,11 +14699,10 @@ public class ChatActivityEnterView extends FrameLayout implements
                                 attachButtonAnimator = null;
                             }
                             if (sideButtons != null) {
-                                sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, app.heartgram.HeartGramPrefs.sideAttach() && captionNearAttach && !recordShown && !voiceLiveClipActive(), true);
                                 if (attachButton != null) {
-                                    animators.add(ObjectAnimator.ofFloat(attachButton, View.ALPHA, attachButtonAlpha = (attachInInput && !attachHiddenBySend(captionNearAttach)) ? 1.0f : 0.0f));
-                                    animators.add(ObjectAnimator.ofFloat(attachButton, View.SCALE_X, (attachInInput && !attachHiddenBySend(captionNearAttach)) ? 1.0f : 0.5f));
-                                    animators.add(ObjectAnimator.ofFloat(attachButton, View.SCALE_Y, (attachInInput && !attachHiddenBySend(captionNearAttach)) ? 1.0f : 0.5f));
+                                    animators.add(ObjectAnimator.ofFloat(attachButton, View.ALPHA, attachButtonAlpha = attachInInput ? 1.0f : 0.0f));
+                                    animators.add(ObjectAnimator.ofFloat(attachButton, View.SCALE_X, attachInInput ? 1.0f : 0.5f));
+                                    animators.add(ObjectAnimator.ofFloat(attachButton, View.SCALE_Y, attachInInput ? 1.0f : 0.5f));
                                 }
                             } else if (attachButton != null) {
                                 animators.add(ObjectAnimator.ofFloat(attachButton, View.ALPHA, attachButtonAlpha = 0.0f));
@@ -14873,11 +14878,10 @@ public class ChatActivityEnterView extends FrameLayout implements
                             updateFieldRight(0);
 
                             if (sideButtons != null) {
-                                sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, app.heartgram.HeartGramPrefs.sideAttach() && captionNearAttach && !recordShown && !voiceLiveClipActive(), true);
                                 if (attachButton != null) {
-                                    attachButton.setAlpha(attachButtonAlpha = (attachInInput && !attachHiddenBySend(captionNearAttach)) ? 1.0f : 0.0f);
-                                    attachButton.setScaleX((attachInInput && !attachHiddenBySend(captionNearAttach)) ? 1.0f : 0.5f);
-                                    attachButton.setScaleY((attachInInput && !attachHiddenBySend(captionNearAttach)) ? 1.0f : 0.5f);
+                                    attachButton.setAlpha(attachButtonAlpha = attachInInput ? 1.0f : 0.0f);
+                                    attachButton.setScaleX(attachInInput ? 1.0f : 0.5f);
+                                    attachButton.setScaleY(attachInInput ? 1.0f : 0.5f);
                                 }
                             } else if (attachButton != null) {
                                 attachButton.setAlpha(attachButtonAlpha = 0.0f);
@@ -14903,16 +14907,15 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
             } else {
                 if (sideButtons != null && (!NekoConfig.useChatAttachMediaMenu.Bool() || isStories)) {
-                    sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, app.heartgram.HeartGramPrefs.sideAttach() && captionNearAttach && !recordShown && !voiceLiveClipActive(), true);
                     if (attachButton != null) {
                         if (attachButtonAnimator != null) {
                             attachButtonAnimator.cancel();
                             attachButtonAnimator = null;
                         }
                         attachButtonAnimator = attachButton.animate()
-                            .alpha(attachButtonAlpha = attachHiddenBySend(captionNearAttach) ? 0.0f : 1.0f)
-                            .scaleX(attachHiddenBySend(captionNearAttach) ? 0.5f : 1.0f)
-                            .scaleY(attachHiddenBySend(captionNearAttach) ? 0.5f : 1.0f)
+                            .alpha(attachButtonAlpha = attachInInput ? 1.0f : 0.0f)
+                            .scaleX(attachInInput ? 1.0f : 0.5f)
+                            .scaleY(attachInInput ? 1.0f : 0.5f)
                             .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
                             .setDuration(320);
                         attachButtonAnimator.start();
@@ -17679,6 +17682,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         createMessageEditText();
         boolean hadEditingMessage = editingMessageObject != null;
         editingMessageObject = messageObject;
+        if (messageObject != null) updateSideAttachment(false, false);
         editingQuotePrefix = null;
         editingCaption = caption;
         CharSequence textToSetWithKeyboard;
@@ -24211,15 +24215,19 @@ public class ChatActivityEnterView extends FrameLayout implements
             this.sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, false, true);
         }
         this.sideButtons = sideButtons;
-        if (attachButton == null || attachLayout == null || attachLayout.getVisibility() == VISIBLE) {
+        if (attachButton == null || attachLayout == null) {
+            return;
+        }
+        if (attachLayout.getVisibility() == VISIBLE) {
+            // The alternate menu keeps its layout visible even with a restored draft.
+            if (sideButtons != null && !isStories && NekoConfig.useChatAttachMediaMenu.Bool() && hasText()
+                    && (slowModeTimer <= 0 || isSlowModeIgnored())) {
+                updateSideAttachment(AndroidUtilities.getTrimmedString(messageEditText.getTextToUse()).length() > 0, false);
+            }
             return;
         }
         // the attach layout is hidden by the text: move its button into (or out of) the input
-        final boolean captionNearAttach = sideButtons != null && isCaptionNearAttach();
-        final boolean inInput = sideButtons != null && !captionNearAttach;
-        if (sideButtons != null) {
-            sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, app.heartgram.HeartGramPrefs.sideAttach() && captionNearAttach && !voiceLiveClipActive(), true);
-        }
+        final boolean inInput = updateSideAttachment(true, true);
         if (attachButtonAnimator != null) {
             attachButtonAnimator.cancel();
         }
@@ -24230,6 +24238,23 @@ public class ChatActivityEnterView extends FrameLayout implements
             .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
             .setDuration(320);
         attachButtonAnimator.start();
+    }
+
+    // Saved Messages may have no overflow menu. Use the same control on draft
+    // restore, first keystroke, subsequent line wraps and sidebar changes.
+    private boolean updateSideAttachment(boolean sending, boolean animated) {
+        if (sideButtons == null) return false;
+        if (!sending || dictationButtonsHidden > 0f || recordInterfaceState != 0 || audioToSend != null || videoToSendMessageObject != null
+                || recordingAudioVideo || editingMessageObject != null || voiceLiveClipActive()) {
+            sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, false, animated);
+            return false;
+        }
+        boolean saved = !isStories && dialog_id > 0 && dialog_id == UserConfig.getInstance(currentAccount).getClientUserId();
+        boolean alternateMenu = !isStories && NekoConfig.useChatAttachMediaMenu.Bool();
+        boolean above = saved || isCaptionNearAttach();
+        boolean show = above && (!alternateMenu || saved && !app.exteraless.chats.ChatsConfig.keepAttachButton.Bool());
+        sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, show, animated);
+        return !alternateMenu && !attachHiddenBySend(above);
     }
 
     private boolean isCaptionNearAttach() {

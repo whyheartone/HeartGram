@@ -11336,7 +11336,9 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private boolean isSidebarAttach() {
-        return topicsPanelItem != null && isTopicsSidebarEnabled();
+        // Saved Messages may have no topics yet. Its composer must not depend on the
+        // presence of the overflow menu or on the asynchronous saved-dialog count.
+        return isSavedMessagesSidebar() || topicsPanelItem != null && isTopicsSidebarEnabled();
     }
 
     private boolean lastSidebarAttach;

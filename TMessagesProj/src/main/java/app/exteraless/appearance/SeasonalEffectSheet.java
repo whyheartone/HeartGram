@@ -32,7 +32,7 @@ public final class SeasonalEffectSheet extends LinearLayout {
     private final boolean header;
     private final SeasonalMotion[] edits = new SeasonalMotion[SeasonalEffect.values().length];
     private final TextView[] buttons;
-    private final TextView reset, hint, spreadHint;
+    private final TextView reset, holidayHint, disabledHint, season, spreadHint;
     private final Preview preview;
     private android.app.Dialog fullPreview;
     private final Control angle, amount, spread;
@@ -96,6 +96,10 @@ public final class SeasonalEffectSheet extends LinearLayout {
         FrameLayout.LayoutParams badge = new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
         badge.setMargins(dp(10), 0, dp(10), dp(10));
         sample.addView(expand, badge);
+        season = overlayLabel("");
+        FrameLayout.LayoutParams seasonParams = new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP | Gravity.START);
+        seasonParams.setMargins(dp(10), dp(10), dp(10), 0);
+        sample.addView(season, seasonParams);
         sample.setContentDescription(expand.getText());
         sample.setOnClickListener(v -> showFullPreview());
         LayoutParams previewParams = new LayoutParams(MATCH_PARENT, dp(144));
@@ -124,17 +128,32 @@ public final class SeasonalEffectSheet extends LinearLayout {
             params.setMargins(dp(2), dp(2), dp(2), dp(2));
             row.addView(button, params);
         }
-        hint = text("", 14, false, Theme.key_windowBackgroundWhiteGrayText);
-        hint.setPadding(dp(4), dp(10), dp(4), 0);
-        body.addView(hint, MATCH_PARENT, WRAP_CONTENT);
-        body.addView(angle = new Control(tr("Угол", "Angle"), -60, 60, "°"));
-        body.addView(amount = new Control(tr("Количество", "Amount"), 25, 200, "%"));
-        body.addView(spread = new Control(tr("Разброс капель", "Drop spread"), 0, 100, "%"));
+        // Measure the largest set of controls at the user's actual font and screen width.
+        // INVISIBLE preserves that measurement without exposing inactive sliders to input.
+        FrameLayout panel = new FrameLayout(context);
+        body.addView(panel, MATCH_PARENT, WRAP_CONTENT);
+        LinearLayout controls = new LinearLayout(context);
+        controls.setOrientation(VERTICAL);
+        panel.addView(controls, MATCH_PARENT, WRAP_CONTENT);
+        holidayHint = panelHint(panel, tr("В праздники анимация включается автоматически. Настроить её можно в самом эффекте.",
+                "Holiday animations use the settings of the corresponding effect."));
+        disabledHint = panelHint(panel, tr("Эффект выключен", "Effect disabled"));
+        controls.addView(angle = new Control(tr("Угол", "Angle"), -60, 60, "°"));
+        controls.addView(amount = new Control(tr("Количество", "Amount"), 25, 200, "%"));
+        controls.addView(spread = new Control(tr("Разброс капель", "Drop spread"), 0, 100, "%"));
         spreadHint = text(tr("Чем меньше разброс, тем ближе капли друг к другу.",
                 "Lower the spread to bring drops closer together."), 14, false, Theme.key_windowBackgroundWhiteGrayText);
         spreadHint.setPadding(dp(4), 0, dp(4), dp(4));
-        body.addView(spreadHint, MATCH_PARENT, WRAP_CONTENT);
+        controls.addView(spreadHint, MATCH_PARENT, WRAP_CONTENT);
         select(selected);
+    }
+
+    private TextView panelHint(FrameLayout panel, String message) {
+        TextView label = text(message, 14, false, Theme.key_windowBackgroundWhiteGrayText);
+        label.setGravity(Gravity.CENTER);
+        label.setPadding(dp(12), dp(10), dp(12), dp(10));
+        panel.addView(label, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER));
+        return label;
     }
 
     private int color(int key) {
@@ -172,17 +191,17 @@ public final class SeasonalEffectSheet extends LinearLayout {
         boolean holiday = choice == SeasonalEffect.HOLIDAYS;
         boolean adjustable = !holiday && current != SeasonalEffect.OFF;
         reset.setVisibility(adjustable ? VISIBLE : INVISIBLE);
-        angle.setVisibility(adjustable ? VISIBLE : GONE);
-        amount.setVisibility(adjustable ? VISIBLE : GONE);
-        spread.setVisibility(current == SeasonalEffect.RAIN ? VISIBLE : GONE);
+        angle.setVisibility(adjustable ? VISIBLE : INVISIBLE);
+        amount.setVisibility(adjustable ? VISIBLE : INVISIBLE);
+        spread.setVisibility(adjustable && current == SeasonalEffect.RAIN ? VISIBLE : INVISIBLE);
         spreadHint.setVisibility(spread.getVisibility());
-        hint.setVisibility(holiday || choice == SeasonalEffect.AUTO ? VISIBLE : GONE);
+        holidayHint.setVisibility(holiday ? VISIBLE : INVISIBLE);
+        disabledHint.setVisibility(choice == SeasonalEffect.OFF ? VISIBLE : INVISIBLE);
+        season.setVisibility(choice == SeasonalEffect.AUTO ? VISIBLE : INVISIBLE);
         if (holiday) {
-            hint.setText(tr("В праздники анимация включается автоматически. Настроить её можно в самом эффекте.",
-                    "Holiday animations use the settings of the corresponding effect."));
             current = choice.backgroundEffect();
         } else if (choice == SeasonalEffect.AUTO) {
-            hint.setText(tr("Сейчас", "Current season") + " · " + current.label());
+            season.setText(tr("Сейчас", "Current season") + " · " + current.label());
         }
         bindMotion();
     }
@@ -223,6 +242,10 @@ public final class SeasonalEffectSheet extends LinearLayout {
             row.setPadding(dp(4), dp(10), dp(4), 0);
             row.addView(text(label, 16, false, Theme.key_windowBackgroundWhiteBlackText), new LayoutParams(0, WRAP_CONTENT, 1));
             value = text("", 15, true, Theme.key_windowBackgroundWhiteBlueText4);
+            value.setGravity(Gravity.END);
+            float widest = 0;
+            for (int n = min; n <= max; n += 5) widest = Math.max(widest, value.getPaint().measureText(n + unit));
+            value.setMinWidth((int) Math.ceil(widest));
             row.addView(value, WRAP_CONTENT, WRAP_CONTENT);
             addView(row, MATCH_PARENT, WRAP_CONTENT);
             slider = new SeekBarView(getContext(), false, resources);

@@ -294,7 +294,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
             float cx = lastWidth / 2f;
             float cy = AndroidUtilities.dp(12) + circleRadius;
             imageReceiver.setImageCoords(cx - AndroidUtilities.dp(40) / 2f, cy - AndroidUtilities.dp(40) / 2f, AndroidUtilities.dp(40), AndroidUtilities.dp(40));
-            imageReceiver.setRoundRadius((int) (AndroidUtilities.dp(40) / 2f));
+            imageReceiver.setRoundRadius(avatarRadius(AndroidUtilities.dp(40)));
 
             counterDrawable.setSize(AndroidUtilities.dp(28), AndroidUtilities.dp(100));
             if (isTopic) {
@@ -453,7 +453,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
                 finalImageReceiver = imageReceiver;
             }
             finalImageReceiver.setAlpha(alpha);
-            finalImageReceiver.setRoundRadius((int) (size / 2f));
+            finalImageReceiver.setRoundRadius(avatarRadius(size));
             finalImageReceiver.setImageCoords(cx - size / 2f, top, size, size);
             if (isTopic && finalImageReceiver.getDrawable() != null && finalImageReceiver.getDrawable() instanceof CombinedDrawable && ((CombinedDrawable) finalImageReceiver.getDrawable()).getIcon() instanceof LetterDrawable) {
                 ((LetterDrawable) ((CombinedDrawable) finalImageReceiver.getDrawable()).getIcon()).scale = progress;
@@ -513,6 +513,11 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
         canvas.restore();
     }
 
+    private int avatarRadius(float size) {
+        return isTopic || drawFolderBackground || emptyStub ? (int) (size / 2f)
+                : app.exteraless.appearance.AppearanceConfig.getAvatarCorners(size);
+    }
+
     private void drawBackground(Canvas canvas, RectF rectTmp, float alpha) {
         if (drawFolderBackground) {
             path.reset();
@@ -538,7 +543,8 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
             path.close();
             canvas.drawPath(path, serviceFill.getPaint(ServiceType.ACTION, drawAlpha));
         } else {
-            canvas.drawRoundRect(AndroidUtilities.rectTmp, circleRadius, circleRadius, serviceFill.getPaint(ServiceType.ACTION, drawAlpha * alpha));
+            float radius = isTopic || emptyStub ? circleRadius : avatarRadius(rectTmp.width());
+            canvas.drawRoundRect(rectTmp, radius, radius, serviceFill.getPaint(ServiceType.ACTION, drawAlpha * alpha));
         }
     }
 

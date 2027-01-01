@@ -528,9 +528,10 @@ def test_menu_lift_and_voice_navigation(tmp_path):
 
 def test_optional_broken_font_does_not_remove_primary_styles(tmp_path):
     src = (JAVA / "app/heartgram/settings/FontLibrary.java").read_text(encoding="utf-8")
-    run_java(tmp_path, [], {"org.telegram.messenger.FileLog":
+    run_java(tmp_path, [JAVA / "app/heartgram/settings/FontFallbacks.java"], {"org.telegram.messenger.FileLog":
         "public class FileLog {public static void e(Throwable error) {}}"}, """
     import java.io.*;
+    import java.util.*;
     class FontStackProbe {
         static class Build { static class VERSION {static int SDK_INT = 35;} }
         static class FileStub {
@@ -556,13 +557,210 @@ def test_optional_broken_font_does_not_remove_primary_styles(tmp_path):
         PREVIEW
         public static void main(String[] args) {
             for(int extra : new int[]{0, 1, 3, 4})
-                if(!preview(1,extra).styles().equals("family1"))throw new AssertionError(extra);
-            if(!preview(1,2).styles().equals("family1+family2"))throw new AssertionError();
+                if(!preview(1,List.of(extra)).styles().equals("family1"))throw new AssertionError(extra);
+            if(!preview(1,List.of(2)).styles().equals("family1+family2"))throw new AssertionError();
+            var order = FontFallbacks.read(1,"2,0,3,4,2,bad,2147483648,1,7,-9,6",0);
+            if (!FontFallbacks.encode(order).equals("2,3,4,7,6")) throw new AssertionError(order);
+            if (!preview(1,order).styles().equals("family1+family2+family7+family6")) throw new AssertionError();
+            Collections.swap(order,0,4);
+            if (!preview(1,order).styles().equals("family1+family6+family7+family2")) throw new AssertionError();
+            if (!FontFallbacks.read(1,null,9).equals(List.of(9)) || !FontFallbacks.read(1,"",9).isEmpty()
+                    || !FontFallbacks.read(9,null,9).isEmpty()) throw new AssertionError("migration");
+            StringBuilder many = new StringBuilder();
+            for (int i=1;i<=100;i++) many.append(i).append(',');
+            if (FontFallbacks.read(101,many.toString(),0).size()!=63) throw new AssertionError("limit");
             Build.VERSION.SDK_INT=28;
-            if(!preview(1,2).styles().equals("regular"))throw new AssertionError();
+            if(!preview(1,order).styles().equals("regular"))throw new AssertionError();
         }
     }
-    """.replace("PREVIEW", method(src, "    static Typeface preview(")), "FontStackProbe")
+    """.replace("PREVIEW", method(src, "    static Typeface preview(")), "app.heartgram.settings.FontStackProbe")
+
+
+def test_saved_attachment_and_other_side_composers(tmp_path):
+    chat = (UI / "ChatActivity.java").read_text(encoding="utf-8")
+    enter = (UI / "Components/ChatActivityEnterView.java").read_text(encoding="utf-8")
+    run_java(tmp_path, [], {"app.exteraless.chats.ChatsConfig": """
+        public class ChatsConfig {
+            public static ChatsConfig keepAttachButton = new ChatsConfig();
+            public boolean value;
+            public boolean Bool(){return value;}
+        }
+    """}, """
+    import app.exteraless.chats.ChatsConfig;
+    class AttachProbe {
+        static class UserConfig {
+            static UserConfig getInstance(int n){return new UserConfig();}
+            long getClientUserId(){return 18;}
+        }
+        static class NekoConfig { static ChatsConfig useChatAttachMediaMenu = new ChatsConfig(); }
+        static class ChatActivitySideControlsButtonsLayout {
+            static final int BUTTON_ATTACH=0;
+            boolean showing;
+            void showButton(int which,boolean show,boolean animated){showing=show;}
+        }
+        static final int MODE_SAVED=5, MODE_SCHEDULED=6;
+        int threadMessageId, currentAccount, chatMode, recordInterfaceState;
+        long dialog_id=18;
+        UserConfig getUserConfig(){return UserConfig.getInstance(currentAccount);}
+        boolean isReport(){return false;}
+        boolean isTopicsSidebarEnabled(){return false;}
+        float dictationButtonsHidden;
+        boolean isStories, recordingAudioVideo, near, isComments, voice;
+        Object topicsPanelItem, audioToSend, videoToSendMessageObject, editingMessageObject;
+        boolean voiceLiveClipActive(){return voice;}
+        boolean isCaptionNearAttach(){return near;}
+        boolean attachHiddenBySend(boolean above){return above;}
+        ChatActivitySideControlsButtonsLayout sideButtons = new ChatActivitySideControlsButtonsLayout();
+        SAVED
+        SIDEBAR
+        SIDE
+        UPDATE
+        void expect(boolean sending,boolean inline,boolean above) {
+            for (boolean animated : new boolean[]{true,false})
+                if (updateSideAttachment(sending,animated)!=inline || sideButtons.showing!=above)
+                    throw new AssertionError("inline="+inline+" above="+above);
+        }
+        void run() {
+            if (!isAttachInSideButtons()) throw new AssertionError("empty saved list");
+            expect(true,false,true);
+            near=true;
+            expect(true,false,true);
+            expect(false,false,false);
+            chatMode=MODE_SAVED;
+            threadMessageId=33;
+            if (!isAttachInSideButtons()) throw new AssertionError("saved thread");
+            for (int i=0;i<7;i++) {
+                recordInterfaceState=i==0 ? 1 : 0;
+                audioToSend=i==1 ? this : null;
+                videoToSendMessageObject=i==2 ? this : null;
+                editingMessageObject=i==3 ? this : null;
+                voice=i==4;
+                recordingAudioVideo=i==5;
+                dictationButtonsHidden=i==6 ? 1f : 0f;
+                expect(true,false,false);
+            }
+            dictationButtonsHidden=0;
+            NekoConfig.useChatAttachMediaMenu.value=true;
+            expect(true,false,true);
+            ChatsConfig.keepAttachButton.value=true;
+            expect(true,false,false);
+            NekoConfig.useChatAttachMediaMenu.value=false;
+            chatMode=0;
+            dialog_id=19;
+            if (isAttachInSideButtons()) throw new AssertionError("ordinary chat");
+            isComments=true;
+            if (!isAttachInSideButtons()) throw new AssertionError("comments");
+            expect(true,false,true);
+            near=false;
+            expect(true,true,false);
+            sideButtons=null;
+            if(updateSideAttachment(true,false))throw new AssertionError();
+        }
+        public static void main(String[] args) { new AttachProbe().run(); }
+    }
+    """.replace("        SAVED\n", method(chat,"    private boolean isSavedMessagesSidebar(") + "\n")
+       .replace("        SIDEBAR\n", method(chat,"    private boolean isSidebarAttach(") + "\n")
+       .replace("        SIDE\n", method(chat,"    private boolean isAttachInSideButtons(") + "\n")
+       .replace("        UPDATE\n", method(enter,"    private boolean updateSideAttachment(") + "\n"), "AttachProbe")
+
+
+def test_seasonal_choice_keeps_same_measured_slots(tmp_path):
+    source = (JAVA / "app/exteraless/appearance/SeasonalEffectSheet.java").read_text(encoding="utf-8")
+    run_java(tmp_path, [], {}, """
+    class SeasonProbe {
+        enum SeasonalEffect {
+            OFF, AUTO, HOLIDAYS, RAIN, SNOW, LEAVES, FIREFLIES, SAKURA, FIREWORKS;
+            static SeasonalEffect choice(boolean header,int i){return values()[i];}
+            SeasonalEffect resolve(){return this==AUTO ? SNOW : this;}
+            SeasonalEffect backgroundEffect(){return OFF;}
+            String label(){return name();}
+        }
+        static final int VISIBLE=0, INVISIBLE=4, GONE=8;
+        static class TextView {
+            int state;
+            int getVisibility(){return state;}
+            void setVisibility(int state){this.state=state;}
+            void setText(String s){}
+            void setSelected(boolean b){}
+        }
+        boolean header;
+        int selected;
+        SeasonalEffect current;
+        TextView[] buttons = {};
+        TextView reset=new TextView(), angle=new TextView(), amount=new TextView(), spread=new TextView(),
+            spreadHint=new TextView(), holidayHint=new TextView(), disabledHint=new TextView(),
+            hint=new TextView(), season=new TextView();
+        String tr(String a,String b){return a;}
+        void styleButton(TextView button,boolean active){}
+        void bindMotion(){}
+        SELECT
+        void run() {
+            for(boolean zone : new boolean[]{false,true}) {
+                header=zone;
+                for (SeasonalEffect choice : SeasonalEffect.values()) {
+                    select(choice.ordinal());
+                    for (TextView slot : new TextView[]{angle,amount,spread,spreadHint,reset,holidayHint,disabledHint})
+                        if (slot.state==GONE) throw new AssertionError("sheet resized for "+choice);
+                    boolean enabled = choice!=SeasonalEffect.OFF && choice!=SeasonalEffect.HOLIDAYS;
+                    if ((angle.state==VISIBLE)!=enabled || angle.state!=amount.state || amount.state!=reset.state
+                            || (spread.state==VISIBLE)!=(choice==SeasonalEffect.RAIN) || spread.state!=spreadHint.state
+                            || (holidayHint.state==VISIBLE)!=(choice==SeasonalEffect.HOLIDAYS)
+                            || (disabledHint.state==VISIBLE)!=(choice==SeasonalEffect.OFF)
+                            || (season.state==VISIBLE)!=(choice==SeasonalEffect.AUTO)) throw new AssertionError(choice);
+                }
+            }
+        }
+        public static void main(String[] args){new SeasonProbe().run();}
+    }
+    """.replace("SELECT",method(source,"    private void select(")), "SeasonProbe")
+
+
+def test_fallbacks_belong_to_primary_and_survive_switching(tmp_path):
+    settings = JAVA / "app/heartgram/settings"
+    lib = (settings / "FontLibrary.java").read_text(encoding="utf-8")
+    run_java(tmp_path, [settings / "FontFallbacks.java"], {"android.content.SharedPreferences": """
+        public interface SharedPreferences {
+            interface Editor {
+                Editor putString(String key,String value);
+                Editor remove(String key);
+            }
+        }
+    """}, """
+    import java.util.*;
+    class FontPrefsProbe implements android.content.SharedPreferences.Editor {
+        static class Build { static class VERSION {static int SDK_INT=29;} }
+        static class HeartGramPrefs {
+            static final FontPrefsProbe state=new FontPrefsProbe();
+            static FontPrefsProbe prefs(){return state;}
+        }
+        static int selected=1;
+        static int choice(){return selected;}
+        final Map<String,Object> entries=new HashMap<>();
+        Map<String,Object> getAll(){return new HashMap<>(entries);}
+        public FontPrefsProbe putString(String k,String v){entries.put(k,v);return this;}
+        public FontPrefsProbe remove(String k){entries.remove(k);return this;}
+        int getInt(String k,int d){return (Integer) entries.getOrDefault(k,d);}
+        String getString(String k,String d){return (String) entries.getOrDefault(k,d);}
+        METHODS
+        public static void main(String[] args) {
+            var p=HeartGramPrefs.prefs();
+            p.entries.put("font_fallback", 3);
+            if(!fallbacks(1).equals(List.of(3)) || !fallbacks(2).isEmpty())throw new AssertionError();
+            rememberFallbacks(p,1,fallbacks(1));
+            selected=2;
+            if(!fallbacks(2).isEmpty())throw new AssertionError();
+            rememberFallbacks(p,2,List.of(4,3,5));
+            selected=1;
+            if(!fallbacks(1).equals(List.of(3)))throw new AssertionError();
+            forgetFamily(p,3);
+            if(!fallbacks(1).isEmpty() || !fallbacks(2).equals(List.of(4,5)))throw new AssertionError();
+            forgetFamily(p,2);
+            if(!fallbacks(2).isEmpty())throw new AssertionError();
+        }
+    }
+    """.replace("METHODS","\n".join(method(lib,"    static "+signature) for signature in (
+        "ArrayList<Integer> fallbacks(", "void rememberFallbacks(", "void forgetFamily("))),
+        "app.heartgram.settings.FontPrefsProbe")
 
 
 def test_inline_settings_coalesce_and_ignore_unchanged_rates(tmp_path):

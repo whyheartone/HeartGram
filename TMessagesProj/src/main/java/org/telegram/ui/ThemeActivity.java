@@ -470,7 +470,9 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
             sizeBar.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             addView(sizeBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 38, Gravity.LEFT | Gravity.TOP, 5, 5, 39, 0));
 
-            messagesCell = new ThemePreviewMessagesCell(context, parentLayout, 0);
+            messagesCell = new ThemePreviewMessagesCell(context, parentLayout, 0, 0,
+                    app.heartgram.settings.BubbleColors.themePreview(null));
+            messagesCell.setUseChatWallpaper(true);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
                 messagesCell.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             }

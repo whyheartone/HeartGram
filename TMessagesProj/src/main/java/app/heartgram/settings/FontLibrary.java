@@ -79,13 +79,14 @@ public final class FontLibrary {
     }
 
     public static void prepareActiveMetrics(Runnable refreshed) {
-        int id = choice(), backup = fallback();
+        int id = choice();
         if (id <= 0) return;
+        List<Integer> backups = fallbacks(id);
         org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
             boolean changed = prepareFamily(id);
-            if (backup != id) changed |= prepareFamily(backup);
+            for (int backup : backups) changed |= prepareFamily(backup);
             if (changed) AndroidUtilities.runOnUIThread(() -> {
-                if (id != choice() || backup != fallback()) return;
+                if (id != choice() || !backups.equals(fallbacks(id))) return;
                 reset();
                 if (refreshed != null) refreshed.run();
             });
@@ -161,7 +162,30 @@ public final class FontLibrary {
     }
 
     static int choice() { return HeartGramPrefs.prefs().getInt("font_choice",0); }
-    static int fallback() { return HeartGramPrefs.prefs().getInt("font_fallback",0); }
+    static ArrayList<Integer> fallbacks(int primary) {
+        if (primary <= 0 || Build.VERSION.SDK_INT < 29) return new ArrayList<>();
+        var prefs = HeartGramPrefs.prefs();
+        return FontFallbacks.read(primary, prefs.getString(FontFallbacks.key(primary), null),
+                primary == choice() ? prefs.getInt("font_fallback", 0) : 0);
+    }
+
+    // Bind the old single fallback to the family it belonged to before switching fonts.
+    static void rememberFallbacks(android.content.SharedPreferences.Editor editor, int primary, List<Integer> order) {
+        if (primary > 0) editor.putString(FontFallbacks.key(primary), FontFallbacks.encode(order));
+        editor.remove("font_fallback");
+    }
+
+    static void forgetFamily(android.content.SharedPreferences.Editor editor, int id) {
+        var prefs = HeartGramPrefs.prefs();
+        if (prefs.getInt("font_fallback", 0) == id || choice() == id) editor.remove("font_fallback");
+        editor.remove(FontFallbacks.key(id));
+        for (var entry : prefs.getAll().entrySet()) {
+            int primary = FontFallbacks.primaryOf(entry.getKey());
+            if (primary == 0 || primary == id || !(entry.getValue() instanceof String value)) continue;
+            var order = FontFallbacks.read(primary, value, 0);
+            if (order.remove(Integer.valueOf(id))) editor.putString(entry.getKey(), FontFallbacks.encode(order));
+        }
+    }
     static void reset() {
         synchronized (FontLibrary.class) {
             loaded = false;
@@ -206,12 +230,13 @@ public final class FontLibrary {
         if (result==null) throw new IOException();
         return result.build();
     }
-    static Typeface preview(int id,int backup) {
+    static Typeface preview(int id, List<Integer> backups) {
         if (id<=0 || !file(id,0).exists()) return null;
         if (Build.VERSION.SDK_INT>=29) {
             try {
                 Typeface.CustomFallbackBuilder builder = new Typeface.CustomFallbackBuilder(family(id));
-                if (backup > 0 && backup != id && file(backup, 0).isFile()) {
+                for (int backup : backups) {
+                    if (backup <= 0 || backup == id || !file(backup, 0).isFile()) continue;
                     try {
                         builder.addCustomFallback(family(backup));
                     } catch (IOException | RuntimeException e) {
@@ -296,7 +321,8 @@ public final class FontLibrary {
         if (ApplicationLoader.applicationContext==null) return null;
         if (!loaded) synchronized (FontLibrary.class) {
             if (!loaded) {
-                active = preview(choice(),fallback());
+                int primary = choice();
+                active = preview(primary, fallbacks(primary));
                 loaded = true;
             }
         }

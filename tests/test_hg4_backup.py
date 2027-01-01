@@ -232,6 +232,23 @@ def test_portable_preference_wire_formats(tmp_path):
                 yes(Etg.recognize(hostile)==0 && Etg.importHeartGram(hostile)==0 && Neko.restore(hostile)==0,
                     "malformed value accepted");
                 yes(restored.entries.equals(before),"malformed input overwrote existing state");
+                JsonObject fonts = new JsonObject();
+                fonts.addProperty("font_fallbacks_12","54,20,13");
+                fonts.addProperty("font_fallbacks_20","");
+                fonts.addProperty("font_fallbacks_31","31,20");
+                fonts.addProperty("font_fallbacks_32","11,11");
+                fonts.addProperty("font_fallbacks_33","/path/to/file");
+                fonts.addProperty("font_fallbacks_bad","39");
+                fonts.addProperty("font_fallbacks_40",1);
+                yes(PortablePreferences.apply(restored, fonts) == 2, "invalid font settings imported");
+                var ids = PortablePreferences.exportJson(restored);
+                yes(ids.get("font_fallbacks_12").getAsString().equals("54,20,13")
+                    && ids.get("font_fallbacks_20").getAsString().isEmpty(), "lost font order");
+                JsonObject single = new JsonObject();
+                single.addProperty("font_choice",12);
+                single.addProperty("font_fallback",55);
+                PortablePreferences.apply(restored, single);
+                yes(restored.entries.get("font_fallbacks_12").equals("55"), "legacy font restore");
                 yes(Neko.permitted(hostile).equals(List.of("mainconfig")), "untrusted store name passed gate");
             }
         }
@@ -240,7 +257,7 @@ def test_portable_preference_wire_formats(tmp_path):
            .replace("NEKO_IMPORT",neko_import).replace("NEKO_GATE",neko_gate)
            .replace("ETG_CODEC",etg_codec).replace("ETG_COUNT",etg_count),
     }
-    sources = [JAVA/"app/heartgram/settings/PortablePreferences.java"]
+    sources = [JAVA/"app/heartgram/settings/PortablePreferences.java", JAVA/"app/heartgram/settings/FontFallbacks.java"]
     for name, body in src.items():
         package, _, cls = name.rpartition(".")
         file = tmp_path / (name.replace(".", "/") + ".java")

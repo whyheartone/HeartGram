@@ -119,6 +119,8 @@ public final class PortablePreferences {
             Object value = entry.getValue();
             if (value instanceof Boolean && BOOLEANS.contains(key)) {
                 result.put(key, value);
+            } else if (value instanceof String order && FontFallbacks.valid(key, order)) {
+                result.put(key, order);
             } else if (value instanceof Integer number) {
                 Range range = rangeFor(key);
                 if (range != null && range.contains(number)) result.put(key, value);
@@ -132,6 +134,7 @@ public final class PortablePreferences {
         for (var entry : exportValues(preferences.getAll()).entrySet()) {
             Object value = entry.getValue();
             if (value instanceof Boolean) result.addProperty(entry.getKey(), (Boolean) value);
+            else if (value instanceof String order) result.addProperty(entry.getKey(), order);
             else if (value instanceof Integer) result.addProperty(entry.getKey(), (Integer) value);
         }
         return result;
@@ -147,6 +150,8 @@ public final class PortablePreferences {
             JsonPrimitive value = element.getAsJsonPrimitive();
             if (BOOLEANS.contains(key)) {
                 if (value.isBoolean()) result.put(key, value.getAsBoolean());
+            } else if (value.isString() && FontFallbacks.valid(key, value.getAsString())) {
+                result.put(key, value.getAsString());
             } else if (value.isNumber()) {
                 Range range = rangeFor(key);
                 if (range == null) continue;
@@ -170,7 +175,13 @@ public final class PortablePreferences {
         for (var entry : values.entrySet()) {
             Object value = entry.getValue();
             if (value instanceof Boolean) editor.putBoolean(entry.getKey(), (Boolean) value);
+            else if (value instanceof String order) editor.putString(entry.getKey(), order);
             else if (value instanceof Integer) editor.putInt(entry.getKey(), (Integer) value);
+        }
+        if (values.get("font_choice") instanceof Integer primary && primary > 0
+                && values.get("font_fallback") instanceof Integer backup
+                && !values.containsKey(FontFallbacks.key(primary))) {
+            editor.putString(FontFallbacks.key(primary), FontFallbacks.encode(FontFallbacks.read(primary, null, backup)));
         }
         // Importing an old backup over a split palette must replace both flags.
         for (String flag : new String[]{"enabled", "other_themes"}) {

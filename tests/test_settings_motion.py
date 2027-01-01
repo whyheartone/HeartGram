@@ -859,23 +859,32 @@ def test_attachment_grid_rebinds_only_on_geometry_changes(tmp_path):
     source = (JAVA / "org/telegram/ui/Components/ChatAttachAlertPhotoLayout.java").read_text(encoding="utf-8")
     start = source.index("public void onPreMeasure(")
     measure = source[start:source.index("int paddingTop;", start)]
+    spacing = source[source.index("private int gapAt(", start):source.index("private boolean isZooming(", start)]
     run_fixture(tmp_path, """
+import org.telegram.utils.grid.GridSpacing;
 class Fixture {
     static int dp(int d) {return d;}
     static class FrameLayout {
         static class LayoutParams {int topMargin;}
     }
-    Fixture adapter=this, parentAlert=this, gridView=this, layoutManager=this;
+    Fixture adapter=this, parentAlert=this, gridView=this, layoutManager=this, gridZoom=this;
+    GridSpacing gridSpacing=new GridSpacing();
+    int lastAvailableWidth, lastAvailableHeight, listPaddingBottom, photosEndRow;
+    boolean occupyStatusBar, hasCamera, noCameraPermissions, mediaEnabled=true, zoom;
+    int getSafeInsetTop(){return 0;}
+    boolean isZooming(){return zoom;}
+    void cancel(){zoom=false;}
+    int restingColumns(){return landscape ? 4 : 3;}
+    static final float GAP_SHARE=1f/56f;
+    SPACING
     Object getLayoutParams() {return new FrameLayout.LayoutParams();}
-    boolean isLargeScreen() {return false;}
-    boolean isWindowLandscape() {return landscape;}
     int getSafeInsetBottom() {return 12;}
     int getHeaderRowHeight() {return 20;}
     void setSpanCount(int spans) {assert spans > 0;}
     int getItemCount() {return count;}
     void notifyDataSetChanged() {full++;}
     void notifyItemChanged(int position) {assert position==count-1; partial++;}
-    int count=6, itemsPerRow=3, itemSize=80, lastItemSize, gridExtraSpace, listAdditionalH;
+    int count=6, itemsPerRow=3, itemSize=80, gridExtraSpace, listAdditionalH;
     int full, partial;
     static final int PADDING=2,GAP=2;
     boolean landscape, noGalleryPermissions, ignoreLayout;
@@ -889,7 +898,7 @@ class Fixture {
         f.onPreMeasure(308, 400);
         assert f.full==1 && f.partial==1;
         f.landscape=true;
-        f.onPreMeasure(408, 400);
+        f.onPreMeasure(410, 400);
         assert f.itemSize==100 && f.full==2 && f.partial==1;
         f.onPreMeasure(600, 400);
         assert f.full==3 && f.partial==1;
@@ -899,9 +908,14 @@ class Fixture {
         f.count=1; f.noGalleryPermissions=false;
         f.onPreMeasure(600, 500);
         assert f.full==3 && f.partial==3;
+        f.zoom=true;
+        f.onPreMeasure(600, 500);
+        assert f.zoom && f.full==3 && f.partial==3;
+        f.onPreMeasure(600, 650);
+        assert !f.zoom && f.full==3 && f.partial==4;
     }
 }
-""".replace("MEASURE", measure))
+""".replace("MEASURE", measure).replace("SPACING", spacing), JAVA / "org/telegram/utils/grid/GridSpacing.java")
 
 
 def test_tiled_header_submenus_share_the_outer_inset(tmp_path):
