@@ -306,6 +306,113 @@ def test_bot_channels_skip_user_only_boosts(tmp_path):
     """.replace("GATE",gate),"BoostProbe")
 
 
+def test_poll_and_reaction_acknowledgements(tmp_path):
+    helper = (UI.parent / "messenger/SendMessagesHelper.java").read_text("utf-8")
+    chat = (UI / "ChatActivity.java").read_text("utf-8")
+    assert "cancelVote(pollId, requestId)" in chat
+    methods = helper[helper.index("    private PendingVote pendingVote("):helper.index("    private final HashMap<Integer, Boolean> waitingForTodoUpdate")]
+    reaction = method(helper, "public void sendReaction(")
+    reaction = reaction[reaction.index("final long owner ="):]
+    run_java(tmp_path, [], {}, """
+    import java.util.*;
+    import java.util.function.*;
+    class PollProbe {
+        static class SystemClock {static long now; static long elapsedRealtime(){return now;}}
+        static class AndroidUtilities {static void runOnUIThread(Runnable r){r.run();}}
+        static class TLGen_InputPeer {}
+        static class TLGen_Updates {}
+        static class TLRPC {static class PollAnswer{byte[] option;}}
+        static class TLMethod_messages_sendVote {
+            int msg_id;
+            TLGen_InputPeer peer;
+            List<byte[]> options=new ArrayList<>();
+        }
+        static class MessageObject {
+            long getPollId(){return 15;}
+            long getDialogId(){return -9;}
+            int getId(){return 7;}
+        }
+        static class NekoConfig {
+            static NekoConfig markReadAfterSend=new NekoConfig(true), sendReadMessagePackets=new NekoConfig(false);
+            boolean value;
+            NekoConfig(boolean value){this.value=value;}
+            boolean Bool(){return value;}
+        }
+        static class AyuGhostPreferences {static boolean getGhostModeReadExclusion(long id){return false;}}
+        static class AyuGhostUtils {
+            static int reads;
+            static long getDialogId(TLGen_InputPeer p){return -9;}
+            static void markReadOnServer(int a,int id,TLGen_InputPeer p,boolean b){
+                if(a!=4 || id!=7)throw new AssertionError();
+                reads++;
+            }
+        }
+        int currentAccount=4;
+        long ownerId=10;
+        int cancelled,finished;
+        List<BiConsumer<Object,Object>> calls=new ArrayList<>();
+        PollProbe getConnectionsManager(){return this;}
+        PollProbe getMessagesController(){return this;}
+        PollProbe getUserConfig(){return this;}
+        long getClientUserId(){return ownerId;}
+        TLGen_InputPeer getInputPeer(long id){return new TLGen_InputPeer();}
+        void cancelRequest(int id,boolean notify){cancelled=id;}
+        int sendRequest(Object req,BiConsumer<Object,Object> callback){calls.add(callback);return calls.size();}
+        void processUpdates(TLGen_Updates u,boolean b){}
+        Map<Long,Long> voteSendTime=new HashMap<>();
+        Map<Long,PendingVote> waitingForVote=new HashMap<>();
+        PENDING_CLASS
+        POLL_METHODS
+        void react() {
+            Runnable callback=null;
+            TLMethod_messages_sendVote req=new TLMethod_messages_sendVote();
+            req.peer=new TLGen_InputPeer(); req.msg_id=7;
+            REACTION_BODY
+        static void check(boolean ok){if(!ok)throw new AssertionError();}
+        void run() {
+            MessageObject m=new MessageObject();
+            Runnable finish=()->finished++;
+            var answer=new TLRPC.PollAnswer();
+            var choices=new ArrayList<>(List.of(answer));
+            answer.option=new byte[0];
+            check(sendVote(m,choices,finish)==0 && calls.isEmpty());
+            answer.option=new byte[]{4};
+            check(sendVote(m,choices,finish)==1 && isSendingVote(m)[0]==4);
+            check(sendVote(m,choices,finish)==0 && calls.size()==1 && AyuGhostUtils.reads==0);
+            calls.get(0).accept(null,"error");
+            check(isSendingVote(m)==null && finished==1 && AyuGhostUtils.reads==0);
+            check(sendVote(m,null,finish)==2 && isSendingVote(m).length==0);
+            cancelVote(15,2);
+            check(cancelled==2 && isSendingVote(m)==null);
+            check(sendVote(m,choices,finish)==3);
+            calls.get(1).accept(new TLGen_Updates(),null);
+            check(isSendingVote(m)!=null && finished==1 && AyuGhostUtils.reads==0);
+            calls.get(2).accept(new TLGen_Updates(),null);
+            check(finished==2 && AyuGhostUtils.reads==1 && isSendingVote(m)==null);
+            check(sendVote(m,choices,finish)==4);
+            SystemClock.now+=120001;
+            check(isSendingVote(m)==null && cancelled==4 && calls.size()==4);
+            react();
+            calls.get(4).accept(null,"error");
+            react();
+            check(AyuGhostUtils.reads==1);
+            calls.get(5).accept(new TLGen_Updates(),null);
+            check(AyuGhostUtils.reads==2);
+            react();
+            ownerId++;
+            calls.get(6).accept(new TLGen_Updates(),null);
+            check(AyuGhostUtils.reads==2);
+            react();
+            NekoConfig.markReadAfterSend.value=false;
+            calls.get(7).accept(new TLGen_Updates(),null);
+            check(AyuGhostUtils.reads==2);
+        }
+        public static void main(String[] args){new PollProbe().run();}
+    }
+    """.replace("PENDING_CLASS", method(helper, "private static final class PendingVote {"))
+        .replace("POLL_METHODS", methods).replace("REACTION_BODY", reaction), "PollProbe")
+
+
 def test_read_requests_cannot_consume_each_others_permission(tmp_path):
     ghost = (AYU / "AyuGhostUtils.java").read_text("utf-8")
     network = (JAVA / "org/telegram/tgnet/ConnectionsManager.java").read_text("utf-8")

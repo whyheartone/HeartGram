@@ -155,7 +155,18 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     private final HashMap<String, MessageObject> waitingForLocation = new HashMap<>();
     private final HashMap<String, Boolean> waitingForCallback = new HashMap<>();
     private final HashMap<String, List<String>> waitingForCallbackMap = new HashMap<>();
-    private final HashMap<String, byte[]> waitingForVote = new HashMap<>();
+    private static final class PendingVote {
+        final byte[] options;
+        final long started = SystemClock.elapsedRealtime();
+        volatile boolean cancelled;
+        int requestId;
+
+        PendingVote(byte[] options) {
+            this.options = options;
+        }
+    }
+
+    private final HashMap<Long, PendingVote> waitingForVote = new HashMap<>();
     private final LongSparseArray<Long> voteSendTime = new LongSparseArray();
     private final HashMap<String, ImportingHistory> importingHistoryFiles = new HashMap<>();
     private final LongSparseArray<ImportingHistory> importingHistoryMap = new LongSparseArray<>();
@@ -1007,6 +1018,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         waitingForLocation.clear();
         waitingForCallback.clear();
         waitingForVote.clear();
+        voteSendTime.clear();
         importingHistoryFiles.clear();
         importingHistoryMap.clear();
         importingStickersFiles.clear();
@@ -3930,30 +3942,46 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
     }
 
+    private PendingVote pendingVote(long pollId) {
+        PendingVote vote = waitingForVote.get(pollId);
+        // A plugin can consume a request without delivering any network callback.
+        // Retire that UI lock on the next lookup, never automatically resend.
+        if (vote != null && SystemClock.elapsedRealtime() - vote.started >= 120_000L) {
+            cancelVote(pollId, vote.requestId);
+            return null;
+        }
+        return vote;
+    }
+
     public byte[] isSendingVote(MessageObject messageObject) {
         if (messageObject == null) {
             return null;
         }
-        final String key = "poll_" + messageObject.getPollId();
-        return waitingForVote.get(key);
+        PendingVote vote = pendingVote(messageObject.getPollId());
+        return vote == null ? null : vote.options;
     }
 
-    private void markReadOnInteraction(int messageId, TLGen_InputPeer peer) {
-        // --- Ghost Mode ---
-        if (messageId != 0 && NekoConfig.markReadAfterSend.Bool() && !NekoConfig.sendReadMessagePackets.Bool()) {
-            if (!AyuGhostPreferences.getGhostModeReadExclusion(AyuGhostUtils.getDialogId(peer))) {
-                AyuGhostUtils.markReadOnServer(currentAccount, messageId, peer, false);
-            }
+    public void cancelVote(long pollId, int requestId) {
+        PendingVote vote = waitingForVote.get(pollId);
+        if (vote != null && vote.requestId == requestId) {
+            vote.cancelled = true;
+            waitingForVote.remove(pollId);
+            getConnectionsManager().cancelRequest(requestId, true);
         }
-        // --- Ghost Mode ---
+    }
+
+    private boolean readOnInteraction(int messageId, TLGen_InputPeer peer) {
+        return messageId > 0 && peer != null && NekoConfig.markReadAfterSend.Bool()
+                && !NekoConfig.sendReadMessagePackets.Bool()
+                && !AyuGhostPreferences.getGhostModeReadExclusion(AyuGhostUtils.getDialogId(peer));
     }
 
     public int sendVote(final MessageObject messageObject, final ArrayList<TLRPC.PollAnswer> answers, final Runnable finishRunnable) {
         if (messageObject == null) {
             return 0;
         }
-        final String key = "poll_" + messageObject.getPollId();
-        if (waitingForCallback.containsKey(key)) {
+        final long pollId = messageObject.getPollId();
+        if (pendingVote(pollId) != null) {
             return 0;
         }
         TLMethod_messages_sendVote req = new TLMethod_messages_sendVote();
@@ -3964,28 +3992,34 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             options = new byte[answers.size()];
             for (int a = 0; a < answers.size(); a++) {
                 TLRPC.PollAnswer answer = answers.get(a);
-                if (answer == null) continue;
+                if (answer == null || answer.option == null || answer.option.length == 0) return 0;
                 req.options.add(answer.option);
                 options[a] = answer.option[0];
             }
         } else {
             options = new byte[0];
         }
-        waitingForVote.put(key, options);
-        markReadOnInteraction(req.msg_id, req.peer);
-        return getConnectionsManager().sendRequest(req, (response, error) -> {
-            if (error == null) {
-                voteSendTime.put(messageObject.getPollId(), 0L);
-                getMessagesController().processUpdates((TLGen_Updates) response, false);
-                voteSendTime.put(messageObject.getPollId(), SystemClock.elapsedRealtime());
-            }
-            AndroidUtilities.runOnUIThread(() -> {
-                waitingForVote.remove(key);
-                if (finishRunnable != null) {
-                    finishRunnable.run();
+        final long owner = getUserConfig().getClientUserId();
+        final boolean read = readOnInteraction(req.msg_id, req.peer);
+        final PendingVote pending = new PendingVote(options);
+        waitingForVote.put(pollId, pending);
+        pending.requestId = getConnectionsManager().sendRequest(req, (response, error) -> {
+            try {
+                if (error == null && response instanceof TLGen_Updates updates && owner == getUserConfig().getClientUserId()) {
+                    if (!pending.cancelled && read && readOnInteraction(req.msg_id, req.peer)) {
+                        AyuGhostUtils.markReadOnServer(currentAccount, req.msg_id, req.peer, false);
+                    }
+                    voteSendTime.put(pollId, 0L);
+                    getMessagesController().processUpdates(updates, false);
+                    voteSendTime.put(pollId, SystemClock.elapsedRealtime());
                 }
-            });
+            } finally {
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (waitingForVote.remove(pollId, pending) && finishRunnable != null) finishRunnable.run();
+                });
+            }
         });
+        return pending.requestId;
     }
 
     private final HashMap<Integer, Boolean> waitingForTodoUpdate = new HashMap<>();
@@ -4076,10 +4110,14 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             req.flags |= 2;
             req.big = true;
         }
-        markReadOnInteraction(req.msg_id, req.peer);
+        final long owner = getUserConfig().getClientUserId();
+        final boolean read = readOnInteraction(req.msg_id, req.peer);
         getConnectionsManager().sendRequest(req, (response, error) -> {
-            if (response != null) {
-                getMessagesController().processUpdates((TLGen_Updates) response, false);
+            if (error == null && response instanceof TLGen_Updates updates && owner == getUserConfig().getClientUserId()) {
+                if (read && readOnInteraction(req.msg_id, req.peer)) {
+                    AyuGhostUtils.markReadOnServer(currentAccount, req.msg_id, req.peer, false);
+                }
+                getMessagesController().processUpdates(updates, false);
                 if (callback != null) {
                     AndroidUtilities.runOnUIThread(callback);
                 }

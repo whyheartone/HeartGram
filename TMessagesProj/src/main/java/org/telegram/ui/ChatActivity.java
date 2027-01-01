@@ -39584,7 +39584,9 @@ public class ChatActivity extends BaseFragment implements
                 break;
             }
             case OPTION_UNVOTE: {
+                if (selectedObject == null) break;
                 final AlertDialog[] progressDialog = new AlertDialog[]{new AlertDialog(getParentActivity(), AlertDialog.ALERT_TYPE_SPINNER, themeDelegate)};
+                final long pollId = selectedObject.getPollId();
                 int requestId = getSendMessagesHelper().sendVote(selectedObject, null, () -> {
                     try {
                         progressDialog[0].dismiss();
@@ -39598,7 +39600,7 @@ public class ChatActivity extends BaseFragment implements
                         if (progressDialog[0] == null) {
                             return;
                         }
-                        progressDialog[0].setOnCancelListener(dialog -> getConnectionsManager().cancelRequest(requestId, true));
+                        progressDialog[0].setOnCancelListener(dialog -> getSendMessagesHelper().cancelVote(pollId, requestId));
                         showDialog(progressDialog[0]);
                     }, 500);
                 }
