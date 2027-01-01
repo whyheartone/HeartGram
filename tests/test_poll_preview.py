@@ -39,7 +39,8 @@ def test_channel_poll_before_voting(tmp_path):
                 PollPreview.FullRefresh pollPreviewRefresh;
                 static boolean voted;
                 static boolean isVoted(org.telegram.tgnet.TLRPC.TL_messageMediaPoll m) { return voted; }
-                long getPollHash() { return 73; }
+                long hash = 73;
+                long getPollHash() { return hash; }
             }
         """,
     }, """
@@ -61,7 +62,7 @@ def test_channel_poll_before_voting(tmp_path):
             static PollPreview.FullRefresh start(long time, long expectedHash) {
                 long hash = PollPreview.refreshHash(message, poll);
                 check(hash == expectedHash);
-                return PollPreview.beginRefresh(message, hash, time);
+                return PollPreview.beginRefresh(message, poll, hash, time);
             }
             static void checkFailedRefresh() {
                 var first = start(5000, 0);
@@ -92,9 +93,21 @@ def test_channel_poll_before_voting(tmp_path):
                 Results r = poll.results;
                 checkFailedRefresh();
                 expect(-1,false,0);
-                message.pollLastCheckTime = 5000;
+                ChatsConfig.showResultsBeforeVoting.enabled = false;
+                check(start(5000, 73) == null);
+                ChatsConfig.showResultsBeforeVoting.enabled = true;
+                expect(-1,false,0);
+                start(10000, 0);
                 expect(-1,false,73);
-                message.pollLastCheckTime = 0;
+                message.hash = 74;
+                expect(-1,false,0);
+                start(40000, 0);
+                r.total_voters = 10;
+                expect(10,false,0);
+                start(70000, 0);
+                expect(10,false,74);
+                r.total_voters = 0;
+                message = new MessageObject();
                 message.pollVisibleOnScreen = false;
                 expect(-1,false,73);
                 message.pollVisibleOnScreen = true;

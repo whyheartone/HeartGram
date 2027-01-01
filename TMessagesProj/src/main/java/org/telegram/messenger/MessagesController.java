@@ -9201,7 +9201,10 @@ public class MessagesController extends BaseController implements NotificationCe
                                     minExpireTime = Math.min(minExpireTime, mediaPoll.poll.close_date - currentServerTime);
                                 }
                             }
-                            if (Math.abs(time - messageObject.pollLastCheckTime) < timeout) {
+                            final long pollHash = PollPreview.refreshHash(messageObject, mediaPoll);
+                            final boolean firstPreview = pollHash == 0 && messageObject.getPollHash() != 0
+                                    && messageObject.pollPreviewRefresh == null;
+                            if (!firstPreview && Math.abs(time - messageObject.pollLastCheckTime) < timeout) {
                                 if (!messageObject.pollVisibleOnScreen && !expired) {
                                     array.remove(messageObject.getId());
                                     N2--;
@@ -9211,8 +9214,8 @@ public class MessagesController extends BaseController implements NotificationCe
                                 TLMethod_messages_getPollResults req = new TLMethod_messages_getPollResults();
                                 req.peer = getInputPeer(messageObject.getDialogId());
                                 req.msg_id = messageObject.getId();
-                                req.poll_hash = PollPreview.refreshHash(messageObject, mediaPoll);
-                                PollPreview.FullRefresh fullRefresh = PollPreview.beginRefresh(messageObject, req.poll_hash, time);
+                                req.poll_hash = pollHash;
+                                PollPreview.FullRefresh fullRefresh = PollPreview.beginRefresh(messageObject, mediaPoll, pollHash, time);
                                 getConnectionsManager().sendRequest(req, (response, error) -> {
                                     if (error == null && response instanceof TLGen_Updates updates) {
                                         if (expired) {

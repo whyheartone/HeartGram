@@ -20,23 +20,34 @@ public final class PollPreview {
 
     // Shared across row replacements. A late network error can only mark its own attempt.
     static final class FullRefresh {
+        final long hash;
+        final int total;
         volatile boolean failed;
+
+        FullRefresh(long hash, int total) {
+            this.hash = hash;
+            this.total = total;
+        }
     }
 
-    static FullRefresh beginRefresh(MessageObject message, long requestHash, long time) {
+    static FullRefresh beginRefresh(MessageObject message, TLRPC.TL_messageMediaPoll media, long requestHash, long time) {
         message.pollLastCheckTime = time;
         if (requestHash != 0 || message.getPollHash() == 0) {
             // A regular check can run while the initial request is still waiting for a connection.
             return null;
         }
-        message.pollPreviewRefresh = new FullRefresh();
+        message.pollPreviewRefresh = new FullRefresh(message.getPollHash(), media.results.total_voters);
         return message.pollPreviewRefresh;
     }
 
     static long refreshHash(MessageObject message, TLRPC.TL_messageMediaPoll media) {
         long hash = message.getPollHash();
-        boolean retry = message.pollPreviewRefresh != null && message.pollPreviewRefresh.failed;
-        if (hash == 0 || !message.pollVisibleOnScreen || (message.pollLastCheckTime != 0 && !retry)) {
+        if (hash == 0 || !message.pollVisibleOnScreen || media == null || media.results == null) {
+            return hash;
+        }
+        // A normal check (e.g. before the setting was enabled) never fetched a full preview.
+        FullRefresh last = message.pollPreviewRefresh;
+        if (last != null && !last.failed && last.hash == hash && last.total == media.results.total_voters) {
             return hash;
         }
         // A hash from an incomplete cache entry can suppress the first response.
