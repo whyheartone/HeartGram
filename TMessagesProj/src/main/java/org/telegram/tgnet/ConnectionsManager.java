@@ -445,6 +445,7 @@ public class ConnectionsManager extends BaseController {
 
         try {
             final TLMethod<?> normalizedObject = botLogin ? object : FeedRequestNormalizer.normalize(currentAccount, pluginRequest);
+            final Runnable afterSend = botLogin ? null : AyuGhostUtils.prepareAfterSend(currentAccount, normalizedObject);
             NativeByteBuffer buffer = new NativeByteBuffer(normalizedObject.getObjectSize());
             normalizedObject.serializeToStream(buffer);
             normalizedObject.freeResources();
@@ -543,6 +544,9 @@ public class ConnectionsManager extends BaseController {
                             if (replacement != null) {
                                 pluginResponse = replacement;
                             }
+                        }
+                        if (afterSend != null && finalError == null && finalResponse != null) {
+                            afterSend.run();
                         }
                         if (onComplete != null) {
                             onComplete.run(pluginResponse, finalError);

@@ -20,6 +20,77 @@ public final class FontLibrary {
     static File file(int id, int style) {
         return new File(ApplicationLoader.applicationContext.getFilesDir(), "hg-font-" + id + (style==0 ? "" : "-"+style) + ".ttf");
     }
+
+    private static File metricsCache(File source) {
+        return new File(ApplicationLoader.applicationContext.getCacheDir(), "ui1-" + source.getName());
+    }
+
+    private static File uiFile(File source) {
+        if (!source.isFile()) return source;
+        File cached = metricsCache(source);
+        return cached.isFile() && cached.lastModified() == source.lastModified()
+                && cached.length() == source.length() ? cached : source;
+    }
+
+    static void removeFiles(int id) {
+        for (int i = 0; i < 8; i++) {
+            File source = file(id, i);
+            source.delete();
+            metricsCache(source).delete();
+        }
+    }
+
+    // Only installed user fonts go through this path. Never rewrite a mapped
+    // file in place, even if Android evicts the cache during a session.
+    private static boolean prepareFamily(int id) {
+        if (id <= 0) return false;
+        boolean updated = false;
+        for (int i = 0; i < 8; i++) {
+            File source = file(id, i);
+            long length = source.length();
+            if (length < 12 || length > 16 * 1024 * 1024 || !uiFile(source).equals(source)) continue;
+            long modified = source.lastModified();
+            File tmp = null;
+            try {
+                byte[] data = new byte[(int) length];
+                try (DataInputStream in = new DataInputStream(new FileInputStream(source))) {
+                    in.readFully(data);
+                }
+                if (!FontLineMetrics.normalize(data)) continue;
+                File cached = metricsCache(source);
+                tmp = File.createTempFile("ui-font-", ".tmp", cached.getParentFile());
+                try (FileOutputStream out = new FileOutputStream(tmp)) {
+                    out.write(data);
+                }
+                if (Build.VERSION.SDK_INT >= 26) {
+                    if (new Typeface.Builder(tmp).build() == null) continue;
+                } else {
+                    Typeface.createFromFile(tmp);
+                }
+                if (modified == source.lastModified() && length == source.length()
+                        && tmp.setLastModified(modified) && tmp.renameTo(cached)) updated = true;
+            } catch (IOException | RuntimeException ignored) {
+                // Cache creation is optional. The installed face remains usable.
+            } finally {
+                if (tmp != null && tmp.exists()) tmp.delete();
+            }
+        }
+        return updated;
+    }
+
+    public static void prepareActiveMetrics(Runnable refreshed) {
+        int id = choice(), backup = fallback();
+        if (id <= 0) return;
+        org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+            boolean changed = prepareFamily(id);
+            if (backup != id) changed |= prepareFamily(backup);
+            if (changed) AndroidUtilities.runOnUIThread(() -> {
+                if (id != choice() || backup != fallback()) return;
+                reset();
+                if (refreshed != null) refreshed.run();
+            });
+        });
+    }
     static synchronized void readCatalog() throws IOException {
         if (!catalog.isEmpty()) return;
         ArrayList<Family> result = new ArrayList<>();
@@ -47,7 +118,7 @@ public final class FontLibrary {
     static Map<Integer, Typeface> styles(int id, int axes) {
         Map<Integer, Typeface> result = new TreeMap<>();
         for (int i = 0; i < 8; i++) {
-            File source = file(id, i);
+            File source = uiFile(file(id, i));
             if (!source.isFile()) continue;
             try {
                 Typeface face = Typeface.createFromFile(source);
@@ -119,7 +190,7 @@ public final class FontLibrary {
         android.graphics.fonts.FontFamily.Builder result = null;
         HashSet<android.graphics.fonts.FontStyle> seen = new HashSet<>();
         for (int i=0;i<8;i++) {
-            File f = file(id,i);
+            File f = uiFile(file(id,i));
             if (!f.isFile()) continue;
             android.graphics.fonts.Font font = new android.graphics.fonts.Font.Builder(f).build();
             if (!seen.add(font.getStyle())) continue;
@@ -144,7 +215,7 @@ public final class FontLibrary {
                 return builder.build();
             } catch (Exception ignored) {}
         }
-        try { return Typeface.createFromFile(file(id,0)); } catch (RuntimeException ignored) { return null; }
+        try { return Typeface.createFromFile(uiFile(file(id,0))); } catch (RuntimeException ignored) { return null; }
     }
 
     public static Typeface resolve(String path) {
@@ -239,7 +310,7 @@ public final class FontLibrary {
         Typeface face = base;
         int distance = Integer.MAX_VALUE;
         for (int i = 0; i < 8; i++) {
-            File source = file(id, i);
+            File source = uiFile(file(id, i));
             if (!source.isFile()) continue;
             try {
                 Typeface candidate = i == 0 ? base : Typeface.createFromFile(source);
@@ -325,7 +396,12 @@ public final class FontLibrary {
                     axes |= 1 << i;
                 }
             }
-            for (int i=count-1;i>=0;i--) if (!pending.get(i).renameTo(file(family.id,i))) throw new IOException();
+            for (int i=count-1;i>=0;i--) {
+                File dest = file(family.id,i);
+                if (!pending.get(i).renameTo(dest)) throw new IOException();
+                metricsCache(dest).delete();
+            }
+            prepareFamily(family.id);
             HeartGramPrefs.prefs().edit().putString("font_name_"+family.id,family.name)
                     .putInt("font_axes_"+family.id,axes)
                     .putInt("font_style_count_" + family.id, styles(family.id, axes).size()).apply();

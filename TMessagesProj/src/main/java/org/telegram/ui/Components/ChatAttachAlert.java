@@ -761,6 +761,17 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         final float factor = factor1 * factor2 * factor3 * factor4;
 
         FragmentFloatingButton.setAnimatedVisibility(moveCaptionButton, factor);
+        // The send button occupies the outer margin. The move-caption button is
+        // inside the editor wrapper and needs its own space while it fades in/out.
+        if (commentTextView != null && moveCaptionButton != null && moveCaptionButton.getLayoutParams() != null) {
+            View editor = commentTextView.getEditText();
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) editor.getLayoutParams();
+            int margin = factor > 0 ? moveCaptionButton.getLayoutParams().width + dp(8) : dp(12);
+            if (lp.rightMargin != margin) {
+                lp.rightMargin = margin;
+                editor.setLayoutParams(lp);
+            }
+        }
     }
 
     public interface ChatAttachViewDelegate {
@@ -3496,6 +3507,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         topCommentContainer.setVisibility(View.GONE);
 
         commentTextView.addView(moveCaptionButton, LayoutHelper.createFrame(40, 40, Gravity.BOTTOM | Gravity.RIGHT, 0, 0, 0, 4));
+        checkUi_moveCaptionButtonVisibility();
 
         BlurredBackgroundDrawable drawable2 = iBlur3FactoryLiquidGlass.create(topCommentContainer, BlurredBackgroundProviderImpl.inputFieldDialogActivity(resourcesProvider));
         drawable2.setRadius(dp(22));

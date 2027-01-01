@@ -11,6 +11,7 @@ package com.radolyn.ayugram.messages;
 
 
 import org.telegram.messenger.ChatObject;
+import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
@@ -23,7 +24,10 @@ import tw.nekomimi.nekogram.NekoConfig;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import xyz.nextalone.nagram.NaConfig;
 
@@ -91,38 +95,37 @@ public class AyuSavePreferences {
             return false;
         }
 
-        if (userId != 0) {
-            var fromUser = MessagesController.getInstance(accountId).getUser(userId);
-            if (fromUser != null) {
-                return !fromUser.bot || NaConfig.INSTANCE.getSaveDeletedMessageForBotUser().Bool();
-            } else {
-                final MessagesStorage messagesStorage = MessagesStorage.getInstance(accountId);
-                final TLGen_User[] user = {null};
-                if (Thread.currentThread() == messagesStorage.getStorageQueue()) {
-                    user[0] = messagesStorage.getUser(userId);
-                } else {
-                    final CountDownLatch countDownLatch = new CountDownLatch(1);
-                    messagesStorage.getStorageQueue().postRunnable(() -> {
-                        user[0] = messagesStorage.getUser(userId);
-                        countDownLatch.countDown();
-                    });
-                    try {
-                        countDownLatch.await();
-                    } catch (Exception ignored) {
-                    }
-                }
-                if (user[0] != null) {
-                    return !user[0].bot || NaConfig.INSTANCE.getSaveDeletedMessageForBotUser().Bool();
-                }
+        // The sender and the private chat partner can be different (outgoing messages).
+        boolean checkSender = userId > 0 && !NaConfig.INSTANCE.getSaveDeletedMessageForBotUser().Bool();
+        boolean checkChat = DialogObject.isUserDialog(dialogId) && !NaConfig.INSTANCE.getSaveDeletedMessageForBot().Bool();
+        if (checkSender && !knownNonBot(accountId, userId)) return false;
+        return !checkChat || (checkSender && userId == dialogId) || knownNonBot(accountId, dialogId);
+    }
+
+    private static boolean knownNonBot(int accountId, long id) {
+        TLGen_User user = MessagesController.getInstance(accountId).getUser(id);
+        if (user != null) return !user.bot;
+        // The chat also calls this while processing a batch of deletions on the UI
+        // thread. Never wait for SQLite there. Storage checks the record separately.
+        if (Thread.currentThread() == android.os.Looper.getMainLooper().getThread()) return false;
+        MessagesStorage storage = MessagesStorage.getInstance(accountId);
+        if (Thread.currentThread() == storage.getStorageQueue()) {
+            user = storage.getUser(id);
+        } else {
+            FutureTask<TLGen_User> lookup = new FutureTask<>(() -> storage.getUser(id));
+            if (!storage.getStorageQueue().postRunnable(lookup)) return false;
+            try {
+                user = lookup.get(500, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return false;
+            } catch (ExecutionException | TimeoutException unavailable) {
+                return false;
+            } finally {
+                lookup.cancel(false);
             }
         }
-
-        var user = MessagesController.getInstance(accountId).getUser(Math.abs(dialogId));
-        if (user == null) {
-            return true;
-        }
-
-        return !user.bot || NaConfig.INSTANCE.getSaveDeletedMessageForBot().Bool();
+        return user != null && !user.bot;
     }
 
     private static boolean saveDeletedForDialogKind(int accountId, long dialogId) {
@@ -262,6 +265,15 @@ public class AyuSavePreferences {
 
     public long getUserId() {
         return userId;
+    }
+
+    boolean isCurrentOwner() {
+        return userId != 0 && userId == UserConfig.getInstance(accountId).getClientUserId();
+    }
+
+    boolean canSaveDeletedMessage() {
+        // Looking up the sender may yield to a logout or a slot change.
+        return isCurrentOwner() && saveDeletedMessageFor(accountId, dialogId, getFromUserId()) && isCurrentOwner();
     }
 
     public long getDialogId() {

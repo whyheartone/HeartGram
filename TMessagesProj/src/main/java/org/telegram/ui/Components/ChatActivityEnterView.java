@@ -652,6 +652,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     private SendButton sendButton;
     private int sendButtonBackgroundColor;
     public MessageSendPreview messageSendPreview;
+    private MessageSendPreview draftPreview;
     private long sentFromPreview;
     private ActionBarPopupWindow sendPopupWindow;
     private ActionBarPopupWindow.ActionBarPopupWindowLayout sendPopupLayout;
@@ -4458,6 +4459,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             @Override
             protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
                 if (child != null && child == messageEditText) {
+                    if (draftPreview != null) return true;
                     return drawMessageEditText(canvas, () -> super.drawChild(canvas, child, drawingTime));
                 }
                 if (shouldDrawRecordedAudioPanelInParent && child == recordedAudioPanel) {
@@ -8405,12 +8407,21 @@ public class ChatActivityEnterView extends FrameLayout implements
         AndroidUtilities.cancelRunOnUIThread(dismissSendPreview);
         messageSendPreview = new MessageSendPreview(getContext(), resourcesProvider) {
             @Override
+            protected void onEditorHidden(boolean hidden) {
+                // Only skip the parent's copy. The preview draws the same editor directly
+                // during the transition, without changing its alpha, focus or IME state.
+                if (!hidden && draftPreview != this) return;
+                draftPreview = hidden ? this : null;
+                if (messageEditText != null && messageEditText.getParent() instanceof View parent) parent.invalidate();
+            }
+
+            @Override
             protected void onEffectChange(long effectId) {
                 ChatActivityEnterView.this.setEffectId(effectId);
             }
         };
         messageSendPreview.setOnDismissListener(di -> {
-            messageSendPreview = null;
+            if (messageSendPreview == di) messageSendPreview = null;
         });
 
         final boolean containsSendMessage = audioToSendMessageObject != null || messageEditText != null && !TextUtils.isEmpty(messageEditText.getText());
@@ -11026,7 +11037,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                 if (field != null) field.invalidate();
             }
         };
-        messageSendPreview.setOnDismissListener(di -> messageSendPreview = null);
+        messageSendPreview.setOnDismissListener(di -> {
+            if (messageSendPreview == di) messageSendPreview = null;
+        });
         // the field's text flies into the message, the preview's send button opens from the field's own
         final org.telegram.ui.VoiceLive.VoiceFieldOverlay.MessageSendPreviewSource src = field != null ? field.createSendPreviewSource() : null;
         final boolean[] sent = new boolean[1];
@@ -13805,6 +13818,9 @@ public class ChatActivityEnterView extends FrameLayout implements
             if (checkPremiumAnimatedEmoji(currentAccount, dialog_id, parentFragment, null, message)) {
                 return;
             }
+            // The before-send callback can consume the selection. Don't defer its cleanup
+            // into a later draft just because the selection is already gone.
+            final boolean forwarding = delegate != null && delegate.hasForwardingMessages();
             if (processSendingText(message, notify, scheduleDate, scheduleRepeatPeriod, payStars, internalParams)) {
                 if (isAgentModelBarShown() && messageEditText != null && keyboardVisible) {
                     // [AGENT-MODEL] the agent's answer is read next, not typed after: the keyboard goes once the message has
@@ -13814,7 +13830,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     AndroidUtilities.runOnUIThread(agentHideKeyboardRunnable, 1000);
                     agentHideKeyboardAfterSend = true;
                 }
-                if (delegate.hasForwardingMessages() || (scheduleDate != 0 && !isInScheduleMode()) || isInScheduleMode()) {
+                if (forwarding || (scheduleDate != 0 && !isInScheduleMode()) || isInScheduleMode()) {
                     if (messageEditText != null) {
                         messageEditText.setText("");
                     }
@@ -13835,7 +13851,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                     }, 200);
                 }
                 lastTypingTimeSend = 0;
-            } else if (forceShowSendButton) {
+            } else if (forceShowSendButton && (replyingQuote == null || !replyingQuote.outdated)
+                    && TextUtils.isEmpty(AndroidUtilities.getTrimmedString(message))) {
                 if (delegate != null) {
                     delegate.onMessageSend(null, notify, scheduleDate, scheduleRepeatPeriod, payStars);
                 }
@@ -14232,6 +14249,9 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     public boolean processSendingText(CharSequence text, boolean notify, int scheduleDate, int scheduleRepeatPeriod, long payStars, SendMessageInternalParams internalParams) {
+        if (internalParams == null) {
+            internalParams = new SendMessageInternalParams();
+        }
         boolean withMarkdown = internalParams.withMarkdown == null ? !NaConfig.INSTANCE.getDisableMarkdown().Bool() : internalParams.withMarkdown;
         boolean withGame = internalParams.withGame;
         Boolean canUsePangu = internalParams.canUsePangu;
@@ -14247,6 +14267,11 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
         boolean supportsNewEntities = supportsSendingNewEntities();
         int maxLength = accountInstance.getMessagesController().getMaxMessageLength();
+        // A forward without a comment has no text chunks. Run this once after validation
+        // even in that case, preserving the user's notification and payment choices.
+        if (delegate != null && delegate.hasForwardingMessages() && (text.length() != 0 || forceShowSendButton)) {
+            delegate.beforeMessageSend(text, notify, scheduleDate, payStars);
+        }
         if (text.length() != 0) {
             if (delegate != null && parentFragment != null && (scheduleDate != 0) == parentFragment.isInScheduleMode()) {
                 delegate.prepareMessageSending();

@@ -4519,6 +4519,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     public void cleanup() {
         // Login also calls cleanup when an account slot is reused.
+        AyuState.clearAccount(currentAccount);
         app.heartgram.accounts.BotReconnect.cancel(currentAccount);
         BotLogout logout = pendingBotLogout;
         if (logout != null) logout.dismiss();
@@ -7723,7 +7724,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
                     for (int a = 0; a < messagesCopy.size(); a++) {
                         int msgId = messagesCopy.get(a);
-                        if (AyuState.isDeletePermitted(dialogIdFinal, msgId)) {
+                        if (AyuState.forAccount(currentAccount).isDeletePermitted(dialogIdFinal, msgId)) {
                             continue;
                         }
                         MessageObject obj = dialogMessagesByIds.get(msgId);
@@ -7750,7 +7751,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
                     var invalidate = new ArrayList<Integer>();
                     for (var msgId : messagesCopy) {
-                        if (AyuState.isDeletePermitted(dialogIdFinal, msgId)) {
+                        if (AyuState.forAccount(currentAccount).isDeletePermitted(dialogIdFinal, msgId)) {
                             continue;
                         }
                         MessageObject obj = dialogMessagesByIds.get(msgId);
@@ -7771,11 +7772,9 @@ public class MessagesController extends BaseController implements NotificationCe
             } else if ((messages != null && !messages.isEmpty())) { // process manual deletion of deleted messages
                 var userId = UserConfig.getInstance(currentAccount).clientUserId;
                 ArrayList<Integer> permittedForAyuDeletion = new ArrayList<>();
+                var deletionState = AyuState.forAccount(currentAccount);
                 for (var msgId : messages) {
-                    if (!AyuState.isDeleteKept(dialogId, msgId) && !AyuState.isDeletePermitted(dialogId, msgId)) {
-                        AyuState.permitDeleteMessage(dialogId, msgId);
-                    }
-                    if (AyuState.isDeletePermitted(dialogId, msgId)) {
+                    if (deletionState.registerLocalDeletion(dialogId, msgId)) {
                         permittedForAyuDeletion.add(msgId);
                     }
                 }
@@ -13264,6 +13263,10 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void markMessageAsRead2(long dialogId, int mid, TLGen_InputChannel inputChannel, int ttl, long taskId, boolean createDeleteTask) {
+        markMessageAsRead2(dialogId, mid, inputChannel, ttl, taskId, createDeleteTask, false);
+    }
+
+    public void markMessageAsRead2(long dialogId, int mid, TLGen_InputChannel inputChannel, int ttl, long taskId, boolean createDeleteTask, boolean explicitRead) {
         if (mid == 0 || ttl < 0) {
             return;
         }
@@ -13300,6 +13303,7 @@ public class MessagesController extends BaseController implements NotificationCe
             TLMethod_channels_readMessageContents req = new TLMethod_channels_readMessageContents();
             req.channel = inputChannel;
             req.id.add(mid);
+            if (explicitRead) AyuGhostUtils.bypass(req);
             getConnectionsManager().sendRequest(req, (response, error) -> {
                 if (newTaskId != 0) {
                     getMessagesStorage().removePendingTask(newTaskId);
@@ -13308,6 +13312,7 @@ public class MessagesController extends BaseController implements NotificationCe
         } else {
             TLMethod_messages_readMessageContents req = new TLMethod_messages_readMessageContents();
             req.id.add(mid);
+            if (explicitRead) AyuGhostUtils.bypass(req);
             getConnectionsManager().sendRequest(req, (response, error) -> {
                 if (error == null) {
                     TLGen_messages_AffectedMessages res = (TLGen_messages_AffectedMessages) response;
@@ -18930,7 +18935,7 @@ public class MessagesController extends BaseController implements NotificationCe
                                 if (recovered != null) {
                                     retainedViewOnce.add(recovered);
                                 } else {
-                                    if (!AyuState.isDeletePermitted(dialogId, msg.id)) {
+                                    if (!AyuState.forAccount(currentAccount).isDeletePermitted(dialogId, msg.id)) {
                                         ayuMessagesController.onMessageDeleted(prefs, false);
                                     }
                                 }

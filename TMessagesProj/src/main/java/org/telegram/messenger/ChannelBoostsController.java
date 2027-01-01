@@ -67,7 +67,7 @@ public class ChannelBoostsController {
         canApplyBoost.currentPeer = messagesController.getPeer(dialogId);
         canApplyBoost.currentDialogId = dialogId;
         canApplyBoost.currentChat = messagesController.getChat(-dialogId);
-        BoostRepository.getMyBoosts(myBoosts -> {
+        BoostRepository.getMyBoosts(currentAccount, myBoosts -> {
             canApplyBoost.isMaxLvl = boostsStatus.next_level_boosts <= 0;
             canApplyBoost.setMyBoosts(myBoosts);
             consumer.run(canApplyBoost);

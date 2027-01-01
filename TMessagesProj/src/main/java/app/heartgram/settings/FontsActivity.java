@@ -563,6 +563,12 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
     }
     private void changed(){
         FontLibrary.reset();
+        FontLibrary.prepareActiveMetrics(() -> {
+            samples.evictAll();
+            if (getParentActivity() == null) return;
+            if (page != GOOGLE) refresh();
+            if (parentLayout != null) parentLayout.rebuildAllFragmentViews(false, false);
+        });
         if (getParentActivity() == null) return;
         if (page != GOOGLE) refresh();
         if (parentLayout != null) parentLayout.rebuildAllFragmentViews(false, false);
@@ -572,7 +578,7 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
             .setMessage(tr("Удалить семейство с устройства?","Remove family from device?"))
             .setPositiveButton(tr("Удалить","Remove"),(d,w)->{
                 int id=family.id();
-                for(int i=0;i<8;i++) FontLibrary.file(id,i).delete();
+                FontLibrary.removeFiles(id);
                 var editor=HeartGramPrefs.prefs().edit().remove("font_name_"+id).remove("font_axes_"+id).remove("font_style_count_"+id);
                 if(FontLibrary.choice()==id) editor.remove("font_choice");
                 if(FontLibrary.fallback()==id) editor.remove("font_fallback");

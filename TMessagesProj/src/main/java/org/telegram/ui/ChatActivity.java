@@ -2489,7 +2489,7 @@ public class ChatActivity extends BaseFragment implements
                     scheduledMessagesCount++;
                 }
                 if (messagePreviewParams != null && messagePreviewParams.forwardMessages != null && !messagePreviewParams.forwardMessages.messages.isEmpty()) {
-                    scheduledMessagesCount += messagePreviewParams.forwardMessages.messages.size();
+                    scheduledMessagesCount += messagePreviewParams.getForwardedMessagesCount();
                 }
                 updateScheduledInterface(false);
             }
@@ -17543,13 +17543,14 @@ public class ChatActivity extends BaseFragment implements
         if (beforeSend != NekoConfig.sendCommentAfterForward.Bool()) return;
         if (messagePreviewParams != null && messagePreviewParams.forwardMessages != null) {
             forbidForwardingWithDismiss = false;
-            // if (messagePreviewParams.quote == null) {
-                ArrayList<MessageObject> messagesToForward = new ArrayList<>();
-                if (messagePreviewParams.forwardMessages != null) {
-                    messagePreviewParams.forwardMessages.getSelectedMessages(messagesToForward);
-                }
-                forwardMessages(messagesToForward, messagePreviewParams.hideForwardSendersName, messagePreviewParams.hideCaption, notify, scheduleDate != 0 && scheduleDate != 0x7ffffffe ? scheduleDate + 1 : scheduleDate, payStars);
-            // }
+            ArrayList<MessageObject> messagesToForward = new ArrayList<>();
+            messagePreviewParams.forwardMessages.getSelectedMessages(messagesToForward);
+            if (beforeSend && scheduleDate != 0) {
+                // onMessageSend can only count selections that are still pending.
+                scheduledMessagesCount = Math.max(0, scheduledMessagesCount) + messagesToForward.size();
+            }
+            final int forwardDate = !beforeSend && scheduleDate != 0 && scheduleDate != 0x7ffffffe ? scheduleDate + 1 : scheduleDate;
+            forwardMessages(messagesToForward, messagePreviewParams.hideForwardSendersName, messagePreviewParams.hideCaption, notify, forwardDate, payStars);
             messagePreviewParams = null;
         }
     }
@@ -18349,17 +18350,9 @@ public class ChatActivity extends BaseFragment implements
                 foundWebPage = null;
                 chatActivityEnterView.setWebPage(null, !cancel);
             }
-            beforeMessageSend(notify, scheduleDate, false, payStars);
-            /*if (messagePreviewParams != null && messagePreviewParams.forwardMessages != null) {
-                forbidForwardingWithDismiss = false;
-//                if (messagePreviewParams.quote == null) {
-                    ArrayList<MessageObject> messagesToForward = new ArrayList<>();
-                    if (messagePreviewParams.forwardMessages != null) {
-                        messagePreviewParams.forwardMessages.getSelectedMessages(messagesToForward);
-                    }
-                    forwardMessages(messagesToForward, messagePreviewParams.hideForwardSendersName, messagePreviewParams.hideCaption, notify, scheduleDate != 0 && scheduleDate != 0x7ffffffe ? scheduleDate + 1 : scheduleDate, payStars);
-//                }
-            }*/
+            if (!cancel) {
+                beforeMessageSend(notify, scheduleDate, false, payStars);
+            }
             if (forwardingPreviewView == null) {
                 messagePreviewParams = null;
             }
@@ -18443,7 +18436,7 @@ public class ChatActivity extends BaseFragment implements
             if (currentEncryptedChat != null) {
                 getMessagesController().markMessageAsRead(dialog_id, messageObject.messageOwner.random_id, ttl);
             } else {
-                getMessagesController().markMessageAsRead2(dialog_id, messageObject.getId(), null, ttl, 0, delete);
+                getMessagesController().markMessageAsRead2(dialog_id, messageObject.getId(), null, ttl, 0, delete, force);
             }
             return null;
         } else {
@@ -18455,7 +18448,7 @@ public class ChatActivity extends BaseFragment implements
                 if (currentEncryptedChat != null) {
                     getMessagesController().markMessageAsRead(dialog_id, messageObject.messageOwner.random_id, ttl);
                 } else {
-                    getMessagesController().markMessageAsRead2(dialog_id, messageObject.getId(), null, ttl, 0, delete);
+                    getMessagesController().markMessageAsRead2(dialog_id, messageObject.getId(), null, ttl, 0, delete, force);
                 }
             };
         }
@@ -26746,7 +26739,7 @@ public class ChatActivity extends BaseFragment implements
                 long prevLinkedChatId = chatInfo != null ? chatInfo.linked_chat_id : 0;
                 chatInfo = chatFull;
                 gotChatInfo();
-                if (ChatObject.isBoostSupported(currentChat) && !ChatObject.isMonoForum(currentChat) /*chatMode != MODE_SUGGESTIONS*/) {
+                if (!getUserConfig().isBotAccount() && ChatObject.isBoostSupported(currentChat)) {
                     getMessagesController().getBoostsController().getBoostsStats(dialog_id, boostsStatus -> {
                         if (boostsStatus == null) {
                             return;
@@ -27401,7 +27394,7 @@ public class ChatActivity extends BaseFragment implements
             MessageObject existMessageObject = messagesDict[0].get(message.id);
             if (args.length > 1 && Boolean.TRUE.equals(args[1])) {
                 if (MessageObject.getDialogId(message) != getDialogId() || chatMode != MODE_DEFAULT
-                        || AyuState.isDeletePermitted(getDialogId(), message.id)) return;
+                        || AyuState.forAccount(currentAccount).isDeletePermitted(getDialogId(), message.id)) return;
                 if (existMessageObject != null) {
                     restoreSavedViewOnce(existMessageObject, message);
                 } else if (!isThreadChat() && !isTopic && !loading && forwardEndReached[0]
@@ -28870,7 +28863,7 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
 
-            if (AyuState.getHideSelection()) {
+            if (AyuState.forAccount(currentAccount).getHideSelection()) {
                 // thanks to the som fucking tg bug & poor design,
                 // I can't deselect messages rn
                 // neither they can deselect themselves
@@ -29698,7 +29691,6 @@ public class ChatActivity extends BaseFragment implements
                 if (retained != null && currentEncryptedChat == null) {
                     getMessagesController().markMessageAsRead2(dialog_id, message.getId(), null, 0, 0, false);
                 } else {
-                    AyuState.setAllowReadPacket(true, 1);
                     sendSecretMessageRead(message, true, true);
                 }
                 if (retained != null) {
@@ -30880,6 +30872,8 @@ public class ChatActivity extends BaseFragment implements
         }
 
         int commentsDeleted = 0;
+        final long deletionDialogId = loadIndex == 1 && mergeDialogId != 0 ? mergeDialogId : getDialogId();
+        final var deletionState = AyuState.forAccount(currentAccount);
         for (int a = 0; a < size; a++) {
             Integer mid = markAsDeletedMessages.get(a);
             if (loadIndex == 0 && mid < 0) {
@@ -30887,8 +30881,8 @@ public class ChatActivity extends BaseFragment implements
             }
             MessageObject obj = chatAdapter != null && chatAdapter.isFiltered ? filteredMessagesDict.get(mid) :  messagesDict[loadIndex].get(mid);
 
-            if (!AyuSavePreferences.saveDeletedMessageFor(currentAccount, getDialogId(), obj) || AyuState.isDeletePermitted(getDialogId(), mid)) {
-                AyuState.messageDeleted(getDialogId(), mid);
+            if (deletionState.isDeletePermitted(deletionDialogId, mid) || !AyuSavePreferences.saveDeletedMessageFor(currentAccount, deletionDialogId, obj)) {
+                deletionState.messageDeleted(deletionDialogId, mid);
             } else {
                 continue;
             }
@@ -39759,7 +39753,7 @@ public class ChatActivity extends BaseFragment implements
                                 TLGen_Updates updates = (TLGen_Updates) response;
                                 getMessagesController().processUpdates(updates, false);
                                 for (int i = 0; i < req.id.size(); i++) {
-                                    AyuState.permitDeleteMessage(dialog_id, req.id.get(i));
+                                    AyuState.forAccount(currentAccount).permitDeleteMessage(dialog_id, req.id.get(i));
                                 }
                                 AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.messagesDeleted, req.id, getUserConfig().getClientUserId() == dialog_id ? 0 : -dialog_id, true, true));
                             } else if (error.text != null) {

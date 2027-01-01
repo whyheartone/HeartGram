@@ -1718,7 +1718,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 mode = ChatActivity.MODE_SCHEDULED;
             }
             for (int i = 0; i < messageIds.size(); i++) {
-                AyuState.permitDeleteMessage(dialogId, messageIds.get(i));
+                AyuState.forAccount(currentAccount).permitDeleteMessage(dialogId, messageIds.get(i));
             }
             getMessagesController().deleteMessages(messageIds, null, null, dialogId, topicId, false, mode);
         }
@@ -3942,7 +3942,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         // --- Ghost Mode ---
         if (messageId != 0 && NekoConfig.markReadAfterSend.Bool() && !NekoConfig.sendReadMessagePackets.Bool()) {
             if (!AyuGhostPreferences.getGhostModeReadExclusion(AyuGhostUtils.getDialogId(peer))) {
-                AyuGhostUtils.markReadOnServer(messageId, peer, false);
+                AyuGhostUtils.markReadOnServer(currentAccount, messageId, peer, false);
             }
         }
         // --- Ghost Mode ---

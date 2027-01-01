@@ -138,6 +138,7 @@ public class AyuMessagesController {
     }
 
     private void onMessageEditedInner(AyuSavePreferences prefs, TLRPC.Message newMessage, boolean force) {
+        if (!prefs.isCurrentOwner()) return;
         if (!AyuSavePreferences.saveEditedMessageFor(prefs.getDialogId(), prefs.getFromUserId())) {
             return;
         }
@@ -222,10 +223,10 @@ public class AyuMessagesController {
     public static void downloadIncomingRound(MessageObject message) {
         if (message.isOut() || !message.isRoundVideo() || message.isAyuDeleted() || message.getDocument() == null
                 || !AyuMessageUtils.shouldSaveMedia(message.currentAccount, message.getDialogId())) return;
+        AyuSavePreferences prefs = new AyuSavePreferences(message.messageOwner, message.currentAccount);
+        prefs.setDialogId(message.getDialogId());
         AyuHistoryIo.post(() -> {
-            AyuSavePreferences prefs = new AyuSavePreferences(message.messageOwner, message.currentAccount);
-            prefs.setDialogId(message.getDialogId());
-            if (!AyuSavePreferences.saveDeletedMessageFor(prefs.getAccountId(), prefs.getDialogId(), prefs.getFromUserId())) return;
+            if (!prefs.canSaveDeletedMessage()) return;
             boolean viewOnce = AyuMessageUtils.isViewOnceMedia(prefs.getMessage());
             if (viewOnce && AyuMessageUtils.copyViewOnceAttachment(prefs).isFile()) {
                 AyuMessageUtils.stageViewOnceMessage(prefs);
@@ -241,11 +242,10 @@ public class AyuMessagesController {
     public static void stageDownloadedRound(MessageObject message, File file) {
         if (message.isOut() || !message.isRoundOnce()
                 || !AyuMessageUtils.shouldSaveMedia(message.currentAccount, message.getDialogId())) return;
+        AyuSavePreferences prefs = new AyuSavePreferences(message.messageOwner, message.currentAccount);
+        prefs.setDialogId(message.getDialogId());
         AyuHistoryIo.post(() -> {
-            if (!AyuMessageUtils.isViewOnceMedia(message.messageOwner)) return;
-            AyuSavePreferences prefs = new AyuSavePreferences(message.messageOwner, message.currentAccount);
-            prefs.setDialogId(message.getDialogId());
-            if (AyuSavePreferences.saveDeletedMessageFor(prefs.getAccountId(), prefs.getDialogId(), prefs.getFromUserId())
+            if (AyuMessageUtils.isViewOnceMedia(prefs.getMessage()) && prefs.canSaveDeletedMessage()
                     && AyuMessageUtils.copyViewOnceAttachment(prefs, file).isFile()) {
                 AyuMessageUtils.stageViewOnceMessage(prefs);
             }
@@ -257,7 +257,7 @@ public class AyuMessagesController {
     }
 
     public TLRPC.Message recoverViewOnce(int accountId, long dialogId, int messageId, AyuSavePreferences prefs) {
-        if (AyuState.isDeletePermitted(dialogId, messageId)
+        if (AyuState.forAccount(accountId).isDeletePermitted(dialogId, messageId)
                 || !AyuMessageUtils.shouldSaveMedia(accountId, dialogId)) return null;
         final long userId = UserConfig.getInstance(accountId).getClientUserId();
         final TLRPC.Message staged = AyuMessageUtils.readStagedViewOnce(userId, dialogId, messageId);
@@ -298,7 +298,7 @@ public class AyuMessagesController {
     }
 
     private void onMessageDeletedInner(AyuSavePreferences prefs) {
-        if (!AyuSavePreferences.saveDeletedMessageFor(prefs.getAccountId(), prefs.getDialogId(), prefs.getFromUserId())) {
+        if (!prefs.canSaveDeletedMessage() || AyuState.forAccount(prefs.getAccountId()).isDeletePermitted(prefs.getDialogId(), prefs.getMessageId())) {
             return;
         }
 
@@ -331,8 +331,6 @@ public class AyuMessagesController {
         deletedMessage.entityCreateDate = prefs.getRequestCatchTime();
 
         var msg = prefs.getMessage();
-
-        FileLog.d("saving message " + prefs.getMessageId() + " for " + prefs.getDialogId() + " with topic " + prefs.getTopicId());
 
         AyuMessageUtils.map(prefs, deletedMessage);
         AyuMessageUtils.mapMedia(prefs, deletedMessage, true);

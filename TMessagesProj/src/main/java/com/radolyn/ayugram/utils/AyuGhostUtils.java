@@ -52,22 +52,10 @@ public class AyuGhostUtils {
         if (peer == null) {
             return null;
         }
-        return (long) DialogObject.getEncryptedChatId(peer.chat_id);
+        return DialogObject.makeEncryptedDialogId(peer.chat_id);
     }
 
-    public static ConnectionsManager getConnectionsManager() {
-        return ConnectionsManager.getInstance(UserConfig.selectedAccount);
-    }
-
-    public static MessagesController getMessagesController() {
-        return MessagesController.getInstance(UserConfig.selectedAccount);
-    }
-
-    public static MessagesStorage getMessagesStorage() {
-        return MessagesStorage.getInstance(UserConfig.selectedAccount);
-    }
-
-    public static void markReadOnServer(int messageId, TLGen_InputPeer peer, boolean internal) {
+    public static void markReadOnServer(int account, int messageId, TLGen_InputPeer peer, boolean internal) {
         org.telegram.tgnet.TLMethod<?> req;
         if (peer instanceof TLGen_InputPeer_inputPeerChannel) {
             TLMethod_channels_readHistory request = new TLMethod_channels_readHistory();
@@ -81,26 +69,18 @@ public class AyuGhostUtils {
             req = request;
         }
 
-        AyuState.setAllowReadPacket(true, 1);
-        getConnectionsManager().sendRequest(req, (response, error) -> {
-            if (error == null) {
-                if (response instanceof TLGen_messages_AffectedMessages res) {
-                    getMessagesController().processNewDifferenceParams(-1, res.pts, -1, res.pts_count);
-                }
-                if (internal) FileLog.d("GhostMode: Read-after-send request completed.");
-                // Go offline after sending
-                if (NekoConfig.sendOfflinePacketAfterOnline.Bool() && !internal) {
-                    Utilities.globalQueue.postRunnable(() -> performStatusRequest(true), OFFLINE_DELAY_MS);
-                }
-            }
-        });
+        sendExplicitRead(account, req, internal);
     }
 
     public static void markReadOnServer(MessageObject message, boolean internal) {
+        final int account = message.currentAccount;
         int messageId = message.getId();
         long dialogId = message.getDialogId();
-        TLRPC.EncryptedChat encryptedChat = getMessagesController().getEncryptedChat(DialogObject.getEncryptedChatId(dialogId));
-        TLGen_InputPeer inputPeer = getMessagesController().getInputPeer(message.messageOwner.peer_id);
+        MessagesController controller = MessagesController.getInstance(account);
+        TLRPC.EncryptedChat encryptedChat = DialogObject.isEncryptedDialog(dialogId)
+                ? controller.getEncryptedChat(DialogObject.getEncryptedChatId(dialogId)) : null;
+        if (DialogObject.isEncryptedDialog(dialogId) && encryptedChat == null) return;
+        TLGen_InputPeer inputPeer = controller.getInputPeer(dialogId);
         boolean readMessageContents = message.isVoice() || message.isRoundVideo();
         org.telegram.tgnet.TLMethod<?> req;
         if (inputPeer instanceof TLGen_InputPeer_inputPeerChannel) {
@@ -120,7 +100,7 @@ public class AyuGhostUtils {
             request.peer = new TLGen_InputEncryptedChat();
             request.peer.chat_id = encryptedChat.id;
             request.peer.access_hash = encryptedChat.access_hash;
-            request.max_date = message.messageOwner.date != 0 ? message.messageOwner.date : getConnectionsManager().getCurrentTime();
+            request.max_date = message.messageOwner.date != 0 ? message.messageOwner.date : ConnectionsManager.getInstance(account).getCurrentTime();
             req = request;
         } else if (readMessageContents) {
             TLMethod_messages_readMessageContents request = new TLMethod_messages_readMessageContents();
@@ -133,26 +113,38 @@ public class AyuGhostUtils {
             req = request;
         }
 
-        AyuState.setAllowReadPacket(true, 1);
-        getConnectionsManager().sendRequest(req, (response, error) -> {
-            if (error == null) {
-                if (response instanceof TLGen_messages_AffectedMessages res) {
-                    getMessagesController().processNewDifferenceParams(-1, res.pts, -1, res.pts_count);
-                }
-                if (internal) FileLog.d("GhostMode: Read-after-send request completed.");
-                // Go offline after sending
-                if (NekoConfig.sendOfflinePacketAfterOnline.Bool() && !internal) {
-                    Utilities.globalQueue.postRunnable(() -> performStatusRequest(true), OFFLINE_DELAY_MS);
-                }
+        sendExplicitRead(account, req, internal);
+    }
+
+    private static void sendExplicitRead(int account, org.telegram.tgnet.TLMethod<?> req, boolean internal) {
+        final long owner = UserConfig.getInstance(account).getClientUserId();
+        if (owner == 0) return;
+        // Only this exact request was authorized. Other queues can dispatch reads in between.
+        ConnectionsManager.getInstance(account).sendRequest(bypass(req), (response, error) -> {
+            if (error != null || UserConfig.getInstance(account).getClientUserId() != owner) return;
+            if (response instanceof TLGen_messages_AffectedMessages res) {
+                MessagesController.getInstance(account).processNewDifferenceParams(-1, res.pts, -1, res.pts_count);
             }
+            if (!internal && NekoConfig.sendOfflinePacketAfterOnline.Bool()) scheduleOffline(account, owner);
         });
     }
 
     public static void performStatusRequest(Boolean offline) {
-        TLMethod_account_updateStatus offlineRequest = new TLMethod_account_updateStatus();
-        offlineRequest.offline = offline;
+        performStatusRequest(UserConfig.selectedAccount, offline);
+    }
 
-        getConnectionsManager().sendRequest(offlineRequest, (response, error) -> FileLog.d("GhostMode: Status request completed."));
+    private static void performStatusRequest(int account, boolean offline) {
+        TLMethod_account_updateStatus request = new TLMethod_account_updateStatus();
+        request.offline = offline;
+        ConnectionsManager.getInstance(account).sendRequest(request, (response, error) -> FileLog.d("GhostMode: Status request completed."));
+    }
+
+    private static void scheduleOffline(int account, long owner) {
+        Utilities.globalQueue.postRunnable(() -> {
+            if (owner == UserConfig.getInstance(account).getClientUserId() && NekoConfig.sendOfflinePacketAfterOnline.Bool()) {
+                performStatusRequest(account, true);
+            }
+        }, OFFLINE_DELAY_MS);
     }
 
     public static InterceptResult interceptRequest(TLObject object, RequestDelegate onCompleteOrig) {
@@ -173,11 +165,11 @@ public class AyuGhostUtils {
 
         // Block read receipts if disabled
         if (!NekoConfig.sendReadMessagePackets.Bool() && object instanceof TLMethod_messages_getMessagesViews views && views.increment) {
-            if (!AyuState.getAllowReadPacket() && !readExcluded) {
+            if (!readExcluded) {
                 views.increment = false;
             }
         } else if (!NekoConfig.sendReadMessagePackets.Bool() && (isReadMessageRequest(object))) {
-            if (!AyuState.getAllowReadPacket() && !readExcluded) {
+            if (!readExcluded) {
                 FileLog.d("GhostMode: Blocking read status request and sending fake response.");
                 sendFakeReadResponse(onCompleteOrig);
                 return InterceptResult.Blocked(onCompleteOrig);
@@ -194,51 +186,57 @@ public class AyuGhostUtils {
             updateStatus.offline = true;
         }
 
-        // Handle Mark read after sending
-        handleReadAfterSend(object);
-
-        // Go offline after sending
-        RequestDelegate effectiveOnComplete = handleOfflineAfterSend(object, onCompleteOrig);
-
-        return InterceptResult.Proceed(effectiveOnComplete);
+        return InterceptResult.Proceed(onCompleteOrig);
     }
 
-    private static void handleReadAfterSend(TLObject object) {
-        if (NekoConfig.markReadAfterSend.Bool() && !NekoConfig.sendReadMessagePackets.Bool() && isMessageSendRequest(object)) {
-            TLGen_InputPeer peer = extractPeerFromSendObject(object);
+    /** Snapshot the read boundary before sending. A failed send must not acknowledge anything.
+     * Both the storage callback and the success notification rendezvous on the UI thread. */
+    public static Runnable prepareAfterSend(int account, TLObject request) {
+        if (!isOnlineRequest(request)) return null;
+        final TLGen_InputPeer peer = extractPeerFromSendObject(request);
+        final long dialogId = peer == null ? 0 : getDialogId(peer);
+        final boolean read = dialogId != 0 && isMessageSendRequest(request)
+                && NekoConfig.markReadAfterSend.Bool() && !NekoConfig.sendReadMessagePackets.Bool()
+                && !AyuGhostPreferences.getGhostModeReadExclusion(dialogId);
+        final boolean offline = NekoConfig.sendOfflinePacketAfterOnline.Bool()
+                && (peer == null || !AyuGhostPreferences.getGhostModeTypingExclusion(dialogId));
+        if (!read && !offline) return null;
+        final long owner = UserConfig.getInstance(account).getClientUserId();
+        if (owner == 0) return null;
+        if (!read) return () -> scheduleOffline(account, owner);
 
-            if (peer != null) {
-                var dialogId = AyuGhostUtils.getDialogId(peer);
-                if (AyuGhostPreferences.getGhostModeReadExclusion(dialogId)) {
-                    return;
+        class PendingRead implements Runnable {
+            private boolean sent;
+            private int maxId;
+
+            void loaded(int id) {
+                maxId = id;
+                finish();
+            }
+
+            @Override
+            public void run() {
+                if (offline) scheduleOffline(account, owner);
+                org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                    sent = true;
+                    finish();
+                });
+            }
+
+            private void finish() {
+                if (!sent || maxId <= 0) return;
+                int id = maxId;
+                maxId = 0;
+                if (owner == UserConfig.getInstance(account).getClientUserId()
+                        && NekoConfig.markReadAfterSend.Bool() && !NekoConfig.sendReadMessagePackets.Bool()
+                        && !AyuGhostPreferences.getGhostModeReadExclusion(dialogId)) {
+                    markReadOnServer(account, id, peer, true);
                 }
-                getMessagesStorage().getStorageQueue().postRunnable(() ->
-                    getMessagesStorage().getDialogMaxMessageId(dialogId, maxId ->
-                        markReadOnServer(maxId, peer, true)
-                    )
-                );
             }
         }
-    }
-
-    private static RequestDelegate handleOfflineAfterSend(TLObject object, RequestDelegate onCompleteOrig) {
-        if (NekoConfig.sendOfflinePacketAfterOnline.Bool() && isOnlineRequest(object)) {
-            TLGen_InputPeer peer = extractPeerFromSendObject(object);
-            if (peer != null && AyuGhostPreferences.getGhostModeTypingExclusion(getDialogId(peer))) {
-                return onCompleteOrig;
-            }
-            FileLog.d("GhostMode: Wrapping callback for offline-after-send.");
-
-            return (response, error) -> {
-                if (onCompleteOrig != null) {
-                    Utilities.stageQueue.postRunnable(() -> onCompleteOrig.run(response, error));
-                }
-
-                FileLog.d("GhostMode: Scheduling delayed offline status update.");
-                Utilities.globalQueue.postRunnable(() -> performStatusRequest(true), OFFLINE_DELAY_MS);
-            };
-        }
-        return onCompleteOrig;
+        PendingRead pending = new PendingRead();
+        MessagesStorage.getInstance(account).getDialogMaxMessageId(dialogId, pending::loaded);
+        return pending;
     }
 
     private static Long extractDialogId(TLObject object) {

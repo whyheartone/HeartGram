@@ -37,12 +37,14 @@ def test_bot_logout_account_and_response_guards(tmp_path):
     request = source[source.index("private volatile BotLogout pendingBotLogout;"):source.index("public void performLogout(")]
     reset = source[source.index("public void cleanup() {"):source.index("getContactsController().cleanup();")]
     assert "getConnectionsManager().cleanup(type == 2);" in source.split("public void performLogout(", 1)[1]
-    run_java(tmp_path, [], {
+    ayu = JAVA / "com/radolyn/ayugram/utils"
+    run_java(tmp_path, [ayu / "AyuState.java", ayu / "AyuStateVariable.java"], {
         "app.heartgram.accounts.BotReconnect": """
             public class BotReconnect { public static void cancel(int account) {} }
         """
     }, """
     import java.util.function.BiConsumer;
+    import com.radolyn.ayugram.utils.AyuState;
 
     class LogoutProbe {
         static void check(boolean ok) { if (!ok) throw new AssertionError(); }
@@ -193,7 +195,9 @@ def test_bot_logout_account_and_response_guards(tmp_path):
             network.reply.accept(new TLGen_auth_LoggedOut(), null);
             check(account.removed == 4);
             showBotLogoutDialog(ui); ui.confirm.confirm();
+            AyuState.forAccount(account.currentAccount).permitDeleteMessage(-42, 17);
             account.cleanup(); // slot reset before the queued send
+            check(!AyuState.forAccount(account.currentAccount).isDeletePermitted(-42, 17));
             account.config.login(botId, true);
             Utilities.next.run();
             check(network.calls == 3 && account.removed == 4 && AndroidUtilities.timer == null);

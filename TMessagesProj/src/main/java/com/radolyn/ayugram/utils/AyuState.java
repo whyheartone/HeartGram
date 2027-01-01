@@ -9,84 +9,70 @@
 
 package com.radolyn.ayugram.utils;
 
-import android.util.LongSparseArray;
-
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.concurrent.ConcurrentHashMap;
 
-import tw.nekomimi.nekogram.NekoConfig;
+/** One transient delete selection per account. Both the UI and storage queues use it. */
+public final class AyuState {
+    private static final ConcurrentHashMap<Integer, AyuState> accounts = new ConcurrentHashMap<>();
+    private final AyuStateVariable hideSelection = new AyuStateVariable();
+    private final HashMap<Long, HashSet<Integer>> deletePermitted = new HashMap<>();
+    private final HashMap<Long, HashSet<Integer>> deleteKept = new HashMap<>();
 
-public class AyuState {
-    private static final AyuStateVariable allowReadPacket = new AyuStateVariable();
-    private static final AyuStateVariable hideSelection = new AyuStateVariable();
-    private static final LongSparseArray<ArrayList<Integer>> deletePermitted = new LongSparseArray<>();
-    private static final LongSparseArray<ArrayList<Integer>> deleteKept = new LongSparseArray<>();
+    private AyuState() {}
 
-    public static void setAllowReadPacket(boolean val, int resetAfter) {
-        allowReadPacket.val = val;
-        allowReadPacket.resetAfter = resetAfter;
+    public static AyuState forAccount(int account) {
+        return accounts.computeIfAbsent(account, ignored -> new AyuState());
     }
 
-    public static boolean getAllowReadPacket() {
-        return NekoConfig.sendReadMessagePackets.Bool() || allowReadPacket.process();
+    public static void clearAccount(int account) {
+        accounts.remove(account);
     }
 
-    public static void setHideSelection(boolean val, int resetAfter) {
+    public synchronized void setHideSelection(boolean val, int resetAfter) {
         hideSelection.val = val;
         hideSelection.resetAfter = resetAfter;
     }
 
-    public static boolean getHideSelection() {
+    public synchronized boolean getHideSelection() {
         return hideSelection.process();
     }
 
-    public static void permitDeleteMessage(long dialogId, int messageId) {
-        var list = deletePermitted.get(dialogId);
-        if (list == null) {
-            list = new ArrayList<>();
-            deletePermitted.put(dialogId, list);
-        }
-
-        list.add(messageId);
+    public synchronized void permitDeleteMessage(long dialogId, int messageId) {
+        deletePermitted.computeIfAbsent(dialogId, ignored -> new HashSet<>()).add(messageId);
     }
 
-    public static boolean isDeletePermitted(long dialogId, int messageId) {
-        var list = deletePermitted.get(dialogId);
-        if (list == null) {
-            return false;
-        }
-
-        return list.contains(messageId);
+    public synchronized boolean isDeletePermitted(long dialogId, int messageId) {
+        var ids = deletePermitted.get(dialogId);
+        return ids != null && ids.contains(messageId);
     }
 
-    public static void keepDeletedMessages(long dialogId, ArrayList<Integer> messageIds) {
-        var list = deleteKept.get(dialogId);
-        if (list == null) {
-            list = new ArrayList<>();
-            deleteKept.put(dialogId, list);
+    public synchronized void keepDeletedMessages(long dialogId, ArrayList<Integer> messageIds) {
+        var old = deletePermitted.get(dialogId);
+        if (old != null) {
+            for (int id : messageIds) old.remove(id);
+            if (old.isEmpty()) deletePermitted.remove(dialogId);
         }
-
-        list.addAll(messageIds);
+        deleteKept.computeIfAbsent(dialogId, ignored -> new HashSet<>()).addAll(messageIds);
     }
 
-    public static boolean isDeleteKept(long dialogId, int messageId) {
-        var list = deleteKept.get(dialogId);
-        if (list == null) {
-            return false;
-        }
-
-        return list.contains(messageId);
+    public synchronized boolean registerLocalDeletion(long dialogId, int messageId) {
+        var ids = deleteKept.get(dialogId);
+        if (ids != null && ids.contains(messageId)) return false;
+        permitDeleteMessage(dialogId, messageId);
+        return true;
     }
 
-    public static void releaseKeptMessages(long dialogId) {
+    public synchronized void releaseKeptMessages(long dialogId) {
         deleteKept.remove(dialogId);
     }
 
-    public static void messageDeleted(long dialogId, int messageId) {
-        var list = deletePermitted.get(dialogId);
-        if (list == null) {
-            return;
-        }
-
-        list.remove((Object) messageId);
+    public synchronized void messageDeleted(long dialogId, int messageId) {
+        var ids = deletePermitted.get(dialogId);
+        if (ids == null) return;
+        ids.remove(messageId);
+        if (ids.isEmpty()) deletePermitted.remove(dialogId);
     }
 }

@@ -869,8 +869,12 @@ public class BoostRepository {
     }
 
     public static void getMyBoosts(Utilities.Callback<TLGen_premium_MyBoosts> onDone, Utilities.Callback<TLRPC.TL_error> onError) {
-        ConnectionsManager connection = ConnectionsManager.getInstance(UserConfig.selectedAccount);
-        MessagesController controller = MessagesController.getInstance(UserConfig.selectedAccount);
+        getMyBoosts(UserConfig.selectedAccount, onDone, onError);
+    }
+
+    public static void getMyBoosts(int account, Utilities.Callback<TLGen_premium_MyBoosts> onDone, Utilities.Callback<TLRPC.TL_error> onError) {
+        ConnectionsManager connection = ConnectionsManager.getInstance(account);
+        MessagesController controller = MessagesController.getInstance(account);
         TLMethod_premium_getMyBoosts req = new TLMethod_premium_getMyBoosts();
         int reqId = connection.sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (error != null) {

@@ -100,8 +100,8 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
     private boolean sent;
     private boolean opening, closing;
     private boolean openInProgress;
-    private boolean firstOpenFrame;
-    private boolean firstOpenFrame2;
+    private boolean sourceHidden;
+    private boolean hideAnchorOnNextDraw;
     private float openProgress;
     private float openProgress2;
 
@@ -159,6 +159,12 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
         windowView = new FrameLayout(context) {
             @Override
             protected void dispatchDraw(@NonNull Canvas canvas) {
+                if (openProgress > 0) {
+                    // A software capture can contain holes from transparent chat layers,
+                    // or fail entirely. Never show sharp patches behind the send menu.
+                    final int base = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider) | 0xff000000;
+                    canvas.drawColor(Theme.multAlpha(base, openProgress * (blurBitmapPaint == null ? .90f : 1f)));
+                }
                 if (openProgress > 0 && blurBitmapPaint != null) {
                     blurMatrix.reset();
                     final float s = (float) getWidth() / blurBitmap.getWidth();
@@ -232,14 +238,6 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
             @Override
             protected void dispatchDraw(Canvas canvas) {
                 if (openInProgress && mainMessageCell != null && mainMessageCell.getCurrentPosition() == null) {
-                    if (firstOpenFrame) {
-                        if (editText != null) {
-                            editText.setAlpha(0f);
-                        } else if (textSource != null) {
-                            textSource.setTextHidden(true);
-                        }
-                        firstOpenFrame = false;
-                    }
 
                     final boolean isSticker = mainMessageCell.getMessageObject() != null && mainMessageCell.getMessageObject().type == MessageObject.TYPE_ANIMATED_STICKER;
                     final float textX = isSticker ? mainMessageCell.getPhotoImage().getImageX() : mainMessageCell.getTextX();
@@ -289,8 +287,6 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                         canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * (1f - alpha)), Canvas.ALL_SAVE_FLAG);
                         canvas.translate(x, y);
                         canvas.translate(-editText.getX() - editText.getPaddingLeft(), -editText.getY() - editText.getPaddingTop() + editText.getScrollY());
-                        float wasAlpha = editText.getAlpha();
-                        editText.setAlpha(1f);
                         if (openProgress < .001f) {
                             if (drawEditTextBackground != null) {
                                 canvas.save();
@@ -316,7 +312,6 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                                 return true;
                             });
                         }
-                        editText.setAlpha(wasAlpha);
                         canvas.restore();
                     } else if (textSource != null) {
                         canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * (1f - alpha)), Canvas.ALL_SAVE_FLAG);
@@ -394,9 +389,9 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                     canvas.restore();
                 }
                 if (openInProgress) {
-                    if (firstOpenFrame2) {
+                    if (hideAnchorOnNextDraw) {
                         setAnchorHidden(true, 1f);
-                        firstOpenFrame2 = false;
+                        hideAnchorOnNextDraw = false;
                     }
                     canvas.save();
                     canvas.translate(
@@ -1267,6 +1262,26 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
         textSource = source;
     }
 
+    protected void onEditorHidden(boolean hidden) {
+        editText.setAlpha(hidden ? 0f : 1f);
+    }
+
+    private void setSourceHidden(boolean hidden) {
+        if (sourceHidden == hidden) return;
+        sourceHidden = hidden;
+        if (editText != null) {
+            onEditorHidden(hidden);
+        } else if (textSource != null) {
+            textSource.setTextHidden(hidden);
+        }
+    }
+
+    @Override
+    public void onDetachedFromWindow() {
+        setSourceHidden(false);
+        super.onDetachedFromWindow();
+    }
+
     /** before {@link #setSendButton} */
     public void setSendAnchor(SendAnchor anchor) {
         sendAnchor = anchor;
@@ -1632,6 +1647,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
         if (!AndroidUtilities.isSafeToShow(getContext())) return;
         SpoilerEffect2.pause(SpoilerEffect2.TYPE_DEFAULT, true);
         super.show();
+        setSourceHidden(true);
         prepareBlur(null);
         if (effectsView != null) {
             effectsView.bringToFront();
@@ -1751,6 +1767,8 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
     public void dismissInstant() {
         if (dismissing) return;
         dismissing = true;
+        if (openAnimator != null) openAnimator.cancel();
+        setSourceHidden(false);
 
         SpoilerEffect2.pause(SpoilerEffect2.TYPE_DEFAULT, false);
         if (spoilerEffect2 != null) {
@@ -1804,8 +1822,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
         opening = open;
         closing = !open;
         chatListView.invalidate();
-        firstOpenFrame = true;
-        firstOpenFrame2 = true;
+        hideAnchorOnNextDraw = true;
         openAnimator = ValueAnimator.ofFloat(openProgress, open ? 1 : 0);
         openAnimator.addUpdateListener(anm -> {
             openProgress = (float) anm.getAnimatedValue();
@@ -1821,19 +1838,15 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
             @Override
             public void onAnimationEnd(Animator animation) {
                 openProgress = open ? 1 : 0;
-                firstOpenFrame = false;
-                firstOpenFrame2 = false;
+                hideAnchorOnNextDraw = false;
                 effectsView.setAlpha(openProgress);
                 if (open) {
                     openInProgress = false;
                     opening = false;
                     closing = false;
                 }
-                if (editText != null) {
-                    editText.setAlpha(1f);
-                }
-                if (textSource != null && !open) {
-                    textSource.setTextHidden(false);
+                if (!open) {
+                    setSourceHidden(false);
                 }
                 if (destCell != null) {
                     destCell.setVisibility(View.VISIBLE);
@@ -1882,7 +1895,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
             }
             blurBitmap = bitmapBg;
 
-            blurBitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            blurBitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
             blurBitmapPaint.setShader(blurBitmapShader = new BitmapShader(blurBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
             blurMatrix = new Matrix();
 
