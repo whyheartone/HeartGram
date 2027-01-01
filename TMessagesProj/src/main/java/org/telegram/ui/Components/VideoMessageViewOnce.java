@@ -272,7 +272,7 @@ public class VideoMessageViewOnce {
 
     private void haptic(int type) {
         try {
-            host.performHapticFeedback(type, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            app.heartgram.Haptics.replace(host, app.heartgram.Haptics.Action.CAMERA, type, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
         } catch (Exception ignore) {}
     }
 

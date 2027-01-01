@@ -150,6 +150,7 @@ public abstract class CameraZoomSliderView extends View {
     private final Paint markerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint rulerLabelPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final Paint edgeFadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint.FontMetricsInt metrics = new Paint.FontMetricsInt();
     private final Paint bubblePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bubbleTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
 
@@ -490,7 +491,7 @@ public abstract class CameraZoomSliderView extends View {
     }
 
     private float getBubbleHeight() {
-        final Paint.FontMetricsInt metrics = bubbleTextPaint.getFontMetricsInt();
+        bubbleTextPaint.getFontMetricsInt(metrics);
         return (metrics.descent - metrics.ascent) + AndroidUtilities.dp(6f) * 2f;
     }
 
@@ -520,6 +521,9 @@ public abstract class CameraZoomSliderView extends View {
 
         final float rulerWidth = Math.min(usable, getExpandedRulerWidth());
         final float rulerLeft = centeredChildLeft(available, rulerWidth);
+        if (rulerBounds.left != rulerLeft || rulerBounds.right != rulerLeft + rulerWidth) {
+            edgeFadePaint.setShader(null);
+        }
         rulerBounds.set(rulerLeft, top, rulerLeft + rulerWidth, bottom);
 
         compactTouchBounds.set(compactBounds);
@@ -577,13 +581,15 @@ public abstract class CameraZoomSliderView extends View {
         final float expandedAlpha = clamp(expandedProgress, 0f, 1f);
         final int layer = canvas.saveLayer(0f, 0f, getWidth(), getHeight(), null);
         if (compactAlpha > 0.001f) {
-            final int save = canvas.saveLayerAlpha(0f, 0f, getWidth(), getHeight(), Math.round(compactAlpha * 255f));
+            final int save = compactAlpha == 1f ? canvas.getSaveCount()
+                : canvas.saveLayerAlpha(0f, 0f, getWidth(), getHeight(), Math.round(compactAlpha * 255f));
             drawToggleRow(canvas, 1f);
             canvas.restoreToCount(save);
         }
         if (expandedAlpha > 0.001f) {
-            final int save = canvas.saveLayerAlpha(0f, 0f, getWidth(), getHeight(), Math.round(expandedAlpha * 255f));
-            drawBubble(canvas, 1f);
+            final int save = expandedAlpha == 1f ? canvas.getSaveCount()
+                : canvas.saveLayerAlpha(0f, 0f, getWidth(), getHeight(), Math.round(expandedAlpha * 255f));
+            drawBubble(canvas);
             drawRuler(canvas, 1f);
             canvas.restoreToCount(save);
         }
@@ -629,7 +635,7 @@ public abstract class CameraZoomSliderView extends View {
             final Paint paint = i == selectedToggleIndex ? selectedToggleTextPaint : toggleTextPaint;
             paint.setColor(Theme.multAlpha(color, alpha));
             final float cx = compactBounds.left + (i + 0.5f) * AndroidUtilities.dp(TOGGLE_SIZE_DP);
-            final Paint.FontMetricsInt metrics = paint.getFontMetricsInt();
+            paint.getFontMetricsInt(metrics);
             final int textHeight = metrics.descent - metrics.ascent;
             final float baseline = compactBounds.top + (int) ((compactBounds.height() - textHeight) / 2f) - metrics.ascent;
             canvas.drawText(getToggleLabel(i), cx, baseline, paint);
@@ -650,9 +656,8 @@ public abstract class CameraZoomSliderView extends View {
         final float halfTicks = (rulerBounds.width() / 2f) / tickSpacing;
         int from = Math.max(0, (int) Math.floor(currentTick - halfTicks) - 1);
         final int to = Math.min(intervalCount, (int) Math.ceil(currentTick + halfTicks) + 1);
-        final Paint.FontMetricsInt metrics = rulerLabelPaint.getFontMetricsInt();
-        final float labelBaseline = controlBounds.bottom - AndroidUtilities.dp(4f)
-            - (metrics.descent - metrics.ascent) - metrics.ascent;
+        rulerLabelPaint.getFontMetricsInt(metrics);
+        final float labelBaseline = controlBounds.bottom - AndroidUtilities.dp(4f) - metrics.descent;
 
         for (; from <= to; from++) {
             final float x = centerX + (from - currentTick) * tickSpacing;
@@ -671,22 +676,21 @@ public abstract class CameraZoomSliderView extends View {
         markerPaint.setStrokeWidth(AndroidUtilities.dp(4f));
         canvas.drawLine(centerX, markerBottom - AndroidUtilities.dp(12f), centerX, markerBottom, markerPaint);
 
-        edgeFadePaint.setShader(new LinearGradient(rulerBounds.left, 0f, rulerBounds.right, 0f,
-            new int[]{0x33000000, 0xff000000, 0xff000000, 0x33000000},
-            new float[]{0f, 1f / 3f, 2f / 3f, 1f}, Shader.TileMode.CLAMP));
-        edgeFadePaint.setXfermode(DST_IN_XFERMODE);
+        if (edgeFadePaint.getShader() == null) {
+            edgeFadePaint.setShader(new LinearGradient(rulerBounds.left, 0f, rulerBounds.right, 0f,
+                new int[]{0x33000000, 0xff000000, 0xff000000, 0x33000000},
+                new float[]{0f, 1f / 3f, 2f / 3f, 1f}, Shader.TileMode.CLAMP));
+            edgeFadePaint.setXfermode(DST_IN_XFERMODE);
+        }
         canvas.drawRect(rulerBounds.left, controlBounds.top, rulerBounds.right, controlBounds.bottom, edgeFadePaint);
-        edgeFadePaint.setShader(null);
-        edgeFadePaint.setXfermode(null);
         canvas.restoreToCount(layer);
     }
 
-    private void drawBubble(Canvas canvas, float alpha) {
+    private void drawBubble(Canvas canvas) {
         final String text = formatBubble(zoom);
         if (text.isEmpty()) {
             return;
         }
-        final Paint.FontMetricsInt metrics = bubbleTextPaint.getFontMetricsInt();
         final float width = Math.max(AndroidUtilities.dp(40f), (float) Math.ceil(bubbleTextPaint.measureText(text)))
             + AndroidUtilities.dp(4f) * 2f;
         final float height = getBubbleHeight();
@@ -695,17 +699,11 @@ public abstract class CameraZoomSliderView extends View {
         final float centerY = controlBounds.top - AndroidUtilities.dp(8f) - halfHeight;
         bubbleBounds.set(centerX - width / 2f, centerY - halfHeight, centerX + width / 2f, centerY + halfHeight);
 
-        final float bubbleAlpha = clamp(alpha, 0f, 1f);
-        if (bubbleAlpha <= 0.001f) {
-            return;
-        }
         bubblePaint.setColor(secondaryFixedColor);
         bubbleTextPaint.setColor(onSecondaryFixedColor);
         final float baseline = bubbleBounds.top + AndroidUtilities.dp(6f) - metrics.ascent;
-        final int save = canvas.saveLayerAlpha(0f, 0f, getWidth(), getHeight(), Math.round(bubbleAlpha * 255f));
         canvas.drawRoundRect(bubbleBounds, halfHeight, halfHeight, bubblePaint);
         canvas.drawText(text, bubbleBounds.centerX(), baseline, bubbleTextPaint);
-        canvas.restoreToCount(save);
     }
 
     @Override

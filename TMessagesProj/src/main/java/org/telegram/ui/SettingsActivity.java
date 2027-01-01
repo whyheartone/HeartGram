@@ -160,7 +160,6 @@ import org.telegram.ui.bots.SetupEmojiStatusSheet;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -172,7 +171,6 @@ import java.util.HashSet;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.MainTabsHelper;
 import tw.nekomimi.nekogram.helpers.MonetHelper;
-import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 import tw.nekomimi.nekogram.helpers.remote.UpdateHelper;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.BottomBuilder;
@@ -229,7 +227,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         super(args);
     }
 
-    private boolean pendingItemsUpdate;
+    private boolean pendingInfoUpdate;
     private boolean pendingItemsUpdateAnimated;
     private NotificationCenter.ObserversGroup observersGroup;
 
@@ -273,16 +271,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         };
         Bulletin.addDelegate(this, delegate);
-        if (pendingItemsUpdate) {
-            boolean animated = pendingItemsUpdateAnimated;
-            pendingItemsUpdate = false;
-            pendingItemsUpdateAnimated = false;
+        if (pendingInfoUpdate) {
+            pendingInfoUpdate = false;
             setInfo();
-            if (listView != null) {
-                listView.adapter.update(animated);
-            }
-        } else if (listView != null && listView.adapter != null) {
-            listView.adapter.update(false);
+        }
+        if (listView != null && listView.adapter != null) {
+            listView.adapter.update(pendingItemsUpdateAnimated);
+            pendingItemsUpdateAnimated = false;
         }
     }
 
@@ -608,18 +603,21 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.starBalanceUpdated) {
-            setInfo();
-            scheduleItemsUpdate(true);
-        } else if (id == NotificationCenter.updateInterfaces) {
+        if (id == NotificationCenter.updateInterfaces) {
             final int mask = (Integer) args[0];
-            if (isPaused()) {
-                scheduleItemsUpdate(false);
-            } else if ((mask & (MessagesController.UPDATE_MASK_NAME | MessagesController.UPDATE_MASK_AVATAR | MessagesController.UPDATE_MASK_PHONE | MessagesController.UPDATE_MASK_USER_PHONE | MessagesController.UPDATE_MASK_EMOJI_STATUS)) != 0) {
-                setInfo();
-                scheduleItemsUpdate(false);
+            final int phone = MessagesController.UPDATE_MASK_PHONE | MessagesController.UPDATE_MASK_USER_PHONE;
+            if ((mask & (MessagesController.UPDATE_MASK_NAME | MessagesController.UPDATE_MASK_AVATAR | phone | MessagesController.UPDATE_MASK_EMOJI_STATUS)) != 0) {
+                if (isPaused()) pendingInfoUpdate = true;
+                else setInfo();
+                // The phone confirmation suggestion also contains the number.
+                if ((mask & phone) != 0) scheduleItemsUpdate(false);
             }
-        } else if (id == NotificationCenter.newSuggestionsAvailable) {
+        } else if (id == NotificationCenter.starBalanceUpdated || id == NotificationCenter.newSuggestionsAvailable
+                || id == NotificationCenter.appConfigUpdated || id == NotificationCenter.walletStakingUpdate
+                || id == NotificationCenter.walletUpdate) {
+            if (id == NotificationCenter.walletUpdate && !isPaused()) {
+                GramWalletStaking.getInstance(currentAccount).load(false);
+            }
             scheduleItemsUpdate(true);
         }
     }
@@ -629,7 +627,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
         if (isPaused()) {
-            pendingItemsUpdate = true;
             pendingItemsUpdateAnimated |= animated;
             return;
         }
@@ -724,8 +721,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             actionBarVisibleAnimator.start();
         }
     }
-
-    private ArrayList<Integer> accountNumbers = new ArrayList<>();
 
     // exteraGram 12.9.0, SettingsActivity.java:984-987 — число активных сессий
     // показывается значением справа от строки «Devices».
@@ -843,24 +838,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         items.add(UItem.asCustomShadow(topView, LayoutHelper.WRAP_CONTENT));
 
-        accountNumbers.clear();
-        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            if (PasscodeHelper.isAccountHidden(a)) continue;
-            if (UserConfig.getInstance(a).isClientActivated() && currentAccount != a) {
-                accountNumbers.add(a);
-            }
-        }
-        Collections.sort(accountNumbers, (o1, o2) -> {
-            long l1 = UserConfig.getInstance(o1).loginTime;
-            long l2 = UserConfig.getInstance(o2).loginTime;
-            if (l1 > l2) {
-                return 1;
-            } else if (l1 < l2) {
-                return -1;
-            }
-            return 0;
-        });
-
         final Set<String> suggestions = getMessagesController().pendingSuggestions;
         if (suggestions.contains("PREMIUM_GRACE")) {
             items.add(SuggestionCell.Factory.of(
@@ -898,15 +875,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     getMessagesController().removeSuggestion(0, "VALIDATE_PASSWORD");
                 }
             ));
-            items.add(UItem.asShadow(null));
-        }
-
-        // HeartGram: список аккаунтов в настройках скрыт, случайное нажатие переключало аккаунт
-        if (false && accountNumbers.size() > 0) {
-            items.add(UItem.asHeader(getString(R.string.SettingsAccounts)));
-            for (int i = 0; i < accountNumbers.size(); ++i) {
-                items.add(AccountCell.Factory.of(i, accountNumbers.get(i)));
-            }
             items.add(UItem.asShadow(null));
         }
 
@@ -948,8 +916,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
         }
         if (walletBelow) {
-            final GramWallet wallet = GramWallet.getInstance(currentAccount);
-            items.add(SettingCell.Factory.of(25, 0, 0, Theme.isCurrentThemeDark() ? R.drawable.settings_wallet_dark : R.drawable.settings_wallet, TextCell.applyNewSpanTimed(getString(R.string.WalletAttachMoney), 1790679020), null, wallet.getBalance() > 0 ? GramWallet.formatGrams(wallet.getBalance()) : null));
+            final long balance = GramWalletStaking.getInstance(currentAccount).getTotalBalance();
+            items.add(SettingCell.Factory.of(25, 0, 0, Theme.isCurrentThemeDark() ? R.drawable.settings_wallet_dark : R.drawable.settings_wallet, TextCell.applyNewSpanTimed(getString(R.string.WalletAttachMoney), 1790679020), null, balance > 0 ? GramWallet.formatGramsBalance(balance, false) : null));
             if (!(hidePremium && hideHelp)) {
                 items.add(UItem.asShadow(null));
             }

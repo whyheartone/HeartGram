@@ -15481,9 +15481,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (currentMessageObject == null || currentMessageObject.isSponsored()) {
             return;
         }
-        if (shouldTranslucentDeleted() && ayuDeleted){
-            Theme.chat_msgTextPaint.setAlpha((int) (255 * 0.75f));
-        }
+        final int previousAlpha = ayuDeleted && shouldTranslucentDeleted() ? Theme.chat_msgTextPaint.getAlpha() : -1;
+        if (previousAlpha >= 0) Theme.chat_msgTextPaint.setAlpha((int) (previousAlpha * .75f));
         float textY = this.textY;
         if (transitionParams.animateTextY) {
             textY = transitionParams.animateFromTextY * (1f - transitionParams.animateChangeProgress) + this.textY * transitionParams.animateChangeProgress;
@@ -15547,9 +15546,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         } else {
             drawMessageText(textX, textY, canvas, currentMessageObject.textLayoutBlocks, currentMessageObject.textXOffset, true, 1.0f, true, false, false);
         }
-        if (shouldTranslucentDeleted() && ayuDeleted) {
-            Theme.chat_msgTextPaint.setAlpha(255);
-        }
+        if (previousAlpha >= 0) Theme.chat_msgTextPaint.setAlpha(previousAlpha);
     }
 
     public void drawMessageText(Canvas canvas, ArrayList<MessageObject.TextLayoutBlock> textLayoutBlocks, boolean origin, float alpha, boolean drawOnlyText) {
@@ -15570,9 +15567,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (textLayoutBlocks == null || textLayoutBlocks.isEmpty() || alpha == 0 || currentMessageObject == null) {
             return;
         }
-        if (shouldTranslucentDeleted() && ayuDeleted && caption) {
-            Theme.chat_msgTextPaint.setAlpha((int) (255 * 0.75f));
-        }
+        final int previousAlpha = caption && ayuDeleted && shouldTranslucentDeleted() ? Theme.chat_msgTextPaint.getAlpha() : -1;
+        if (previousAlpha >= 0) Theme.chat_msgTextPaint.setAlpha((int) (previousAlpha * .75f));
         int firstVisibleBlockNum;
         int lastVisibleBlockNum;
         if (origin && !drawAllBlocks) {
@@ -15948,6 +15944,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 canvas.restoreToCount(restore);
             }
         }
+        if (previousAlpha >= 0) Theme.chat_msgTextPaint.setAlpha(previousAlpha);
     }
 
     public AnimatedEmojiSpan[] getAnimatedEmojiSpans() {
@@ -17687,11 +17684,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     protected boolean shouldDrawSelectionOverlay() {
-        return hasSelectionOverlay() &&
-                (isPressed() && isCheckPressed || !isCheckPressed && isPressed || isHighlighted || isHighlightedAnimated) &&
+        return (isPressed() && isCheckPressed || !isCheckPressed && isPressed || isHighlighted || isHighlightedAnimated) &&
                 !textIsSelectionMode() &&
                 (currentMessagesGroup == null || drawSelectionBackground) &&
-                currentBackgroundDrawable != null;
+                currentBackgroundDrawable != null && hasSelectionOverlay();
     }
 
     private int getSelectionOverlayColor() {
@@ -19456,9 +19452,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (currentMessageObject == null) {
             return;
         }
-        if (shouldTranslucentDeleted() && ayuDeleted) {
-            canvas.saveLayerAlpha(null, (int) (255 * 0.75f), Canvas.ALL_SAVE_FLAG);
-        }
         if (!wasLayout) {
             onLayout(false, getLeft(), getTop(), getRight(), getBottom());
         }
@@ -19480,6 +19473,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
 
         final int restore = canvas.getSaveCount();
+        if (ayuDeleted && shouldTranslucentDeleted()) {
+            canvas.saveLayerAlpha(null, (int) (255 * 0.75f), Canvas.ALL_SAVE_FLAG);
+        }
         int restoreToSponosoredAlpha = -1;
         if (sponosoredAlpha != 255) {
             restoreToSponosoredAlpha = canvas.saveLayerAlpha(0, 0, getMeasuredWidth(), getMeasuredHeight(), sponosoredAlpha);
@@ -19711,9 +19707,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
         canvas.restoreToCount(restore);
 
-        if (shouldTranslucentDeleted() && ayuDeleted) {
-            canvas.restore();
-        }
         if (ayuDeleted && !bubbleAyuDeleted() && shouldShowAyuDeletedMark(currentMessageObject)) {
             drawGroupItemDeletedBadge(canvas);
         }

@@ -3957,13 +3957,6 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 && isViewTypeSection != null && isViewTypeSection.run(adapter.getItemViewType(position));
     }
 
-    private boolean hasSegmentedSectionNeighbor(View child, int delta) {
-        if (child == null || getAdapter() == null || isViewTypeSection == null) return false;
-        final int position = getChildAdapterPosition(child);
-        if (position == NO_POSITION) return false;
-        return isSectionPosition(position + delta);
-    }
-
     private boolean setSegmentedSectionRect(View child, RectF rect) {
         if (child == null || sectionsItemDecoration == null) return false;
         float bottomMargin = 0;
@@ -3976,34 +3969,26 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             child.getX() + child.getWidth(),
             Math.min(sectionsEdgeBottom(), bottom(child) - bottomMargin)
         );
-        return rect.bottom >= rect.top;
+        if (rect.bottom < rect.top) return false;
+        setSegmentRadii(child, rect);
+        return true;
     }
 
-    private float getSegmentedSectionTopRadius(View child, RectF rect) {
-        final boolean above = hasSegmentedSectionNeighbor(child, -1);
-        final boolean below = hasSegmentedSectionNeighbor(child, 1);
-        if (!above && !below && isRoundSectionView(child)) {
-            return getSingleSectionRadius(rect);
-        }
-        return above ? segmentInnerRadius() : sectionRadius;
-    }
-
-    private float getSegmentedSectionBottomRadius(View child, RectF rect) {
-        final boolean above = hasSegmentedSectionNeighbor(child, -1);
-        final boolean below = hasSegmentedSectionNeighbor(child, 1);
-        if (!above && !below && isRoundSectionView(child)) {
-            return getSingleSectionRadius(rect);
-        }
-        return below ? segmentInnerRadius() : sectionRadius;
+    private void setSegmentRadii(View child, RectF rect) {
+        final int position = getChildAdapterPosition(child);
+        final boolean above = position != NO_POSITION && isSectionPosition(position - 1);
+        final boolean below = position != NO_POSITION && isSectionPosition(position + 1);
+        final float outer = !above && !below && isRoundSectionView(child) ? getSingleSectionRadius(rect) : sectionRadius;
+        final float inner = segmentInnerRadius();
+        segmentRadii[0] = segmentRadii[1] = segmentRadii[2] = segmentRadii[3] = above ? inner : outer;
+        segmentRadii[4] = segmentRadii[5] = segmentRadii[6] = segmentRadii[7] = below ? inner : outer;
     }
 
     private void drawSegmentedSectionBackground(Canvas canvas, View child) {
         if (child == null || drawSectionBackground == null) return;
         if (!setSegmentedSectionRect(child, AndroidUtilities.rectTmp)) return;
         drawSectionBackgroundRect(canvas, AndroidUtilities.rectTmp,
-                getSegmentedSectionTopRadius(child, AndroidUtilities.rectTmp),
-                getSegmentedSectionBottomRadius(child, AndroidUtilities.rectTmp),
-                child.getAlpha());
+                segmentRadii[0], segmentRadii[4], child.getAlpha());
     }
 
     private void drawSegmentedSectionsBackgrounds(Canvas canvas) {
@@ -4022,10 +4007,6 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     private void clipChildWithSegmentedSection(Canvas canvas, View child) {
         if (!setSegmentedSectionRect(child, AndroidUtilities.rectTmp)) return;
-        final float topRadius = getSegmentedSectionTopRadius(child, AndroidUtilities.rectTmp);
-        final float bottomRadius = getSegmentedSectionBottomRadius(child, AndroidUtilities.rectTmp);
-        segmentRadii[0] = segmentRadii[1] = segmentRadii[2] = segmentRadii[3] = topRadius;
-        segmentRadii[4] = segmentRadii[5] = segmentRadii[6] = segmentRadii[7] = bottomRadius;
         clipPath.rewind();
         clipPath.addRoundRect(AndroidUtilities.rectTmp, segmentRadii, Path.Direction.CW);
         canvas.clipPath(clipPath);
@@ -4206,7 +4187,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
 
     private void clipChild(Canvas canvas, View child) {
-        if (bitmapSectionsItemDecoration != null || child == null || !shouldClipChildToSection(child) || !sectionsItemDecoration.isSectionItem.run(child) || !isVisualSectionItem(child))
+        if (bitmapSectionsItemDecoration != null || child == null || !shouldClipChildToSection(child) || !isVisualSectionItem(child))
             return;
         if (useSegmentedSections()) {
             clipChildWithSegmentedSection(canvas, child);

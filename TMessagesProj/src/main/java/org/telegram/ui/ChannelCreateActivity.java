@@ -8,7 +8,6 @@
 
 package org.telegram.ui;
 
-import android.os.Vibrator;
 import app.heartgram.Haptics;
 
 import android.animation.Animator;
@@ -330,10 +329,7 @@ public class ChannelCreateActivity extends BaseFragment implements NotificationC
                 return;
             }
             if (nameTextView.length() == 0) {
-                Vibrator v = (Vibrator) getParentActivity().getSystemService(Context.VIBRATOR_SERVICE);
-                if (v != null) {
-                    v.vibrate(200);
-                }
+                Haptics.reject(nameTextView);
                 AndroidUtilities.shakeView(nameTextView);
                 return;
             }
@@ -355,10 +351,7 @@ public class ChannelCreateActivity extends BaseFragment implements NotificationC
                     return;
                 } else {
                     if (!lastNameAvailable) {
-                        Vibrator v = (Vibrator) getParentActivity().getSystemService(Context.VIBRATOR_SERVICE);
-                        if (v != null) {
-                            v.vibrate(200);
-                        }
+                        Haptics.reject(checkTextView);
                         AndroidUtilities.shakeView(checkTextView);
                         return;
                     } else {

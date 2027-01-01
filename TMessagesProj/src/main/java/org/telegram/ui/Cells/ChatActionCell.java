@@ -12,7 +12,6 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.formatString;
 import static org.telegram.messenger.LocaleController.getString;
 
-import app.heartgram.Haptics;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;

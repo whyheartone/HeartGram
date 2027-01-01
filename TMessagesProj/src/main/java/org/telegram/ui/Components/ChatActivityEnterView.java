@@ -3187,7 +3187,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                         MediaDataController.getInstance(currentAccount).toggleDraftVoiceOnce(dialog_id, parentFragment != null && parentFragment.isTopic ? parentFragment.getTopicId() : 0, voiceOnce);
                     }
                     try {
-                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                        Haptics.replace(this, Haptics.Action.RECORD, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                     } catch (Exception ignore) {}
                     hideHintView();
                     final SharedPreferences prefs = MessagesController.getGlobalMainSettings();
@@ -17181,7 +17181,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         // the field waits for the dust (the reset may already have started its fade)
         if (vmFadeAnim != null) vmStartFade(VM_TRASH_HOLD_MS);
         try {
-            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            Haptics.replace(this, Haptics.Action.RECORD, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
         } catch (Exception ignore) {}
         invalidate();
         return true;

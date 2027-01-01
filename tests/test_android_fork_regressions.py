@@ -11,6 +11,155 @@ def method(code, signature):
     return code[start:end + 6]
 
 
+def test_settings_refresh_scope(tmp_path):
+    settings = (UI / "SettingsActivity.java").read_text()
+    run_java(tmp_path, [], {}, """
+    class Settings {
+        static class NotificationCenter {
+            static int updateInterfaces=1, starBalanceUpdated=2, newSuggestionsAvailable=3,
+                walletUpdate=4, walletStakingUpdate=5, appConfigUpdated=6;
+        }
+        static class MessagesController {
+            static int UPDATE_MASK_NAME=1, UPDATE_MASK_AVATAR=2, UPDATE_MASK_PHONE=4,
+                UPDATE_MASK_USER_PHONE=8, UPDATE_MASK_EMOJI_STATUS=16;
+        }
+        static class GramWalletStaking {
+            static int loads;
+            static GramWalletStaking getInstance(int id){return new GramWalletStaking();}
+            void load(boolean force){loads++;}
+        }
+        int currentAccount, headers, lists;
+        boolean paused, pendingInfoUpdate, pendingItemsUpdateAnimated;
+        Settings listView=this, adapter=this;
+        boolean isPaused(){return paused;}
+        void setInfo(){headers++;}
+        void update(boolean animated){lists++;}
+        NOTIFY
+        SCHEDULE
+        public static void main(String[] args) {
+            Settings s=new Settings();
+            s.didReceivedNotification(1,0,2);
+            s.didReceivedNotification(1,0,32);
+            if(s.headers!=1 || s.lists!=0) throw new AssertionError("avatar rebuilt settings");
+            for(int i=2;i<=6;i++) s.didReceivedNotification(i,0);
+            if(s.lists!=5 || s.headers!=1 || GramWalletStaking.loads!=1) throw new AssertionError();
+            s.didReceivedNotification(1,0,4);
+            if(s.headers!=2 || s.lists!=6) throw new AssertionError("phone suggestion");
+            s.paused=true;
+            s.didReceivedNotification(4,0);
+            s.didReceivedNotification(1,0,1);
+            if(s.headers!=2 || s.lists!=6 || GramWalletStaking.loads!=1 || !s.pendingInfoUpdate)
+                throw new AssertionError("hidden settings");
+        }
+    }
+    """.replace("NOTIFY", method(settings, "public void didReceivedNotification("))
+       .replace("SCHEDULE", method(settings, "private void scheduleItemsUpdate(")), "Settings")
+    fill = method(settings, "private void fillItems(")
+    assert "accountNumbers" not in fill
+    assert "wallet.getBalance()" not in fill and "getTotalBalance()" in fill
+
+
+def test_fade_resize_keeps_color_and_reuses_mask(tmp_path):
+    fade = (UI / "Components/blur3/BlurredBackgroundWithFadeDrawable.java").read_text()
+    run_java(tmp_path, [], {}, """
+    class Fade {
+        static class Color {static int BLACK=0;}
+        int fadeHeight, builds;
+        boolean opacity;
+        static class Paint {Fade attached; void setShader(Fade value){attached=value;}}
+        Paint maskFadeGradientPaint=new Paint(), colorStaticPaint=new Paint();
+        Fade shader, gradientShader, composeShader, matrix=this;
+        Fade createGradient(int color,boolean opaque){builds++;return this;}
+        void reset(){} void setScale(int x,int y){} void postTranslate(int x,int y){} void setLocalMatrix(Fade m){}
+        METHOD
+        public static void main(String[] args) {
+            Fade f=new Fade();
+            f.setFadeHeight(-48,true);
+            f.colorStaticPaint.attached=f.gradientShader=f;
+            f.setFadeHeight(-56,true);
+            if(f.colorStaticPaint.attached==null || f.builds!=1) throw new AssertionError("resize");
+            f.setFadeHeight(-56,false);
+            if(f.builds!=2 || f.gradientShader!=null) throw new AssertionError("opacity");
+        }
+    }
+    """.replace("METHOD",method(fade,"public void setFadeHeight(")), "Fade")
+
+
+def test_moved_haptic_calls_respect_client_settings():
+    for path, action in [
+        ("ChannelCreateActivity.java", "Haptics.reject(nameTextView)"),
+        ("ChannelCreateActivity.java", "Haptics.reject(checkTextView)"),
+        ("GroupCreateFinalActivity.java", "Haptics.reject(editText)"),
+        ("Cells/Messages/GiftCardActionLayout.java", "Haptics.Action.CONTEXT"),
+        ("Components/VideoMessageViewOnce.java", "Haptics.Action.CAMERA"),
+    ]:
+        source = (UI / path).read_text()
+        assert action in source and ".vibrate(200)" not in source and ".performHapticFeedback(" not in source
+
+
+def test_chat_resources_keep_initialized_message_paints():
+    theme = (UI / "ActionBar/Theme.java").read_text()
+    common = method(theme, "public static void createCommonMessageResources()")
+    chat = method(theme, "public static void createCommonChatResources()")
+    assert chat.split("{", 1)[1].strip().startswith("createCommonMessageResources();")
+    for line in common.splitlines():
+        if " = new TextPaint(" in line:
+            assert line.strip().split(" = ")[0] + " = new " not in chat
+
+
+def test_deleted_message_draw_state():
+    cell = (UI / "Cells/ChatMessageCell.java").read_text()
+    draw = method(cell, "private void drawChatContent(Canvas canvas)")
+    # All early exits must precede the layer covered by Telegram's restore.
+    assert draw.rindex("return;") < draw.index("canvas.getSaveCount()") < draw.index("canvas.saveLayerAlpha(null")
+    assert draw.index("canvas.restoreToCount(restore);") < draw.index("drawGroupItemDeletedBadge")
+    assert "canvas.restore();" not in draw.split("canvas.restoreToCount(restore);")[-1]
+
+
+def test_deleted_text_restores_shared_paint():
+    cell = (UI / "Cells/ChatMessageCell.java").read_text()
+    for signature in ("public void drawMessageText(Canvas canvas) {", "boolean caption, boolean"):
+        draw = method(cell, signature)
+        assert draw.index("Theme.chat_msgTextPaint.getAlpha()") < draw.index("Theme.chat_msgTextPaint.setAlpha(")
+        assert draw.rstrip().endswith("Theme.chat_msgTextPaint.setAlpha(previousAlpha);\n    }")
+
+
+def test_zoom_layers_only_blend_during_transition(tmp_path):
+    slider = (JAVA / "app/exteraless/camera/CameraZoomSliderView.java").read_text()
+    draw = method(slider, "protected void onDraw(Canvas canvas)").replace("super.onDraw(canvas);", "")
+    run_java(tmp_path, [], {}, """
+    class Canvas {
+        int depth, layers, rows, rulers, bubbles;
+        int saveLayer(float l,float t,float r,float b,Object p){++layers;return depth++;}
+        int saveLayerAlpha(float l,float t,float r,float b,int alpha){return saveLayer(l,t,r,b,null);}
+        int getSaveCount(){return depth;}
+        void restoreToCount(int count){depth=count;}
+        float expandedProgress;
+        Canvas controlBounds=this;
+        static class AndroidUtilities { static float dp(float v){return v;} }
+        float clamp(float v,float lo,float hi){return Math.max(lo,Math.min(v,hi));}
+        int getWidth(){return 360;} int getHeight(){return 120;}
+        boolean isEmpty(){return false;}
+        void updateLayoutBounds(){}
+        boolean drawPillBackground(Canvas c,Canvas bounds,float r){return false;}
+        void drawProtectionBackground(Canvas c){}
+        void drawToggleRow(Canvas c,float a){rows++;}
+        void drawRuler(Canvas c,float a){rulers++;}
+        void drawBubble(Canvas c){bubbles++;}
+        DRAW
+        public static void main(String[] args) {
+            for(float progress:new float[]{0f,.5f,1f}){
+                Canvas c=new Canvas();
+                c.expandedProgress=progress;
+                c.onDraw(c);
+                if(c.depth!=0 || c.layers!=(progress==.5f?3:1) || c.rows!=(progress<1?1:0)
+                    || c.rulers!=(progress>0?1:0) || c.bubbles!=c.rulers) throw new AssertionError();
+            }
+        }
+    }
+    """.replace("DRAW",draw), "Canvas")
+
+
 def test_round_video_labels_and_send_icon(tmp_path):
     cell = (UI / "Cells/ChatMessageCell.java").read_text()
     view = (UI / "Components/ChatActivityEnterView.java").read_text()

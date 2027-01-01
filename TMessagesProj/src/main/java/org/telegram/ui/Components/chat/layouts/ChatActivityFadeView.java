@@ -121,9 +121,11 @@ public class ChatActivityFadeView extends View implements Theme.Colorable {
     }
     
     private void checkBounds() {
+        if (fadeDrawableTop.getBounds().height() != fadeZoneTop) overlayShaderTop = null;
+        if (fadeDrawableBottom.getBounds().height() != fadeZoneBottom
+                || fadeDrawableBottom.getBounds().bottom != getMeasuredHeight()) overlayShaderBottom = null;
         fadeDrawableTop.setBounds(0, 0, getMeasuredWidth(), fadeZoneTop);
         fadeDrawableBottom.setBounds(0, getMeasuredHeight() - fadeZoneBottom, getMeasuredWidth(), getMeasuredHeight());
-        overlayShaderTop = overlayShaderBottom = null;
     }
 
     // extra tint over the fades, e.g. a subtle shadow when the background is a plain color

@@ -36,6 +36,7 @@ public class SectionCardRecyclerView extends BlurredRecyclerView {
     private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private final float[] radii = new float[8];
+    private float shadowAlpha = -1f, shadowDensity;
 
     // Тень-elevation включена всегда — именно она даёт «экстеровский» вид карточки.
     private boolean forceShadows = true;
@@ -64,9 +65,13 @@ public class SectionCardRecyclerView extends BlurredRecyclerView {
             return;
         }
 
-        strokePaint.setColor(0);
-        strokePaint.setShadowLayer(AndroidUtilities.dpf2(0.33f), 0, 0, Theme.multAlpha(0x0C000000, alpha));
-        fillPaint.setShadowLayer(AndroidUtilities.dpf2(2f), 0, AndroidUtilities.dpf2(0.33f), Theme.multAlpha(0x0A000000, alpha));
+        if (shadowAlpha != alpha || shadowDensity != AndroidUtilities.density) {
+            shadowAlpha = alpha;
+            shadowDensity = AndroidUtilities.density;
+            strokePaint.setColor(0);
+            strokePaint.setShadowLayer(AndroidUtilities.dpf2(0.33f), 0, 0, Theme.multAlpha(0x0C000000, alpha));
+            fillPaint.setShadowLayer(AndroidUtilities.dpf2(2f), 0, AndroidUtilities.dpf2(0.33f), Theme.multAlpha(0x0A000000, alpha));
+        }
         fillPaint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider), alpha));
 
         if (topRadius == bottomRadius) {

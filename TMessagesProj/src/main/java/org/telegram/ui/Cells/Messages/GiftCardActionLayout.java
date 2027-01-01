@@ -19,6 +19,8 @@ import android.view.SoundEffectConstants;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import app.heartgram.Haptics;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.Emoji;
@@ -100,7 +102,7 @@ class GiftCardActionLayout extends ButtonCardActionLayout {
                     forceWasUnread = messageObject.wasUnread = false;
 
                     try {
-                        cell.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+                        Haptics.replace(cell, Haptics.Action.CONTEXT, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
                     } catch (Exception ignored) {}
 
                     if (cell.getContext() instanceof LaunchActivity) {

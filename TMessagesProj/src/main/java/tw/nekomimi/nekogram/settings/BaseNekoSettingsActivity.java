@@ -127,10 +127,17 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment implements o
                 return 0;
             }
         };
+        glassEngine.setScrollCaptureDeferral(null);
         listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
-            public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
-                frameLayout.invalidate();
+            public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
+                lastSettingsCapture = -1;
+                if (newState == RecyclerView.SCROLL_STATE_SETTLING && AndroidUtilities.screenRefreshRate >= 119f) {
+                    glassEngine.setScrollCaptureDeferral(BaseNekoSettingsActivity.this::deferSettingsCapture);
+                } else {
+                    glassEngine.setScrollCaptureDeferral(null);
+                    frameLayout.invalidate();
+                }
             }
         });
         listView.setLayoutManager(layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
@@ -220,6 +227,26 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment implements o
             actionBar.setOccupyStatusBar(false);
         }
         return actionBar;
+    }
+
+    private long lastSettingsCapture = -1;
+
+    // Reuse only the glass for one fast frame. Slow frames always capture fresh content.
+    private boolean deferSettingsCapture() {
+        if (listView == null || AndroidUtilities.screenRefreshRate < 119f
+                || listView.hasActiveEdgeEffects() || listView.hasPendingAdapterUpdates()
+                || listView.isAnimating()) {
+            lastSettingsCapture = -1;
+            return false;
+        }
+        long now = listView.getDrawingTime();
+        if (lastSettingsCapture >= 0 && now > lastSettingsCapture
+                && now - lastSettingsCapture < Math.round(2 * AndroidUtilities.screenRefreshTime) - 1) {
+            lastSettingsCapture = -1;
+            return true;
+        }
+        lastSettingsCapture = now;
+        return false;
     }
 
     @Override

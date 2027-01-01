@@ -1197,7 +1197,45 @@ class Fixture {
 """)
 
 
+def test_segment_corners_share_one_neighbor_lookup_per_side(tmp_path):
+    source = (JAVA / "org/telegram/ui/Components/RecyclerListView.java").read_text(encoding="utf-8")
+    start = source.index("    private void setSegmentRadii(")
+    run_fixture(tmp_path, """
+class Fixture {
+    static class View {}
+    static class RectF {}
+    int position, reads, checks, NO_POSITION = -1;
+    float sectionRadius = 16;
+    float[] segmentRadii = new float[8];
+    int getChildAdapterPosition(View v) {reads++; return position;}
+    boolean isSectionPosition(int p) {checks++; return p >= 0 && p <= 2;}
+    boolean isRoundSectionView(View v) {return true;}
+    float getSingleSectionRadius(RectF r) {return 24;}
+    float segmentInnerRadius() {return 4;}
+    RADII
+    void check(int p, int top, int bottom) {
+        position = p;
+        reads = checks = 0;
+        setSegmentRadii(new View(), new RectF());
+        assert reads == 1 && checks == (p == NO_POSITION ? 0 : 2);
+        for (int i=0; i<8; i++) assert segmentRadii[i] == (i<4 ? top : bottom);
+    }
+    public static void main(String[] args) {
+        Fixture f = new Fixture();
+        f.check(0,16,4);
+        f.check(1,4,4);
+        f.check(2,4,16);
+        f.check(4,24,24);
+        f.check(-1,24,24);
+    }
+}
+""".replace("RADII", source[start:source.index("\n    }", start) + 6]))
+
+
 def test_scroll_capture_pacing_and_idle_hints(tmp_path):
+    settings = (JAVA / "tw/nekomimi/nekogram/settings/BaseNekoSettingsActivity.java").read_text(encoding="utf-8")
+    start = settings.index("    private long lastSettingsCapture")
+    settings_pace = settings[start:settings.index("\n    }", start) + 6]
     chat = (JAVA / "org/telegram/ui/ChatActivity.java").read_text(encoding="utf-8")
     engine = (JAVA / "org/telegram/utils/glass/GlassEngine.java").read_text(encoding="utf-8")
     pace = chat[chat.index("    private long lastVideoScrollCapture"):chat.index("    private void invalidateBlurCaptures")]
@@ -1212,7 +1250,7 @@ class Fixture {
     static Runnable pending;
     static class SystemClock {static long uptimeMillis() {return now;}}
     static class AndroidUtilities {
-        static float screenRefreshTime;
+        static float screenRefreshTime, screenRefreshRate;
         static void runOnUIThread(Runnable r, long delay) {
             assert pending == null;
             pending = r;
@@ -1225,6 +1263,7 @@ class Fixture {
         int state = 1;
         boolean edge, video = true;
         boolean data;
+        boolean isAnimating() {return false;}
         boolean hasPendingAdapterUpdates() {return data;}
         boolean hasVideoWallpaper() {return video;}
         boolean hasActiveEdgeEffects() {return edge;}
@@ -1233,6 +1272,8 @@ class Fixture {
     }
     static class RecyclerListView extends RecyclerView {}
     RecyclerListView chatListView = new RecyclerListView(), contentView = chatListView;
+    RecyclerListView listView = chatListView;
+    SETTINGS_PACE
     int botChecks, tagChecks, scrollGenerationId, lastScrollGenerationId;
     int lastOtherGenerationId, otherGenerationId, lastScrollEdgesGenerationId, scrollEdgesGenerationId;
     boolean paused, bizbothint;
@@ -1255,6 +1296,32 @@ class Fixture {
         r.run();
     }
     public static void main(String[] args) {
+        for (int hz : new int[]{60,90,120,144}) {
+            Fixture f = new Fixture();
+            f.deferScrollCapture = f::deferSettingsCapture;
+            AndroidUtilities.screenRefreshRate = hz;
+            AndroidUtilities.screenRefreshTime = 1000f/hz;
+            for (int frame = 0; frame < hz; frame++) {
+                now = 1000L*frame/hz;
+                f.scrollGenerationId++;
+                assert f.update(0) == (hz >= 120 && frame % 2 == 1 ? 0 : 1);
+            }
+            now += 25;
+            f.scrollGenerationId++;
+            assert f.update(0) == 1;
+            now += 8;
+            f.scrollGenerationId++;
+            f.listView.edge = true;
+            assert f.update(0) == 1;
+            f.listView.edge = false;
+            f.scrollGenerationId++;
+            assert f.update(0) == 1;
+            now += 8;
+            f.scrollGenerationId++;
+            assert f.update(0) == (hz >= 120 ? 0 : 1);
+            f.deferScrollCapture = null;
+            assert f.update(0) == (hz >= 120 ? 1 : 0);
+        }
         for (int hz : new int[]{60,90,120}) {
             Fixture f = new Fixture();
             AndroidUtilities.screenRefreshTime = 1000f/hz;
@@ -1306,4 +1373,4 @@ class Fixture {
         }
     }
 }
-""".replace("HINTS", hints).replace("PACE", pace).replace("ROWS", rows).replace("UPDATE", update))
+""".replace("SETTINGS_PACE", settings_pace).replace("HINTS", hints).replace("PACE", pace).replace("ROWS", rows).replace("UPDATE", update))

@@ -85,13 +85,12 @@ public class BlurredBackgroundWithFadeDrawable extends Drawable implements Theme
         }
 
         this.fadeHeight = fadeHeight;
-        if (this.opacity != opacity) {
+        if (shader == null || this.opacity != opacity) {
+            this.opacity = opacity;
+            maskFadeGradientPaint.setShader(shader = createGradient(Color.BLACK, opacity));
             gradientShader = null;
             composeShader = null;
         }
-        this.opacity = opacity;
-        maskFadeGradientPaint.setShader(shader = createGradient(Color.BLACK, opacity));
-        colorStaticPaint.setShader(null);
 
         matrix.reset();
         matrix.setScale(1, fadeHeight);
@@ -226,7 +225,7 @@ public class BlurredBackgroundWithFadeDrawable extends Drawable implements Theme
             // fast way - just draw gradient
 
             final int color = ((GlassSourceColor) source).getColor();
-            if (colorStaticLast != color ||gradientShader == null) {
+            if (colorStaticLast != color || gradientShader == null || colorStaticPaint.getShader() != gradientShader) {
                 gradientShader = createGradient(color, opacity);
                 colorStaticLast = color;
                 colorStaticPaint.setShader(gradientShader);
