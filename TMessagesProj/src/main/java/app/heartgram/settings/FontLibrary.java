@@ -211,7 +211,14 @@ public final class FontLibrary {
         if (Build.VERSION.SDK_INT>=29) {
             try {
                 Typeface.CustomFallbackBuilder builder = new Typeface.CustomFallbackBuilder(family(id));
-                if (backup>0 && backup!=id && file(backup,0).exists()) builder.addCustomFallback(family(backup));
+                if (backup > 0 && backup != id && file(backup, 0).isFile()) {
+                    try {
+                        builder.addCustomFallback(family(backup));
+                    } catch (IOException | RuntimeException e) {
+                        // Keep every style of the primary family if the optional file cannot load.
+                        org.telegram.messenger.FileLog.e(e);
+                    }
+                }
                 return builder.build();
             } catch (Exception ignored) {}
         }

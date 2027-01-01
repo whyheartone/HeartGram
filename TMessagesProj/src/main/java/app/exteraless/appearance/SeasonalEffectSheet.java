@@ -3,12 +3,9 @@ package app.exteraless.appearance;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -21,6 +18,7 @@ import org.telegram.ui.Components.FireworksEffect;
 import org.telegram.ui.Components.SeekBarView;
 
 import app.heartgram.HeartGramPrefs;
+import app.heartgram.settings.ChatWallpaperPreview;
 import tw.nekomimi.nekogram.config.ConfigItem;
 
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
@@ -36,6 +34,7 @@ public final class SeasonalEffectSheet extends LinearLayout {
     private final TextView[] buttons;
     private final TextView reset, hint, spreadHint;
     private final Preview preview;
+    private android.app.Dialog fullPreview;
     private final Control angle, amount, spread;
     private int selected;
     private SeasonalEffect current;
@@ -91,9 +90,17 @@ public final class SeasonalEffectSheet extends LinearLayout {
         title.addView(reset, WRAP_CONTENT, WRAP_CONTENT);
         body.addView(title, MATCH_PARENT, WRAP_CONTENT);
         preview = new Preview(context);
-        LayoutParams previewParams = new LayoutParams(MATCH_PARENT, dp(110));
+        FrameLayout sample = new FrameLayout(context);
+        sample.addView(preview, MATCH_PARENT, MATCH_PARENT);
+        TextView expand = overlayLabel(tr("На весь экран", "Full screen"));
+        FrameLayout.LayoutParams badge = new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+        badge.setMargins(dp(10), 0, dp(10), dp(10));
+        sample.addView(expand, badge);
+        sample.setContentDescription(expand.getText());
+        sample.setOnClickListener(v -> showFullPreview());
+        LayoutParams previewParams = new LayoutParams(MATCH_PARENT, dp(144));
         previewParams.setMargins(0, dp(6), 0, dp(10));
-        body.addView(preview, previewParams);
+        body.addView(sample, previewParams);
 
         String[] labels = SeasonalEffect.labels(header);
         buttons = new TextView[labels.length];
@@ -252,30 +259,56 @@ public final class SeasonalEffectSheet extends LinearLayout {
         }
     }
 
-    private final class Preview extends View {
-        final Path hills = new Path();
-        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private TextView overlayLabel(String label) {
+        TextView button = text(label, 14, true, Theme.key_windowBackgroundWhiteBlackText);
+        button.setGravity(Gravity.CENTER);
+        button.setTextColor(0xffffffff);
+        button.setPadding(dp(16), dp(8), dp(16), dp(8));
+        button.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24), 0x99000000, 0x33ffffff));
+        return button;
+    }
+
+    private void showFullPreview() {
+        if (fullPreview != null || !isAttachedToWindow()) return;
+        android.app.Dialog dialog = new android.app.Dialog(getContext(), android.R.style.Theme_Material_NoActionBar);
+        FrameLayout root = new FrameLayout(getContext());
+        Preview full = new Preview(getContext());
+        full.setClipToOutline(false);
+        full.bind(current, preview.motion);
+        root.addView(full, MATCH_PARENT, MATCH_PARENT);
+        TextView close = overlayLabel(tr("Свернуть", "Close preview"));
+        close.setMinHeight(dp(48));
+        close.setOnClickListener(v -> dialog.dismiss());
+        root.addView(close, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT,
+                Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM));
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            close.setTranslationY(-dp(16) - insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        dialog.setContentView(root);
+        dialog.setOnDismissListener(d -> {
+            if (fullPreview != dialog) return;
+            fullPreview = null;
+            preview.invalidate();
+        });
+        dialog.show();
+        fullPreview = dialog;
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        if (fullPreview != null) fullPreview.dismiss();
+        super.onDetachedFromWindow();
+    }
+
+    private final class Preview extends ChatWallpaperPreview.Surface {
         SeasonalParticles particles;
         FireworksEffect fireworks;
         SeasonalMotion motion;
 
         Preview(Context context) {
-            super(context);
-            GradientDrawable sky = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    new int[]{0xff111931, 0xff324566, 0xff786684});
-            sky.setCornerRadius(dp(18));
-            setBackground(sky);
+            super(context, SeasonalEffectSheet.this.resources);
+            setBackground(Theme.createRoundRectDrawable(dp(18), color(Theme.key_chat_wallpaper)));
             setClipToOutline(true);
-            paint.setColor(0x8009142d);
-        }
-
-        @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-            hills.rewind();
-            hills.moveTo(0, h * .7f);
-            hills.cubicTo(.26f * w, .46f * h, .55f * w, 1.17f * h, w, .63f * h);
-            hills.lineTo(w, h);
-            hills.lineTo(0, h);
-            hills.close();
         }
 
         void bind(SeasonalEffect effect, SeasonalMotion next) {
@@ -292,7 +325,8 @@ public final class SeasonalEffectSheet extends LinearLayout {
         }
 
         @Override protected void onDraw(Canvas canvas) {
-            canvas.drawPath(hills, paint);
+            if (this == preview && fullPreview != null) return;
+            super.onDraw(canvas);
             if (particles != null) particles.draw(this, canvas, true, false, motion);
             if (fireworks != null) fireworks.onDraw(this, canvas);
         }

@@ -1257,7 +1257,7 @@ public class ChatActivity extends BaseFragment implements
     private View scrimView;
     private float scrimViewAlpha = 1f;
     private float scrimViewProgress = 0f;
-    private int elevatedMessageTop, elevatedMessageHeight;
+    private int elevatedMessageTop, elevatedMessageHeight, elevatedMessageScroll;
     private boolean liftingMessage;
     private Integer scrimViewReaction;
     private Integer scrimViewTask;
@@ -12816,6 +12816,10 @@ public class ChatActivity extends BaseFragment implements
         return Math.min(messageHeight, available);
     }
 
+    private static int messageLiftScroll(int messageHeight, int windowHeight, float touchY) {
+        return Math.max(0, Math.min(messageHeight - windowHeight, Math.round(touchY - windowHeight * .5f)));
+    }
+
     private void dimBehindView(View view, boolean enable) {
         dimBehindView(view, false, enable);
     }
@@ -12855,6 +12859,7 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         elevatedMessageHeight = 0;
+        elevatedMessageScroll = 0;
         liftingMessage = false;
         this.scrimView = scrimView;
         if (this.scrimView instanceof ChatActionCell) {
@@ -12958,13 +12963,13 @@ public class ChatActivity extends BaseFragment implements
                 });
             }
         } else {
-            scrimViewProgress = scrimPaintAlpha / max;
+            scrimViewProgress = max > 0 ? scrimPaintAlpha / max : 0f;
             scrimProgressDirection = false;
             animators.add(scrimPaintAlphaAnimator = ValueAnimator.ofFloat(scrimPaintAlpha, 0));
         }
         scrimPaintAlphaAnimator.addUpdateListener(a -> {
             scrimPaintAlpha = (float) a.getAnimatedValue();
-            scrimViewProgress = scrimPaintAlpha / max;
+            scrimViewProgress = max > 0 ? scrimPaintAlpha / max : 0f;
             if (fragmentView != null) {
                 fragmentView.invalidate();
             }
@@ -21495,18 +21500,16 @@ public class ChatActivity extends BaseFragment implements
                         if (lifted) {
                             float progress = scrimViewProgress;
                             float top = chatListView.getY() + child.getY();
-                            float scale = AndroidUtilities.lerp(1f, Math.min(1f, elevatedMessageHeight / (float) child.getHeight()), progress);
-                            float pivot = chatListView.getLeft() + child.getX() +
-                                    (cell.getMessageObject().isOutOwner() ? cell.getBackgroundDrawableRight() : cell.getBackgroundDrawableLeft());
+                            // Keep glyphs at chat size. Interpolate the visible window in cell coordinates.
+                            int offset = Math.min(elevatedMessageScroll, Math.max(0, child.getHeight() - elevatedMessageHeight));
                             canvas.save();
-                            canvas.translate(0, (elevatedMessageTop - top) * progress);
-                            canvas.scale(scale, scale, pivot, top);
-                            viewClipTop = AndroidUtilities.lerp(viewClipTop, top, progress);
-                            viewClipBottom = AndroidUtilities.lerp(viewClipBottom, top + child.getHeight(), progress);
+                            canvas.translate(0, (elevatedMessageTop - top - offset) * progress);
+                            viewClipTop = AndroidUtilities.lerp(viewClipTop, top + offset, progress);
+                            viewClipBottom = AndroidUtilities.lerp(viewClipBottom, top + offset + elevatedMessageHeight, progress);
                         }
                         if (viewClipTop < viewClipBottom) {
                             float layerAlpha = child.getAlpha();
-                            if (cell != null && scrimGroup == null && isCompactIncoming(cell)) {
+                        if (!liftingMessage && cell != null && scrimGroup == null && isCompactIncoming(cell)) {
                                 // the list draws this row too: fade the copy with its band, so its pale texts aren't drawn twice until the dim ends
                                 layerAlpha *= Utilities.clamp01(scrimViewProgress);
                             }
@@ -37480,14 +37483,34 @@ public class ChatActivity extends BaseFragment implements
                 boolean showNoForwards = (isPeerNoForwards() || message.messageOwner.noforwards && currentUser != null && currentUser.bot) && message.messageOwner.action == null && message.isSent() && !message.isEditing() && chatMode != MODE_SCHEDULED && chatMode != MODE_SAVED && getDialogId() != UserObject.VERIFY;
                 if (liftHeight > 0) {
                     // The popup reserves the slot. The live cell is drawn once by the chat scrim.
-                    View slot = new android.widget.Space(getContext());
+                    View slot;
+                    if (v.getHeight() > liftHeight) {
+                        // Only the scroll range lives in the popup. The original cell stays in the chat.
+                        android.widget.ScrollView viewport = new android.widget.ScrollView(getContext());
+                        viewport.setOverScrollMode(View.OVER_SCROLL_NEVER);
+                        viewport.setPadding(0, dp(4), 0, dp(4));
+                        viewport.addView(new Space(getContext()), LayoutHelper.MATCH_PARENT, v.getHeight());
+                        viewport.setOnScrollChangeListener((target, sx, sy, oldX, oldY) -> {
+                            if (scrimView != v || !liftingMessage || contentView == null) return;
+                            elevatedMessageScroll = sy;
+                            contentView.invalidate();
+                        });
+                        int initial = messageLiftScroll(v.getHeight(), liftHeight, y);
+                        viewport.addOnLayoutChangeListener((target, l, t, r, b, ol, ot, or, ob) -> {
+                            if (ob == ot) viewport.scrollTo(0, initial);
+                        });
+                        slot = viewport;
+                    } else {
+                        slot = new Space(getContext());
+                    }
                     slot.addOnLayoutChangeListener((space, l, t, r, b, oldL, oldT, oldR, oldB) -> {
-                        if (scrimView != v || contentView == null) return;
+                        if (scrimView != v || !liftingMessage || contentView == null) return;
                         int[] location = new int[2];
                         space.getLocationOnScreen(location);
                         int top = location[1];
                         contentView.getLocationOnScreen(location);
                         elevatedMessageTop = top - location[1] + dp(4);
+                        elevatedMessageScroll = space.getScrollY();
                         elevatedMessageHeight = liftHeight;
                         contentView.invalidate();
                     });
@@ -37693,6 +37716,11 @@ public class ChatActivity extends BaseFragment implements
                 if (scrimPopupWindow != messagePopup || fragmentView == null || messagePopup.isShowing() || !AndroidUtilities.isActivityRunning(getParentActivity())) {
                     return;
                 }
+                // Language detection can delay this callback. Start both animations together.
+                setScrimView(v);
+                elevatedMessageHeight = elevatedMessageScroll = 0;
+                liftingMessage = liftHeight > 0;
+                dimBehindView(.2f, blurBehind, true);
                 scrimPopupWindow.showAtLocation(chatListView, Gravity.LEFT | Gravity.TOP, finalPopupX, finalPopupY);
                 if (animateMessagePopup) popupLayout.startMessageGroupMotion();
                 if (isReactionsAvailableFinal && finalReactionsLayout != null) {
@@ -37714,11 +37742,6 @@ public class ChatActivity extends BaseFragment implements
             };
             chatListView.stopScroll();
             chatLayoutManager.setCanScrollVertically(false);
-            // Capture the backdrop and bind the selected cell before laying out the popup.
-            setScrimView(v);
-            elevatedMessageHeight = 0;
-            liftingMessage = liftHeight > 0;
-            dimBehindView(.2f, blurBehind, true);
             if (waitForLangDetection.get()) {
                 onLangDetectionDone.set(showMenu);
             } else {

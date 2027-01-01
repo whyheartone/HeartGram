@@ -75,6 +75,9 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
     private static final int ID_MARK_CURRENCY = 14, ID_MARK_UNITS = 15, ID_MARK_TIME = 16, ID_MARK_DISCOUNTS = 17;
     private static final int ID_GROUP_BASE = 50;
     private ExampleGroup[] exampleGroups;
+    private boolean typingExpanded, highlightsExpanded;
+    private boolean ratesPending, examplesDirty;
+    private long shownRatesAt;
 
     private static final String[] KEYS = {null, "inlineMathResult", "inlineCalculator", "inlineCurrencyRates",
             "inlineUnitConversion", "inlineTimeZones", "inlineDigitGrouping", "inlineDegrees", "inlineTargetCurrency",
@@ -142,6 +145,10 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
 
     public void scrollToRow(String key, Runnable unknown) {
         int id = Arrays.asList(KEYS).indexOf(key);
+        if (listView != null && id >= ID_CALCULATOR && id <= ID_TIME_ZONES && !typingExpanded) {
+            typingExpanded = true;
+            listView.adapter.update(false);
+        }
         int position = id <= 0 || listView == null ? -1 : listView.findPositionByItemId(id);
         if (position < 0) {
             if (unknown != null) unknown.run();
@@ -177,6 +184,7 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
         FrameLayout contentView = new FrameLayout(context);
         contentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
         exampleGroups = new ExampleGroup[GROUP_TITLES.length];
+        examplesDirty = true;
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setSettingsSections(true);
         listView.adapter.setApplyBackground(false);
@@ -190,7 +198,12 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
     private void refreshRates() {
         if ((ChatsConfig.inlineMathCurrency.Bool() && ChatsConfig.inlineMathResult.Bool())
                 || (HeartGramOption.INLINE_HIGHLIGHTS.checked() && (InlineResults.highlightTypes() & InlineResults.CURRENCIES) != 0)) {
-            ExchangeRates.fetch(state -> onRatesUpdated());
+            if (ratesPending) return;
+            ratesPending = true;
+            ExchangeRates.fetch(state -> {
+                ratesPending = false;
+                onRatesUpdated();
+            });
         }
     }
 
@@ -205,9 +218,10 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
     }
 
     private void onRatesUpdated() {
-        // This is a data refresh, not a second expand/collapse transition.
-        if (getParentActivity() != null && listView != null) {
-            listView.adapter.update(false);
+        // fetch also posts a callback for the very same cached rates.
+        if (getParentActivity() != null && listView != null && ExchangeRates.updatedAt() != shownRatesAt) {
+            examplesDirty = true;
+            listView.adapter.update(true);
         }
     }
 
@@ -240,16 +254,15 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
         return value >= 0 && value <= 2 ? value : 0;
     }
 
-    private String currencyValue() {
-        String currency = InlineResults.localCurrency(currentAccount);
+    private String currencyValue(String currency) {
         return ChatsConfig.inlineMathTargetCurrency.String().isEmpty()
                 ? getString(R.string.OEInlineAuto) + " · " + currency : currency;
     }
 
-    private String currencyInfo() {
+    private String currencyInfo(String currency) {
         String info = tr("В режиме «Авто» валюта определяется по номеру телефона, затем по региону устройства.",
                 "Auto uses the account phone number, then the device region.");
-        if ("RUB".equals(InlineResults.localCurrency(currentAccount))) {
+        if ("RUB".equals(currency)) {
             info += tr("\nДругие валюты переводятся в рубли.", "\nOther currencies convert to rubles.");
         }
         long updated = ExchangeRates.updatedAt();
@@ -273,22 +286,32 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
 
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         ChatsConfig.ensureLoaded();
-        items.add(UItem.asRippleCheck(ID_MASTER, title(ID_MASTER)).setChecked(ChatsConfig.inlineMathResult.Bool()));
+        int typingCount = (ChatsConfig.inlineMathCalculator.Bool() ? 1 : 0)
+                + (ChatsConfig.inlineMathCurrency.Bool() ? 1 : 0)
+                + (ChatsConfig.inlineMathUnits.Bool() ? 1 : 0)
+                + (ChatsConfig.inlineMathTimeZones.Bool() ? 1 : 0);
+        items.add(UItem.asExteraExpandableSwitch(ID_MASTER, tr("При наборе текста", "While typing"),
+                typingCount + "/4", v -> toggle(ChatsConfig.inlineMathResult))
+                .setChecked(ChatsConfig.inlineMathResult.Bool()).setCollapsed(!typingExpanded));
+        if (typingExpanded) {
+            items.add(UItem.asRoundCheckbox(ID_CALCULATOR, title(ID_CALCULATOR)).pad().setChecked(ChatsConfig.inlineMathCalculator.Bool()));
+            items.add(UItem.asRoundCheckbox(ID_CURRENCIES, title(ID_CURRENCIES)).pad().setChecked(ChatsConfig.inlineMathCurrency.Bool()));
+            items.add(UItem.asRoundCheckbox(ID_UNITS, title(ID_UNITS)).pad().setChecked(ChatsConfig.inlineMathUnits.Bool()));
+            items.add(UItem.asRoundCheckbox(ID_TIME_ZONES, title(ID_TIME_ZONES)).pad().setChecked(ChatsConfig.inlineMathTimeZones.Bool()));
+        }
         items.add(UItem.asShadow(getString(R.string.OEChatsInlineMathInfo)));
-        items.add(UItem.asHeader(tr("При наборе текста", "While typing")));
-        items.add(check(ID_CALCULATOR, ChatsConfig.inlineMathCalculator, ICONS[0]));
-        items.add(check(ID_CURRENCIES, ChatsConfig.inlineMathCurrency, ICONS[2]));
-        items.add(check(ID_UNITS, ChatsConfig.inlineMathUnits, ICONS[3]));
-        items.add(check(ID_TIME_ZONES, ChatsConfig.inlineMathTimeZones, ICONS[4]));
-        items.add(UItem.asShadow());
-        boolean highlights = HeartGramOption.INLINE_HIGHLIGHTS.checked();
-        items.add(UItem.asRippleCheck(ID_HIGHLIGHTS, title(ID_HIGHLIGHTS)).setChecked(highlights));
-        if (highlights) {
-            int types = InlineResults.highlightTypes();
-            items.add(UItem.asCheck(ID_MARK_CURRENCY, title(ID_CURRENCIES), ICONS[2]).accentIcon().setChecked((types & InlineResults.CURRENCIES) != 0));
-            items.add(UItem.asCheck(ID_MARK_UNITS, title(ID_UNITS), ICONS[3]).accentIcon().setChecked((types & InlineResults.UNITS) != 0));
-            items.add(UItem.asCheck(ID_MARK_TIME, title(ID_TIME_ZONES), ICONS[4]).accentIcon().setChecked((types & InlineResults.TIME_ZONES) != 0));
-            items.add(UItem.asCheck(ID_MARK_DISCOUNTS, tr("Скидки", "Discounts"), ICONS[1]).accentIcon().setChecked((types & InlineResults.DISCOUNTS) != 0));
+        int types = InlineResults.highlightTypes();
+        items.add(UItem.asExteraExpandableSwitch(ID_HIGHLIGHTS, title(ID_HIGHLIGHTS),
+                Integer.bitCount(types) + "/4", v -> {
+                    boolean enabled = HeartGramOption.INLINE_HIGHLIGHTS.toggle();
+                    highlightsChanged();
+                    if (enabled) refreshRates();
+                }).setChecked(HeartGramOption.INLINE_HIGHLIGHTS.checked()).setCollapsed(!highlightsExpanded));
+        if (highlightsExpanded) {
+            items.add(UItem.asRoundCheckbox(ID_MARK_CURRENCY, title(ID_CURRENCIES)).pad().setChecked((types & InlineResults.CURRENCIES) != 0));
+            items.add(UItem.asRoundCheckbox(ID_MARK_UNITS, title(ID_UNITS)).pad().setChecked((types & InlineResults.UNITS) != 0));
+            items.add(UItem.asRoundCheckbox(ID_MARK_TIME, title(ID_TIME_ZONES)).pad().setChecked((types & InlineResults.TIME_ZONES) != 0));
+            items.add(UItem.asRoundCheckbox(ID_MARK_DISCOUNTS, tr("Скидки", "Discounts")).pad().setChecked((types & InlineResults.DISCOUNTS) != 0));
         }
         items.add(UItem.asShadow(HeartGramOption.INLINE_HIGHLIGHTS.description()));
 
@@ -296,20 +319,22 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
         items.add(check(ID_GROUPING, ChatsConfig.inlineMathGrouping, 0));
         items.add(choice(ID_FORMAT));
         items.add(choice(ID_ANGLE));
-        items.add(UItem.asButton(ID_TARGET_CURRENCY, title(ID_TARGET_CURRENCY), currencyValue()));
-        if ("RUB".equals(InlineResults.localCurrency(currentAccount))) {
+        String currency = InlineResults.localCurrency(currentAccount);
+        items.add(UItem.asButton(ID_TARGET_CURRENCY, title(ID_TARGET_CURRENCY), currencyValue(currency)));
+        if ("RUB".equals(currency)) {
             String target = ChatsConfig.inlineMathRubTarget.String();
             items.add(UItem.asButton(ID_RUB_TARGET, title(ID_RUB_TARGET), target.isEmpty() ? tr("Не переводить", "Off") : target));
         }
         items.add(choice(ID_MEASURE));
-        items.add(UItem.asShadow(currencyInfo()));
+        shownRatesAt = ExchangeRates.updatedAt();
+        items.add(UItem.asShadow(currencyInfo(currency)));
 
         items.add(UItem.asHeader(tr("Возможности", "Examples")));
         String[][] examples = examples();
         InlineOptions options = null;
         for (int group = 0; group < examples.length; group++) {
             if (exampleGroups[group] == null) exampleGroups[group] = new ExampleGroup(group);
-            if (expanded[group]) {
+            if (expanded[group] && examplesDirty) {
                 if (options == null) options = InlineResults.options(decimalSeparator(), this::onRatesUpdated, true, currentAccount);
                 exampleGroups[group].setExamples(exampleBlock(group, examples[group], options));
             }
@@ -317,6 +342,7 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
             row.id = ID_GROUP_BASE + group;
             items.add(row);
         }
+        examplesDirty = false;
         items.add(UItem.asShadow(getString(R.string.OEInlineTapToCopy)));
         items.add(check(ID_BOT, ChatsConfig.inlineMathCalcmula, 0));
         items.add(UItem.asShadow(tr("Если курс недоступен, выражение из поля ввода будет отправлено @calcmulabot. Подсветка сообщений работает без бота.",
@@ -374,6 +400,11 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
     }
 
     private void changed() {
+        examplesDirty = true;
+        highlightsChanged();
+    }
+
+    private void highlightsChanged() {
         InlineValue.settingsChanged();
         update();
     }
@@ -381,7 +412,9 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
     private void toggle(ConfigItem item) {
         InlineResults.preserveHighlightTypes();
         item.setConfigBool(!item.Bool());
-        changed();
+        // The examples always use all four categories. Only formatting affects their values.
+        if (item == ChatsConfig.inlineMathGrouping) changed();
+        else update();
         if (item.Bool() && (item == ChatsConfig.inlineMathResult || item == ChatsConfig.inlineMathCurrency)) refreshRates();
     }
 
@@ -404,13 +437,14 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
         if (category != 0) {
             int types = InlineResults.highlightTypes() ^ category;
             InlineResults.setHighlightTypes(types);
-            changed();
+            highlightsChanged();
             if (category == InlineResults.CURRENCIES && (types & category) != 0) refreshRates();
             return;
         }
         switch (item.id) {
             case ID_MASTER:
-                toggle(ChatsConfig.inlineMathResult);
+                typingExpanded = !typingExpanded;
+                update();
                 return;
             case ID_CALCULATOR:
                 toggle(ChatsConfig.inlineMathCalculator);
@@ -431,9 +465,8 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
                 toggle(ChatsConfig.inlineMathCalcmula);
                 return;
             case ID_HIGHLIGHTS:
-                boolean enabled = HeartGramOption.INLINE_HIGHLIGHTS.toggle();
-                changed();
-                if (enabled) refreshRates();
+                highlightsExpanded = !highlightsExpanded;
+                update();
                 return;
             case ID_FORMAT:
                 pick(view, item.id, which -> ChatsConfig.inlineMathNumberFormat.setConfigInt(which));

@@ -16,10 +16,8 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Path;
-import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
-import android.os.Build;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -49,7 +47,6 @@ import org.telegram.messenger.Emoji;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
 import org.telegram.ui.Components.ReactionsContainerLayout;
-import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import xyz.nextalone.nagram.NaConfig;
@@ -57,11 +54,9 @@ import xyz.nextalone.nagram.NaConfig;
 final class MessageMenuPreview extends FrameLayout {
     private final Theme.ResourcesProvider resources;
     private final LinearLayout scene;
-    private final ImageView wallpaper;
-    private Bitmap source;
+    private final PreviewWallpaper wallpaper;
     private int panelColor;
     private int sampleAccount = -1;
-    private java.util.List<ChatPreviewSource.Line> localLines;
     private final ChatMessageCell[] samples = new ChatMessageCell[7];
     private final FrameLayout backdrop;
     private MessageMenuStyle previewStyle;
@@ -69,7 +64,6 @@ final class MessageMenuPreview extends FrameLayout {
     private final GlassSourceBitmap sourceGlass = new GlassSourceBitmap();
     private final BlurredBackgroundDrawableViewFactory factory;
     private boolean capture, liftBlur, lifted;
-    private Drawable sourceDrawable;
     private final Paint samplePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Rect sampleBounds = new Rect(), plateBounds = new Rect();
     private final Path plateClip = new Path();
@@ -116,7 +110,6 @@ final class MessageMenuPreview extends FrameLayout {
         addView(card, createFrame(MATCH_PARENT, WRAP_CONTENT));
         card.setBackgroundColor(color(Theme.key_chat_wallpaper));
         wallpaper = new PreviewWallpaper(context);
-        wallpaper.setScaleType(ImageView.ScaleType.CENTER_CROP);
         backdrop = new FrameLayout(context);
         card.addView(backdrop, createFrame(MATCH_PARENT, MATCH_PARENT));
         backdrop.addView(wallpaper, createFrame(MATCH_PARENT, MATCH_PARENT));
@@ -135,23 +128,9 @@ final class MessageMenuPreview extends FrameLayout {
         return Theme.getColor(key, resources);
     }
 
-    private final class PreviewWallpaper extends ImageView implements WallpaperPoster.Listener {
+    private final class PreviewWallpaper extends ChatWallpaperPreview.Surface implements WallpaperPoster.Listener {
         PreviewWallpaper(Context context) {
-            super(context);
-        }
-
-        private final ChatWallpaperPreview chatWallpaper = new ChatWallpaperPreview(this::drawThemeWallpaper);
-
-        @Override protected void onDraw(Canvas canvas) {
-            chatWallpaper.draw(canvas, this, resources);
-        }
-
-        private void drawThemeWallpaper(Canvas canvas) {
-            // The software glass sample can draw a poster, but not a hardware-only theme bitmap.
-            if (canvas.isHardwareAccelerated() || Build.VERSION.SDK_INT < 26
-                    || source == null || source.getConfig() != Bitmap.Config.HARDWARE) {
-                super.onDraw(canvas);
-            }
+            super(context, MessageMenuPreview.this.resources);
         }
 
         @Override public void onPosterReady(Uri uri, boolean available) {
@@ -163,57 +142,11 @@ final class MessageMenuPreview extends FrameLayout {
         }
     }
 
-    private void updateWallpaper() {
-        Drawable drawable = Theme.getCachedWallpaperNonBlocking();
-        Bitmap bitmap = drawable instanceof BitmapDrawable image ? image.getBitmap()
-                : drawable instanceof MotionBackgroundDrawable motion ? motion.getBitmap() : null;
-        if (drawable == sourceDrawable && bitmap == source) return;
-        sourceDrawable = drawable;
-        source = bitmap;
-        if (bitmap != null && !bitmap.isRecycled()) {
-            wallpaper.setImageBitmap(bitmap);
-        } else {
-            // A plain color or gradient is a real wallpaper too. Don't mutate the shared drawable.
-            var state = drawable == null ? null : drawable.getConstantState();
-            wallpaper.setImageDrawable(state == null ? null : state.newDrawable(getResources()).mutate());
-        }
-    }
-
-    @Override protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        requestLines();
-    }
-
-    private void requestLines() {
-        int account = sampleAccount;
-        if (account < 0 || localLines != null || !isAttachedToWindow()) return;
-        ChatPreviewSource.load(this, account, lines -> {
-            if (sampleAccount != account || localLines != null) return;
-            localLines = lines;
-            // Keep the popup, its gesture targets and the in-flight reveal intact.
-            for (int i = 0; i < samples.length; i++) {
-                ChatMessageCell cell = samples[i];
-                if (cell == null) continue;
-                if (i >= lines.size()) {
-                    cell.setVisibility(GONE);
-                    continue;
-                }
-                ChatPreviewSource.Line line = lines.get(i);
-                cell.setMessageObject(ThemePreviewMessagesCell.createTextSample(
-                        account, line.text(), line.outgoing(), line.date()), null, false, false, false);
-            }
-            sourceGlass.setBitmap(null);
-            requestLayout();
-        });
-    }
-
     void refresh(int account) {
         scene.removeAllViews();
         if (sampleAccount != account) {
             java.util.Arrays.fill(samples, null);
-            localLines = null;
             sampleAccount = account;
-            requestLines();
         }
         MessageMenuStyle style = previewStyle = MessageMenuStyle.current();
         boolean elevate = MessageMenuStyle.elevated();
@@ -230,7 +163,7 @@ final class MessageMenuPreview extends FrameLayout {
         boolean canBlur = GlassMenuHelper.blurAvailable(account, resources);
         boolean glass = style == MessageMenuStyle.GLASS && canBlur;
         boolean group = NaConfig.INSTANCE.getGroupedMessageMenu().Bool();
-        updateWallpaper();
+        wallpaper.refreshWallpaper();
         liftBlur = elevate && canBlur;
         capture = glass || liftBlur;
         reactionsPlate = itemsPlate = actionsPlate = null;
@@ -243,9 +176,11 @@ final class MessageMenuPreview extends FrameLayout {
         panelColor = glass ? GlassMenuHelper.panelColor(resources, resources == null ? Theme.isCurrentThemeDark() : resources.isDark())
                 : color(Theme.key_actionBarDefaultSubmenuBackground);
 
-        bubble(conversation, 0, true, tr("Как новое меню?", "How is the new menu?"), 3);
+        // A fixed conversation keeps private messages out of settings and the blur capture.
+        String selectedText = tr("Давай в семь у метро", "Meet at the station at seven");
+        bubble(conversation, 0, true, tr("Сегодня в кино?", "Movie tonight?"), 4);
         if (!elevate) {
-            bubble(conversation, 1, false, tr("Всё в одном месте", "Everything in one place"), 3);
+            bubble(conversation, 1, false, selectedText, 3);
         } else {
             // Keep the lifted message's old line empty. It is the same cell, not a second impression on the wallpaper.
             conversation.addView(new View(getContext()) {
@@ -254,11 +189,11 @@ final class MessageMenuPreview extends FrameLayout {
                 }
             }, createLinear(MATCH_PARENT, WRAP_CONTENT));
         }
-        bubble(conversation, 2, true, tr("А что с реакциями?", "What about reactions?"), 2);
-        bubble(conversation, 3, false, tr("Можно выбрать свои", "You can choose your own"), 2);
-        bubble(conversation, 4, true, tr("Удобно!", "Nice!"), 1);
-        bubble(conversation, 5, false, tr("Попробуй пролистать", "Try scrolling"), 1);
-        bubble(conversation, 6, true, tr("Получилось", "It works"), 0);
+        bubble(conversation, 2, true, tr("Беру билеты. Где сядем?", "Getting tickets. Where shall we sit?"), 2);
+        bubble(conversation, 3, false, tr("В середине, у прохода", "In the middle, near the aisle"), 2);
+        bubble(conversation, 4, true, tr("Готово, шестой ряд", "Booked row six"), 1);
+        bubble(conversation, 5, false, tr("За мной попкорн 🍿", "I’ll get the popcorn 🍿"), 1);
+        bubble(conversation, 6, true, tr("До встречи!", "See you there!"), 0);
         if (NaConfig.INSTANCE.getShowReactions().Bool()) {
             LinearLayout reactions = row(style.tiles() ? app.heartgram.tiles.ChatTiles.menuTileColor(
                     resources, style == MessageMenuStyle.SEPARATE) : panelColor, style.tiles() ? 16 : 24);
@@ -273,7 +208,7 @@ final class MessageMenuPreview extends FrameLayout {
             if (glass) reactionsPlate = reactions;
             scene.addView(reactions, createLinear(WRAP_CONTENT, 48, Gravity.START, 0, 0, 0, 6));
         }
-        if (elevate) bubble(scene, 1, false, tr("Всё в одном месте", "Everything in one place"), 0);
+        if (elevate) bubble(scene, 1, false, selectedText, 3);
         PreviewList menu = new PreviewList(style);
         menu.setAnimationEnabled(false);
         if (glass) {
@@ -296,10 +231,12 @@ final class MessageMenuPreview extends FrameLayout {
             if (ChatsConfig.messageMenuDelete.Bool()) item(menu, R.string.Delete, R.drawable.msg_delete);
         }
         if (!style.tiles()) {
-            menu.updateRadialSelectors();
-            if (glass) {
-                menu.setEdgeRowsInset(dp(5));
-                menu.setItemsSelectorOverride(24, 0, 0);
+            if (glass) menu.setEdgeRowsInset(dp(5));
+            // A rounded mask must already exist on DOWN, even with system animations off.
+            for (int i = 0; i < menu.getItemsCount(); i++) {
+                View row = menu.getItemAt(i);
+                row.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), 0,
+                        Theme.multAlpha(color(Theme.key_actionBarDefaultSubmenuItem), .12f)));
             }
         }
         ActionBarPopupWindowLayout footer = null;
@@ -407,10 +344,12 @@ final class MessageMenuPreview extends FrameLayout {
 
     private void pressOnly(View v, boolean icon) {
         if (icon) {
-            var ripple = Theme.createSelectorDrawable(color(Theme.key_listSelector), Theme.RIPPLE_MASK_CIRCLE_20DP);
+            var ripple = Theme.createSelectorDrawable(Theme.multAlpha(color(Theme.key_actionBarDefaultSubmenuItem), .14f),
+                    Theme.RIPPLE_MASK_CIRCLE_20DP);
             Drawable existing = v.getBackground();
             v.setBackground(existing == null ? ripple : new android.graphics.drawable.LayerDrawable(new Drawable[]{existing, ripple}));
         }
+        if (icon) org.telegram.ui.Components.ScaleStateListAnimator.apply(v, .08f, 1.5f);
         v.setClickable(true); // The preview has no action or long-press callbacks.
         v.setSoundEffectsEnabled(false);
         v.setFocusable(false);
@@ -498,15 +437,12 @@ final class MessageMenuPreview extends FrameLayout {
     }
 
     private void bubble(LinearLayout parent, int index, boolean out, String text, int minutesAgo) {
-        if (localLines != null && index >= localLines.size()) return;
         var cell = samples[index];
         // Keep one inert local cell per line. Menu toggles must not repeatedly construct a
         // chat's image receivers or approximate its selected font, time and status glyphs.
         if (cell == null) {
-            var line = localLines == null ? null : localLines.get(index);
-            var sample = line == null ? ThemePreviewMessagesCell.createTextSample(sampleAccount, text, out,
-                    (int) (System.currentTimeMillis() / 1000L) - minutesAgo * 60)
-                    : ThemePreviewMessagesCell.createTextSample(sampleAccount, line.text(), line.outgoing(), line.date());
+            var sample = ThemePreviewMessagesCell.createTextSample(sampleAccount, text, out,
+                    (int) (System.currentTimeMillis() / 1000L) - minutesAgo * 60);
             cell = new ChatMessageCell(getContext(), sampleAccount, false, null, resources) {
                 @Override public int getParentWidth() {
                     return parentWidth > 0 ? parentWidth : super.getParentWidth();

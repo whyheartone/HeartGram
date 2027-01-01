@@ -408,7 +408,7 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
                     default -> String.valueOf(weight);
                 };
                 if (entry.getValue().isItalic()) label = weight == 400 ? "Italic" : label + " Italic";
-                TextView t = text(label + "  Aa Бб 0123", 19, Theme.key_windowBackgroundWhiteBlackText, entry.getValue());
+            TextView t = text(label + "  Aa Бб 字 あ 0123", 19, Theme.key_windowBackgroundWhiteBlackText, entry.getValue());
                 t.setPadding(dp(16), dp(10), dp(16), dp(10));
                 body.addView(t);
             }
@@ -422,7 +422,21 @@ public final class FontsActivity extends BaseFragment implements org.telegram.ui
             boolean system=NekoConfig.typeface.Bool();
             body.addView(row(tr("Встроенный","Built-in"),null,builtIn,id==0&&!system,true,false,()->choose(0,false)));
             body.addView(row(tr("Системный","System"),null,Typeface.DEFAULT,id==0&&system,false,true,()->choose(0,true)));
-        } else body.addView(row(tr("Системный","System"),null,Typeface.DEFAULT,fallback==0,true,true,()->backup(0)));
+        } else {
+            TextView sample = text("Аа Бб · Aa Bb · 日本語 あいう · 中文 汉字", 18,
+                    Theme.key_windowBackgroundWhiteBlackText, AndroidUtilities.regular());
+            sample.setPadding(dp(16), dp(12), dp(16), dp(12));
+            sample.setBackground(shape(color(Theme.key_windowBackgroundWhite), 18, 18));
+            body.addView(sample);
+            TextView note = text(tr(
+                    "Запасной шрифт используется для символов, которых нет в основном. Если их нет в обоих, Android подберёт системный шрифт.",
+                    "Missing characters use the fallback font. If neither font contains a character, Android chooses a system font."),
+                    14, Theme.key_windowBackgroundWhiteGrayText);
+            note.setTag(RecyclerListView.TAG_NOT_SECTION);
+            note.setPadding(dp(12), dp(8), dp(12), dp(16));
+            body.addView(note);
+            body.addView(row(tr("Системный","System"),null,Typeface.DEFAULT,fallback==0,true,true,()->backup(0)));
+        }
         heading(tr("Свои шрифты","Custom fonts"));
         String backupName=tr("Системный","System");
         for(Family f:installed){

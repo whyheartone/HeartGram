@@ -491,3 +491,119 @@ def test_read_requests_cannot_consume_each_others_permission(tmp_path):
     }
     """.replace("ONE_SHOT",one_shot).replace("CONSUME",consume)
         .replace("PREPARE",prepare), "GhostProbe")
+
+
+def test_menu_lift_and_voice_navigation(tmp_path):
+    chat = (UI / "ChatActivity.java").read_text(encoding="utf-8")
+    voice = (JAVA / "app/heartgram/player/VoiceBookmarkEditor.java").read_text(encoding="utf-8")
+    run_java(tmp_path, [], {}, """
+    import java.util.*;
+    class NavigationProbe {
+        record Mark(String id, long timeMs) {}
+        List<Mark> marks = new ArrayList<>();
+        Mark selected;
+        int cursorMs;
+        LIFT
+        STEP
+        static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+        public static void main(String[] args) {
+            check(messageLiftScroll(100, 200, 80) == 0);
+            check(messageLiftScroll(450, 320, 3) == 0);
+            check(messageLiftScroll(450, 320, 219) == 59);
+            check(messageLiftScroll(450, 320, 440) == 130);
+            var n = new NavigationProbe();
+            check(n.adjacentIndex(1) == -1);
+            n.marks.addAll(List.of(new Mark("a", 100), new Mark("b", 100), new Mark("c", 300)));
+            n.cursorMs = 180;
+            check(n.adjacentIndex(1) == 2 && n.adjacentIndex(-1) == 1);
+            n.selected = n.marks.get(0);
+            check(n.adjacentIndex(1) == 1 && n.adjacentIndex(-1) == 2);
+            n.selected = n.marks.get(2);
+            check(n.adjacentIndex(1) == 0);
+        }
+    }
+    """.replace("LIFT", method(chat, "    private static int messageLiftScroll("))
+       .replace("STEP", method(voice, "    private int adjacentIndex(")), "NavigationProbe")
+
+
+def test_optional_broken_font_does_not_remove_primary_styles(tmp_path):
+    src = (JAVA / "app/heartgram/settings/FontLibrary.java").read_text(encoding="utf-8")
+    run_java(tmp_path, [], {"org.telegram.messenger.FileLog":
+        "public class FileLog {public static void e(Throwable error) {}}"}, """
+    import java.io.*;
+    class FontStackProbe {
+        static class Build { static class VERSION {static int SDK_INT = 35;} }
+        static class FileStub {
+            boolean exists(){return true;}
+            boolean isFile(){return true;}
+        }
+        static FileStub file(int id, int style){return new FileStub();}
+        static FileStub uiFile(FileStub file){return file;}
+        static String family(int id) throws IOException {
+            if(id == 3) throw new IOException("broken secondary file");
+            if(id == 4) throw new IllegalArgumentException("bad font style");
+            return "family" + id;
+        }
+        record Typeface(String styles) {
+            static class CustomFallbackBuilder {
+                String styles;
+                CustomFallbackBuilder(String family){styles=family;}
+                void addCustomFallback(String extra){styles+="+"+extra;}
+                Typeface build(){return new Typeface(styles);}
+            }
+            static Typeface createFromFile(FileStub file){return new Typeface("regular");}
+        }
+        PREVIEW
+        public static void main(String[] args) {
+            for(int extra : new int[]{0, 1, 3, 4})
+                if(!preview(1,extra).styles().equals("family1"))throw new AssertionError(extra);
+            if(!preview(1,2).styles().equals("family1+family2"))throw new AssertionError();
+            Build.VERSION.SDK_INT=28;
+            if(!preview(1,2).styles().equals("regular"))throw new AssertionError();
+        }
+    }
+    """.replace("PREVIEW", method(src, "    static Typeface preview(")), "FontStackProbe")
+
+
+def test_inline_settings_coalesce_and_ignore_unchanged_rates(tmp_path):
+    src = (JAVA / "app/exteraless/settings/InlineResultsActivity.java").read_text(encoding="utf-8")
+    run_java(tmp_path, [], {}, """
+    import java.util.function.Consumer;
+    class RatesProbe {
+        boolean ratesPending, examplesDirty;
+        long shownRatesAt = 42;
+        int updates;
+        RatesProbe listView=this, adapter=this;
+        void update(boolean animated){updates++;}
+        Object getParentActivity(){return this;}
+        static class Flag {boolean Bool(){return true;} boolean checked(){return false;}}
+        static class ChatsConfig {static Flag inlineMathCurrency=new Flag(),inlineMathResult=new Flag();}
+        static class HeartGramOption {static Flag INLINE_HIGHLIGHTS=new Flag();}
+        static class InlineResults {static int CURRENCIES=1;static int highlightTypes(){return 1;}}
+        static class ExchangeRates {
+            static int calls;
+            static long timestamp=42;
+            static Consumer<Object> reply;
+            static long updatedAt(){return timestamp;}
+            static void fetch(Consumer<Object> callback){calls++;reply=callback;}
+        }
+        FETCH
+        REPLY
+        public static void main(String[] args) {
+            var screen=new RatesProbe();
+            screen.refreshRates();
+            screen.refreshRates();
+            if(ExchangeRates.calls!=1)throw new AssertionError();
+            ExchangeRates.reply.accept(null);
+            if(screen.updates!=0 || screen.examplesDirty || screen.ratesPending)throw new AssertionError();
+            screen.refreshRates();
+            ExchangeRates.timestamp++;
+            ExchangeRates.reply.accept(null);
+            if(screen.updates!=1 || !screen.examplesDirty || ExchangeRates.calls!=2)throw new AssertionError();
+            screen.listView=null;
+            screen.onRatesUpdated();
+            if(screen.updates!=1)throw new AssertionError();
+        }
+    }
+    """.replace("FETCH", method(src, "    private void refreshRates()"))
+       .replace("REPLY", method(src, "    private void onRatesUpdated()")), "RatesProbe")

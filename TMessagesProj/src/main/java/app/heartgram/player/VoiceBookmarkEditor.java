@@ -1,14 +1,14 @@
 package app.heartgram.player;
 
+import static app.heartgram.HeartGramLabels.tr;
+
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.InsetDrawable;
 import android.text.InputFilter;
 import android.text.InputType;
-import android.text.SpannableString;
 import android.text.TextUtils;
-import android.text.style.ForegroundColorSpan;
 import android.view.inputmethod.EditorInfo;
 import android.view.Gravity;
 import android.view.View;
@@ -61,7 +61,9 @@ final class VoiceBookmarkEditor {
 
     private BottomSheet dialog;
     private VoiceMarkTimeline wave;
-    private LinearLayout chips;
+    private LinearLayout chips, bookmarksHeader;
+    private TextView bookmarkCount;
+    private ImageButton previous, next;
     private TextView cursorText, playbackText, error;
     private ImageButton play, remove, add;
     private Button atPlayback;
@@ -118,13 +120,20 @@ final class VoiceBookmarkEditor {
         scroll.setNestedScrollingEnabled(true);
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), dp(12), dp(16), dp(12));
+        content.setPadding(dp(16), dp(8), dp(16), dp(16));
         content.setFocusableInTouchMode(true);
         scroll.addView(content);
 
+        View handle = new View(context);
+        handle.setBackground(Theme.createRoundRectDrawable(dp(2), ColorUtils.setAlphaComponent(secondary, 95)));
+        LinearLayout.LayoutParams grip = new LinearLayout.LayoutParams(dp(36), dp(4));
+        grip.gravity = Gravity.CENTER_HORIZONTAL;
+        grip.bottomMargin = dp(12);
+        content.addView(handle, grip);
+
         LinearLayout transport = new LinearLayout(context);
         transport.setOrientation(LinearLayout.VERTICAL);
-        transport.setBackground(Theme.createRoundRectDrawable(dp(18), surface));
+        transport.setBackground(Theme.createRoundRectDrawable(dp(24), surface));
         transport.setPadding(0, dp(8), 0, dp(2));
         content.addView(transport, fullWidth());
         LinearLayout controls = row(transport);
@@ -198,16 +207,24 @@ final class VoiceBookmarkEditor {
         atPlayback.setContentDescription(label(R.string.HgVoiceEditorAtPlayback));
         adjustments.addView(atPlayback);
 
-        LinearLayout heading = row(content);
+        LinearLayout editor = new LinearLayout(context);
+        editor.setOrientation(LinearLayout.VERTICAL);
+        editor.setBackground(Theme.createRoundRectDrawable(dp(20), ColorUtils.blendARGB(background, ink, .055f)));
+        editor.setPaddingRelative(dp(12), 0, dp(6), dp(12));
+        LinearLayout.LayoutParams editorParams = fullWidth();
+        editorParams.topMargin = dp(10);
+        content.addView(editor, editorParams);
+        LinearLayout heading = row(editor);
         heading.setMinimumHeight(dp(44));
         cursorText = text("", ink, 15);
+        cursorText.setTypeface(AndroidUtilities.bold());
         heading.addView(cursorText, flex());
         add = icon(R.drawable.msg_add, label(R.string.HgVoiceMarkAdd), accent, () -> choose(null));
         remove = icon(R.drawable.msg_delete, label(R.string.Delete), red, this::remove);
         heading.addView(add, square());
         heading.addView(remove, square());
 
-        LinearLayout input = row(content);
+        LinearLayout input = row(editor);
         name = new EditText(context);
         name.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         name.setId(View.generateViewId());
@@ -226,7 +243,8 @@ final class VoiceBookmarkEditor {
         name.setTextSize(16);
         name.setTextColor(ink);
         name.setHintTextColor(secondary);
-        name.setBackground(Theme.createRoundRectDrawable(dp(14), ColorUtils.blendARGB(background, ink, .065f)));
+        name.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        name.setBackground(Theme.createRoundRectDrawable(dp(14), background));
         name.setPaddingRelative(dp(14), dp(6), dp(14), dp(6));
         name.setMinHeight(dp(48));
         LinearLayout.LayoutParams field = flex();
@@ -239,14 +257,26 @@ final class VoiceBookmarkEditor {
         error = text("", red, 13);
         error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         error.setVisibility(View.GONE);
-        content.addView(error);
+        error.setPaddingRelative(dp(2), dp(6), dp(6), 0);
+        editor.addView(error);
+
+        bookmarksHeader = row(content);
+        bookmarksHeader.setPaddingRelative(dp(6), dp(6), 0, 0);
+        bookmarkCount = text("", accent, 15);
+        bookmarkCount.setTypeface(AndroidUtilities.bold());
+        ViewCompat.setAccessibilityHeading(bookmarkCount, true);
+        bookmarksHeader.addView(bookmarkCount, flex());
+        previous = icon(R.drawable.msg_go_up, tr("Предыдущая метка", "Previous bookmark"), accent, () -> step(-1));
+        next = icon(R.drawable.msg_go_down, tr("Следующая метка", "Next bookmark"), accent, () -> step(1));
+        bookmarksHeader.addView(previous, square());
+        bookmarksHeader.addView(next, square());
 
         chips = new LinearLayout(context);
         chips.setOrientation(LinearLayout.VERTICAL);
-        chips.setPadding(0, dp(8), 0, 0);
+        chips.setPadding(0, 0, 0, dp(4));
         content.addView(chips, fullWidth());
         TextView local = text(label(R.string.HgVoiceMarksLocal), secondary, 12);
-        local.setPadding(0, dp(4), 0, 0);
+        local.setPaddingRelative(dp(6), dp(10), dp(6), 0);
         content.addView(local, fullWidth());
 
         dialog = new BottomSheet.Builder(context, true, resources)
@@ -327,6 +357,7 @@ final class VoiceBookmarkEditor {
         TextView view = new TextView(context);
         view.setTypeface(org.telegram.messenger.AndroidUtilities.regular());
         view.setText(value);
+        view.setIncludeFontPadding(false);
         view.setTextColor(color);
         view.setTextSize(size);
         return view;
@@ -491,34 +522,68 @@ final class VoiceBookmarkEditor {
         if (android.os.Build.VERSION.SDK_INT >= 30) wave.setStateDescription(position);
     }
 
+    private int adjacentIndex(int direction) {
+        if (marks.isEmpty()) return -1;
+        if (selected != null) {
+            for (int i = 0; i < marks.size(); i++) {
+                if (marks.get(i).id().equals(selected.id())) return Math.floorMod(i + direction, marks.size());
+            }
+        }
+        // An unsaved point has no row yet. Start at its nearest neighbour in this direction.
+        if (direction > 0) {
+            for (int i = 0; i < marks.size(); i++) if (marks.get(i).timeMs() > cursorMs) return i;
+            return 0;
+        }
+        for (int i = marks.size() - 1; i >= 0; i--) if (marks.get(i).timeMs() < cursorMs) return i;
+        return marks.size() - 1;
+    }
+
+    private void step(int direction) {
+        int i = adjacentIndex(direction);
+        if (i >= 0) choose(marks.get(i));
+    }
+
     private void updateMarks() {
         wave.setMarks(marks, selected == null ? null : selected.id());
         chips.removeAllViews();
+        bookmarksHeader.setVisibility(marks.isEmpty() ? View.GONE : View.VISIBLE);
+        bookmarkCount.setText(tr("Метки", "Bookmarks") + " · " + marks.size());
+        previous.setVisibility(marks.size() < 2 ? View.GONE : View.VISIBLE);
+        next.setVisibility(previous.getVisibility());
         int accent = Theme.getColor(Theme.key_dialogTextBlue2, resources);
         int ink = Theme.getColor(Theme.key_dialogTextBlack, resources);
         for (VoiceBookmarkStore.Mark mark : marks) {
             boolean active = selected != null && selected.id().equals(mark.id());
             LinearLayout chip = new LinearLayout(context);
             chip.setGravity(Gravity.CENTER_VERTICAL);
-            chip.setBackground(Theme.createRoundRectDrawable(dp(14),
-                    active ? ColorUtils.setAlphaComponent(accent, 24) : 0));
+            chip.setBackground(Theme.createRoundRectDrawable(dp(18),
+                    active ? ColorUtils.setAlphaComponent(accent, 34) : ColorUtils.setAlphaComponent(ink, 12)));
+            chip.setMinimumHeight(dp(60));
+            chip.setPaddingRelative(dp(2), dp(2), dp(6), dp(2));
             String timestamp = time(mark.timeMs());
             chip.addView(icon(R.drawable.ic_play, label(R.string.HgVoiceMarkPlay) + " " + timestamp
                     + " · " + mark.name(), accent, MARK_GLYPH_DP, 0,
                     ColorUtils.setAlphaComponent(accent, 32), () -> playFrom(mark)), square());
-            TextView detail = text("", ink, 15);
-            SpannableString caption = new SpannableString(timestamp + "   " + mark.name());
-            caption.setSpan(new ForegroundColorSpan(accent), 0, timestamp.length(), 0);
-            detail.setText(caption);
+            TextView stamp = text(timestamp, accent, 13);
+            stamp.setTextDirection(View.TEXT_DIRECTION_LTR);
+            stamp.setTypeface(AndroidUtilities.bold());
+            stamp.setMaxLines(1);
+            stamp.setPaddingRelative(dp(8), dp(5), dp(8), dp(5));
+            stamp.setBackground(Theme.createRoundRectDrawable(dp(10), ColorUtils.setAlphaComponent(accent, 24)));
+            chip.addView(stamp);
+            String title = mark.name().equals(timestamp) ? label(R.string.HgVoiceMarkRename) : mark.name();
+            TextView detail = text(title, ink, 15);
             detail.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            detail.setPaddingRelative(dp(4), dp(6), dp(8), dp(6));
+            detail.setPaddingRelative(dp(10), dp(6), dp(4), dp(6));
             detail.setMinHeight(dp(48));
             detail.setMaxLines(2);
             detail.setEllipsize(TextUtils.TruncateAt.END);
-            detail.setSelected(active);
-            detail.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(14), 0, ColorUtils.setAlphaComponent(accent, 32)));
-            detail.setOnClickListener(v -> choose(mark));
+            if (active) detail.setTypeface(AndroidUtilities.bold());
             chip.addView(detail, flex());
+            chip.setSelected(active);
+            chip.setForeground(Theme.createSimpleSelectorRoundRectDrawable(dp(18), 0, ColorUtils.setAlphaComponent(accent, 32)));
+            chip.setOnClickListener(v -> choose(mark));
+            if (chips.getChildCount() != 0) chips.addView(new View(context), ViewGroup.LayoutParams.MATCH_PARENT, dp(4));
             chips.addView(chip, fullWidth());
         }
         remove.setVisibility(selected == null ? View.GONE : View.VISIBLE);
