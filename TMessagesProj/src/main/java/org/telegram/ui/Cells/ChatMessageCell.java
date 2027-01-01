@@ -1942,6 +1942,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private int lastViewsCount;
     private int lastRepliesCount;
     private float selectedBackgroundProgress;
+    private AnimatedFloat bubblePress;
     boolean lastTranslated;
     private boolean lastOwnerTranslated;
 
@@ -6897,6 +6898,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     @Override
     protected void onDetachedFromWindow() {
+        if (bubblePress != null) bubblePress.force(0f);
         forgetVoiceChapters();
         detachHeartGramReplyThread();
         super.onDetachedFromWindow();
@@ -11819,6 +11821,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             animatingLoadingProgressProgress = 0;
             lastLoadingSizeTotal = 0;
             selectedBackgroundProgress = 0f;
+            if (bubblePress != null) bubblePress.force(0f);
             if (statusDrawableAnimator != null) {
                 statusDrawableAnimator.removeAllListeners();
                 statusDrawableAnimator.cancel();
@@ -17649,6 +17652,40 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
     }
 
+    private app.heartgram.settings.MessagePalette.Bubble translucentSelectionStyle() {
+        if (currentMessagesGroup != null || currentPosition != null || currentMessageObject == null
+                || currentMessageObject.preview || quoteHighlight != null || stylePreview != null
+                || currentBackgroundDrawable == null || currentBackgroundSelectedDrawable == null
+                || ayuDeleted) return null;
+        return currentBackgroundDrawable.translucentStyle();
+    }
+
+    private void drawTranslucentSelection(Canvas canvas, app.heartgram.settings.MessagePalette.Bubble style,
+                                          float alpha, boolean pressed) {
+        if (bubblePress == null) {
+            bubblePress = new AnimatedFloat(0f, this, 0, 180, CubicBezierInterpolator.EASE_OUT_QUINT);
+        }
+        // Search highlights and text selection already supply their own progress.
+        if (isHighlightedAnimated || selectedBackgroundProgress != 0f) {
+            currentSelectedBackgroundAlpha = bubblePress.set(
+                    isHighlightedAnimated ? getHighlightAlpha() : selectedBackgroundProgress, true);
+        } else {
+            currentSelectedBackgroundAlpha = bubblePress.set(pressed);
+        }
+        if (!morphDraws(MORPH_BUBBLE)) return;
+        int total = (int) (255 * alpha);
+        int top = Math.round(total * currentSelectedBackgroundAlpha);
+        int base = style.baseAlphaUnderSelection(total, top);
+        if (base > 0) {
+            currentBackgroundDrawable.setAlpha(base);
+            currentBackgroundDrawable.drawCached(canvas, backgroundCacheParams);
+        }
+        if (top > 0) {
+            currentBackgroundSelectedDrawable.setAlpha(top);
+            currentBackgroundSelectedDrawable.drawCached(canvas, backgroundCacheParams);
+        }
+    }
+
     protected boolean shouldDrawSelectionOverlay() {
         return hasSelectionOverlay() &&
                 (isPressed() && isCheckPressed || !isCheckPressed && isPressed || isHighlighted || isHighlightedAnimated) &&
@@ -19645,7 +19682,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             }
         }
 
-        if ((drawBackground || transitionParams.animateDrawBackground) && shouldDrawSelectionOverlay() && currentMessagesGroup == null && hasSelectionOverlay()) {
+        if ((drawBackground || transitionParams.animateDrawBackground) && shouldDrawSelectionOverlay()
+                && currentMessagesGroup == null && translucentSelectionStyle() == null) {
             if (selectionOverlayPaint == null) {
                 selectionOverlayPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             }
@@ -20045,22 +20083,24 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             if (fromParent) {
                 alphaInternal *= getAlpha();
             }
-            if (hasSelectionOverlay()) {
-//                if ((isPressed() && isCheckPressed || !isCheckPressed && isPressed) && !textIsSelectionMode()) {
-//                    currentSelectedBackgroundAlpha = 1f;
-//                    currentBackgroundSelectedDrawable.setAlpha((int) (255 * alphaInternal));
-//                    currentBackgroundSelectedDrawable.drawCached(canvas, backgroundCacheParams);
-//                } else {
+            boolean overlay = hasSelectionOverlay();
+            boolean pressed = (isCheckPressed ? isPressed() : isPressed) || isHighlighted;
+            pressed = pressed && !textIsSelectionMode();
+            boolean transitioning = bubblePress != null && (bubblePress.isInProgress() || bubblePress.getTargetValue() != 0f);
+            var translucent = pressed || transitioning || isHighlightedAnimated || selectedBackgroundProgress != 0f
+                    ? translucentSelectionStyle() : null;
+            if (overlay && translucent == null) {
                 currentSelectedBackgroundAlpha = 0;
                 currentBackgroundDrawable.setAlpha((int) (255 * alphaInternal));
                 if (morphDraws(MORPH_BUBBLE)) currentBackgroundDrawable.drawCached(canvas, backgroundCacheParams);
-//                }
                 if (currentBackgroundShadowDrawable != null && currentPosition == null) {
                     currentBackgroundShadowDrawable.setAlpha((int) (255 * alphaInternal));
                     if (morphDraws(MORPH_SHADOW)) currentBackgroundShadowDrawable.draw(canvas);
                 }
             } else {
-                if (isHighlightedAnimated) {
+                if (translucent != null) {
+                    drawTranslucentSelection(canvas, translucent, alphaInternal, pressed);
+                } else if (isHighlightedAnimated) {
                     currentBackgroundDrawable.setAlpha((int) (255 * alphaInternal));
                     if (morphDraws(MORPH_BUBBLE)) currentBackgroundDrawable.drawCached(canvas, backgroundCacheParams);
                     currentSelectedBackgroundAlpha = getHighlightAlpha();

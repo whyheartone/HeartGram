@@ -46,6 +46,17 @@ public record MessagePalette(boolean incomingEnabled, boolean incomingOtherTheme
             return (original * opacity + 50) / 100;
         }
 
+        /** SRC_OVER: selected + base * (1 - selected) must equal the resting opacity.
+         * Return an input alpha, since MessageDrawable applies the user opacity itself. */
+        public int baseAlphaUnderSelection(int original, int selected) {
+            if (selected <= 0) return original;
+            if (selected >= original) return 0;
+            int top = alpha(selected);
+            int remaining = alpha(original) - top;
+            if (remaining <= 0) return 0;
+            return Math.min(original, Math.round(remaining * 25500f / ((255 - top) * opacity)));
+        }
+
         public Bubble withColor(int rgb) { return new Bubble(rgb, opacity, dim, text); }
         public Bubble withOpacity(int value) { return new Bubble(color, value, dim, text); }
         public Bubble withBrightness(int value) { return new Bubble(color, opacity, -value, text); }

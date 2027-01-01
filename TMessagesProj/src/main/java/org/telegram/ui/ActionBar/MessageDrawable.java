@@ -52,6 +52,11 @@ public class MessageDrawable extends Drawable {
         editorPreview = palette;
     }
 
+    public MessagePalette.Bubble translucentStyle() {
+        MessagePalette.Bubble style = appearance();
+        return style != null && style.opacity() < 100 ? style : null;
+    }
+
     private MessagePalette.Bubble appearance() {
         if ((!chatBackground && editorPreview == null) || overrideColor != null
                 || currentType == TYPE_PREVIEW || themePreview || isCompact()) return null;

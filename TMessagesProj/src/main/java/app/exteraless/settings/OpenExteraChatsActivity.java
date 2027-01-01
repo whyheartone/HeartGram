@@ -1856,7 +1856,6 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 rebuildChats();
             });
             return;
-            return;
         } else if (position == zoomSliderRow) {
             showOptions(view, roundZoomOptions(), ChatsConfig.zoomSlider.Bool() ? 0 : 1, index -> {
                 ChatsConfig.zoomSlider.setConfigBool(index == 0);

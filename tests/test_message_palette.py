@@ -118,6 +118,73 @@ def test_theme_defaults_direction_opacity_contrast_and_overlay(tmp_path):
     """, "app.heartgram.settings.PaletteCheck")
 
 
+def test_translucent_selection_preserves_alpha_on_press_release_and_reversal(tmp_path):
+    ui = JAVA / "org/telegram/ui"
+    animator = (ui / "Components/AnimatedFloat.java").read_text()
+    animator = animator[animator.index("public class AnimatedFloat"):]
+    cell = (ui / "Cells/ChatMessageCell.java").read_text()
+    start = cell.index("    private void drawTranslucentSelection(")
+    draw = cell[start:cell.index("\n    }", start)+6]
+    run_java(tmp_path, [SETTINGS / "MessagePalette.java"], {}, """
+    class View { void invalidate() {} }
+    public class SelectionCheck extends View {
+        interface TimeInterpolator { float getInterpolation(float f); }
+        static class CubicBezierInterpolator {
+            static TimeInterpolator DEFAULT = f -> f, EASE_OUT_QUINT = f -> 1-(float)Math.pow(1-f,5);
+        }
+        static class SystemClock { static long now; static long elapsedRealtime(){return now;} }
+        static class MathUtils { static float clamp(float x,float a,float b){return Math.min(b,Math.max(a,x));} }
+        static class AndroidUtilities { static float lerp(float a,float b,float t){return a+(b-a)*t;} }
+        static ANIMATOR
+        AnimatedFloat bubblePress;
+        int MORPH_BUBBLE;
+        boolean morphDraws(int flags) {return true;}
+        boolean isHighlightedAnimated;
+        float selectedBackgroundProgress, currentSelectedBackgroundAlpha;
+        float getHighlightAlpha(){return .4f;}
+        Object backgroundCacheParams;
+        static class Canvas {}
+        static class Layer {
+            int drawn, alpha;
+            void setAlpha(int a){alpha=a;}
+            void drawCached(Canvas c,Object p){drawn=alpha;}
+        }
+        Layer currentBackgroundDrawable=new Layer(), currentBackgroundSelectedDrawable=new Layer();
+        DRAW
+        static void check(boolean ok){if(!ok)throw new AssertionError();}
+        int sample(int ms,boolean pressed) {
+            SystemClock.now=ms;
+            currentBackgroundDrawable.drawn=currentBackgroundSelectedDrawable.drawn=0;
+            drawTranslucentSelection(new Canvas(),new MessagePalette.Bubble(0,55,0),1f,pressed);
+            return currentBackgroundSelectedDrawable.drawn;
+        }
+        void run() {
+            for(int opacity=20;opacity<100;opacity++) {
+                var style=new MessagePalette.Bubble(0,opacity,0);
+                for(int total=0;total<=255;total+=5) for(int top=0;top<=total;top++){
+                    int base=style.baseAlphaUnderSelection(total,top);
+                    check(base>=0 && base<=total);
+                    double visible=style.alpha(top)+style.alpha(base)*(1-style.alpha(top)/255.0);
+                    check(Math.abs(visible-style.alpha(total))<=1.01);
+                }
+            }
+            check(sample(0,true)==0);
+            int mid=sample(40,true);
+            check(mid>0 && mid<255 && sample(40,false)==mid);
+            check(sample(90,false)<mid && sample(230,false)==0);
+            sample(250,true);
+            check(sample(450,true)==255 && currentBackgroundDrawable.drawn==0);
+            check(sample(460,false)==255 && sample(670,false)==0);
+            selectedBackgroundProgress=.2f;
+            check(sample(700,false)==51);
+            isHighlightedAnimated=true;
+            check(sample(710,false)==102);
+        }
+        public static void main(String[] args){new SelectionCheck().run();}
+    }
+    """.replace("ANIMATOR", animator).replace("DRAW", draw), "app.heartgram.settings.SelectionCheck")
+
+
 def test_preview_and_chat_use_the_same_visible_direction_ink(tmp_path):
     source = (SETTINGS / "BubbleColors.java").read_text(encoding="utf-8")
     keys = sorted(set(re.findall(r"\bkey_chat_\w+", source)) | {"key_windowBackgroundWhiteLinkText"})
