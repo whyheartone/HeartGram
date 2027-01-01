@@ -1338,7 +1338,7 @@ final class RoundVideoCameraController {
                 timelineOffsetUs,
                 outputSize,
                 frameHeight,
-                frameHeight > outputSize ? videoBitrate * 3 / 2 : videoBitrate,
+                videoBitrate,
                 frameRate,
                 diagnostics,
                 callback::onError,
@@ -3539,9 +3539,6 @@ final class RoundVideoCameraController {
     ) {
         if (cameraResolution == RoundVideoSession.CameraResolution.LOW) {
             return outputResolution.getSize();
-        }
-        if (outputResolution == RoundVideoSession.OutputResolution.P576) {
-            return 720;
         }
         if (outputResolution == RoundVideoSession.OutputResolution.P480) {
             return cameraResolution == RoundVideoSession.CameraResolution.HIGH ? 960 : 720;

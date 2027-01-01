@@ -58,6 +58,15 @@ public enum Perf {
         }
     }
 
+    public static boolean trackingRoundReplies() {
+        return active != null;
+    }
+
+    public static void roundReply(long bytes, long durationMs, int width, int height, boolean round) {
+        PerformanceStats stats = active;
+        if (stats != null) stats.roundReply(bytes, durationMs, width, height, round);
+    }
+
     public void recordWall(long nanos) {
         PerformanceStats stats = active;
         if (stats != null) stats.operation(this, nanos, -1);

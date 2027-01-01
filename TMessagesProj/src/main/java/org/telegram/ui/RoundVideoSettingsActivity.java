@@ -38,21 +38,19 @@ public class RoundVideoSettingsActivity extends BaseFragment implements org.tele
     private static final int TYPE_INFO = 3;
 
     private static final int ROW_GENERAL_HEADER = 0;
-    private static final int ROW_OUTPUT_RESOLUTION = 1;
-    private static final int ROW_CAMERA_RESOLUTION = 2;
-    private static final int ROW_FRAME_RATE = 3;
-    private static final int ROW_BITRATE = 4;
-    private static final int ROW_GENERAL_INFO = 5;
-    private static final int ROW_COMPOSITION_HEADER = 6;
-    private static final int ROW_COMPOSITION = 7;
-    private static final int ROW_COMPOSITION_INFO = 8;
-    private static final int ROW_COUNT = BuildVars.DEBUG_PRIVATE_VERSION ? 9 : 6;
+    private static final int ROW_CAMERA_RESOLUTION = 1;
+    private static final int ROW_FRAME_RATE = 2;
+    private static final int ROW_BITRATE = 3;
+    private static final int ROW_GENERAL_INFO = 4;
+    private static final int ROW_COMPOSITION_HEADER = 5;
+    private static final int ROW_COMPOSITION = 6;
+    private static final int ROW_COMPOSITION_INFO = 7;
+    private static final int ROW_COUNT = BuildVars.DEBUG_PRIVATE_VERSION ? 8 : 5;
 
     private static final int[] BITRATES = {
             750_000,
             1_000_000,
-            1_200_000,
-            2_000_000
+            1_200_000
     };
 
     private RecyclerListView listView;
@@ -106,15 +104,7 @@ public class RoundVideoSettingsActivity extends BaseFragment implements org.tele
     }
 
     private void onRowClicked(View view, int position) {
-        if (position == ROW_OUTPUT_RESOLUTION) {
-            showChoice(view, position,
-                    SharedSettings.roundVideoOutputResolution.get() == RoundVideoSession.OutputResolution.P480 ? 0 : 1,
-                    new CharSequence[]{"480p", "360p"},
-                    index -> SharedSettings.roundVideoOutputResolution.set(index == 0
-                            ? RoundVideoSession.OutputResolution.P480
-                            : RoundVideoSession.OutputResolution.P360)
-            );
-        } else if (position == ROW_CAMERA_RESOLUTION) {
+        if (position == ROW_CAMERA_RESOLUTION) {
             showChoice(view, position,
                     SharedSettings.roundVideoCameraResolution.get().ordinal(),
                     new CharSequence[]{
@@ -135,9 +125,9 @@ public class RoundVideoSettingsActivity extends BaseFragment implements org.tele
                             : RoundVideoSession.FrameRate.FPS_60)
             );
         } else if (position == ROW_BITRATE) {
-            CharSequence[] labels = new CharSequence[BITRATES.length - (BuildVars.DEBUG_PRIVATE_VERSION ? 0 : 1)];
+            CharSequence[] labels = new CharSequence[BITRATES.length];
             int selected = -1;
-            int current = SharedSettings.roundVideoVideoBitrate.get();
+            int current = SharedSettings.roundRecordingBitrate();
             for (int i = 0; i < labels.length; i++) {
                 labels[i] = formatBitrate(BITRATES[i]);
                 if (current == BITRATES[i]) selected = i;
@@ -197,8 +187,7 @@ public class RoundVideoSettingsActivity extends BaseFragment implements org.tele
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int position = holder.getAdapterPosition();
-            return position == ROW_OUTPUT_RESOLUTION
-                    || position == ROW_CAMERA_RESOLUTION
+            return position == ROW_CAMERA_RESOLUTION
                     || position == ROW_FRAME_RATE
                     || position == ROW_BITRATE
                     || position == ROW_COMPOSITION;
@@ -242,13 +231,7 @@ public class RoundVideoSettingsActivity extends BaseFragment implements org.tele
                 );
             } else if (holder.getItemViewType() == TYPE_VALUE) {
                 TextSettingsCell cell = (TextSettingsCell) holder.itemView;
-                if (position == ROW_OUTPUT_RESOLUTION) {
-                    cell.setTextAndValue(
-                            LocaleController.getString(R.string.RoundVideoOutputResolution),
-                            SharedSettings.roundVideoOutputResolution.get().getSize() + "p",
-                            true
-                    );
-                } else if (position == ROW_CAMERA_RESOLUTION) {
+                if (position == ROW_CAMERA_RESOLUTION) {
                     cell.setTextAndValue(
                             LocaleController.getString(R.string.RoundVideoCameraResolution),
                             cameraResolutionLabel(SharedSettings.roundVideoCameraResolution.get()),
@@ -263,7 +246,7 @@ public class RoundVideoSettingsActivity extends BaseFragment implements org.tele
                 } else {
                     cell.setTextAndValue(
                             LocaleController.getString(R.string.RoundVideoBitrate),
-                            formatBitrate(SharedSettings.roundVideoVideoBitrate.get()),
+                            formatBitrate(SharedSettings.roundRecordingBitrate()),
                             false
                     );
                 }

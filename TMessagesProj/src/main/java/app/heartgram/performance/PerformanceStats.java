@@ -180,6 +180,8 @@ final class PerformanceStats {
 
     private final ArrayList<Round> rounds = new ArrayList<>();
     private final ArrayList<String> encodings = new ArrayList<>();
+    private final ArrayList<String> roundReplies = new ArrayList<>();
+    private int extraReplies;
     private final Times tapToStart = new Times(), frontReady = new Times(), backReady = new Times();
     private final Times tapToReady = new Times();
     private int switchTaps, switchPairs, switchDispatches, pipSwaps, interruptedSwitches, droppedTaps;
@@ -275,6 +277,15 @@ final class PerformanceStats {
             if (encodings.size() < MAX_ROUNDS) encodings.add(row.toString());
             else extraEncodings++;
         }
+    }
+
+    synchronized void roundReply(long bytes, long durationMs, int width, int height, boolean round) {
+        if (roundReplies.size() >= MAX_ROUNDS) {
+            extraReplies++;
+            return;
+        }
+        roundReplies.add(width + "x" + height + " durationMs=" + durationMs
+                + " bytes=" + bytes + " serverRound=" + round);
     }
 
     private final Thread main = Thread.currentThread();
@@ -388,6 +399,10 @@ final class PerformanceStats {
             if (!encodings.isEmpty()) {
                 out.append("\n[round video encoder output per segment] extraSegments=").append(extraEncodings).append('\n');
                 for (String line : encodings) out.append(line).append('\n');
+            }
+            if (!roundReplies.isEmpty()) {
+                out.append("\n[round video send replies] extraReplies=").append(extraReplies).append('\n');
+                for (String line : roundReplies) out.append(line).append('\n');
             }
         }
 

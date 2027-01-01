@@ -58,6 +58,6 @@ public final class SeasonalMotion {
     void write(SharedPreferences.Editor editor, Zone zone, SeasonalEffect kind) {
         String key = prefix(zone, kind);
         editor.putInt(key + "angle", angle).putInt(key + "amount", amount);
-        if (kind == SeasonalEffect.RAIN) editor.putInt(key + "spread", spread);
+        if (kind == SeasonalEffect.RAIN || kind == SeasonalEffect.GLASS) editor.putInt(key + "spread", spread);
     }
 }

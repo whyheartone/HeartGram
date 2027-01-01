@@ -96,14 +96,14 @@ public final class PortablePreferences {
     }
 
     private static final java.util.regex.Pattern SEASONAL = java.util.regex.Pattern.compile(
-            "seasonal_(?:headerEffect_(?:FIREWORKS|SNOW|RAIN|LEAVES|SAKURA|FIREFLIES)"
-                    + "|(?:drawerEffect|wallpaperEffect)_(?:SNOW|RAIN|LEAVES|SAKURA|FIREFLIES))_(?:angle|amount|spread)");
+            "seasonal_(?:headerEffect_(?:FIREWORKS|SNOW|RAIN|GLASS|LEAVES|SAKURA|FIREFLIES)"
+                    + "|(?:drawerEffect|wallpaperEffect)_(?:SNOW|RAIN|GLASS|LEAVES|SAKURA|FIREFLIES))_(?:angle|amount|spread)");
 
     private static Range rangeFor(String key) {
         if (key.startsWith("seasonal_") && SEASONAL.matcher(key).matches()) {
             if (key.endsWith("_angle")) return new Range(-60, 60);
             if (key.endsWith("_amount")) return new Range(25, 200);
-            return key.endsWith("_RAIN_spread") ? new Range(0, 100) : null;
+            return key.endsWith("_RAIN_spread") || key.endsWith("_GLASS_spread") ? new Range(0, 100) : null;
         }
         if (key.startsWith("haptic_") && key.endsWith("_strength")) {
             Range action = INTEGERS.get(key.substring(0, key.length() - "_strength".length()));

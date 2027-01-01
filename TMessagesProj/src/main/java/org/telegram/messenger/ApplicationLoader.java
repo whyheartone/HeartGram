@@ -291,9 +291,6 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
         app.exteraless.pillstack.PillStackConfig.init();
         app.exteraless.appearance.AppearanceConfig.init();
         app.exteraless.chats.ChatsConfig.init();
-        if (app.exteraless.chats.ChatsConfig.roundVideoQuality.Int() > 0) {
-            Utilities.globalQueue.postRunnable(() -> org.telegram.utils.recorder.round.RoundVideoSession.profileBitrate(1, false));
-        }
         app.exteraless.general.GeneralConfig.init();
         app.exteraless.utils.UtilsConfig.init();
         app.exteraless.glyph.GlyphConfig.init();

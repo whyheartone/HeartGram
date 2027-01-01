@@ -9,11 +9,11 @@ import org.telegram.ui.ActionBar.Theme;
 import static app.heartgram.HeartGramLabels.tr;
 
 public enum SeasonalEffect {
-    HOLIDAYS, SNOW, FIREWORKS, OFF, SAKURA, LEAVES, FIREFLIES, AUTO, RAIN;
+    HOLIDAYS, SNOW, FIREWORKS, OFF, SAKURA, LEAVES, FIREFLIES, AUTO, RAIN, GLASS;
 
     // Preserve the indices of both original Telegram pickers, including their different Off values.
-    private static final SeasonalEffect[] HEADER = {HOLIDAYS, SNOW, FIREWORKS, OFF, SAKURA, LEAVES, FIREFLIES, AUTO, RAIN};
-    private static final SeasonalEffect[] BACKGROUND = {HOLIDAYS, SNOW, OFF, SAKURA, LEAVES, FIREFLIES, AUTO, RAIN};
+    private static final SeasonalEffect[] HEADER = {HOLIDAYS, SNOW, FIREWORKS, OFF, SAKURA, LEAVES, FIREFLIES, AUTO, RAIN, GLASS};
+    private static final SeasonalEffect[] BACKGROUND = {HOLIDAYS, SNOW, OFF, SAKURA, LEAVES, FIREFLIES, AUTO, RAIN, GLASS};
 
     public static SeasonalEffect choice(boolean header, int value) {
         SeasonalEffect[] choices = header ? HEADER : BACKGROUND;
@@ -55,6 +55,7 @@ public enum SeasonalEffect {
             case FIREFLIES -> tr("Светлячки", "Fireflies");
             case AUTO -> tr("Авто по сезону", "By season");
             case RAIN -> tr("Дождь", "Rain");
+            case GLASS -> tr("Капли на стекле", "Raindrops on glass");
         };
     }
 

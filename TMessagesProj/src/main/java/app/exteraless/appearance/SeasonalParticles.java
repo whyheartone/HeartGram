@@ -31,6 +31,7 @@ public final class SeasonalParticles {
     private final SeasonalMotion.Zone zone;
     private SeasonalMotion motion;
     private final Rain rain;
+    private final GlassRain glass;
     private final SnowflakesEffect snow;
     private final Paint paint;
     private final Bitmap[] images;
@@ -61,7 +62,8 @@ public final class SeasonalParticles {
         clock = kind == SeasonalEffect.SNOW ? null : new ViewFrameClock();
         snow = kind == SeasonalEffect.SNOW ? new SnowflakesEffect(wallpaper ? 1 : 0) : null;
         rain = kind == SeasonalEffect.RAIN ? new Rain(wallpaper) : null;
-        if (snow != null || rain != null) {
+        glass = kind == SeasonalEffect.GLASS ? new GlassRain(wallpaper) : null;
+        if (snow != null || rain != null || glass != null) {
             if (snow != null && whiteSnow) snow.setForcedColor(0xffffffff);
             paint = null;
             images = null;
@@ -107,7 +109,7 @@ public final class SeasonalParticles {
                     || HeartGramPrefs.weakDeviceMode() || HeartGramPrefs.reduceHeavyEffects();
             checkPowerAt = now + 1000;
         }
-        boolean advance = clock.advance(host, now, lite ? 15 : 60, changed || now < last || w != width || h != height);
+        boolean advance = clock.advance(host, now, lite ? 15 : glass != null ? 30 : 60, changed || now < last || w != width || h != height);
         if (advance) {
             float dt = last >= 0 && now > last && now - last < 250 ? Math.min(64, now - last) * .001f : 0f;
             last = now;
@@ -115,7 +117,12 @@ public final class SeasonalParticles {
             width = w;
             height = h;
             if (rain != null) rain.update(width, height, now, motion, lite, video);
+            else if (glass != null) glass.update(width, height, now, motion, lite, video);
             else updateSprites(dt, video);
+        }
+        if (glass != null) {
+            glass.draw(canvas);
+            return;
         }
         if (rain != null) {
             rain.draw(canvas);
@@ -192,6 +199,13 @@ public final class SeasonalParticles {
         return value - (float) Math.floor(value / period) * period;
     }
 
+    // Both rain styles sample stable offsets in [-.5, .5).
+    static float jitter(int seed) {
+        seed = (seed ^ (seed >>> 16)) * 0x7feb352d;
+        seed = (seed ^ (seed >>> 15)) * 0x846ca68b;
+        return ((seed ^ (seed >>> 16)) >>> 8) * (1f / 16777216f) - .5f;
+    }
+
     // A view owns its buffers, but all chats sample the same field at a given
     // drawing time. No retained views, generator state or per-drop frame objects.
     private static final class Rain {
@@ -207,14 +221,6 @@ public final class SeasonalParticles {
             lines = new float[][] {new float[middle * 6], new float[middle * 4], new float[middle * 2]};
             glints = wallpaper ? new float[][] {new float[lines[1].length], new float[lines[2].length]} : null;
             stroke.setStrokeCap(Paint.Cap.ROUND);
-        }
-
-        // Stable jitter in [-.5, .5). Use the fall number to change lanes only
-        // while a drop is offscreen. Adjacent drops can still share a lane.
-        private static float jitter(int seed) {
-            seed = (seed ^ (seed >>> 16)) * 0x7feb352d;
-            seed = (seed ^ (seed >>> 15)) * 0x846ca68b;
-            return ((seed ^ (seed >>> 16)) >>> 8) * (1f / 16777216f) - .5f;
         }
 
         void update(int w, int h, long drawingTime, SeasonalMotion motion, boolean lite, boolean video) {

@@ -69,11 +69,11 @@ public final class SystemUtils {
 
     public static int getRoundVideoResolution() {
         return AppUtils.getRoundVideoResolution(
-                org.telegram.utils.settings.SharedSettings.roundVideoOutputResolution.get().getSize());
+                org.telegram.utils.recorder.round.RoundVideoSession.OutputResolution.P480.getSize());
     }
 
     public static int getRoundVideoBitrate() {
-        return Math.max(1, org.telegram.utils.settings.SharedSettings.roundVideoVideoBitrate.get() / 1000);
+        return Math.max(1, org.telegram.utils.settings.SharedSettings.roundRecordingBitrate() / 1000);
     }
 
     public static int getRoundAudioBitrate() {

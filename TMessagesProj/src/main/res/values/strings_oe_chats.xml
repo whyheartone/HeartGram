@@ -60,10 +60,6 @@
     <string name="OEChatsZoomSlider">Video message zoom</string>
     <string name="OEChatsZoomHeartGram">HeartGram bar</string>
     <string name="OEChatsZoomTelegram">Telegram arc</string>
-    <string name="OEChatsRoundVideoQuality">Video message quality</string>
-    <string name="OEChatsRoundVideoDefault">Standard</string>
-    <string name="OEChatsRoundVideoBalanced">Balanced · 576p</string>
-    <string name="OEChatsRoundVideoHigh">576p · High bitrate</string>
     <string name="OEChatsRoundNoiseSuppression">Video message noise suppression</string>
     <string name="OEChatsRoundNoiseSuppressionInfo">Reduce background noise in new video messages if supported by your device. May change the sound of your voice.</string>
     <string name="OEChatsStaticZoom">Static Zoom</string>

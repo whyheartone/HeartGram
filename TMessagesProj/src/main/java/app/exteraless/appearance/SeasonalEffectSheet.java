@@ -113,7 +113,7 @@ public final class SeasonalEffectSheet extends LinearLayout {
         SeasonalEffect initial = SeasonalEffect.choice(header, value);
         int cell = 0;
         for (SeasonalEffect effect : new SeasonalEffect[]{SeasonalEffect.OFF, SeasonalEffect.AUTO,
-                SeasonalEffect.HOLIDAYS, SeasonalEffect.SNOW, SeasonalEffect.RAIN, SeasonalEffect.SAKURA,
+                SeasonalEffect.HOLIDAYS, SeasonalEffect.SNOW, SeasonalEffect.RAIN, SeasonalEffect.GLASS, SeasonalEffect.SAKURA,
                 SeasonalEffect.LEAVES, SeasonalEffect.FIREFLIES, SeasonalEffect.FIREWORKS}) {
             int index = effect.index(header);
             if (index < 0) continue;
@@ -193,7 +193,7 @@ public final class SeasonalEffectSheet extends LinearLayout {
         reset.setVisibility(adjustable ? VISIBLE : INVISIBLE);
         angle.setVisibility(adjustable ? VISIBLE : INVISIBLE);
         amount.setVisibility(adjustable ? VISIBLE : INVISIBLE);
-        spread.setVisibility(adjustable && current == SeasonalEffect.RAIN ? VISIBLE : INVISIBLE);
+        spread.setVisibility(adjustable && (current == SeasonalEffect.RAIN || current == SeasonalEffect.GLASS) ? VISIBLE : INVISIBLE);
         spreadHint.setVisibility(spread.getVisibility());
         holidayHint.setVisibility(holiday ? VISIBLE : INVISIBLE);
         disabledHint.setVisibility(choice == SeasonalEffect.OFF ? VISIBLE : INVISIBLE);

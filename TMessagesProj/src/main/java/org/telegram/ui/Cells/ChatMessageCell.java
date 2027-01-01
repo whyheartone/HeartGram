@@ -23977,6 +23977,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return mediaBackground && (captionLayout == null || captionAbove) && (reactionsLayoutInBubble.isEmpty || reactionsLayoutInBubble.isSmall || currentMessageObject != null && (currentMessageObject.isAnyKindOfSticker() || currentMessageObject.isRoundVideo())) || currentMessageObject != null && currentMessageObject.type == MessageObject.TYPE_PAID_MEDIA/* || isMedia && drawCommentButton && !isRepliesChat*/;
     }
 
+    // Keep Telegram's offsets on small clips. Move the inner edges outward on
+    // larger circles, only as far as the available room for the whole capsule.
+    private static float roundLabelShift(float diameter, float clearance) {
+        return Math.max(0f, Math.min(clearance, Math.min(dp(20), (diameter - dp(190)) * .24f)));
+    }
+
     public void drawTime(Canvas canvas, float alpha, boolean fromParent) {
         if (!morphDraws(MORPH_TIME) || stylePreview != null && isCompactIn() && !isCompactTimeInName() || isCompactRunFollowUp()) {
             alpha = 0;
@@ -24198,12 +24204,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             if (documentAttachType == DOCUMENT_ATTACH_TYPE_ROUND && !isCompactLayout() && getVideoTranscriptionProgress() == 0
                 && (currentMessageObject == null || !currentMessageObject.isRoundOnce())
                 && reactionsLayoutInBubble.isEmpty) {
-                // The time pill's left edge 55 dp right of the circle's middle, its bottom on the square's bottom; an
-                // 18 dp capsule. It keeps the 18 dp an outgoing message's time keeps from the cell's right side: a round
-                // at that side would push it off the screen. Everything after (text, checks) is drawn in this shifted canvas.
+                // Translate the time and checks together and preserve the screen edge inset.
                 timeHeight = dp(18);
                 final float pillWidth = timeWidth + dp((bigRadius ? 12 : 8) + (currentMessageObject.isOutOwner() ? 20 : 0)) + 2 * offsetX;
-                final float pillLeft = Math.min(photoImage.getCenterX() + dp(55), layoutWidth - dp(18) - pillWidth);
+                final float limit = layoutWidth - dp(18) - pillWidth;
+                final float base = Math.min(photoImage.getCenterX() + dp(55), limit);
+                final float pillLeft = base + roundLabelShift(photoImage.getImageWidth(), limit - base);
                 canvas.translate(pillLeft - x1, photoImage.getImageY2() - (y1 + timeHeight));
                 r = (int) (timeHeight / 2f);
             }
@@ -25508,11 +25514,14 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 }
 
                 rect.set(x1, y1, x1 + timeWidthAudio + dp(8 + 12 + 2), y1 + dp(17));
-                // An 18 dp capsule whose right edge is 56 dp left of the circle's middle, on its square's bottom.
+                // Keep the duration within the original left boundary or the video square.
                 final boolean capsule = !hasLinkPreview && !isCompactLayout() && getVideoTranscriptionProgress() == 0;
                 if (capsule) {
                     final float pillW = rect.width();
-                    final float right = photoImage.getCenterX() - dp(56);
+                    float right = photoImage.getCenterX() - dp(56);
+                    if (reactionsLayoutInBubble.isEmpty && !currentMessageObject.isRoundOnce()) {
+                        right -= roundLabelShift(photoImage.getImageWidth(), right - pillW - photoImage.getImageX());
+                    }
                     rect.set(right - pillW, photoImage.getImageY2() - dp(18), right, photoImage.getImageY2());
                     x1 = rect.left;
                     y1 = rect.top + dp(0.5f);

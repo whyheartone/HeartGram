@@ -140,7 +140,7 @@ public class SettingsRegistry {
     private static final Map<Class<? extends BaseFragment>, Integer> categoriesIcons = buildIcons();
 
     public static List<String> newFeatures = new ArrayList<>(Arrays.asList(
-            "roundVideoQuality", "customSavePath", "zoomSlider", "widePosts", "aiFeatures", "hideDialogsSearchBar",
+            "customSavePath", "zoomSlider", "widePosts", "aiFeatures", "hideDialogsSearchBar",
             "glassOutlineStyle", "messageMenu", "messageMenuStyle", "elevatedMessageMenu"));
 
     private final ConcurrentHashMap<Integer, Entry> preparedEntries = new ConcurrentHashMap<>();

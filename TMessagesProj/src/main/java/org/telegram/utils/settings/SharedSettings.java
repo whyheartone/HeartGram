@@ -16,9 +16,6 @@ public final class SharedSettings {
     public static final EnumSetting<AudioRecordingSession.NoiseSuppression> audioRecorderNoiseSuppression =
         EnumSetting.of("audio_recorder_noise_suppression", AudioRecordingSession.NoiseSuppression.DISABLED);
 
-    public static final EnumSetting<RoundVideoSession.OutputResolution> roundVideoOutputResolution =
-        EnumSetting.of("round_video_output_resolution", RoundVideoSession.OutputResolution.P480);
-
     public static final EnumSetting<RoundVideoSession.CameraResolution> roundVideoCameraResolution =
         EnumSetting.of("round_video_camera_resolution", RoundVideoSession.CameraResolution.HIGH);
 
@@ -27,6 +24,11 @@ public final class SharedSettings {
 
     public static final IntSetting roundVideoVideoBitrate =
         IntSetting.of("round_video_video_bitrate", 1_200_000);
+
+    // Reserve room for AAC and MP4 overhead in a full minute, including legacy debug settings.
+    public static int roundRecordingBitrate() {
+        return Math.max(750_000, Math.min(1_200_000, roundVideoVideoBitrate.get()));
+    }
 
     public static final BooleanSetting roundVideoComposition =
         BooleanSetting.of("round_video_composition", true);

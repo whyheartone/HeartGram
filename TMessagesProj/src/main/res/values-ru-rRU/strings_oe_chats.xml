@@ -59,10 +59,6 @@
     <string name="OEChatsZoomSlider">Зум в кружках</string>
     <string name="OEChatsZoomHeartGram">Плашка HeartGram</string>
     <string name="OEChatsZoomTelegram">Дуга Telegram</string>
-    <string name="OEChatsRoundVideoQuality">Качество кружков</string>
-    <string name="OEChatsRoundVideoDefault">Обычное</string>
-    <string name="OEChatsRoundVideoBalanced">Баланс · 576p</string>
-    <string name="OEChatsRoundVideoHigh">576p · Высокий битрейт</string>
     <string name="OEChatsRoundNoiseSuppression">Шумоподавление в кружках</string>
     <string name="OEChatsRoundNoiseSuppressionInfo">Уменьшает фоновый шум в новых кружках, если телефон поддерживает эту функцию. Может изменить звучание голоса.</string>
     <string name="OEChatsStaticZoom">Статичный зум</string>

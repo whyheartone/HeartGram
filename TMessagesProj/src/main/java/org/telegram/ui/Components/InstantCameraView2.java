@@ -126,7 +126,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private final VideoMessageGlyph flipGlyph, flashGlyph;
 
     private RoundVideoSession session;
-    private RoundVideoSession.OutputResolution activeOutputResolution;
+    private static final RoundVideoSession.OutputResolution OUTPUT_RESOLUTION = RoundVideoSession.OutputResolution.P480;
     private RoundVideoSession.StateInfo stateInfo;
     private RoundVideoSession.CameraCapabilities capabilities;
     private TelegramRoundVideoUpload upload;
@@ -670,14 +670,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         showInitialPlaceholder();
         updateRecordingFeatures();
         boolean sixtyFps = ChatsConfig.extendedFramesPerSecond.Bool();
-        int profile = ChatsConfig.roundVideoQuality.Int();
-        int bitrate = RoundVideoSession.profileBitrate(profile, sixtyFps);
-        if (profile == 2 && bitrate == 0) {
-            bitrate = RoundVideoSession.profileBitrate(1, sixtyFps);
-        }
-        upload = new TelegramRoundVideoUpload(currentAccount, secretChat, bitrate > 0);
-        activeOutputResolution = bitrate == 0 ? SharedSettings.roundVideoOutputResolution.get()
-                : RoundVideoSession.OutputResolution.P576;
+        upload = new TelegramRoundVideoUpload(currentAccount, secretChat);
         int cameraMode = NaConfig.INSTANCE.getCameraInVideoMessages().Int();
         RoundVideoSession.CameraFacing initialFacing = nextFacing != null ? nextFacing
                 : cameraMode == 1 ? RoundVideoSession.CameraFacing.BACK : RoundVideoSession.CameraFacing.FRONT;
@@ -693,10 +686,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 // the media cache: a sent file is moved from it to the document's place, and clearing the cache reaches what a crash left
                 .setOutputDirectory(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE))
                 .setInitialFacing(initialFacing)
-                .setOutputResolution(activeOutputResolution)
-                .setVideoBitrate(bitrate > 0 ? bitrate : SharedSettings.roundVideoVideoBitrate.get())
-                .setCameraResolution(bitrate > 0 ? RoundVideoSession.CameraResolution.HIGH
-                        : SharedSettings.roundVideoCameraResolution.get())
+                .setOutputResolution(OUTPUT_RESOLUTION)
+                .setVideoBitrate(SharedSettings.roundRecordingBitrate())
+                .setCameraResolution(SharedSettings.roundVideoCameraResolution.get())
                 .setFrameRate(sixtyFps ? RoundVideoSession.FrameRate.FPS_60 : RoundVideoSession.FrameRate.FPS_30)
                 .setCompositionEnabled(SharedSettings.roundVideoComposition.get())
                 .setAppendOnlyOutput(secretChat)
@@ -2559,9 +2551,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         info.framerate = session == null || session.getActiveFrameRate() == null
                 ? RoundVideoSession.FrameRate.FPS_30.getValue()
                 : session.getActiveFrameRate().getValue();
-        int outputSize = activeOutputResolution == null
-                ? RoundVideoSession.OutputResolution.P480.getSize()
-                : activeOutputResolution.getSize();
+        int outputSize = OUTPUT_RESOLUTION.getSize();
         info.resultWidth = info.originalWidth = outputSize;
         info.resultHeight = info.originalHeight = outputSize;
         info.originalPath = file.getAbsolutePath();

@@ -610,6 +610,8 @@ def test_seasonal_decorations_and_legacy_choices(tmp_path):
     modes = modes[modes.index("public enum SeasonalEffect"):]
     motion = (appearance / "SeasonalMotion.java").read_text(encoding="utf-8")
     motion = motion[motion.index("public final class SeasonalMotion"):]
+    glass = (appearance / "GlassRain.java").read_text(encoding="utf-8")
+    glass = glass[glass.index("final class GlassRain"):]
     renderer = (appearance / "SeasonalParticles.java").read_text(encoding="utf-8")
     renderer = renderer[renderer.index("public final class SeasonalParticles"):renderer.index("    private static Bitmap sprite")]
     run_java(tmp_path, """
@@ -662,7 +664,28 @@ class Regression {
         static boolean weakDeviceMode() { return false; }
         static boolean reduceHeavyEffects() { return false; }
     }
-    static class Bitmap {}
+    static class Bitmap {
+        static int built;
+        enum Config { ARGB_8888 }
+        static Bitmap createBitmap(int[] pixels, int width, int height, Config config) {
+            assert pixels.length == width * height && pixels[0] == 0;
+            boolean bright = false, dark = false;
+            for (int p : pixels) {
+                bright |= (p >>> 24) > 200 && (p & 255) > 240;
+                dark |= (p >>> 24) > 160 && (p & 255) < 60;
+            }
+            assert bright && dark;
+            built++;
+            return new Bitmap();
+        }
+    }
+    static class RectF {
+        float left, top;
+        void set(float l, float t, float r, float b) {
+            assert l < r && t < b && Float.isFinite(l+t+r+b);
+            left = l; top = t;
+        }
+    }
     static class Paint {
         static int ANTI_ALIAS_FLAG, FILTER_BITMAP_FLAG;
         enum Cap { ROUND }
@@ -685,6 +708,14 @@ class Regression {
     static class Canvas {
         int draws;
         void drawBitmap(Bitmap b, Matrix m, Paint p) { assert b != null && m != null; draws++; }
+        float firstX;
+        void drawBitmap(Bitmap b, Object src, RectF bounds, Paint p) {
+            assert b != null;
+            if (draws++ == 0) firstX = bounds.left;
+        }
+        void save() {}
+        void translate(float x, float y) {}
+        void restore() {}
         int batches, drops;
         float[] firstLayer;
         float[][] planes = new float[5][];
@@ -735,6 +766,7 @@ class Regression {
     MODES
     static MOTION
     CLOCK
+    static GLASS_BODY
     static RENDERER
         static int built;
         private static Bitmap sprite(SeasonalEffect kind, int variant) { built++; return new Bitmap(); }
@@ -747,6 +779,7 @@ class Regression {
             assert initial.angle == 10 && initial.amount == 100 && initial.spread == 80;
             int i = zone.ordinal();
             new SeasonalMotion(-45 + 45*i, 50 + 50*i, 50*i).write(editor, zone, SeasonalEffect.RAIN);
+            new SeasonalMotion(12, 125, 23).write(editor, zone, SeasonalEffect.GLASS);
             new SeasonalMotion(90, 300, 10).write(editor, zone, SeasonalEffect.LEAVES);
         }
         editor.apply();
@@ -754,6 +787,8 @@ class Regression {
             int i = zone.ordinal();
             SeasonalMotion rain = SeasonalMotion.get(zone, SeasonalEffect.RAIN);
             assert rain.angle == -45 + 45*i && rain.amount == 50 + 50*i && rain.spread == 50*i;
+            SeasonalMotion glass = SeasonalMotion.get(zone, SeasonalEffect.GLASS);
+            assert glass.angle == 12 && glass.amount == 125 && glass.spread == 23;
             SeasonalMotion leaves = SeasonalMotion.get(zone, SeasonalEffect.LEAVES);
             assert leaves.angle == 60 && leaves.amount == 200 && leaves.spread == 80;
             int reads = store.reads;
@@ -762,6 +797,35 @@ class Regression {
             effect.draw(new View(), new Canvas(), true, false);
             assert effect.motion == rain && store.reads == reads;
         }
+    }
+    static Canvas window(boolean full, boolean video, boolean wallpaper, int amount, int angle, int spread, long now) {
+        LiteMode.full = full;
+        View v = new View();
+        Canvas c = new Canvas();
+        v.vsync(now);
+        SeasonalParticles effect = SeasonalParticles.obtain(null, SeasonalEffect.GLASS, wallpaper, true);
+        effect.draw(v, c, true, video, new SeasonalMotion(angle, amount, spread));
+        assert c.draws > 0 && c.batches == 2;
+        return c;
+    }
+    static void checkGlass() {
+        long now = 90L * 24 * 3600 * 1000;
+        Canvas a = window(true,false,true,100,0,80,now);
+        Canvas b = window(true,false,true,100,0,80,now);
+        assert a.draws == b.draws && a.firstX == b.firstX;
+        assert java.util.Arrays.equals(a.firstLayer, b.firstLayer);
+        assert a.firstLayer[1] != window(true,false,true,100,0,80,now+60).firstLayer[1];
+        assert a.firstX != window(true,false,true,100,0,0,now).firstX;
+        assert a.draws > window(false,false,true,100,0,80,now).draws;
+        assert a.draws > window(true,true,true,100,0,80,now).draws;
+        assert a.draws > window(true,false,true,25,0,80,now).draws;
+        for (int sign : new int[]{-1,1}) {
+            Canvas peak = window(true,false,true,200,sign*60,100,now);
+            assert peak.draws > a.draws && peak.draws <= 260;
+            assert (peak.firstLayer[0] - peak.firstLayer[2]) * sign > 0;
+            assert window(true,false,false,200,sign*60,100,now).draws <= 78;
+        }
+        assert Bitmap.built == 3;
     }
     static void checkRainContinuity() {
         AndroidUtilities.screenRefreshRate = 120;
@@ -902,7 +966,8 @@ class Regression {
             for (int i = 0; i < labels.length; ++i) assert SeasonalEffect.choice(header, i).index(header) == i;
             int auto = header ? 7 : 6;
             assert SeasonalEffect.choice(header, auto) == SeasonalEffect.AUTO;
-            assert labels.length == auto + 2 && labels[auto + 1].equals("Rain");
+            assert labels.length == auto + 3 && labels[auto + 1].equals("Rain");
+            assert SeasonalEffect.choice(header, auto + 2) == SeasonalEffect.GLASS;
             assert SeasonalEffect.choice(header, auto + 1) == SeasonalEffect.RAIN;
         }
         SeasonalEffect[] seasons = {SeasonalEffect.SNOW, SeasonalEffect.SAKURA,
@@ -962,11 +1027,12 @@ class Regression {
         checkMotionSettings();
         checkRain();
         checkRainContinuity();
+        checkGlass();
         assert SeasonalParticles.built == 7;
     }
 }
 """.replace("MODES", modes).replace("MOTION", motion)
-       .replace("CLOCK", particle_clock()).replace("RENDERER", renderer))
+       .replace("CLOCK", particle_clock()).replace("GLASS_BODY", glass).replace("RENDERER", renderer))
 
 
 def test_compact_theme_change_and_comment_layout_cache(tmp_path):

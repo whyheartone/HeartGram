@@ -119,6 +119,8 @@ def test_session_aggregates_and_bounded_output(tmp_path):
             Perf.roundEncoded(576, 576, 60, 3000000, 60, 300000, 983333, 33333);
             Perf.roundEncoded(480, 480, 30, 1800000, 1, 2000, 0, 0);
             Perf.roundEncoded(321, 321, 30, 1800000, 0, 0, 0, 0);
+            Perf.roundReply(9480000, 60000, 480, 480, true);
+            Perf.roundReply(22310000, 59800, 576, 576, false);
             for (int i=0; i<5; i++) Perf.roundSwitchEvent(Perf.SwitchEvent.TAP);
             for (Perf.SwitchEvent e: Perf.SwitchEvent.values()) if(e != Perf.SwitchEvent.TAP) Perf.roundSwitchEvent(e);
             String interrupted = report(stats);
@@ -137,6 +139,8 @@ def test_session_aggregates_and_bounded_output(tmp_path):
             contains(next, "  input n=0");
             contains(next, "576x576 targetFps=60 targetKbps=3000 frames=60 fps=60.0 approxKbps=2400 maxGapMs=33.33");
             contains(next, "480x480 targetFps=30 targetKbps=1800 frames=1");
+            contains(next, "480x480 durationMs=60000 bytes=9480000 serverRound=true");
+            contains(next, "576x576 durationMs=59800 bytes=22310000 serverRound=false");
             check(!next.contains("frames=1 fps") && !next.contains("321x321"));
             for(int i=0; i<100; i++) {
                 stats.frame("Screen"+i, i, 1000000, 2000000);

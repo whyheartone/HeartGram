@@ -8495,6 +8495,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         boolean scheduledOnline = newMsgObj.date == 0x7FFFFFFE;
                         if (response instanceof TLGen_Updates_updateShortSentMessage) {
                             final TLGen_Updates_updateShortSentMessage res = (TLGen_Updates_updateShortSentMessage) response;
+                            trackRoundReply(newMsgObj.media, res.media);
                             updateMediaPaths(msgObj, null, res.id, null, false, params);
                             existFlags = msgObj.getMediaExistanceFlags();
                             newMsgObj.local_id = newMsgObj.id = res.id;
@@ -8656,6 +8657,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                                 if (msgObj.messageOwner.quick_reply_shortcut_id != 0) {
                                     msgObj.messageOwner.flags |= 1073741824;
                                 }
+                                trackRoundReply(newMsgObj.media, message.media);
                                 updateMediaPaths(msgObj, message, message.id, originalPath, false, params);
                                 existFlags = msgObj.getMediaExistanceFlags();
                                 newMsgObj.id = message.id;
@@ -8842,6 +8844,18 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             }
         }
         return false;
+    }
+
+    private static void trackRoundReply(TLRPC.MessageMedia local, TLRPC.MessageMedia reply) {
+        if (!app.heartgram.performance.Perf.trackingRoundReplies() || local == null || reply == null
+                || reply.document == null || !MessageObject.isRoundVideoDocument(local.document)) return;
+        for (TLRPC.DocumentAttribute attr : reply.document.attributes) {
+            if (attr instanceof TLRPC.TL_documentAttributeVideo) {
+                app.heartgram.performance.Perf.roundReply(reply.document.size, Math.round(attr.duration * 1000.0),
+                        attr.w, attr.h, attr.round_message);
+                return;
+            }
+        }
     }
 
     private void updateMediaPaths(MessageObject newMsgObj, TLRPC.Message sentMessage, int newMsgId, String originalPath, boolean post, HashMap<String, String> params) {

@@ -137,10 +137,9 @@ public class VideoMessageShapeIsland extends View {
     @Override protected void onDraw(Canvas canvas) {
         final float target = open ? 1f : 0f;
         if (openK != target) {
-            final float t = Math.min(1f, (SystemClock.uptimeMillis() - started) / (open ? 250f : 170f));
-            final float left = 1f - t;
-            openK = t == 1f ? target : target + (startK - target) * left * left * left;
-            if (t < 1f) postInvalidateOnAnimation();
+            final float delta = (SystemClock.uptimeMillis() - started) / (open ? 250f : 190f);
+            openK = open ? Math.min(1f, startK + delta) : Math.max(0f, startK - delta);
+            if (openK != target) postInvalidateOnAnimation();
         }
         final int inset = AndroidUtilities.dp(3), size = AndroidUtilities.dp(CLOSED_DP);
         final int rise = AndroidUtilities.dp(RISE_DP);
@@ -153,19 +152,36 @@ public class VideoMessageShapeIsland extends View {
         glyph(canvas, selected, cx, cy + rise, 1f, open);
         if (openK <= 0f || pickerWidth <= 0) return;
         canvas.save();
-        canvas.translate(0, (1f - openK) * rise);
-        canvas.scale(.4f + .6f * openK, .65f + .35f * openK, cx, cy);
+        // Lift a round bead first. Extend the glass only after it clears the
+        // trigger. Each glyph scales uniformly in its final slot.
+        final float lift = ease(openK / .62f);
+        final float expand = ease((openK - .35f) / .60f);
+        final int width = size + Math.round((pickerWidth - size) * expand);
+        canvas.translate(0, (1f - lift) * rise);
+        final float scale = .68f + .32f * lift;
+        canvas.scale(scale, scale, cx, cy);
         if (pickerGlass != null) {
             pickerGlass.setRadius(size / 2f);
-            pickerGlass.setBounds(inset, inset, inset + pickerWidth, inset + size);
-            pickerGlass.setAlpha((int) (255 * openK));
+            pickerGlass.setBounds(inset, inset, inset + width, inset + size);
+            pickerGlass.setAlpha(Math.round(255 * lift));
             pickerGlass.draw(canvas);
         }
         float step = pickerWidth / (float) RoundVideoShapes.COUNT;
         for (int i = 0; i < RoundVideoShapes.COUNT; i++) {
-            glyph(canvas, i, inset + (i + .5f) * step, cy, openK, i == selected);
+            final float x = inset + (i + .5f) * step;
+            final float appear = i == 0 ? lift : ease((width - (x - inset)) / (step * .48f));
+            if (appear <= 0f) continue;
+            canvas.save();
+            canvas.scale(appear, appear, x, cy);
+            glyph(canvas, i, x, cy, appear, i == selected);
+            canvas.restore();
         }
         canvas.restore();
+    }
+
+    private static float ease(float t) {
+        t = Math.max(0f, Math.min(1f, t));
+        return t * t * (3f - 2f * t);
     }
 
     // Leave the transparent part of the view to the other buttons underneath.
@@ -174,8 +190,12 @@ public class VideoMessageShapeIsland extends View {
         int inset = AndroidUtilities.dp(3), size = AndroidUtilities.dp(CLOSED_DP);
         int rise = AndroidUtilities.dp(RISE_DP);
         if (x >= 0 && x < size + 2 * inset && y >= rise && y < getHeight()) return TRIGGER;
-        if (open && openK >= .8f && x >= inset && x < inset + pickerWidth && y >= 0 && y < size + 2 * inset) {
-            return (int) ((x - inset) * RoundVideoShapes.COUNT / pickerWidth);
+        if (open && openK >= .62f && x >= inset && x < inset + pickerWidth && y >= 0 && y < size + 2 * inset) {
+            final float width = size + (pickerWidth - size) * ease((openK - .35f) / .60f);
+            final float step = pickerWidth / (float) RoundVideoShapes.COUNT;
+            final int slot = (int) ((x - inset) / step);
+            if (x >= inset + width || (slot + .7f) * step > width) return OUTSIDE;
+            return slot;
         }
         return OUTSIDE;
     }

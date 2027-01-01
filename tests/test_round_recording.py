@@ -165,7 +165,7 @@ class EndTest {
 """.replace("LOOP", loop))
 
 
-def test_hd_upload_waits_for_known_file_class(tmp_path):
+def test_standard_round_starts_upload_immediately(tmp_path):
     source = (JAVA / "org/telegram/ui/Components/TelegramRoundVideoUpload.java").read_text()
     bridge = "class TelegramRoundVideoUpload {" + source.split("NotificationCenterDelegate {", 1)[1]
     bridge = bridge.replace("@Override", "").replace("@NonNull", "").replace("@Nullable", "")
@@ -194,74 +194,64 @@ class FileLoader {
 class UploadTest {
     public static void main(String[] args) {
         var f = new File("clip");
-        long limit = 10L * 1024 * 1024;
-        var hd = new TelegramRoundVideoUpload(0, false, true);
-        hd.onOutputStarted(1, f);
-        hd.onBytesAvailable(1, f, 0, limit);
-        assert FileLoader.estimates.isEmpty();
-        hd.onOutputCompleted(1, f, limit, 20000, true);
-        assert FileLoader.estimates.equals(List.of(limit));
-        hd.onOutputStarted(2, f);
-        hd.onBytesAvailable(2, f, limit, 1);
-        assert FileLoader.estimates.equals(List.of(limit, limit + 1));
-        hd.onOutputCompleted(2, f, limit + 500, 22000, true);
-        assert FileLoader.estimates.size() == 2;
-        var standard = new TelegramRoundVideoUpload(0, false, false);
+        var standard = new TelegramRoundVideoUpload(0, false);
         standard.onOutputStarted(3, f);
         standard.onBytesAvailable(3, f, 0, 100);
-        assert FileLoader.estimates.equals(List.of(limit, limit + 1, 1L));
+        assert FileLoader.estimates.equals(List.of(1L));
+        standard.onBytesAvailable(3, f, 100, 8000000);
+        standard.onOutputCompleted(3, f, 9480000, 60000, true);
+        assert FileLoader.estimates.size() == 1;
+        assert standard.getUploadInfo(3, f).size == 9480000;
     }
 }
 """ + bridge)
 
 
-def test_hd_profile_falls_back_on_unsupported_encoders(tmp_path):
-    source = ROUND.with_name("RoundVideoSession.java").read_text()
-    profile = source[source.index("    public enum OutputResolution"):source.index("    /** Preferred Camera2")]
-    profile += source[source.index("    public static int profileBitrate"):source.index("    /** High-level lifecycle")]
-    run_java(tmp_path, "ProfileTest", """
-class ProfileTest {
-    static class MediaFormat { static String MIMETYPE_VIDEO_AVC = "video/avc"; }
-    static class MediaCodecList {
-        static int REGULAR_CODECS;
-        MediaCodecList(int mode) {}
-        MediaCodecInfo[] getCodecInfos() { return new MediaCodecInfo[]{new MediaCodecInfo()}; }
-    }
-    static class MediaCodecInfo {
-        static boolean software, failure;
-        boolean isEncoder() { return true; }
-        String[] getSupportedTypes() { return new String[]{"video/avc"}; }
-        boolean isSoftwareOnly() { return software; }
-        MediaCodecInfo getCapabilitiesForType(String mime) {
-            if (failure) throw new IllegalArgumentException();
-            return this;
-        }
-        VideoCapabilities getVideoCapabilities() { return new VideoCapabilities(); }
-        static class VideoCapabilities {
-            boolean areSizeAndRateSupported(int w, int h, int fps) {
-                return w == 576 && h == w && fps <= 60;
-            }
-            VideoCapabilities getBitrateRange() { return this; }
-            boolean contains(int rate) { return rate <= 6000000; }
-        }
-    }
-    PROFILE
+def test_minute_recording_budget_and_legacy_settings(tmp_path):
+    settings = (JAVA / "org/telegram/utils/settings/SharedSettings.java").read_text()
+    start = settings.index("    public static int roundRecordingBitrate()")
+    method = settings[start:settings.index("\n    }", start)+6]
+    run_java(tmp_path, "Budget", """
+class Budget {
+    static java.util.concurrent.atomic.AtomicInteger roundVideoVideoBitrate = new java.util.concurrent.atomic.AtomicInteger();
+    METHOD
     public static void main(String[] args) {
-        assert OutputResolution.P480.ordinal() == 0 && OutputResolution.P360.ordinal() == 1;
-        assert profileBitrate(0, true) == 0;
-        assert profileBitrate(1, false) == 2000000 && profileBitrate(1, true) == 3000000;
-        assert profileBitrate(2, false) == 3000000 && profileBitrate(2, true) == 4500000;
-        for (var output : OutputResolution.values()) assert output.getSize() <= 576;
-        assert HdEncoder.probe(90, 6000000) == 0;
-        assert HdEncoder.probe(30, 7000000) == 0;
-        MediaCodecInfo.software = true;
-        assert HdEncoder.probe(30, 4000000) == 0;
-        MediaCodecInfo.software = false;
-        MediaCodecInfo.failure = true;
-        assert HdEncoder.probe(30, 4000000) == 0;
+        for (int saved : new int[]{-1, 750000, 1000000, 1200000, 2000000, 4500000}) {
+            roundVideoVideoBitrate.set(saved);
+            int bps = roundRecordingBitrate();
+            assert bps == Math.max(750000, Math.min(1200000, saved));
+            assert (bps + 64000L) * 60 / 8 + 512 * 1024 < 10 * 1024 * 1024;
+        }
     }
 }
-""".replace("PROFILE", profile.replace("android.media.", "").replace("android.os.Build.VERSION.SDK_INT", "34")))
+""".replace("METHOD", method))
+    camera = (JAVA / "org/telegram/ui/Components/InstantCameraView2.java").read_text()
+    assert "OUTPUT_RESOLUTION = RoundVideoSession.OutputResolution.P480;" in camera
+    assert "setVideoBitrate(SharedSettings.roundRecordingBitrate())" in camera
+    assert "info.roundVideo = true;" in camera
+    assert "roundVideoQuality" not in camera
+    for name in ("RoundVideoCameraController.java", "RoundVideoSession.java"):
+        assert "videoBitrate * 3 / 2" not in ROUND.with_name(name).read_text()
+
+
+def test_round_remux_reserves_last_sample_at_limit(tmp_path):
+    session = ROUND.with_name("RoundVideoSession.java").read_text()
+    start = session.index("    private static long finalRangeEndMs(")
+    method = session[start:session.index("\n    }", start)+6]
+    run_java(tmp_path, "FinalRange", """
+class FinalRange {
+    METHOD
+    public static void main(String[] args) {
+        for (int fps : new int[]{0, 30, 60}) {
+            long start = 850;
+            long end = finalRangeEndMs(start, start + 60000, 60000, fps);
+            assert end - start + (fps == 60 ? 22 : 34) == 60000;
+            assert finalRangeEndMs(start, start + 33000, 60000, fps) == start + 33000;
+            assert finalRangeEndMs(start, start + 61000, 60000, fps) == end;
+        }
+    }
+}
+""".replace("METHOD", method))
 
 
 def test_stable_camera_ranges_and_stream_cost(tmp_path):
@@ -416,6 +406,7 @@ class ShapeTest {
     float getAlpha(){return alpha;}
     boolean isEnabled(){return enabled;}
     WIDTH
+    EASE
     HIT
     OPEN_METHOD
     RESET
@@ -439,7 +430,10 @@ class ShapeTest {
             assert openK==0 && targetAt(25,25)==OUTSIDE;
             SystemClock.now+=100; draw();
             assert openK>0 && openK<1;
-            SystemClock.now+=150; draw();
+            assert targetAt(145,25)==OUTSIDE;
+            SystemClock.now+=60; draw();
+            assert targetAt(25,25)==0 && targetAt(145,25)==OUTSIDE;
+            SystemClock.now+=90; draw();
             for(int i=0;i<4;i++)assert targetAt(3+(i+.5f)*pickerWidth/4,25)==i;
             assert targetAt(25,85)==TRIGGER;
             assert targetAt(83,85)==OUTSIDE && targetAt(141,85)==OUTSIDE;
@@ -450,6 +444,8 @@ class ShapeTest {
             assert closing>0 && closing<1 && targetAt(25,25)==OUTSIDE;
             setOpen(true); draw();
             assert Math.abs(openK-closing)<.001f;
+            SystemClock.now+=75; draw();
+            assert openK==1;
             resetOpen(); draw();
             assert !open && openK==0;
         }
@@ -461,6 +457,7 @@ class ShapeTest {
 """.replace("FEATURES",body(view,"    private void updateRecordingFeatures()"))
    .replace("CONSTANTS",shape[shape.index("    public static final int CLOSED_DP"):shape.index("    private final Paint stroke")])
    .replace("WIDTH",body(shape,"    public void setPickerWidth("))
+   .replace("EASE",body(shape,"    private static float ease("))
    .replace("HIT",body(shape,"    private int targetAt("))
    .replace("OPEN_METHOD",body(shape,"    public void setOpen("))
    .replace("RESET",body(shape,"    public void resetOpen("))

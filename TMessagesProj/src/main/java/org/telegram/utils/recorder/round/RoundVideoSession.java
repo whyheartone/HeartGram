@@ -45,8 +45,7 @@ public final class RoundVideoSession {
         /** 480 x 480 output. */
         P480(480),
         /** 360 x 360 output. */
-        P360(360),
-        P576(576);
+        P360(360);
 
         private final int size;
 
@@ -94,45 +93,6 @@ public final class RoundVideoSession {
         /** Returns the requested frames per second. */
         public int getValue() {
             return value;
-        }
-    }
-
-    /** Zero keeps the user's standard recording profile on unsupported encoders. */
-    public static int profileBitrate(int profile, boolean sixtyFps) {
-        if (profile == 1) return sixtyFps ? HdEncoder.BALANCED_FAST : HdEncoder.BALANCED;
-        if (profile == 2) return sixtyFps ? HdEncoder.FAST : HdEncoder.NORMAL;
-        return 0;
-    }
-
-    private static final class HdEncoder {
-        // Keep both presets at the same interoperable size. Profile 2 used to send
-        // 720-square clips that some recipients saw as unsupported messages.
-        static final int BALANCED = probe(30, 2_000_000);
-        static final int BALANCED_FAST = probe(60, 3_000_000);
-        static final int NORMAL = probe(30, 3_000_000);
-        static final int FAST = probe(60, 4_500_000);
-
-        private static int probe(int fps, int bitrate) {
-            try {
-                String mime = android.media.MediaFormat.MIMETYPE_VIDEO_AVC;
-                int size = OutputResolution.P576.getSize();
-                for (android.media.MediaCodecInfo info : new android.media.MediaCodecList(
-                        android.media.MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
-                    if (!info.isEncoder()) continue;
-                    for (String type : info.getSupportedTypes()) {
-                        if (!mime.equalsIgnoreCase(type)) continue;
-                        // The recorder opens the default AVC encoder, not an arbitrary alternative.
-                        if (android.os.Build.VERSION.SDK_INT >= 29 && info.isSoftwareOnly()) return 0;
-                        android.media.MediaCodecInfo.VideoCapabilities video =
-                                info.getCapabilitiesForType(type).getVideoCapabilities();
-                        return video.areSizeAndRateSupported(size, size, fps)
-                                && video.getBitrateRange().contains(bitrate) ? bitrate : 0;
-                    }
-                }
-            } catch (RuntimeException ignored) {
-                // Some vendors fail to enumerate codecs before camera initialization.
-            }
-            return 0;
         }
     }
 
@@ -1611,6 +1571,13 @@ public final class RoundVideoSession {
         });
     }
 
+    // The extractor tests sample starts, but MP4 duration includes the last
+    // sample's extent. Leave one nominal frame (or one AAC packet) at the limit.
+    private static long finalRangeEndMs(long start, long end, long limit, int fps) {
+        long tail = Math.max(22, fps >= 60 ? 17 : 34);
+        return limit > tail ? Math.min(end, start + limit - tail) : end;
+    }
+
     private void replaceWithFinalRange(
             @NonNull File source,
             @NonNull RoundVideoMp4Writer sourceWriter,
@@ -1620,6 +1587,7 @@ public final class RoundVideoSession {
             @NonNull OutputInvalidationReason reason
     ) throws IOException {
         long remuxStartedNs = System.nanoTime();
+        endMs = finalRangeEndMs(startMs, endMs, maximumDurationMs, sourceWriter.getEncoderFrameRate());
         diagnostics.log("final range remux started: range=" + startMs + ".." + endMs
                 + ", includeAudio=" + includeAudio + ", reason=" + reason);
         ensureNotCancelled();
@@ -1661,7 +1629,7 @@ public final class RoundVideoSession {
         return new RoundVideoRemuxer.EncoderConfig(
                 frameWidth,
                 frameHeight,
-                frameHeight > outputResolution.getSize() ? videoBitrate * 3 / 2 : videoBitrate,
+                videoBitrate,
                 sourceEncoderFrameRate > 0
                         ? sourceEncoderFrameRate
                         : requestedFrameRate.getValue()

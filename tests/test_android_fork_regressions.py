@@ -11,6 +11,36 @@ def method(code, signature):
     return code[start:end + 6]
 
 
+def test_round_video_labels_and_send_icon(tmp_path):
+    cell = (UI / "Cells/ChatMessageCell.java").read_text()
+    view = (UI / "Components/ChatActivityEnterView.java").read_text()
+    run_java(tmp_path, [], {}, """
+    class RoundUi {
+        static int dp(int n) { return n * 3; }
+        SHIFT
+        static class R { static class drawable {
+            static int send_extera_24=1, ic_send_heart=2, send_plane_24=0;
+        }}
+        static int setting;
+        ICON
+        public static void main(String[] args) {
+            if (roundLabelShift(dp(180),dp(40)) != 0 || roundLabelShift(dp(220),dp(40)) <= 0
+                    || roundLabelShift(dp(310),dp(40)) != dp(20)
+                    || roundLabelShift(dp(320),dp(3)) != dp(3)
+                    || roundLabelShift(dp(300),-1) != 0) throw new AssertionError();
+            for (setting=0; setting<3; setting++) {
+                if (getSendButtonDrawableRes()!=setting) throw new AssertionError();
+            }
+        }
+    }
+    """.replace("SHIFT", method(cell, "    private static float roundLabelShift("))
+       .replace("ICON", method(view, "    public static int getSendButtonDrawableRes(")
+                .replace("app.exteraless.appearance.AppearanceConfig.sendButtonIcon()", "setting")), "RoundUi")
+    capsule = method(view, "    private void vmDrawCapsuleAt(")
+    assert "getSendButtonDrawableRes()" in capsule and "vmSendIconRes != wanted" in capsule
+    assert "send_plane_24" not in capsule
+
+
 def test_profile_action_ink_center_and_caption_threshold(tmp_path):
     profile = (JAVA / "com/exteragram/messenger/utils/ui/ProfileUiHelper.java").read_text()
     caption = (UI / "Components/EditTextCaption.java").read_text()
@@ -848,7 +878,7 @@ def test_seasonal_choice_keeps_same_measured_slots(tmp_path):
     run_java(tmp_path, [], {}, """
     class SeasonProbe {
         enum SeasonalEffect {
-            OFF, AUTO, HOLIDAYS, RAIN, SNOW, LEAVES, FIREFLIES, SAKURA, FIREWORKS;
+            OFF, AUTO, HOLIDAYS, RAIN, GLASS, SNOW, LEAVES, FIREFLIES, SAKURA, FIREWORKS;
             static SeasonalEffect choice(boolean header,int i){return values()[i];}
             SeasonalEffect resolve(){return this==AUTO ? SNOW : this;}
             SeasonalEffect backgroundEffect(){return OFF;}
@@ -882,7 +912,7 @@ def test_seasonal_choice_keeps_same_measured_slots(tmp_path):
                         if (slot.state==GONE) throw new AssertionError("sheet resized for "+choice);
                     boolean enabled = choice!=SeasonalEffect.OFF && choice!=SeasonalEffect.HOLIDAYS;
                     if ((angle.state==VISIBLE)!=enabled || angle.state!=amount.state || amount.state!=reset.state
-                            || (spread.state==VISIBLE)!=(choice==SeasonalEffect.RAIN) || spread.state!=spreadHint.state
+                            || (spread.state==VISIBLE)!=(choice==SeasonalEffect.RAIN || choice==SeasonalEffect.GLASS) || spread.state!=spreadHint.state
                             || (holidayHint.state==VISIBLE)!=(choice==SeasonalEffect.HOLIDAYS)
                             || (disabledHint.state==VISIBLE)!=(choice==SeasonalEffect.OFF)
                             || (season.state==VISIBLE)!=(choice==SeasonalEffect.AUTO)) throw new AssertionError(choice);

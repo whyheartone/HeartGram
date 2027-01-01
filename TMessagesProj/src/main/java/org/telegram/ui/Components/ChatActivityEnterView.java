@@ -16732,7 +16732,8 @@ public class ChatActivityEnterView extends FrameLayout implements
     private final RectF vmCapsule = new RectF();
     private final Paint vmCapsulePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int[] vmLocA = new int[2], vmLocB = new int[2];
-    private Drawable vmPlane;
+    private Drawable vmSendIcon;
+    private int vmSendIconRes;
     static final float VM_CAPSULE_W = 38, VM_CAPSULE_H = 38; // the composer's round send button
 
     /** SwiftUI-style spring(duration, bounce) as an interpolator over {@code total} = duration × 1.6. */
@@ -17433,12 +17434,16 @@ public class ChatActivityEnterView extends FrameLayout implements
         vmCapsulePaint.setAlpha((int) (255 * alpha));
         final float rad = Math.min(r.width(), r.height()) / 2f;
         canvas.drawRoundRect(r, rad, rad, vmCapsulePaint);
-        if (vmPlane == null) vmPlane = getResources().getDrawable(R.drawable.send_plane_24).mutate();
-        vmPlane.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
-        final float w = vmPlane.getIntrinsicWidth() * planeScale, h = vmPlane.getIntrinsicHeight() * planeScale;
-        vmPlane.setBounds((int) (r.centerX() - w / 2f), (int) (r.centerY() - h / 2f), (int) (r.centerX() + w / 2f), (int) (r.centerY() + h / 2f));
-        vmPlane.setAlpha((int) (255 * alpha));
-        vmPlane.draw(canvas);
+        final int wanted = getSendButtonDrawableRes();
+        if (vmSendIcon == null || vmSendIconRes != wanted) {
+            vmSendIcon = getResources().getDrawable(wanted).mutate();
+            vmSendIcon.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
+            vmSendIconRes = wanted;
+        }
+        final float w = vmSendIcon.getIntrinsicWidth() * planeScale, h = vmSendIcon.getIntrinsicHeight() * planeScale;
+        vmSendIcon.setBounds((int) (r.centerX() - w / 2f), (int) (r.centerY() - h / 2f), (int) (r.centerX() + w / 2f), (int) (r.centerY() + h / 2f));
+        vmSendIcon.setAlpha((int) (255 * alpha));
+        vmSendIcon.draw(canvas);
     }
 
     private final RectF vmMorphRect = new RectF();
