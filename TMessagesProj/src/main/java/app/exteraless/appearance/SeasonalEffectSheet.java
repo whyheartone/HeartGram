@@ -267,10 +267,10 @@ public final class SeasonalEffectSheet extends LinearLayout {
             slider.setProgress((float) (last - min) / (max - min));
         }
 
-        @Override public int getStepsCount() { return (max - min) / 5 + 1; }
+        @Override public int getStepsCount() { return max - min + 1; }
         @Override public CharSequence getContentDescription() { return label + " " + value.getText(); }
         @Override public void onSeekBarDrag(boolean stop, float progress) {
-            int number = min + 5 * Math.round(Math.max(0, Math.min(1, progress)) * (max - min) / 5);
+            int number = min + Math.round(Math.max(0, Math.min(1, progress)) * (max - min));
             if (last != number) {
                 last = number;
                 value.setText(number + unit);

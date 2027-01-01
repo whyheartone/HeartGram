@@ -227,9 +227,15 @@ def test_session_foreground_timeout_persistence_and_cleanup(tmp_path):
                 public void failWrite(FileOutputStream s){f.delete();}
                 public void delete(){f.delete();}
             }""",
+        "android.os.PowerManager": """
+            public class PowerManager {
+                public static int status;
+                public int getCurrentThermalStatus() {return status;}
+            }""",
         "android.app.Application": """
             import android.os.Bundle;
             public class Application {
+                public <T> T getSystemService(Class<T> type) {return type.cast(new android.os.PowerManager());}
                 public interface ActivityLifecycleCallbacks {
                     void onActivityResumed(Activity a);
                     void onActivityPaused(Activity a);
@@ -331,7 +337,14 @@ def test_session_foreground_timeout_persistence_and_cleanup(tmp_path):
             a.rate=60;
             a.window.root.getViewTreeObserver().listener.onPreDraw();
             first.onFrameMetricsAvailable(a.window,frame,0);
-            Handler.advance(59000);
+            Build.VERSION.SDK_INT=37;
+            Handler.advance(9000);
+            PowerManager.status=3;
+            Handler.advance(10000);
+            PowerManager.status=1;
+            Handler.advance(40000);
+            check(read().contains("thermalStatus start=0 peak=3 last=1"));
+            Build.VERSION.SDK_INT=24;
             check(read().contains("checkpoint") && read().contains("estimated=3"));
             check(read().contains("rejectedDeadlines=1 maxRejectedMs=45124.53 repeatedVsync=1"));
             check(read().contains("Late counts are approximate"));

@@ -604,6 +604,27 @@ class Regression {
        .replace("SNOW_BODY",snow).replace("FIREWORKS_BODY",fireworks))
 
 
+def test_seasonal_sliders_allow_every_integer(tmp_path):
+    sheet = (JAVA / "app/exteraless/appearance/SeasonalEffectSheet.java").read_text()
+    drag = next(line for line in sheet.splitlines() if "int number = min" in line)
+    run_java(tmp_path, """
+class Regression {
+    static int value(int min, int max, float progress) {
+        DRAG
+        return number;
+    }
+    public static void main(String[] args) {
+        for (int[] range : new int[][]{{-60,60},{25,200},{0,100}}) {
+            int min = range[0], max = range[1];
+            for (int n = min; n <= max; n++)
+                assert value(min,max,(float)(n-min)/(max-min)) == n;
+            assert value(min,max,-1f) == min && value(min,max,2f) == max;
+        }
+    }
+}
+""".replace("DRAG", drag))
+
+
 def test_seasonal_decorations_and_legacy_choices(tmp_path):
     appearance = JAVA / "app/exteraless/appearance"
     modes = (appearance / "SeasonalEffect.java").read_text(encoding="utf-8")

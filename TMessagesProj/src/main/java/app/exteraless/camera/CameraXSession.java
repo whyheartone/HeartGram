@@ -630,12 +630,14 @@ public class CameraXSession {
                                  Range<Integer> range, boolean prefer60) {
         final Size sensorAspect = getSensorAspect(selector);
         final Set<Size> capable60 = prefer60 ? get60FpsCapableSizes(selector) : Collections.emptySet();
+        // Both recorder inputs stay live for instant flips, even with PiP hidden.
+        final boolean compact = prefer60 || (recorderControlsZoom && isDualMode);
 
         Preview.Builder builder = new Preview.Builder()
                 .setResolutionSelector(new ResolutionSelector.Builder()
                         .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                         .setResolutionFilter((sizes, rotation) ->
-                                sortRoundPreviewSizes(sizes, sensorAspect, capable60, recorderOutputSize, prefer60))
+                                sortRoundPreviewSizes(sizes, sensorAspect, capable60, recorderOutputSize, compact))
                         .setAllowedResolutionMode(ResolutionSelector.PREFER_CAPTURE_RATE_OVER_HIGHER_RESOLUTION)
                         .build());
         if (range != null) {
@@ -664,11 +666,11 @@ public class CameraXSession {
      * Сначала то, что не меньше кружка; из них — умеющее 60 кадров; дальше меньше
      * обрезки по краям, и лишь потом просто ближе к нужной стороне.
      */
-    private static List<Size> sortRoundPreviewSizes(List<Size> sizes, Size sensorAspect, Set<Size> capable60, int outputSize, boolean prefer60) {
+    private static List<Size> sortRoundPreviewSizes(List<Size> sizes, Size sensorAspect, Set<Size> capable60, int outputSize, boolean compact) {
         List<Size> sorted = new ArrayList<>(sizes);
         final int target = outputSize > 0 ? outputSize : com.exteragram.messenger.utils.system.SystemUtils
                 .getRoundVideoResolution();
-        final int comfortable = prefer60 || target == 576 ? 720 : Math.min(1080, target * 2);
+        final int comfortable = compact || target == 576 ? 720 : Math.min(1080, target * 2);
         final int sensorShort = Math.min(sensorAspect.getWidth(), sensorAspect.getHeight());
         final int sensorLong = Math.max(sensorAspect.getWidth(), sensorAspect.getHeight());
         sorted.sort((a, b) -> compareRoundPreviewSizes(a, b, target, comfortable, sensorShort, sensorLong, capable60));
@@ -698,12 +700,15 @@ public class CameraXSession {
         if (aBounded != bBounded) return aBounded ? -1 : 1;
         final boolean aFast = capable60.contains(a);
         if (aFast != capable60.contains(b)) return aFast ? -1 : 1;
-        // At high frame rates prefer a 720-line stream over a wider 1080-line
-        // stream. Both exceed the encoded square, but the latter costs much more.
+        // Prefer 720 lines. If unavailable, avoid a full HD stream when the
+        // same camera can supply an intermediate size at the requested rate.
         if (comfortable == 720) {
             boolean aCompact = aShort >= 720 && aLong <= 1280 && aShort <= 768;
             boolean bCompact = bShort >= 720 && bLong <= 1280 && bShort <= 768;
             if (aCompact != bCompact) return aCompact ? -1 : 1;
+            boolean aMedium = aShort >= 720 && aLong <= 1280 && aShort <= 960;
+            boolean bMedium = bShort >= 720 && bLong <= 1280 && bShort <= 960;
+            if (aMedium != bMedium) return aMedium ? -1 : 1;
         }
         int cmp = Long.compare(
                 calculateFieldOfViewPenalty(aShort, aLong, sensorShort, sensorLong) * bShort,

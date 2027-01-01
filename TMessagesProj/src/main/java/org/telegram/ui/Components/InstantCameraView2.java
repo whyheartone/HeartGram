@@ -1957,7 +1957,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         final int lockCx = anchorLoc[0], lockCy = anchorLoc[1];
         getLocationInWindow(anchorLoc);
         final float buttonCx = lockCx - anchorLoc[0] + dp(ChatActivityEnterView.VM_COLUMN_SHIFT);
-        final float buttonCy = lockCy - anchorLoc[1] + dp(97);
+        final float buttonCy = lockCy - anchorLoc[1] + dp(ChatActivityEnterView.VM_LOCK_ABOVE_BUTTON);
         final float mouthR = dp(20);
         genieMouth.set(buttonCx - mouthR, buttonCy - mouthR, buttonCx + mouthR, buttonCy + mouthR);
         opened = open;

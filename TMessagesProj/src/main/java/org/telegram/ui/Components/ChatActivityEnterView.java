@@ -2080,7 +2080,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
 
             // video messages, new design: the lock is a 44 dp glass capsule (62 tall while held, 44 once
-            // locked) on a fixed line 97 dp over the record button's centre; the row of camera islands shares that line
+            // locked) on a fixed line above the record button's centre; the row of camera islands shares that line
             final boolean vm = vmVideoMode();
             // Day: the row (stop, view once) takes the camera islands' own glass; Night keeps its look
             vmPillGlass = vm && AndroidUtilities.computePerceivedBrightness(getThemedColor(Theme.key_windowBackgroundWhite)) >= .5f;
@@ -16433,7 +16433,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     // the video-message recorder's metrics, dp
-    static final int VM_ISLAND = 44, VM_LOCK_TALL = 62, VM_ROW_GAP = 16, VM_LOCK_ABOVE_BUTTON = 97, VM_SMALL = 40;
+    static final int VM_ISLAND = 44, VM_LOCK_TALL = 62, VM_ROW_GAP = 16, VM_LOCK_ABOVE_BUTTON = 76, VM_SMALL = 40;
     /** The stop / play-once column 12 dp left of the record button, so its islands keep 16 dp from the screen edge. */
     static final int VM_COLUMN_SHIFT = 12;
     /** The preview's "record more": 40 dp, its bottom 16 dp over the 40 dp bar whose middle is the record button's. */
@@ -16566,7 +16566,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         return isInVideoMode && hasRecordVideo;
     }
 
-    /** The lock / stop island's centre in window coordinates: 97 dp over the record button's centre. */
+    /** The lock / stop island's centre in window coordinates. */
     public boolean getRecordLockCenterInWindow(int[] out) {
         // the composer's video button itself: laid out before the first recording (the record circle is GONE until then)
         // (its layout box via the parent, so the button's own press / hide transforms don't move the anchor)

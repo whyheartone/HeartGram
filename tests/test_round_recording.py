@@ -281,6 +281,12 @@ class FpsTest {
         assert findBestFpsRange(new Range[]{low}, 60) == null;
         var hd = new Size(1280, 720);
         var full = new Size(1440, 1080);
+        var medium = new Size(1280, 800);
+        var dual = new Size(1280, 960);
+        assert compareRoundPreviewSizes(hd, dual, 480, 720, 3, 4, Set.of()) < 0;
+        assert compareRoundPreviewSizes(hd, dual, 480, 960, 3, 4, Set.of()) > 0;
+        assert compareRoundPreviewSizes(medium, full, 480, 720, 3, 4, Set.of(medium, full)) < 0;
+        assert compareRoundPreviewSizes(medium, full, 480, 720, 3, 4, Set.of(full)) > 0;
         var huge = new Size(3840, 2160);
         assert compareRoundPreviewSizes(hd, full, 576, 720, 3, 4, Set.of(hd)) < 0;
         assert compareRoundPreviewSizes(hd, full, 576, 720, 3, 4, Set.of(hd, full)) < 0;
@@ -578,6 +584,9 @@ class ShapeTest {
 def test_video_controls_follow_preview_and_visible_buttons(tmp_path):
     source = (JAVA / "org/telegram/ui/Components/InstantCameraView2.java").read_text()
     fire = (JAVA / "org/telegram/ui/Components/VideoMessageViewOnce.java").read_text()
+    composer = (JAVA / "org/telegram/ui/Components/ChatActivityEnterView.java").read_text()
+    metrics = next(line for line in composer.splitlines() if "static final int VM_ISLAND =" in line)
+    assert "lockCy - anchorLoc[1] + dp(ChatActivityEnterView.VM_LOCK_ABOVE_BUTTON)" in source
     air = fire[fire.index("    static final int AIR_GAP_DP"):fire.index(";",fire.index("private static final float AIR_T"))+1]
     rise = source[source.index("    private static final int FLASH_RISE"):source.index(";",source.index("private static final int FLASH_RISE"))+1]
     place = source[source.index("    private void placeRow()"):source.index("    private boolean isRecordingState()")]
@@ -588,7 +597,7 @@ def test_video_controls_follow_preview_and_visible_buttons(tmp_path):
     run_java(tmp_path, "ControlTest", """
 class ControlTest {
     static final int ISLAND = 44;
-    static class ChatActivityEnterView {static final int VM_ROW_GAP=16;}
+    static class ChatActivityEnterView {METRICS}
     static class VideoMessageShapeIsland {static final int RISE_DP=60, OPEN_DP=176;}
     static class VideoMessageViewOnce {AIR_CONSTANTS}
     RISE_CONSTANTS
@@ -631,10 +640,13 @@ class ControlTest {
                 assert zoomSlider.bottom<=buttonsLayout.y+3 || zoomSlider.bottom-64>=buttonsLayout.y+50
                     || 360-zoomSlider.padding<=flashButton.x;
                 if(y==660)assert zoomSlider.bottom==495;
-                assert FLASH_RISE<140;
-                float onceCenter=stopY-60;
+                assert FLASH_RISE<=126;
+                assert ChatActivityEnterView.VM_LOCK_ABOVE_BUTTON >= 45 + ISLAND/2 + 6;
+                assert ChatActivityEnterView.VM_LOCK_ABOVE_BUTTON <= 78;
+                float onceCenter=stopY-ISLAND-ChatActivityEnterView.VM_ROW_GAP;
                 float airTop=onceCenter-44*1.1f*(.5f+VideoMessageViewOnce.AIR_T);
                 assert airTop>buttonsLayout.y+50;
+                assert onceCenter-44*1.1f*(.5f+16f/52f)>buttonsLayout.y+50;
             }
         }
     }
@@ -670,7 +682,7 @@ class ControlTest {
     }
 }
 """.replace("LAYOUT", layout).replace("GUARD", finish.replace("RoundVideoSession.", ""))
-   .replace("AIR_CONSTANTS",air).replace("RISE_CONSTANTS",rise).replace("PLACE_ROW",place))
+   .replace("METRICS",metrics).replace("AIR_CONSTANTS",air).replace("RISE_CONSTANTS",rise).replace("PLACE_ROW",place))
 
 
 def test_pinch_continuity_and_ultrawide_range(tmp_path):

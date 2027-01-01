@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.Process;
 import android.os.SystemClock;
 import android.util.AtomicFile;
@@ -111,6 +112,7 @@ final class PerformanceSession implements Application.ActivityLifecycleCallbacks
     private long foreground, resumedAt, cpuStart, cpuMs;
     private volatile int missingWindows;
     private int probes, samples;
+    private int thermalStart = -1, thermalPeak = -1, thermalLast = -1;
 
     private PerformanceSession(Activity activity) {
         app = activity.getApplication();
@@ -294,6 +296,19 @@ final class PerformanceSession implements Application.ActivityLifecycleCallbacks
     // A single outstanding ping, without replacing Looper logging or requesting extra display frames.
     private void probe() {
         if (Perf.active != stats) return;
+        // Sample on the diagnostics worker about every five seconds, outside the UI ping.
+        if (Build.VERSION.SDK_INT >= 29 && probes % 25 == 0) {
+            try {
+                PowerManager power = app.getSystemService(PowerManager.class);
+                if (power != null) {
+                    thermalLast = power.getCurrentThermalStatus();
+                    if (thermalStart < 0) thermalStart = thermalLast;
+                    thermalPeak = Math.max(thermalPeak, thermalLast);
+                }
+            } catch (RuntimeException ignored) {
+                // Vendor thermal service unavailable.
+            }
+        }
         probes++;
         samples = 0;
         waiting = true;
@@ -343,6 +358,10 @@ final class PerformanceSession implements Application.ActivityLifecycleCallbacks
                 .append("foregroundMs=").append(elapsed()).append(" processCpuMs=").append(cpuTime())
                 .append(" missingWindows=").append(missingWindows).append(" probes=").append(probes)
                 .append(" probeThresholdMs=50\n");
+        if (thermalStart >= 0) {
+            out.append("thermalStatus start=").append(thermalStart).append(" peak=").append(thermalPeak)
+                    .append(" last=").append(thermalLast).append('\n');
+        }
         stats.appendTo(out);
         AtomicFile file = new AtomicFile(report);
         FileOutputStream stream = null;
