@@ -342,7 +342,11 @@ public final class SeasonalEffectSheet extends LinearLayout {
                 fireworks.setMotion(next.angle, next.amount);
             } else {
                 fireworks = null;
+                SeasonalParticles old = particles;
                 particles = SeasonalParticles.obtain(particles, effect, zone == SeasonalMotion.Zone.WALLPAPER, true);
+                if (old != particles && effect == SeasonalEffect.GLASS && android.os.Build.VERSION.SDK_INT >= 33) {
+                    particles.setGlassRenderer(new RaindropFx(this::getDrawable, true));
+                }
             }
             invalidate();
         }

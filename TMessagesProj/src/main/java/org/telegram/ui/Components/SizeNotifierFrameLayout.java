@@ -818,6 +818,11 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
             SeasonalParticles previous = wallpaperParticles;
             wallpaperParticles = SeasonalParticles.obtain(previous, choice.backgroundEffect(), true, true);
             if (wallpaperParticles != null) wallpaperParticles.setRefraction(this);
+            if (previous != wallpaperParticles && wallpaperParticles != null && choice.backgroundEffect() == SeasonalEffect.GLASS
+                    && android.os.Build.VERSION.SDK_INT >= 33) {
+                wallpaperParticles.setGlassRenderer(new app.exteraless.appearance.RaindropFx(
+                        () -> oldBackgroundDrawable == null ? backgroundDrawable : null, false));
+            }
             if (previous != wallpaperParticles || !(backgroundDrawable instanceof BitmapDrawable photo) || photo.getBitmap() != lensBitmap) {
                 lensBitmap = null;
                 lensPaint = null;

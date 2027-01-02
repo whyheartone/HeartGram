@@ -102,6 +102,19 @@ public final class RoundVideoShapes {
         path.close();
     }
 
+    // Lowest centre for a circular control inset from the live (possibly morphing) outline.
+    public static float controlY(float[] radii, float radius, float x, float inset) {
+        float bottom = radius;
+        if (radii == null) return (float) Math.sqrt(Math.max(0, (radius - inset) * (radius - inset) - x * x));
+        for (int i = 0; i <= SAMPLES / 2; i++) {
+            float r = radius * radii[i], dx = COS[i] * r - x;
+            if (Math.abs(dx) < inset) {
+                bottom = Math.min(bottom, SIN[i] * r - (float) Math.sqrt(inset * inset - dx * dx));
+            }
+        }
+        return Math.max(0, bottom);
+    }
+
     private static double angle(int i) {
         return 2.0 * Math.PI * i / SAMPLES;
     }

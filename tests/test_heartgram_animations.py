@@ -625,6 +625,37 @@ class Regression {
 """.replace("DRAG", drag))
 
 
+def test_raindrop_fx_conserves_momentum_and_bounds_pool(tmp_path):
+    source = Path("TMessagesProj/src/main/java/app/exteraless/appearance/RaindropSimulation.java").read_text()
+    run_java(tmp_path, source[source.index("import java.util.Random;"):] + """
+class Regression {
+    public static void main(String[] args) {
+        RaindropSimulation sim = new RaindropSimulation();
+        var a = sim.drops[0];
+        var b = sim.drops[1];
+        a.mass = 3; b.mass = 1;
+        a.vy = 120; b.vx = 40;
+        a.merge(b);
+        assert a.mass == 4 && b.mass == 0 && a.vy == 90 && a.vx == 10;
+        boolean trail = false;
+        for (int i = 1; i < 1000; i++) {
+            sim.update(33L * i, 2400, 5200, -1.7f, 200, 80);
+            assert sim.count() <= 360;
+            for (int j = 0; j < sim.count(); j++) {
+                var drop = sim.drops[j];
+                assert drop.mass >= 0 && Float.isFinite(drop.width() + drop.x + drop.y);
+                trail |= drop.parent != 0;
+            }
+        }
+        assert trail;
+        float y = a.y;
+        sim.update(33L * 999, 2400, 5200, -1.7f, 200, 80);
+        assert a.y == y;
+    }
+}
+""")
+
+
 def test_seasonal_decorations_and_legacy_choices(tmp_path):
     appearance = JAVA / "app/exteraless/appearance"
     modes = (appearance / "SeasonalEffect.java").read_text(encoding="utf-8")

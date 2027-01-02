@@ -19,7 +19,6 @@ import android.view.Surface;
 import androidx.annotation.NonNull;
 
 import org.telegram.utils.recorder.audio.AudioNoiseSuppressor;
-import org.telegram.utils.recorder.audio.VoiceVocoder;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -525,8 +524,6 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         long submittedFrames = 0;
-        VoiceVocoder vocoder = null;
-        var voiceMode = app.exteraless.chats.ChatsConfig.roundVocoder;
         long audioBasePtsUs = Long.MIN_VALUE;
         boolean inputEnded = false;
         boolean outputEnded = false;
@@ -591,14 +588,6 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                             ? "AudioTimestamp" : "read completion"));
                 }
                 suppressNoise(buffer, framesRead);
-                int mode;
-                synchronized (voiceMode) { mode = voiceMode.Int(); }
-                if (mode != 0) {
-                    if (vocoder == null) vocoder = new VoiceVocoder();
-                    vocoder.process(buffer, framesRead * AUDIO_BYTES_PER_FRAME, mode);
-                } else {
-                    vocoder = null;
-                }
                 long ptsUs = audioBasePtsUs + framesToDurationUs(submittedFrames);
                 audioCodec.queueInputBuffer(index, 0, framesRead * AUDIO_BYTES_PER_FRAME, ptsUs, 0);
                 submittedFrames += framesRead;

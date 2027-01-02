@@ -6,6 +6,7 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Context;
 import android.animation.ValueAnimator;
+import org.telegram.ui.Cells.CheckBoxCell;
 import android.view.Gravity;
 import android.widget.ImageView;
 import android.text.SpannableString;
@@ -75,7 +76,57 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
     private static final int ID_MARK_CURRENCY = 14, ID_MARK_UNITS = 15, ID_MARK_TIME = 16, ID_MARK_DISCOUNTS = 17;
     private static final int ID_GROUP_BASE = 50;
     private ExampleGroup[] exampleGroups;
-    private boolean typingExpanded, highlightsExpanded;
+    private Disclosure typing, highlights;
+
+    private final class Disclosure {
+        private final CheckBoxCell[] rows = new CheckBoxCell[4];
+        private float fraction;
+        private boolean open;
+        private ValueAnimator animator;
+
+        void toggle() {
+            if (animator != null) animator.cancel();
+            open = !open;
+            listView.adapter.update(false);
+            animator = animateReveal(fraction, open, this::reveal);
+        }
+
+        void reveal(float value) {
+            fraction = value;
+            for (CheckBoxCell row : rows) {
+                if (row == null) continue;
+                row.setAlpha(value);
+                row.setEnabled(value == 1f);
+                row.setImportantForAccessibility(value == 1f ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                        : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                row.requestLayout();
+            }
+            if (!open && value == 0f && listView != null) listView.adapter.update(false);
+        }
+
+        UItem row(int id, CharSequence label, boolean checked) {
+            int index = id - (this == typing ? ID_CALCULATOR : ID_MARK_CURRENCY);
+            boolean existing = rows[index] != null;
+            if (!existing) {
+                CheckBoxCell cell = new CheckBoxCell(getContext(), CheckBoxCell.TYPE_CHECK_BOX_ROUND, 21, true, getResourceProvider()) {
+                    @Override protected void onMeasure(int width, int height) {
+                        super.onMeasure(width, height);
+                        setMeasuredDimension(getMeasuredWidth(), Math.round(getMeasuredHeight() * fraction));
+                    }
+                };
+                cell.getCheckBoxRound().setColor(Theme.key_switch2TrackChecked, Theme.key_radioBackground, Theme.key_checkboxCheck);
+                cell.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 2));
+                rows[index] = cell;
+                UItem action = UItem.asRoundCheckbox(id, label);
+                cell.setOnClickListener(v -> onClick(action, v, -1, 0, 0));
+                cell.setOnLongClickListener(v -> onLongClick(action, v, -1, 0, 0));
+            }
+            rows[index].setText(label, "", checked, index < 3, existing);
+            UItem item = UItem.asCustom(rows[index], LayoutHelper.WRAP_CONTENT);
+            item.id = id;
+            return item;
+        }
+    }
     private boolean ratesPending, examplesDirty;
     private long shownRatesAt;
 
@@ -145,8 +196,10 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
 
     public void scrollToRow(String key, Runnable unknown) {
         int id = Arrays.asList(KEYS).indexOf(key);
-        if (listView != null && id >= ID_CALCULATOR && id <= ID_TIME_ZONES && !typingExpanded) {
-            typingExpanded = true;
+        if (listView != null && id >= ID_CALCULATOR && id <= ID_TIME_ZONES && !typing.open) {
+            if (typing.animator != null) typing.animator.cancel();
+            typing.open = true;
+            typing.reveal(1f);
             listView.adapter.update(false);
         }
         int position = id <= 0 || listView == null ? -1 : listView.findPositionByItemId(id);
@@ -183,6 +236,8 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
 
         FrameLayout contentView = new FrameLayout(context);
         contentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
+        typing = new Disclosure();
+        highlights = new Disclosure();
         exampleGroups = new ExampleGroup[GROUP_TITLES.length];
         examplesDirty = true;
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
@@ -292,12 +347,12 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
                 + (ChatsConfig.inlineMathTimeZones.Bool() ? 1 : 0);
         items.add(UItem.asExteraExpandableSwitch(ID_MASTER, tr("При наборе текста", "While typing"),
                 typingCount + "/4", v -> toggle(ChatsConfig.inlineMathResult))
-                .setChecked(ChatsConfig.inlineMathResult.Bool()).setCollapsed(!typingExpanded));
-        if (typingExpanded) {
-            items.add(UItem.asRoundCheckbox(ID_CALCULATOR, title(ID_CALCULATOR)).setChecked(ChatsConfig.inlineMathCalculator.Bool()));
-            items.add(UItem.asRoundCheckbox(ID_CURRENCIES, title(ID_CURRENCIES)).setChecked(ChatsConfig.inlineMathCurrency.Bool()));
-            items.add(UItem.asRoundCheckbox(ID_UNITS, title(ID_UNITS)).setChecked(ChatsConfig.inlineMathUnits.Bool()));
-            items.add(UItem.asRoundCheckbox(ID_TIME_ZONES, title(ID_TIME_ZONES)).setChecked(ChatsConfig.inlineMathTimeZones.Bool()));
+                .setChecked(ChatsConfig.inlineMathResult.Bool()).setCollapsed(!typing.open));
+        if (typing.open || typing.fraction > 0) {
+            items.add(typing.row(ID_CALCULATOR, title(ID_CALCULATOR), ChatsConfig.inlineMathCalculator.Bool()));
+            items.add(typing.row(ID_CURRENCIES, title(ID_CURRENCIES), ChatsConfig.inlineMathCurrency.Bool()));
+            items.add(typing.row(ID_UNITS, title(ID_UNITS), ChatsConfig.inlineMathUnits.Bool()));
+            items.add(typing.row(ID_TIME_ZONES, title(ID_TIME_ZONES), ChatsConfig.inlineMathTimeZones.Bool()));
         }
         items.add(UItem.asShadow(getString(R.string.OEChatsInlineMathInfo)));
         int types = InlineResults.highlightTypes();
@@ -306,12 +361,12 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
                     boolean enabled = HeartGramOption.INLINE_HIGHLIGHTS.toggle();
                     highlightsChanged();
                     if (enabled) refreshRates();
-                }).setChecked(HeartGramOption.INLINE_HIGHLIGHTS.checked()).setCollapsed(!highlightsExpanded));
-        if (highlightsExpanded) {
-            items.add(UItem.asRoundCheckbox(ID_MARK_CURRENCY, title(ID_CURRENCIES)).setChecked((types & InlineResults.CURRENCIES) != 0));
-            items.add(UItem.asRoundCheckbox(ID_MARK_UNITS, title(ID_UNITS)).setChecked((types & InlineResults.UNITS) != 0));
-            items.add(UItem.asRoundCheckbox(ID_MARK_TIME, title(ID_TIME_ZONES)).setChecked((types & InlineResults.TIME_ZONES) != 0));
-            items.add(UItem.asRoundCheckbox(ID_MARK_DISCOUNTS, tr("Скидки", "Discounts")).setChecked((types & InlineResults.DISCOUNTS) != 0));
+                }).setChecked(HeartGramOption.INLINE_HIGHLIGHTS.checked()).setCollapsed(!highlights.open));
+        if (highlights.open || highlights.fraction > 0) {
+            items.add(highlights.row(ID_MARK_CURRENCY, title(ID_CURRENCIES), (types & InlineResults.CURRENCIES) != 0));
+            items.add(highlights.row(ID_MARK_UNITS, title(ID_UNITS), (types & InlineResults.UNITS) != 0));
+            items.add(highlights.row(ID_MARK_TIME, title(ID_TIME_ZONES), (types & InlineResults.TIME_ZONES) != 0));
+            items.add(highlights.row(ID_MARK_DISCOUNTS, tr("Скидки", "Discounts"), (types & InlineResults.DISCOUNTS) != 0));
         }
         items.add(UItem.asShadow(HeartGramOption.INLINE_HIGHLIGHTS.description()));
 
@@ -443,8 +498,7 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
         }
         switch (item.id) {
             case ID_MASTER:
-                typingExpanded = !typingExpanded;
-                update();
+                typing.toggle();
                 return;
             case ID_CALCULATOR:
                 toggle(ChatsConfig.inlineMathCalculator);
@@ -465,8 +519,7 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
                 toggle(ChatsConfig.inlineMathCalcmula);
                 return;
             case ID_HIGHLIGHTS:
-                highlightsExpanded = !highlightsExpanded;
-                update();
+                highlights.toggle();
                 return;
             case ID_FORMAT:
                 pick(view, item.id, which -> ChatsConfig.inlineMathNumberFormat.setConfigInt(which));
@@ -484,6 +537,21 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
             default:
                 break;
         }
+    }
+
+    private static ValueAnimator animateReveal(float fraction, boolean open, java.util.function.Consumer<Float> reveal) {
+        float target = open ? 1f : 0f;
+        if (!org.telegram.messenger.SharedConfig.animationsEnabled()
+                || android.os.Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) {
+            reveal.accept(target);
+            return null;
+        }
+        ValueAnimator animator = ValueAnimator.ofFloat(fraction, target);
+        animator.setDuration(Math.max(80, Math.round(220 * Math.abs(target - fraction))));
+        animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+        animator.addUpdateListener(a -> reveal.accept((float) a.getAnimatedValue()));
+        animator.start();
+        return animator;
     }
 
     /** One section row owns both the disclosure and the examples, including its rounded outline. */
@@ -567,17 +635,7 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
                 InlineOptions options = InlineResults.options(decimalSeparator(), InlineResultsActivity.this::onRatesUpdated, true, currentAccount);
                 setExamples(exampleBlock(group, examples()[group], options));
             }
-            float target = expanded[group] ? 1f : 0f;
-            if (!org.telegram.messenger.SharedConfig.animationsEnabled()
-                    || android.os.Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) {
-                reveal(target);
-                return;
-            }
-            animator = ValueAnimator.ofFloat(fraction, target);
-            animator.setDuration(Math.max(80, Math.round(220 * Math.abs(target - fraction))));
-            animator.setInterpolator(CubicBezierInterpolator.DEFAULT);
-            animator.addUpdateListener(a -> reveal((float) a.getAnimatedValue()));
-            animator.start();
+            animator = animateReveal(fraction, expanded[group], this::reveal);
         }
 
         @Override protected void onDetachedFromWindow() {

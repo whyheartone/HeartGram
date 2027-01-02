@@ -37,7 +37,8 @@ public class VideoMessageViewOnce {
     private static final float FIRE_T = 16f / 52f, FIRE_L = 6f / 52f, FIRE_B = 4f / 52f;
     // At full press the content grows to 110%. Leave space for the lifted
     // top edge, the whole particle field and the flash's 3dp shadow.
-    static final int AIR_GAP_DP = 22;
+    static final int AIR_GAP_DP = 14;
+    static final float FIRE_SCALE = .8f;
     private static final float AIR_T = .31f, AIR_L = 1.3f, AIR_B = 0.5f;
     private static final int TINT = 0xE6FF7320;
 
@@ -402,14 +403,17 @@ public class VideoMessageViewOnce {
             fireShader.setFloatUniform("uOrigin", l, t);
             fireShader.setFloatUniform("uPt", pt);
             firePaint.setAlpha((int) (255 * alpha));
+            canvas.save();
+            canvas.scale(FIRE_SCALE, FIRE_SCALE, cx, cy);
             canvas.drawRect(l, t, l + w, t + h, firePaint);
+            canvas.restore();
         }
         drawGlyph(canvas, cx, cy, alpha, now);
         canvas.restore();
 
         airValid = true;
         airAlpha = alpha;
-        airPt = side * content;
+        airPt = side * content * FIRE_SCALE;
         airRect.set(cx - airPt / 2f, cy - airPt / 2f, cx + airPt / 2f, cy + airPt / 2f);
         if (airHost != null && airborne()) airHost.invalidate();
         if (isAnimating()) {

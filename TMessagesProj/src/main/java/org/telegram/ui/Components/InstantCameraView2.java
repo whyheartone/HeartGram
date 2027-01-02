@@ -318,7 +318,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         faceName.setAlpha(0f);
         previewContainer.addView(faceName, LayoutHelper.createFrame(188, 36, Gravity.CENTER));
         faceToggle = faceButton(R.drawable.msg_mask, R.string.Masks);
-        faceDial.addView(faceToggle, LayoutHelper.createFrame(44, 44, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        faceDial.addView(faceToggle, LayoutHelper.createFrame(44, 44, Gravity.CENTER));
         faceToggle.setOnClickListener(v -> {
             faceDial.removeCallbacks(hideFaceDial);
             app.heartgram.Haptics.tap(v, app.heartgram.Haptics.Action.CAMERA);
@@ -330,8 +330,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             int index = mode.ordinal();
             ImageView item = faceButton(icons[index], names[index]);
             item.setVisibility(GONE);
-            faceDial.addView(item, LayoutHelper.createFrame(44, 44, Gravity.BOTTOM | Gravity.LEFT,
-                    48 * index, 0, 0, index == 0 || index == 3 ? 14 : 0));
+            faceDial.addView(item, LayoutHelper.createFrame(44, 44, Gravity.CENTER_VERTICAL | Gravity.LEFT,
+                    48 * index, 0, 0, 0));
             item.setOnClickListener(v -> {
                 if (session == null || !faceAvailable()) return;
                 if (faceEffect != mode) app.heartgram.Haptics.tap(v, app.heartgram.Haptics.Action.SELECT);
@@ -348,9 +348,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 faceName.animate().alpha(0f).setStartDelay(1100).setDuration(200).start();
             });
         }
-        previewContainer.addView(faceDial, LayoutHelper.createFrame(188, 58, Gravity.CENTER));
-        previewContainer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
-                faceDial.setTranslationY(Math.min((b - t) * .34f, (b - t) * .5f - dp(42))));
+        previewContainer.addView(faceDial, LayoutHelper.createFrame(188, LayoutHelper.MATCH_PARENT, Gravity.CENTER));
+        previewContainer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> positionFaceDial());
         // room for the arc under the circle
         progressView.addView(previewContainer, LayoutHelper.createFrame(
                 LayoutHelper.MATCH_PARENT,
@@ -1689,6 +1688,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private void setShownShape(float[] radii) {
         final boolean outlineChanged = (shownShapeRadii == null) != (radii == null);
         shownShapeRadii = radii;
+        positionFaceDial();
         if (outlineChanged && textureOverlayView != null) textureOverlayView.invalidateOutline();
         if (previewContainer != null) previewContainer.invalidate();
         if (genieView != null) genieView.setShape(radii);
@@ -2877,6 +2877,16 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 && capabilities != null && capabilities.getActiveFacing() == RoundVideoSession.CameraFacing.FRONT;
     }
 
+    private void positionFaceDial() {
+        if (faceDial.getVisibility() != VISIBLE) return;
+        float radius = Math.min(previewContainer.getWidth(), previewContainer.getHeight()) * .5f;
+        for (int i = 0; i < faceDial.getChildCount(); i++) {
+            float x = i == 0 ? 0 : (i - 2.5f) * dp(48);
+            float y = RoundVideoShapes.controlY(shownShapeRadii, radius, x, dp(30));
+            faceDial.getChildAt(i).setTranslationY(Math.min(y, radius * .68f));
+        }
+    }
+
     private void expandFaceDial(boolean open) {
         faceToggle.setVisibility(open ? GONE : VISIBLE);
         for (int i = 1; i < faceDial.getChildCount(); i++) {
@@ -2893,6 +2903,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private final Runnable hideFaceDial = this::hideMaskControls;
 
     private void hideMaskControls() {
+        faceDial.removeCallbacks(singleFaceTap);
+        lastFaceTapTime = 0;
         faceDial.removeCallbacks(hideFaceDial);
         faceDial.setVisibility(GONE);
         expandFaceDial(false);
@@ -3009,7 +3021,27 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         exposureLabel.animate().alpha(0f).setDuration(140).withEndAction(() -> exposureLabel.setVisibility(GONE)).start();
     }
 
+    private float lastFaceTapX, lastFaceTapY;
+    private long lastFaceTapTime;
+    private final Runnable singleFaceTap = this::toggleMaskControls;
+
+    private void toggleMaskControls() {
+        lastFaceTapTime = 0;
+        if (!faceAvailable()) return;
+        if (faceDial.getVisibility() == VISIBLE) {
+            hideMaskControls();
+        } else {
+            faceDial.setVisibility(VISIBLE);
+            positionFaceDial();
+            faceDial.setAlpha(0f);
+            faceDial.animate().alpha(1f).setDuration(150).start();
+            scheduleFaceHide();
+        }
+    }
+
     private void clearExposureGesture() {
+        faceDial.removeCallbacks(singleFaceTap);
+        lastFaceTapTime = 0;
         exposureStart = Float.NaN;
         exposureLabel.removeCallbacks(hideExposure);
         exposureLabel.animate().cancel();
@@ -3044,15 +3076,19 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             else if (action != MotionEvent.ACTION_UP) return;
         }
         if (!adjustingExposure && faceAvailable()) {
-            exposureStart = Float.NaN;
-            if (faceDial.getVisibility() == VISIBLE) hideMaskControls();
-            else {
-                faceDial.setVisibility(VISIBLE);
-                faceDial.setAlpha(0f);
-                faceDial.animate().alpha(1f).setDuration(150).start();
-                scheduleFaceHide();
+            int timeout = android.view.ViewConfiguration.getDoubleTapTimeout();
+            int distance = android.view.ViewConfiguration.get(getContext()).getScaledDoubleTapSlop();
+            faceDial.removeCallbacks(singleFaceTap);
+            if (lastFaceTapTime == 0 || event.getEventTime() - lastFaceTapTime > timeout
+                    || Math.hypot(exposureX - lastFaceTapX, exposureY - lastFaceTapY) > distance) {
+                lastFaceTapTime = event.getEventTime();
+                lastFaceTapX = exposureX;
+                lastFaceTapY = exposureY;
+                exposureStart = Float.NaN;
+                faceDial.postDelayed(singleFaceTap, timeout);
+                return;
             }
-            return;
+            lastFaceTapTime = 0;
         }
         // Sliding half the preview changes the automatic exposure target by two stops.
         float ev = session.setExposureEv(adjustingExposure ? exposureStart + dy * 4f / Math.max(1, view.getHeight()) : 0f);

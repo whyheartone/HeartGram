@@ -32,6 +32,15 @@ public final class SeasonalParticles {
     private SeasonalMotion motion;
     private final Rain rain;
     private final GlassRain glass;
+    private GlassRenderer glassRenderer;
+
+    public interface GlassRenderer {
+        boolean draw(View host, Canvas canvas, long now, SeasonalMotion motion, boolean advance);
+    }
+
+    public void setGlassRenderer(GlassRenderer renderer) {
+        glassRenderer = renderer;
+    }
 
     public interface Refraction {
         void drawLens(Canvas canvas, float x, float y, float rx, float ry, int alpha);
@@ -125,10 +134,11 @@ public final class SeasonalParticles {
             width = w;
             height = h;
             if (rain != null) rain.update(width, height, now, motion, lite, video);
-            else if (glass != null) glass.update(width, height, now, motion, lite, video);
-            else updateSprites(dt, video);
+            else if (glass == null) updateSprites(dt, video);
         }
         if (glass != null) {
+            if (!lite && !video && glassRenderer != null && glassRenderer.draw(host, canvas, now, motion, advance)) return;
+            if (advance) glass.update(width, height, now, motion, lite, video);
             glass.draw(canvas, !lite && !video);
             return;
         }

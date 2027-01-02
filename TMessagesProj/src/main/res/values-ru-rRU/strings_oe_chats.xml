@@ -59,12 +59,6 @@
     <string name="OEChatsZoomSlider">Зум в кружках</string>
     <string name="OEChatsZoomHeartGram">Плашка HeartGram</string>
     <string name="OEChatsZoomTelegram">Дуга Telegram</string>
-    <string name="HgRoundVocoder">Голос в кружках</string>
-    <string name="HgVoiceVocoder">Эффект голоса</string>
-    <string name="HgVoiceOriginal">Выключено</string>
-    <string name="HgVoiceLower">Ниже</string>
-    <string name="HgVoiceHigher">Выше</string>
-    <string name="HgVoiceRobot">Робот</string>
     <string name="HgFrontMosaic">Инкогнито на фронталке</string>
     <string name="HgFrontMosaicInfo">Включает маску при съёмке кружка одной камерой. Коснитесь видео, чтобы сменить маску. Проверьте запись перед отправкой.</string>
     <string name="OEChatsRoundNoiseSuppression">Шумоподавление в кружках</string>

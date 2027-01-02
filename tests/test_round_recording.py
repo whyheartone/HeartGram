@@ -13,54 +13,36 @@ def run_java(tmp_path, name, source, *files):
     subprocess.run(["java", "-ea", "-cp", str(tmp_path), name], check=True)
 
 
-def test_vocoder_replaces_carrier_and_preserves_pcm_contract(tmp_path):
-    audio = ROUND.parent.parent / "audio"
-    run_java(tmp_path, "VocoderTest", """
-import java.nio.*;
-import org.telegram.utils.recorder.audio.VoiceVocoder;
-class VocoderTest {
+def test_mask_controls_inside_morphing_outline(tmp_path):
+    shapes = JAVA / "org/telegram/utils/roundvideo/RoundVideoShapes.java"
+    source = shapes.read_text().replace("import android.graphics.Path;", "")
+    source = source[source.index("import java.util.Arrays;"):].replace("public final class RoundVideoShapes", "final class RoundVideoShapes")
+    run_java(tmp_path, "ContourTest", source + """
+class Path {
+    void rewind() {}
+    void moveTo(float x, float y) {}
+    void quadTo(float x, float y, float a, float b) {}
+    void close() {}
+}
+class ContourTest {
     public static void main(String[] args) {
-        for (int mode = 1; mode <= 3; mode++) check(mode);
-    }
-    static void check(int mode) {
-        VoiceVocoder filter = new VoiceVocoder();
-        ByteBuffer b = ByteBuffer.allocateDirect(1920);
-        filter.process(b, 1920, mode);
-        for (int i = 0; i < 1920; i++) assert b.get(i) == 0;
-        double energy = 0, correlation = 0, input = 0;
-        for (int frame = 0; frame < 100; frame++) {
-            b.order(ByteOrder.LITTLE_ENDIAN);
-            for (int i = 0; i < 960; i++)
-                b.putShort(i * 2, (short) (7000 * Math.sin(i * Math.PI / 24)));
-            int bytes = frame == 99 ? 230 : 1920;
-            short guard = b.getShort(230);
-            b.order(ByteOrder.BIG_ENDIAN);
-            short before = b.order(ByteOrder.LITTLE_ENDIAN).getShort(12);
-            b.order(ByteOrder.BIG_ENDIAN);
-            filter.process(b, bytes, 0);
-            assert b.order(ByteOrder.LITTLE_ENDIAN).getShort(12) == before;
-            b.order(ByteOrder.BIG_ENDIAN);
-            filter.process(b, bytes, mode);
-            assert b.position() == 0 && b.limit() == 1920 && b.order() == ByteOrder.BIG_ENDIAN;
-            b.order(ByteOrder.LITTLE_ENDIAN);
-            if (frame == 99) assert b.getShort(230) == guard;
-            for (int i = 0; i < bytes / 2; i++) {
-                double out = b.getShort(i * 2), tone = Math.sin(i * Math.PI / 24);
-                assert Math.abs(out) < 32767;
-                energy += out * out;
-                correlation += out * tone;
-                input += tone * tone;
+        int n = RoundVideoShapes.SAMPLES;
+        float[] radii = new float[n];
+        for (int shape = 0; shape < 4; shape++) for (int step = 0; step <= 10; step++) {
+            for (int i = 0; i < n; i++) radii[i] = (RoundVideoShapes.profile(shape)[i] * step
+                    + RoundVideoShapes.profile((shape + 1) % 4)[i] * (10-step)) / 10;
+            for (float radius : new float[]{130, 168, 190}) for (int x : new int[]{-72,-24,0,24,72}) {
+                float y = Math.min(.68f * radius, RoundVideoShapes.controlY(radii, radius, x, 30));
+                for (int i = 0; i < n; i++) {
+                    float dx = radius * radii[i] * RoundVideoShapes.cos(i) - x;
+                    float dy = radius * radii[i] * RoundVideoShapes.sin(i) - y;
+                    assert Math.hypot(dx, dy) >= 29.99 : shape + " at " + x + ", " + y;
+                }
             }
         }
-        assert energy > 1e10 && energy < 1e13;
-        assert Math.abs(correlation) / Math.sqrt(input * energy) < .20;
     }
 }
-""", audio / "VoiceVocoder.java")
-    for path, encoder in [(audio / "AudioCapture.java", "encoder.writeFrame("),
-                          (ROUND, "audioCodec.queueInputBuffer(index, 0, framesRead")]:
-        source = path.read_text()
-        assert source.index("vocoder.process(") < source.index(encoder)
+""")
 
 
 def test_face_effect_geometry_and_expiration(tmp_path):
@@ -729,13 +711,13 @@ class ControlTest {
                 assert zoomSlider.bottom<=buttonsLayout.y+3 || zoomSlider.bottom-64>=buttonsLayout.y+50
                     || 360-zoomSlider.padding<=flashButton.x;
                 if(y==660)assert zoomSlider.bottom==495;
-                assert FLASH_RISE<=126;
+                assert FLASH_RISE<=108;
                 assert ChatActivityEnterView.VM_LOCK_ABOVE_BUTTON >= 45 + ISLAND/2 + 6;
                 assert ChatActivityEnterView.VM_LOCK_ABOVE_BUTTON <= 78;
                 float onceCenter=stopY-ISLAND-ChatActivityEnterView.VM_ROW_GAP;
-                float airTop=onceCenter-44*1.1f*(.5f+VideoMessageViewOnce.AIR_T);
+                float airTop=onceCenter-44*1.1f*VideoMessageViewOnce.FIRE_SCALE*(.5f+VideoMessageViewOnce.AIR_T);
                 assert airTop>buttonsLayout.y+50;
-                assert onceCenter-44*1.1f*(.5f+16f/52f)>buttonsLayout.y+50;
+                assert onceCenter-44*1.1f*VideoMessageViewOnce.FIRE_SCALE*(.5f+16f/52f)>buttonsLayout.y+50;
             }
         }
     }

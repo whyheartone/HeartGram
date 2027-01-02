@@ -717,8 +717,6 @@ public final class EtgBackup {
 
         bool(list, "zoomSlider", ChatsConfig.zoomSlider);
         bool(list, "roundNoiseSuppression", ChatsConfig.roundNoiseSuppression);
-        integer(list, "roundVocoder", ChatsConfig.roundVocoder, 0, 3);
-        integer(list, "voiceVocoder", ChatsConfig.voiceVocoder, 0, 3);
         bool(list, "frontMosaic", ChatsConfig.frontMosaic);
         enumValue(list, "audioRecorderNoiseSuppression", SharedSettings.audioRecorderNoiseSuppression);
         enumValue(list, "headerDoneButtonStyle", SharedSettings.headerDoneButtonStyle);
