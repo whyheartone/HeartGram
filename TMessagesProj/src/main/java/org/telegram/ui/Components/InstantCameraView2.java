@@ -2189,7 +2189,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private static int cameraControlGap(int width, int count) {
-        return Math.max(0, Math.min(dp(14), (width - count * dp(ISLAND)) / Math.max(1, count)));
+        return Math.max(0, Math.min(dp(ChatActivityEnterView.VM_ROW_GAP), (width - count * dp(ISLAND)) / Math.max(1, count)));
     }
 
     private static int zoomPanelBottom(int circleBottom, int controlsTop) {
@@ -2240,6 +2240,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             if (zoomSlider.getPaddingRight() != reserve || zoomSlider.getPaddingLeft() != left) {
                 zoomSlider.setPadding(left, 0, reserve, 0);
             }
+            // Keep the original 100dp compact position. The ruler needs extra space for its label.
+            zoomSlider.setCompactLift(Math.max(0, bottom - circleBottom - dp(100)));
             zoomSlider.offsetTopAndBottom(bottom - zoomSlider.getBottom());
         }
     }
@@ -3532,7 +3534,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private static final int ISLAND = ChatActivityEnterView.VM_ISLAND;
-    private static final int FLASH_RISE = ISLAND * 2 + ChatActivityEnterView.VM_ROW_GAP + VideoMessageViewOnce.AIR_GAP_DP;
+    private static final int FLASH_RISE = 2 * (ISLAND + ChatActivityEnterView.VM_ROW_GAP);
     private static final int CONTAINER_INSET = 32;
     private static final int CONTROLS_ROOM = 250;
 

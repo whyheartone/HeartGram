@@ -77,8 +77,13 @@ class FaceTest {
         float x = t.pose(16666677)[0];
         assert x > .375f && x < t.latest.x;
         assert t.pose(280000011L) == null;
-        t.nextSample = 83333334;
-        assert !t.canSample(83333333) && t.canSample(83333334);
+        t.latest = locate(new Face(new PointF(20,40),80,40,new Landmark[0]), 1);
+        t.pose(1);
+        t.latest = locate(new Face(new PointF(20,40),80,40,new Landmark[]{new Landmark(1,new PointF(95,48))}),2);
+        float before = t.filtered[6];
+        assert t.pose(16666668)[6] > before + .5f*(t.latest.rightX-before);
+        t.nextSample = 65000000;
+        assert !t.canSample(64999999) && t.canSample(65000000);
         t.busy = true;
         assert !t.canSample(250000000);
     }
@@ -661,7 +666,7 @@ def test_video_controls_follow_preview_and_visible_buttons(tmp_path):
     composer = (JAVA / "org/telegram/ui/Components/ChatActivityEnterView.java").read_text()
     metrics = next(line for line in composer.splitlines() if "static final int VM_ISLAND =" in line)
     assert "lockCy - anchorLoc[1] + dp(ChatActivityEnterView.VM_LOCK_ABOVE_BUTTON)" in source
-    air = fire[fire.index("    static final int AIR_GAP_DP"):fire.index(";",fire.index("private static final float AIR_T"))+1]
+    assert "AIR_T = 2.4f" in fire and "uRiseScale" not in fire and "FIRE_SCALE" not in fire
     rise = source[source.index("    private static final int FLASH_RISE"):source.index(";",source.index("private static final int FLASH_RISE"))+1]
     place = source[source.index("    private void placeRow()"):source.index("    private boolean isRecordingState()")]
     layout = source[source.index("    private static int cameraControlGap("):
@@ -673,12 +678,12 @@ class ControlTest {
     static final int ISLAND = 44;
     static class ChatActivityEnterView {METRICS}
     static class VideoMessageShapeIsland {static final int RISE_DP=60, OPEN_DP=176;}
-    static class VideoMessageViewOnce {AIR_CONSTANTS}
     RISE_CONSTANTS
     static int dp(float size) { return (int)Math.ceil(size); }
     static final int GONE=8,VISIBLE=0,CONTAINER_INSET=0;
     static class Box {
-        int x,y,bottom,visibility,offset,width,padding,leftPadding;
+        int x,y,bottom,visibility,offset,width,padding,leftPadding,lift;
+        void setCompactLift(int value){lift=value;}
         int getPaddingRight(){return padding;}
         int getPaddingLeft(){return leftPadding;}
         void setPadding(int l,int t,int r,int b){leftPadding=l;padding=r;}
@@ -711,6 +716,7 @@ class ControlTest {
             assert zoomSlider.padding>0;
             assert width-zoomSlider.padding-zoomSlider.leftPadding>=208;
             if(width==368)assert zoomSlider.leftPadding==zoomSlider.padding;
+            assert zoomSlider.bottom-zoomSlider.lift==cameraContainer.bottom+100;
             assert zoomSlider.bottom-64-8-32>=cameraContainer.bottom+28;
         }
         screenWidth=360;
@@ -729,15 +735,12 @@ class ControlTest {
                 assert zoomSlider.leftPadding==zoomSlider.padding;
                 if(y==660)assert zoomSlider.bottom==531;
                 if(y==405)assert zoomSlider.bottom<=395;
-                assert FLASH_RISE+ChatActivityEnterView.VM_LOCK_ABOVE_BUTTON<=174;
+                assert FLASH_RISE==2*(ISLAND+ChatActivityEnterView.VM_ROW_GAP);
                 assert ChatActivityEnterView.VM_LOCK_ABOVE_BUTTON >= 45 + ISLAND/2 + 6;
                 assert ChatActivityEnterView.VM_LOCK_ABOVE_BUTTON <= 78;
                 float onceCenter=stopY-ISLAND-ChatActivityEnterView.VM_ROW_GAP;
-                float airTop=onceCenter-44*1.1f*VideoMessageViewOnce.FIRE_SCALE*(.5f+VideoMessageViewOnce.AIR_T);
-                // Only the transparent 3dp shadow may overlap at full press.
-                assert VideoMessageViewOnce.FIRE_SCALE >= .8f;
-                assert airTop>buttonsLayout.y+47;
-                assert onceCenter-44*1.1f*VideoMessageViewOnce.FIRE_SCALE*(.5f+16f/52f)>buttonsLayout.y+47;
+                assert stopY-onceCenter==flashButton.x-switchCameraButton.x;
+                assert onceCenter-(buttonsLayout.y+25)==stopY-onceCenter;
             }
         }
     }
@@ -773,7 +776,7 @@ class ControlTest {
     }
 }
 """.replace("LAYOUT", layout).replace("GUARD", finish.replace("RoundVideoSession.", ""))
-   .replace("METRICS",metrics).replace("AIR_CONSTANTS",air).replace("RISE_CONSTANTS",rise).replace("PLACE_ROW",place))
+   .replace("METRICS",metrics).replace("RISE_CONSTANTS",rise).replace("PLACE_ROW",place))
 
 
 def test_pinch_continuity_and_ultrawide_range(tmp_path):

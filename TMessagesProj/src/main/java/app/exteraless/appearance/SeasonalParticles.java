@@ -36,9 +36,11 @@ public final class SeasonalParticles {
 
     public interface GlassRenderer {
         boolean draw(View host, Canvas canvas, long now, SeasonalMotion motion, boolean advance);
+        default void clear() {}
     }
 
     public void setGlassRenderer(GlassRenderer renderer) {
+        if (glassRenderer != null) glassRenderer.clear();
         glassRenderer = renderer;
     }
 
@@ -137,7 +139,10 @@ public final class SeasonalParticles {
             else if (glass == null) updateSprites(dt, video);
         }
         if (glass != null) {
-            if (!lite && !video && glassRenderer != null && glassRenderer.draw(host, canvas, now, motion, advance)) return;
+            if (glassRenderer != null) {
+                if (!lite && glassRenderer.draw(host, canvas, now, motion, advance)) return;
+                glassRenderer.clear();
+            }
             if (advance) glass.update(width, height, now, motion, lite, video);
             glass.draw(canvas, !lite && !video);
             return;

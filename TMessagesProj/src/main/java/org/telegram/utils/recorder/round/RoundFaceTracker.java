@@ -27,6 +27,7 @@ final class RoundFaceTracker {
     private long lastFrame;
     private final float[] filtered = new float[10];
     private long nextSample;
+    private int trackedId = -1;
 
     record Target(float x, float y, float width, float height, float leftX, float leftY,
                   float rightX, float rightY, float mouthX, float mouthY, long time) {}
@@ -49,8 +50,12 @@ final class RoundFaceTracker {
             return null;
         }
         float delta = Math.max(Math.abs(t.x - filtered[0]), Math.abs(t.y - filtered[1]));
+        float motion = Math.max(delta, Math.max(Math.abs(t.width - filtered[2]), Math.abs(t.height - filtered[3])));
+        motion = Math.max(motion, Math.max(Math.abs(t.leftX - filtered[4]), Math.abs(t.rightX - filtered[6])));
+        motion = Math.max(motion, Math.max(Math.abs(t.leftY - filtered[5]), Math.abs(t.rightY - filtered[7])));
+        motion = Math.max(motion, Math.max(Math.abs(t.mouthX - filtered[8]), Math.abs(t.mouthY - filtered[9])));
         float mix = lastFrame == 0 || delta > t.width * .35f ? 1f
-                : 1f - (float) Math.exp(-(now - lastFrame) / (delta > .025f ? 18_000_000.0 : 42_000_000.0));
+                : 1f - (float) Math.exp(-(now - lastFrame) / (motion > .025f ? 18_000_000.0 : 42_000_000.0));
         lastFrame = now;
         smoothPair(0, t.x, t.y, mix);
         smoothPair(2, t.width, t.height, mix);
@@ -66,14 +71,14 @@ final class RoundFaceTracker {
     }
 
     void submit(long now) {
-        nextSample = now + 83_333_334L;
+        nextSample = now + 65_000_000L;
         busy = true;
         queue.postRunnable(() -> {
             try {
                 if (detector == null) {
                     detector = new FaceDetector.Builder(ApplicationLoader.applicationContext)
                             .setMode(FaceDetector.FAST_MODE).setLandmarkType(FaceDetector.ALL_LANDMARKS)
-                            .setTrackingEnabled(false).build();
+                            .setTrackingEnabled(true).build();
                     bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888);
                 }
                 if (!detector.isOperational()) {
@@ -93,8 +98,14 @@ final class RoundFaceTracker {
                 var faces = detector.detect(new Frame.Builder().setBitmap(bitmap).build());
                 Face face = null;
                 for (int i = 0; i < faces.size(); i++) {
-                    if (face == null || faces.valueAt(i).getWidth() > face.getWidth()) face = faces.valueAt(i);
+                    Face candidate = faces.valueAt(i);
+                    if (trackedId >= 0 && candidate.getId() == trackedId) {
+                        face = candidate;
+                        break;
+                    }
+                    if (face == null || candidate.getWidth() > face.getWidth()) face = candidate;
                 }
+                if (face != null) trackedId = face.getId();
                 latest = face == null ? null : locate(face, now);
             } catch (RuntimeException error) {
                 failed = true;

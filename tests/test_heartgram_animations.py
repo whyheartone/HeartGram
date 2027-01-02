@@ -869,6 +869,15 @@ class Regression {
     }
     static void checkGlass() {
         long now = 90L * 24 * 3600 * 1000;
+        LiteMode.full = true;
+        SeasonalParticles fx = SeasonalParticles.obtain(null, SeasonalEffect.GLASS, true, true);
+        int[] calls = {0};
+        fx.setGlassRenderer((host, canvas, time, motion, advance) -> { calls[0]++; return true; });
+        View host = new View();
+        host.vsync(now);
+        Canvas live = new Canvas();
+        fx.draw(host, live, true, true, new SeasonalMotion(0,100,80));
+        assert calls[0] == 1 && live.draws == 0;
         Canvas a = window(true,false,true,100,0,80,now);
         Canvas b = window(true,false,true,100,0,80,now);
         assert a.draws == b.draws && a.firstX == b.firstX;

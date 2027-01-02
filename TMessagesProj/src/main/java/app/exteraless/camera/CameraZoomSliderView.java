@@ -499,10 +499,18 @@ public abstract class CameraZoomSliderView extends View {
         return getPaddingLeft() + (int) ((available - width) / 2f);
     }
 
+    private int compactLift;
+
+    public void setCompactLift(int lift) {
+        if (compactLift == lift) return;
+        compactLift = lift;
+        invalidate();
+    }
+
     private void updateLayoutBounds() {
         final float available = Math.max(0f, getWidth() - getPaddingLeft() - getPaddingRight());
         final float usable = Math.max(0f, available - AndroidUtilities.dp(8f) * 2f);
-        final float bottom = getHeight() - getPaddingBottom();
+        final float bottom = getHeight() - getPaddingBottom() - compactLift * (1f - expandedProgress);
         final float top = bottom - AndroidUtilities.dp(64f);
         final float controlBottom = top + AndroidUtilities.dp(TOGGLE_SIZE_DP);
 

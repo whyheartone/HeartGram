@@ -35,11 +35,7 @@ public class VideoMessageViewOnce {
     private static final float GLYPH_K = 22f / 24f; // the glyph at 22 dp
     // room round the island, in island sides: fire (flare over the top) and air (sparks and smoke)
     private static final float FIRE_T = 16f / 52f, FIRE_L = 6f / 52f, FIRE_B = 4f / 52f;
-    // At full press the content grows to 110%. Leave space for the lifted
-    // top edge, the whole particle field up to the visible flash edge.
-    static final int AIR_GAP_DP = 10;
-    static final float FIRE_SCALE = .8f;
-    private static final float AIR_T = .31f, AIR_L = 1.3f, AIR_B = 0.5f;
+    private static final float AIR_T = 2.4f, AIR_L = 1.3f, AIR_B = 0.5f;
     private static final int TINT = 0xE6FF7320;
 
     private final View host;
@@ -403,17 +399,14 @@ public class VideoMessageViewOnce {
             fireShader.setFloatUniform("uOrigin", l, t);
             fireShader.setFloatUniform("uPt", pt);
             firePaint.setAlpha((int) (255 * alpha));
-            canvas.save();
-            canvas.scale(FIRE_SCALE, FIRE_SCALE, cx, cy);
             canvas.drawRect(l, t, l + w, t + h, firePaint);
-            canvas.restore();
         }
         drawGlyph(canvas, cx, cy, alpha, now);
         canvas.restore();
 
         airValid = true;
         airAlpha = alpha;
-        airPt = side * content * FIRE_SCALE;
+        airPt = side * content;
         airRect.set(cx - airPt / 2f, cy - airPt / 2f, cx + airPt / 2f, cy + airPt / 2f);
         if (airHost != null && airborne()) airHost.invalidate();
         if (isAnimating()) {
@@ -444,7 +437,6 @@ public class VideoMessageViewOnce {
         airShader.setFloatUniform("uAmount", smokeAmount[0], smokeAmount[1]);
         airShader.setFloatUniform("uOrigin", l, t);
         airShader.setFloatUniform("uPt", pt);
-        airShader.setFloatUniform("uRiseScale", 2.4f / AIR_T);
         airPaint.setAlpha((int) (255 * airAlpha));
         canvas.drawRect(l, t, l + w, t + h, airPaint);
         host.invalidate();
@@ -687,7 +679,6 @@ public class VideoMessageViewOnce {
         uniform float2 uSparks;
         uniform float2 uSmoke;
         uniform float2 uAmount;
-        uniform float uRiseScale;
         uniform float2 uOrigin;
         uniform float uPt;
         """ + COMMON + """
@@ -787,9 +778,6 @@ public class VideoMessageViewOnce {
         half4 main(float2 fc) {
             float2 point = (fc - uOrigin) / uPt;
             float2 q = (point - uCenter) / uRadius;
-            // Fit the original 2.4-diameter flight above the rim. Keep the
-            // emission ring, flame and star burst at their original size.
-            q.y += min(0.0, q.y + 1.0) * (uRiseScale - 1.0);
             float4 color = float4(0.0);
             if (uSmoke.x >= 0.0) {
                 float4 cloud = smokeCloud(q, uSmoke.x, uAmount.x, uSeed);

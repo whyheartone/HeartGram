@@ -16433,7 +16433,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     // the video-message recorder's metrics, dp
-    static final int VM_ISLAND = 44, VM_LOCK_TALL = 62, VM_ROW_GAP = 3, VM_LOCK_ABOVE_BUTTON = 73, VM_SMALL = 40;
+    static final int VM_ISLAND = 44, VM_LOCK_TALL = 62, VM_ROW_GAP = 14, VM_LOCK_ABOVE_BUTTON = 73, VM_SMALL = 40;
     /** The stop / play-once column 12 dp left of the record button, so its islands keep 16 dp from the screen edge. */
     static final int VM_COLUMN_SHIFT = 12;
     /** The preview's "record more": 40 dp, its bottom 16 dp over the 40 dp bar whose middle is the record button's. */
