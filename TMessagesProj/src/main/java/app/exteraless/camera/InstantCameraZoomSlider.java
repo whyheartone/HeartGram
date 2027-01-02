@@ -281,16 +281,6 @@ public class InstantCameraZoomSlider extends CameraZoomSliderView {
         lastZoomAppliedAt = 0L;
     }
 
-    @Override
-    protected float centeredChildLeft(float available, float width) {
-        if (backend == Backend.ROUND_VIDEO && getPaddingRight() > 0) {
-            // Centre compact stops on the preview. Only shift a wider ruler
-            // left as far as necessary to clear the flash touch target.
-            return Math.min((getWidth() - width) * .5f, available - width - AndroidUtilities.dp(8));
-        }
-        return super.centeredChildLeft(available, width);
-    }
-
     public void setRecordingFrameRate(int fps) {
         rvFrameRate = fps;
     }

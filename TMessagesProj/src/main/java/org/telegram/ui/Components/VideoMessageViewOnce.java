@@ -36,8 +36,8 @@ public class VideoMessageViewOnce {
     // room round the island, in island sides: fire (flare over the top) and air (sparks and smoke)
     private static final float FIRE_T = 16f / 52f, FIRE_L = 6f / 52f, FIRE_B = 4f / 52f;
     // At full press the content grows to 110%. Leave space for the lifted
-    // top edge, the whole particle field and the flash's 3dp shadow.
-    static final int AIR_GAP_DP = 14;
+    // top edge, the whole particle field up to the visible flash edge.
+    static final int AIR_GAP_DP = 10;
     static final float FIRE_SCALE = .8f;
     private static final float AIR_T = .31f, AIR_L = 1.3f, AIR_B = 0.5f;
     private static final int TINT = 0xE6FF7320;

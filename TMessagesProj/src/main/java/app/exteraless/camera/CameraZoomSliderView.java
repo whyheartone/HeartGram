@@ -250,7 +250,7 @@ public abstract class CameraZoomSliderView extends View {
         super(context, attrs, defStyleAttr);
         touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         tickSpacing = Math.max(1f, Math.round(AndroidUtilities.dp(8f)));
-        widthSpring = createSpring(CONTROL_WIDTH, 1f, 3800f, AndroidUtilities.dp(0.1f));
+        widthSpring = createSpring(CONTROL_WIDTH, .86f, 850f, AndroidUtilities.dp(0.1f));
         selectorSpring = createSpring(SELECTOR_OFFSET, 0.8f, 800f, 1f);
         configurePaints();
         rebuildScale();
@@ -618,9 +618,6 @@ public abstract class CameraZoomSliderView extends View {
         final float left = compactBounds.left + Math.round(animatedSelectorOffset) + inset;
         selectorBounds.set(left, compactBounds.top + inset, left + size, compactBounds.top + inset + size);
         drawToggleLabels(canvas, alpha, unselectedToggleColor);
-        if (expanded) {
-            return;
-        }
         selectorPaint.setColor(Theme.multAlpha(secondaryFixedColor, alpha));
         selectorPaint.setXfermode(XOR_XFERMODE);
         canvas.drawOval(selectorBounds, selectorPaint);
@@ -647,7 +644,8 @@ public abstract class CameraZoomSliderView extends View {
             return;
         }
         final int layer = canvas.saveLayer(rulerBounds.left, controlBounds.top, rulerBounds.right, controlBounds.bottom, null);
-        canvas.clipRect(rulerBounds.left, controlBounds.top, rulerBounds.right, controlBounds.bottom);
+        canvas.clipRect(rulerBounds);
+        canvas.clipRect(controlBounds);
 
         final float centerX = rulerBounds.centerX();
         final float currentTick = zoomToTick(zoom);

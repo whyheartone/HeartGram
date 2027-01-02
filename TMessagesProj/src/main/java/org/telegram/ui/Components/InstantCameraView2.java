@@ -1155,12 +1155,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (anchored) {
             final int lockCx = anchorLoc[0], lockCy = anchorLoc[1];
             getLocationInWindow(anchorLoc);
-            controlsTop = lockCy - anchorLoc[1] - dp(ISLAND * 1.5f + 20);
+            controlsTop = lockCy - anchorLoc[1] - dp(ISLAND * 1.5f + 12);
             rowTop = lockCy - anchorLoc[1] - dp(ISLAND) / 2;
             columnLeft = lockCx - anchorLoc[0] - dp(ISLAND) / 2;
         }
-        // The HeartGram control needs a 64dp touch area below the progress arc.
-        final int zoomRoom = useHeartZoom && controlsTop - roomTop >= dp(260) ? dp(100) : dp(16);
+        // Leave room for the progress arc, the zoom value and the 64dp ruler.
+        final int zoomRoom = useHeartZoom && controlsTop - roomTop >= dp(296) ? dp(136) : dp(16);
         int roomBottom = controlsTop - zoomRoom;
         int newSize = Math.max(dp(160), Math.min(dp(370), Math.min(width - dp(32), roomBottom - roomTop)));
         int top = Math.min(Math.max(roomTop, (int) (height * 0.4f) - newSize / 2), Math.max(roomTop, roomBottom - newSize));
@@ -2196,7 +2196,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         // With the IME up there may be no space between the preview and the play-once button.
         // In that case overlay the lower edge of the preview, never the buttons or the composer.
         return controlsTop - circleBottom >= dp(96)
-                ? Math.min(circleBottom + dp(100), controlsTop)
+                ? Math.min(circleBottom + dp(136), controlsTop)
                 : Math.min(circleBottom - dp(4), controlsTop);
     }
 
@@ -2229,14 +2229,17 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         shapeIsland.setPickerWidth(pickerRight - pickerLeft, trigger - pickerLeft);
         if (useHeartZoom && zoomSlider.getVisibility() == VISIBLE) {
             final int circleBottom = cameraContainer.getBottom() - dp(CONTAINER_INSET);
-            // The flash occupies only the right column. Keep the original preview
-            // and dial heights, reserving horizontal space only where they meet.
-            final int controlsTop = y + dp(3) - dp(ISLAND + 20);
+            // Keep the ruler, its marker and the value bubble on the same centre line.
+            final int controlsTop = y + dp(3) - dp(ISLAND + 12);
             final int bottom = zoomPanelBottom(circleBottom, controlsTop);
             final int reserve = bottom > y - dp(FLASH_RISE)
                     && bottom - dp(64) < y - dp(FLASH_RISE) + dp(ISLAND + 6)
                     ? Math.max(0, getMeasuredWidth() - column) : 0;
-            if (zoomSlider.getPaddingRight() != reserve) zoomSlider.setPadding(0, 0, reserve, 0);
+            // Preserve four 48dp stops and both 8dp insets on narrow screens.
+            int left = Math.min(reserve, Math.max(0, getMeasuredWidth() - reserve - dp(208)));
+            if (zoomSlider.getPaddingRight() != reserve || zoomSlider.getPaddingLeft() != left) {
+                zoomSlider.setPadding(left, 0, reserve, 0);
+            }
             zoomSlider.offsetTopAndBottom(bottom - zoomSlider.getBottom());
         }
     }
@@ -2877,27 +2880,43 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 && capabilities != null && capabilities.getActiveFacing() == RoundVideoSession.CameraFacing.FRONT;
     }
 
+    private float faceOpen;
+    private ValueAnimator faceAnimator;
+
     private void positionFaceDial() {
         if (faceDial.getVisibility() != VISIBLE) return;
         float radius = Math.min(previewContainer.getWidth(), previewContainer.getHeight()) * .5f;
         for (int i = 0; i < faceDial.getChildCount(); i++) {
-            float x = i == 0 ? 0 : (i - 2.5f) * dp(48);
-            float y = RoundVideoShapes.controlY(shownShapeRadii, radius, x, dp(30));
-            faceDial.getChildAt(i).setTranslationY(Math.min(y, radius * .68f));
+            View button = faceDial.getChildAt(i);
+            float offset = i == 0 ? 0 : (i - 2.5f) * dp(48);
+            button.setTranslationX(offset * (faceOpen - 1f));
+            button.setTranslationY(RoundVideoShapes.controlY(shownShapeRadii, radius, offset * faceOpen, dp(26)));
+            button.setAlpha(i == 0 ? 1f - faceOpen : faceOpen);
+            button.setVisibility(button.getAlpha() == 0f ? INVISIBLE : VISIBLE);
+            button.setEnabled(i == 0 ? faceOpen == 0f : faceOpen == 1f);
         }
     }
 
     private void expandFaceDial(boolean open) {
-        faceToggle.setVisibility(open ? GONE : VISIBLE);
-        for (int i = 1; i < faceDial.getChildCount(); i++) {
-            ImageView item = (ImageView) faceDial.getChildAt(i);
-            item.setVisibility(open ? VISIBLE : GONE);
-            if (!open) continue;
-            item.setColorFilter(i - 1 == faceEffect.ordinal() ? 0xffffd66b : Color.WHITE);
-            item.setTranslationX(dp(72 - (i - 1) * 48));
-            item.setAlpha(0f);
-            item.animate().translationX(0).alpha(1).setDuration(200).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+        if (faceAnimator != null) faceAnimator.cancel();
+        if (faceDial.getVisibility() != VISIBLE) {
+            faceOpen = 0f;
+            return;
         }
+        if (open) {
+            for (int i = 1; i < faceDial.getChildCount(); i++) {
+                ImageView item = (ImageView) faceDial.getChildAt(i);
+                item.setColorFilter(i - 1 == faceEffect.ordinal() ? 0xffffd66b : Color.WHITE);
+            }
+        }
+        faceAnimator = ValueAnimator.ofFloat(faceOpen, open ? 1f : 0f);
+        faceAnimator.setDuration(open ? 280 : 220);
+        faceAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+        faceAnimator.addUpdateListener(a -> {
+            faceOpen = (float) a.getAnimatedValue();
+            positionFaceDial();
+        });
+        faceAnimator.start();
     }
 
     private final Runnable hideFaceDial = this::hideMaskControls;
@@ -2939,7 +2958,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private void updateButtons() {
-        if (!faceAvailable()) faceDial.setVisibility(GONE);
+        if (!faceAvailable() && faceDial.getVisibility() == VISIBLE) hideMaskControls();
         boolean cameraControls = stateInfo != null
                 && stateInfo.canControlCamera()
                 && !cameraFlipInProgress;
@@ -3113,7 +3132,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private boolean handleZoomTouch(View view, MotionEvent event) {
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN && faceToggle.getVisibility() == GONE) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN && faceOpen > 0f) {
             expandFaceDial(false);
         }
         if (session == null || stateInfo == null) {

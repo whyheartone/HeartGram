@@ -171,10 +171,9 @@ public class VideoMessageShapeIsland extends View {
         glyph(canvas, selected, cx, cy + rise, 1f, open);
         if (openK <= 0f || pickerWidth <= 0) return;
         canvas.save();
-        // Lift a round bead first. Extend the glass only after it clears the
-        // trigger. Each glyph scales uniformly in its final slot.
+        // The row and its four slots widen together as the spring lifts them.
         final float lift = Math.min(1f, openK);
-        final float expand = ease((openK - .32f) / .68f);
+        final float expand = ease(openK);
         final int left = inset + Math.round(triggerOffset * (1f - expand));
         final int width = size + Math.round((pickerWidth - size) * expand);
         canvas.translate(0, (1f - openK) * rise);
@@ -186,12 +185,10 @@ public class VideoMessageShapeIsland extends View {
             pickerGlass.setAlpha(Math.round(255 * lift));
             pickerGlass.draw(canvas);
         }
-        if (expand < 1f) glyph(canvas, selected, cx, cy, lift * (1f - expand), true);
-        float step = pickerWidth / (float) RoundVideoShapes.COUNT;
+        final float step = width / (float) RoundVideoShapes.COUNT;
+        final float appear = lift * (.35f + .65f * expand);
         for (int i = 0; i < RoundVideoShapes.COUNT; i++) {
-            final float x = inset + (i + .5f) * step;
-            final float appear = expand * ease(Math.min(x - left, left + width - x) / (step * .48f));
-            if (appear <= 0f) continue;
+            final float x = left + (i + .5f) * step;
             canvas.save();
             canvas.scale(appear, appear, x, cy);
             glyph(canvas, i, x, cy, appear, i == selected);
@@ -202,7 +199,7 @@ public class VideoMessageShapeIsland extends View {
 
     private static float ease(float t) {
         t = Math.max(0f, Math.min(1f, t));
-        return t * t * (3f - 2f * t);
+        return t * t;
     }
 
     // Leave the transparent part of the view to the other buttons underneath.
@@ -212,14 +209,13 @@ public class VideoMessageShapeIsland extends View {
         int rise = AndroidUtilities.dp(RISE_DP);
         if (x >= triggerOffset && x < triggerOffset + size + 2 * inset && y >= rise && y < getHeight()) return TRIGGER;
         if (open && openK >= .68f && x >= inset && x < inset + pickerWidth && y >= 0 && y < size + 2 * inset) {
-            final float expand = ease((openK - .32f) / .68f);
+            final float expand = ease(openK);
             final float left = inset + Math.round(triggerOffset * (1f - expand));
             final float right = left + size + Math.round((pickerWidth - size) * expand);
-            final float step = pickerWidth / (float) RoundVideoShapes.COUNT;
-            final int slot = (int) ((x - inset) / step);
-            final float center = inset + (slot + .5f) * step;
-            if (x < left || x >= right || Math.min(center - left, right - center) < step * .2f) return OUTSIDE;
-            return slot;
+            final float cx = inset + triggerOffset + size / 2f;
+            final float localX = cx + (x - cx) / (.76f + .24f * openK);
+            if (localX < left || localX >= right) return OUTSIDE;
+            return (int) ((localX - left) * RoundVideoShapes.COUNT / (right - left));
         }
         return OUTSIDE;
     }

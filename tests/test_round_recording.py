@@ -15,6 +15,8 @@ def run_java(tmp_path, name, source, *files):
 
 def test_mask_controls_inside_morphing_outline(tmp_path):
     shapes = JAVA / "org/telegram/utils/roundvideo/RoundVideoShapes.java"
+    camera = (JAVA / "org/telegram/ui/Components/InstantCameraView2.java").read_text()
+    assert "radius * .68f" not in camera
     source = shapes.read_text().replace("import android.graphics.Path;", "")
     source = source[source.index("import java.util.Arrays;"):].replace("public final class RoundVideoShapes", "final class RoundVideoShapes")
     run_java(tmp_path, "ContourTest", source + """
@@ -31,12 +33,12 @@ class ContourTest {
         for (int shape = 0; shape < 4; shape++) for (int step = 0; step <= 10; step++) {
             for (int i = 0; i < n; i++) radii[i] = (RoundVideoShapes.profile(shape)[i] * step
                     + RoundVideoShapes.profile((shape + 1) % 4)[i] * (10-step)) / 10;
-            for (float radius : new float[]{130, 168, 190}) for (int x : new int[]{-72,-24,0,24,72}) {
-                float y = Math.min(.68f * radius, RoundVideoShapes.controlY(radii, radius, x, 30));
+            for (float radius : new float[]{130, 168, 190}) for (int x = -72; x <= 72; x += 6) {
+                float y = RoundVideoShapes.controlY(radii, radius, x, 26);
                 for (int i = 0; i < n; i++) {
                     float dx = radius * radii[i] * RoundVideoShapes.cos(i) - x;
                     float dy = radius * radii[i] * RoundVideoShapes.sin(i) - y;
-                    assert Math.hypot(dx, dy) >= 29.99 : shape + " at " + x + ", " + y;
+                    assert Math.hypot(dx, dy) >= 25.99 : shape + " at " + x + ", " + y;
                 }
             }
         }
@@ -485,9 +487,7 @@ def test_round_zoom_immediate_first_request_and_latest_frame(tmp_path):
     slider = (JAVA / "app/exteraless/camera/InstantCameraZoomSlider.java").read_text()
     controller = ROUND.with_name("RoundVideoCameraController.java").read_text()
     dispatch = slider[slider.index("    private void applyZoom(float value)"):
-                      slider.index("    protected float centeredChildLeft(")]
-    dispatch += slider[slider.index("    public void setRecordingFrameRate("):
-                       slider.index("    private void sendZoomToCamera(")]
+                      slider.index("    private void sendZoomToCamera(")]
     queue = controller[controller.index("    boolean setZoom(float progress)"):
                        controller.index("    boolean setTorchEnabled(")]
     run_java(tmp_path, "ZoomDispatch", """
@@ -608,9 +608,12 @@ class ShapeTest {
             assert openK==0 && targetAt(25,25)==OUTSIDE;
             SystemClock.now+=40; draw();
             assert openK>0 && openK<1;
+            assert ease(openK)>0 && ease(openK)<.1f;
             assert targetAt(145,25)==OUTSIDE;
             SystemClock.now+=90; draw();
             assert targetAt(25,25)==0 && targetAt(145,25)==OUTSIDE;
+            float width=44+(pickerWidth-44)*ease(openK);
+            for(int j=0;j<4;j++)assert targetAt(3+(j+.5f)*width/4,38)==j;
             SystemClock.now+=196; draw();
             assert openK>1.014f && openK<1.016f;
             SystemClock.now+=330; draw();
@@ -675,9 +678,10 @@ class ControlTest {
     static int dp(float size) { return (int)Math.ceil(size); }
     static final int GONE=8,VISIBLE=0,CONTAINER_INSET=0;
     static class Box {
-        int x,y,bottom,visibility,offset,width,padding;
+        int x,y,bottom,visibility,offset,width,padding,leftPadding;
         int getPaddingRight(){return padding;}
-        void setPadding(int l,int t,int r,int b){padding=r;}
+        int getPaddingLeft(){return leftPadding;}
+        void setPadding(int l,int t,int r,int b){leftPadding=l;padding=r;}
         void setTranslationX(int v){x=v;}
         void setTranslationY(int v){y=v;}
         void setPickerWidth(int w,int t){width=w;offset=t;}
@@ -690,14 +694,26 @@ class ControlTest {
     boolean useHeartZoom=true,shapesEnabled=true;
     int[] anchorLoc=new int[2];
     int stopY;
-    int getMeasuredWidth(){return 360;}
+    int screenWidth=360;
+    int getMeasuredWidth(){return screenWidth;}
     int getMeasuredHeight(){return 800;}
     int getPaddingBottom(){return 0;}
     ControlTest delegate=this;
-    boolean getRecordControlsAnchor(int[] a){a[0]=322;a[1]=stopY;return true;}
+    boolean getRecordControlsAnchor(int[] a){a[0]=screenWidth-38;a[1]=stopY;return true;}
     void getLocationInWindow(int[] a){a[0]=a[1]=0;}
     PLACE_ROW
     void verifyRow(){
+        cameraContainer.bottom=495;
+        stopY=710;
+        for(int width:new int[]{320,368}){
+            screenWidth=width;
+            placeRow();
+            assert zoomSlider.padding>0;
+            assert width-zoomSlider.padding-zoomSlider.leftPadding>=208;
+            if(width==368)assert zoomSlider.leftPadding==zoomSlider.padding;
+            assert zoomSlider.bottom-64-8-32>=cameraContainer.bottom+28;
+        }
+        screenWidth=360;
         cameraContainer.bottom=395;
         for(int y:new int[]{660,405}){
             stopY=y;
@@ -710,14 +726,18 @@ class ControlTest {
                 assert buttonsLayout.y+FLASH_RISE+25==stopY;
                 assert zoomSlider.bottom<=buttonsLayout.y+3 || zoomSlider.bottom-64>=buttonsLayout.y+50
                     || 360-zoomSlider.padding<=flashButton.x;
-                if(y==660)assert zoomSlider.bottom==495;
-                assert FLASH_RISE<=108;
+                assert zoomSlider.leftPadding==zoomSlider.padding;
+                if(y==660)assert zoomSlider.bottom==531;
+                if(y==405)assert zoomSlider.bottom<=395;
+                assert FLASH_RISE+ChatActivityEnterView.VM_LOCK_ABOVE_BUTTON<=174;
                 assert ChatActivityEnterView.VM_LOCK_ABOVE_BUTTON >= 45 + ISLAND/2 + 6;
                 assert ChatActivityEnterView.VM_LOCK_ABOVE_BUTTON <= 78;
                 float onceCenter=stopY-ISLAND-ChatActivityEnterView.VM_ROW_GAP;
                 float airTop=onceCenter-44*1.1f*VideoMessageViewOnce.FIRE_SCALE*(.5f+VideoMessageViewOnce.AIR_T);
-                assert airTop>buttonsLayout.y+50;
-                assert onceCenter-44*1.1f*VideoMessageViewOnce.FIRE_SCALE*(.5f+16f/52f)>buttonsLayout.y+50;
+                // Only the transparent 3dp shadow may overlap at full press.
+                assert VideoMessageViewOnce.FIRE_SCALE >= .8f;
+                assert airTop>buttonsLayout.y+47;
+                assert onceCenter-44*1.1f*VideoMessageViewOnce.FIRE_SCALE*(.5f+16f/52f)>buttonsLayout.y+47;
             }
         }
     }
@@ -738,8 +758,8 @@ class ControlTest {
             assert start >= 16 && start + (count - 1) * (ISLAND + gap) == 242;
             assert cameraControlGap(count * (ISLAND + 5), count) == 5;
         }
-        assert zoomPanelBottom(495, 604) == 595;
-        assert zoomPanelBottom(495, 592) == 592;
+        assert zoomPanelBottom(495, 640) == 631;
+        assert zoomPanelBottom(495, 628) == 628;
         assert zoomPanelBottom(410, 450) < 410;
         assert zoomPanelBottom(440, 350) <= 350;
         ControlTest t = new ControlTest();
