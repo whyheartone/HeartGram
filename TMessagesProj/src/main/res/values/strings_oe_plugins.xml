@@ -53,7 +53,8 @@
     <string name="PluginsCompatibilityMode">Compatibility Mode</string>
     <string name="PluginsCompatibilityModeInfo">Prevents plugin hook failures by disabling ART Profile Saver.</string>
     <string name="PluginsPythonSdk">Python SDK</string>
-    <string name="PluginsPythonSdkInfo">The SDK is bundled with the app, so there is nothing to download or update.</string>
+    <string name="PluginsPythonSdkInfo">Tap to check for a newer Python SDK. It installs with HeartGram.</string>
+    <string name="PluginsSdkCurrent">No newer version available</string>
     <string name="PluginsLinks">Links</string>
     <string name="PluginsDocumentation">Documentation</string>
     <string name="PluginsTrusted">Trusted Plugins</string>

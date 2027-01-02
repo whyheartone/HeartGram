@@ -322,6 +322,45 @@ public final class GitHubUpdater {
         return ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
+    private static boolean checkingSdk;
+
+    // Only read metadata from the release tag. The SDK and its Java bridge ship together.
+    public static void checkSdk() {
+        if (checkingSdk) return;
+        checkingSdk = true;
+        bulletin("Python SDK · " + LocaleController.getString(R.string.Checking), false);
+        int channel = NaConfig.INSTANCE.getAutoUpdateChannel().Int();
+        new Thread(() -> {
+            try {
+                Release release = latest(channel == UpdateHelper.UPDATE_CHANNEL_BETA);
+                boolean offer = false;
+                if (release != null && !Boolean.FALSE.equals(isNewer(release))) {
+                    JSONObject file = getJson(API + "/contents/TMessagesProj/src/main/java/app/exteraless/plugins/PluginsConstants.java?ref=" + Uri.encode(release.tag));
+                    if (file == null) throw new IllegalStateException("Missing SDK metadata");
+                    String source = new String(android.util.Base64.decode(file.getString("content"), android.util.Base64.DEFAULT), java.nio.charset.StandardCharsets.UTF_8);
+                    Matcher version = Pattern.compile("(?m)^\\s*public static final String SDK_VERSION\\s*=\\s*\"(\\d+(?:\\.\\d+)+)\"").matcher(source);
+                    if (!version.find()) throw new IllegalStateException("Missing SDK version");
+                    offer = app.exteraless.plugins.PluginsController.checkVersionConstraint(
+                            ">" + app.exteraless.plugins.PluginsConstants.SDK_VERSION, version.group(1));
+                }
+                boolean update = offer;
+                AndroidUtilities.runOnUIThread(() -> {
+                    checkingSdk = false;
+                    if (channel != NaConfig.INSTANCE.getAutoUpdateChannel().Int()) return;
+                    if (update) show(release);
+                    else bulletin("Python SDK · " + LocaleController.getString(release == null
+                            ? R.string.OEUpdaterNoRelease : R.string.PluginsSdkCurrent), false);
+                });
+            } catch (Exception e) {
+                FileLog.e("GitHubUpdater: SDK check failed", e);
+                AndroidUtilities.runOnUIThread(() -> {
+                    checkingSdk = false;
+                    bulletin(LocaleController.getString(R.string.OEUpdateCheckFailed), true);
+                });
+            }
+        }, "gh-sdk-check").start();
+    }
+
     public static void check(boolean force) {
         int channel = NaConfig.INSTANCE.getAutoUpdateChannel().Int();
         if (!force) {

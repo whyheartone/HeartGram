@@ -2529,7 +2529,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                 setMinimumHeight(dp(44 + 2 * insetDp));
 
                 imageView = new ImageView(context);
-                imageView.setScaleType(ImageView.ScaleType.CENTER);
+                imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 imageView.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
                 addView(imageView, LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, insetDp, 0, 0));
 

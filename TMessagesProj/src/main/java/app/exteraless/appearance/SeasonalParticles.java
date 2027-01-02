@@ -32,6 +32,14 @@ public final class SeasonalParticles {
     private SeasonalMotion motion;
     private final Rain rain;
     private final GlassRain glass;
+
+    public interface Refraction {
+        void drawLens(Canvas canvas, float x, float y, float rx, float ry, int alpha);
+    }
+
+    public void setRefraction(Refraction source) {
+        if (glass != null) glass.source = source;
+    }
     private final SnowflakesEffect snow;
     private final Paint paint;
     private final Bitmap[] images;
@@ -121,7 +129,7 @@ public final class SeasonalParticles {
             else updateSprites(dt, video);
         }
         if (glass != null) {
-            glass.draw(canvas);
+            glass.draw(canvas, !lite && !video);
             return;
         }
         if (rain != null) {

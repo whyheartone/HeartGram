@@ -294,10 +294,10 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
                 typingCount + "/4", v -> toggle(ChatsConfig.inlineMathResult))
                 .setChecked(ChatsConfig.inlineMathResult.Bool()).setCollapsed(!typingExpanded));
         if (typingExpanded) {
-            items.add(UItem.asRoundCheckbox(ID_CALCULATOR, title(ID_CALCULATOR)).pad().setChecked(ChatsConfig.inlineMathCalculator.Bool()));
-            items.add(UItem.asRoundCheckbox(ID_CURRENCIES, title(ID_CURRENCIES)).pad().setChecked(ChatsConfig.inlineMathCurrency.Bool()));
-            items.add(UItem.asRoundCheckbox(ID_UNITS, title(ID_UNITS)).pad().setChecked(ChatsConfig.inlineMathUnits.Bool()));
-            items.add(UItem.asRoundCheckbox(ID_TIME_ZONES, title(ID_TIME_ZONES)).pad().setChecked(ChatsConfig.inlineMathTimeZones.Bool()));
+            items.add(UItem.asRoundCheckbox(ID_CALCULATOR, title(ID_CALCULATOR)).setChecked(ChatsConfig.inlineMathCalculator.Bool()));
+            items.add(UItem.asRoundCheckbox(ID_CURRENCIES, title(ID_CURRENCIES)).setChecked(ChatsConfig.inlineMathCurrency.Bool()));
+            items.add(UItem.asRoundCheckbox(ID_UNITS, title(ID_UNITS)).setChecked(ChatsConfig.inlineMathUnits.Bool()));
+            items.add(UItem.asRoundCheckbox(ID_TIME_ZONES, title(ID_TIME_ZONES)).setChecked(ChatsConfig.inlineMathTimeZones.Bool()));
         }
         items.add(UItem.asShadow(getString(R.string.OEChatsInlineMathInfo)));
         int types = InlineResults.highlightTypes();
@@ -308,10 +308,10 @@ public class InlineResultsActivity extends BaseFragment implements org.telegram.
                     if (enabled) refreshRates();
                 }).setChecked(HeartGramOption.INLINE_HIGHLIGHTS.checked()).setCollapsed(!highlightsExpanded));
         if (highlightsExpanded) {
-            items.add(UItem.asRoundCheckbox(ID_MARK_CURRENCY, title(ID_CURRENCIES)).pad().setChecked((types & InlineResults.CURRENCIES) != 0));
-            items.add(UItem.asRoundCheckbox(ID_MARK_UNITS, title(ID_UNITS)).pad().setChecked((types & InlineResults.UNITS) != 0));
-            items.add(UItem.asRoundCheckbox(ID_MARK_TIME, title(ID_TIME_ZONES)).pad().setChecked((types & InlineResults.TIME_ZONES) != 0));
-            items.add(UItem.asRoundCheckbox(ID_MARK_DISCOUNTS, tr("Скидки", "Discounts")).pad().setChecked((types & InlineResults.DISCOUNTS) != 0));
+            items.add(UItem.asRoundCheckbox(ID_MARK_CURRENCY, title(ID_CURRENCIES)).setChecked((types & InlineResults.CURRENCIES) != 0));
+            items.add(UItem.asRoundCheckbox(ID_MARK_UNITS, title(ID_UNITS)).setChecked((types & InlineResults.UNITS) != 0));
+            items.add(UItem.asRoundCheckbox(ID_MARK_TIME, title(ID_TIME_ZONES)).setChecked((types & InlineResults.TIME_ZONES) != 0));
+            items.add(UItem.asRoundCheckbox(ID_MARK_DISCOUNTS, tr("Скидки", "Discounts")).setChecked((types & InlineResults.DISCOUNTS) != 0));
         }
         items.add(UItem.asShadow(HeartGramOption.INLINE_HIGHLIGHTS.description()));
 

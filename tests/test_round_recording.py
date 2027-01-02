@@ -13,6 +13,56 @@ def run_java(tmp_path, name, source, *files):
     subprocess.run(["java", "-ea", "-cp", str(tmp_path), name], check=True)
 
 
+def test_vocoder_replaces_carrier_and_preserves_pcm_contract(tmp_path):
+    audio = ROUND.parent.parent / "audio"
+    run_java(tmp_path, "VocoderTest", """
+import java.nio.*;
+import org.telegram.utils.recorder.audio.VoiceVocoder;
+class VocoderTest {
+    public static void main(String[] args) {
+        for (int mode = 1; mode <= 3; mode++) check(mode);
+    }
+    static void check(int mode) {
+        VoiceVocoder filter = new VoiceVocoder();
+        ByteBuffer b = ByteBuffer.allocateDirect(1920);
+        filter.process(b, 1920, mode);
+        for (int i = 0; i < 1920; i++) assert b.get(i) == 0;
+        double energy = 0, correlation = 0, input = 0;
+        for (int frame = 0; frame < 100; frame++) {
+            b.order(ByteOrder.LITTLE_ENDIAN);
+            for (int i = 0; i < 960; i++)
+                b.putShort(i * 2, (short) (7000 * Math.sin(i * Math.PI / 24)));
+            int bytes = frame == 99 ? 230 : 1920;
+            short guard = b.getShort(230);
+            b.order(ByteOrder.BIG_ENDIAN);
+            short before = b.order(ByteOrder.LITTLE_ENDIAN).getShort(12);
+            b.order(ByteOrder.BIG_ENDIAN);
+            filter.process(b, bytes, 0);
+            assert b.order(ByteOrder.LITTLE_ENDIAN).getShort(12) == before;
+            b.order(ByteOrder.BIG_ENDIAN);
+            filter.process(b, bytes, mode);
+            assert b.position() == 0 && b.limit() == 1920 && b.order() == ByteOrder.BIG_ENDIAN;
+            b.order(ByteOrder.LITTLE_ENDIAN);
+            if (frame == 99) assert b.getShort(230) == guard;
+            for (int i = 0; i < bytes / 2; i++) {
+                double out = b.getShort(i * 2), tone = Math.sin(i * Math.PI / 24);
+                assert Math.abs(out) < 32767;
+                energy += out * out;
+                correlation += out * tone;
+                input += tone * tone;
+            }
+        }
+        assert energy > 1e10 && energy < 1e13;
+        assert Math.abs(correlation) / Math.sqrt(input * energy) < .20;
+    }
+}
+""", audio / "VoiceVocoder.java")
+    for path, encoder in [(audio / "AudioCapture.java", "encoder.writeFrame("),
+                          (ROUND, "audioCodec.queueInputBuffer(index, 0, framesRead")]:
+        source = path.read_text()
+        assert source.index("vocoder.process(") < source.index(encoder)
+
+
 def test_face_effect_geometry_and_expiration(tmp_path):
     source = ROUND.with_name("RoundFaceTracker.java").read_text()
     target = source[source.index("record Target"):source.index("void submit")]
@@ -22,6 +72,8 @@ class FaceTest {
     static final int SIZE = 160;
     boolean busy, failed;
     long nextSample;
+    long lastFrame;
+    float[] filtered = new float[10];
     Target latest;
     record PointF(float x, float y) {}
     record Landmark(int getType, PointF getPosition) {
@@ -36,9 +88,13 @@ class FaceTest {
                 new Landmark[]{new Landmark(1, new PointF(80, 48))}), 10);
         assert t.latest.x == .375f && t.latest.y == .625f;
         assert t.latest.rightX == .5f && t.latest.rightY == .7f;
-        assert t.current(450000009L) != null && t.current(450000010L) == null;
-        t.nextSample = 125000000;
-        assert !t.canSample(124999999) && t.canSample(125000000);
+        assert t.pose(10)[0] == .375f;
+        t.latest = locate(new Face(new PointF(23, 40), 80, 40, new Landmark[0]), 11);
+        float x = t.pose(16666677)[0];
+        assert x > .375f && x < t.latest.x;
+        assert t.pose(280000011L) == null;
+        t.nextSample = 83333334;
+        assert !t.canSample(83333333) && t.canSample(83333334);
         t.busy = true;
         assert !t.canSample(250000000);
     }

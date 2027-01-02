@@ -319,7 +319,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         previewContainer.addView(faceName, LayoutHelper.createFrame(188, 36, Gravity.CENTER));
         faceToggle = faceButton(R.drawable.msg_mask, R.string.Masks);
         faceDial.addView(faceToggle, LayoutHelper.createFrame(44, 44, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
-        faceToggle.setOnClickListener(v -> expandFaceDial(true));
+        faceToggle.setOnClickListener(v -> {
+            faceDial.removeCallbacks(hideFaceDial);
+            app.heartgram.Haptics.tap(v, app.heartgram.Haptics.Action.CAMERA);
+            expandFaceDial(true);
+        });
         final int[] icons = {R.drawable.msg_block, R.drawable.media_magic_cut, R.drawable.msg_spoiler, R.drawable.msg_emoji_smiles};
         final int[] names = {R.string.HgFaceNone, R.string.HgFaceBeauty, R.string.HgFaceMosaic, R.string.HgFaceMeme};
         for (RoundVideoSession.FaceEffect mode : RoundVideoSession.FaceEffect.values()) {
@@ -330,12 +334,14 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                     48 * index, 0, 0, index == 0 || index == 3 ? 14 : 0));
             item.setOnClickListener(v -> {
                 if (session == null || !faceAvailable()) return;
+                if (faceEffect != mode) app.heartgram.Haptics.tap(v, app.heartgram.Haptics.Action.SELECT);
                 faceEffect = mode;
                 session.setFaceEffect(mode);
                 faceToggle.setImageResource(mode == RoundVideoSession.FaceEffect.NONE ? R.drawable.msg_mask : icons[index]);
                 faceToggle.setContentDescription(item.getContentDescription());
                 faceToggle.setColorFilter(index == 0 ? Color.WHITE : 0xffffd66b);
                 expandFaceDial(false);
+                scheduleFaceHide();
                 faceName.setText(item.getContentDescription());
                 faceName.animate().cancel();
                 faceName.setAlpha(1f);
@@ -344,7 +350,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         }
         previewContainer.addView(faceDial, LayoutHelper.createFrame(188, 58, Gravity.CENTER));
         previewContainer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
-                faceDial.setTranslationY((b - t) * .26f));
+                faceDial.setTranslationY(Math.min((b - t) * .34f, (b - t) * .5f - dp(42))));
         // room for the arc under the circle
         progressView.addView(previewContainer, LayoutHelper.createFrame(
                 LayoutHelper.MATCH_PARENT,
@@ -734,6 +740,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 .setOutputListener(upload)
                 .setScreenFlashController(this::setScreenFlashEnabled)
                 .build();
+        applyDefaultMask(initialFacing);
         MediaController.getInstance().requestRecordAudioFocus(true);
         session.start();
         // the composer may have moved since the last layout; a new recording starts with the row
@@ -1337,6 +1344,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (session == null || stateInfo == null || !stateInfo.canControlCamera()) return;
         dualOn = !dualOn;
         if (dualOn) resetFaceDial();
+        else if (capabilities != null) applyDefaultMask(capabilities.getActiveFacing());
         updateButtons();
         if (!dualOn && !dualSwapped && pipK > 0.95f && swapK < 0.001f) startPipExit();
         if (!dualOn && dualSwapped) startSwap(); // tucked away: the main camera is the main picture again
@@ -2372,7 +2380,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
         @Override
         public void onCameraSwitchStarted(@NonNull RoundVideoSession.CameraFacing facing) {
-            resetFaceDial();
+            hideFaceDial.run();
             if (zoomAnimator != null) zoomAnimator.cancel();
             pinchZoomActive = false;
             zoomPointerId1 = zoomPointerId2 = -1;
@@ -2386,6 +2394,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
         @Override
         public void onCameraSwitchCompleted(@NonNull RoundVideoSession.CameraFacing facing) {
+            applyDefaultMask(facing);
             if (ChatsConfig.rememberLastUsedCamera.Bool() && NaConfig.INSTANCE.getCameraInVideoMessages().Int() != 2) {
                 NaConfig.INSTANCE.getCameraInVideoMessages().setConfigInt(facing == RoundVideoSession.CameraFacing.FRONT ? 0 : 1);
             }
@@ -2859,7 +2868,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         button.setColorFilter(Color.WHITE);
         button.setContentDescription(LocaleController.getString(label));
-        button.setBackground(Theme.createRoundRectDrawable(dp(22), 0xAD101014));
+        button.setBackground(Theme.createRoundRectDrawable(dp(22), 0x72101014));
         return button;
     }
 
@@ -2881,18 +2890,44 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         }
     }
 
-    private void resetFaceDial() {
-        if (session != null) session.setFaceEffect(RoundVideoSession.FaceEffect.NONE);
-        faceEffect = RoundVideoSession.FaceEffect.NONE;
+    private final Runnable hideFaceDial = this::hideMaskControls;
+
+    private void hideMaskControls() {
+        faceDial.removeCallbacks(hideFaceDial);
         faceDial.setVisibility(GONE);
-        faceToggle.setImageResource(R.drawable.msg_mask);
-        faceToggle.setContentDescription(LocaleController.getString(R.string.Masks));
-        faceToggle.setColorFilter(Color.WHITE);
         expandFaceDial(false);
     }
 
+    private void scheduleFaceHide() {
+        faceDial.removeCallbacks(hideFaceDial);
+        faceDial.postDelayed(hideFaceDial, 3000);
+    }
+
+    private void applyDefaultMask(RoundVideoSession.CameraFacing facing) {
+        if (session == null) return;
+        if (facing != RoundVideoSession.CameraFacing.FRONT || !ChatsConfig.frontMosaic.Bool()) {
+            resetFaceDial();
+            return;
+        }
+        hideMaskControls();
+        faceEffect = RoundVideoSession.FaceEffect.MOSAIC;
+        session.setFaceEffect(faceEffect);
+        faceToggle.setImageResource(R.drawable.msg_spoiler);
+        faceToggle.setContentDescription(LocaleController.getString(R.string.HgFaceMosaic));
+        faceToggle.setColorFilter(0xffffd66b);
+    }
+
+    private void resetFaceDial() {
+        if (session != null) session.setFaceEffect(RoundVideoSession.FaceEffect.NONE);
+        faceEffect = RoundVideoSession.FaceEffect.NONE;
+        hideMaskControls();
+        faceToggle.setImageResource(R.drawable.msg_mask);
+        faceToggle.setContentDescription(LocaleController.getString(R.string.Masks));
+        faceToggle.setColorFilter(Color.WHITE);
+    }
+
     private void updateButtons() {
-        faceDial.setVisibility(faceAvailable() ? VISIBLE : GONE);
+        if (!faceAvailable()) faceDial.setVisibility(GONE);
         boolean cameraControls = stateInfo != null
                 && stateInfo.canControlCamera()
                 && !cameraFlipInProgress;
@@ -2985,6 +3020,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             exposureStart = session.exposureEv();
+            if (Float.isNaN(exposureStart) && faceAvailable()) exposureStart = 0f;
             exposureX = event.getX();
             exposureY = event.getY();
             adjustingExposure = false;
@@ -3006,6 +3042,17 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             }
             if (Math.abs(dy) > slop) adjustingExposure = true;
             else if (action != MotionEvent.ACTION_UP) return;
+        }
+        if (!adjustingExposure && faceAvailable()) {
+            exposureStart = Float.NaN;
+            if (faceDial.getVisibility() == VISIBLE) hideMaskControls();
+            else {
+                faceDial.setVisibility(VISIBLE);
+                faceDial.setAlpha(0f);
+                faceDial.animate().alpha(1f).setDuration(150).start();
+                scheduleFaceHide();
+            }
+            return;
         }
         // Sliding half the preview changes the automatic exposure target by two stops.
         float ev = session.setExposureEv(adjustingExposure ? exposureStart + dy * 4f / Math.max(1, view.getHeight()) : 0f);

@@ -577,7 +577,10 @@ final class RoundVideoCameraController {
     /** The preview's shape (null: the circle). */
     private volatile float[] shapeRadii;
 
+    private volatile RoundVideoSession.FaceEffect requestedEffect = RoundVideoSession.FaceEffect.NONE;
+
     void setFaceEffect(RoundVideoSession.FaceEffect effect) {
+        requestedEffect = effect;
         RoundVideoGlProcessor processor = glProcessor;
         if (processor != null) processor.faceEffect = effect;
     }
@@ -1442,6 +1445,7 @@ final class RoundVideoCameraController {
                 recorder,
                 callback::onError
         );
+        glProcessor.faceEffect = requestedEffect;
         glProcessor.setFirstFrameListener(() -> {
             firstFrameReceived = true;
             Handler handler = cameraHandler;
@@ -1521,6 +1525,9 @@ final class RoundVideoCameraController {
         standbyTorchEnabled = false;
         torchVerificationPending = false;
         Perf.roundEnd();
+        if (facing == RoundVideoSession.CameraFacing.FRONT && app.exteraless.chats.ChatsConfig.frontMosaic.Bool()) {
+            setFaceEffect(RoundVideoSession.FaceEffect.MOSAIC);
+        }
         callback.onCameraSwitchStarted(facing);
         cameraSwitchStartedNs = SystemClock.elapsedRealtimeNanos();
         diagnostics.log("camera device switch started: from=" + activeFacing + ", to=" + facing);

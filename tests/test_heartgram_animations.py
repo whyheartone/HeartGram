@@ -825,7 +825,14 @@ class Regression {
         Canvas c = new Canvas();
         v.vsync(now);
         SeasonalParticles effect = SeasonalParticles.obtain(null, SeasonalEffect.GLASS, wallpaper, true);
+        int[] lenses = {0};
+        effect.setRefraction((canvas, x, y, rx, ry, alpha) -> {
+            assert rx > 0 && ry > 0 && alpha >= 0 && alpha <= 255;
+            lenses[0]++;
+        });
         effect.draw(v, c, true, video, new SeasonalMotion(angle, amount, spread));
+        if (video || !full) assert lenses[0] == 0;
+        else if (wallpaper && amount >= 100) assert lenses[0] > 0;
         assert c.draws > 0 && c.batches == 2;
         return c;
     }
@@ -846,7 +853,9 @@ class Regression {
             assert (peak.firstLayer[0] - peak.firstLayer[2]) * sign > 0;
             assert window(true,false,false,200,sign*60,100,now).draws <= 78;
         }
-        assert Bitmap.built == 3;
+        assert Bitmap.built == 9;
+        window(true,false,true,100,0,80,now+120);
+        assert Bitmap.built == 9;
     }
     static void checkRainContinuity() {
         AndroidUtilities.screenRefreshRate = 120;

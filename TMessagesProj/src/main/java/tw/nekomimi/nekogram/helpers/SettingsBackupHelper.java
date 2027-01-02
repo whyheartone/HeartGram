@@ -117,7 +117,9 @@ public final class SettingsBackupHelper {
         mainconfig.add("chat_blur");
         mainconfig.add("disable_blur");
         mainconfig.add("view_animations");
-        mainconfig.add("round_video_output_resolution");
+        mainconfig.add("audio_recorder_noise_suppression");
+        mainconfig.add("header_done_button_style");
+        mainconfig.add("header_done_button_shape");
         mainconfig.add("round_video_camera_resolution");
         mainconfig.add("round_video_frame_rate");
         mainconfig.add("round_video_video_bitrate");

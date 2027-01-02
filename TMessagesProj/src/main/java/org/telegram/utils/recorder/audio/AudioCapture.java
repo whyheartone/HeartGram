@@ -312,6 +312,9 @@ final class AudioCapture {
         }
     }
 
+    private final int voiceMode = app.exteraless.chats.ChatsConfig.voiceVocoder.Int();
+    private final VoiceVocoder vocoder = voiceMode == 0 ? null : new VoiceVocoder();
+
     private void encodeFrame(int byteCount) {
         frameBuffer.position(0);
         frameBuffer.limit(byteCount);
@@ -334,6 +337,7 @@ final class AudioCapture {
             frameBuffer.position(0);
             frameBuffer.limit(byteCount);
         }
+        if (vocoder != null) vocoder.process(frameBuffer, byteCount, voiceMode);
         if (encoder == null || encoder.writeFrame(frameBuffer, byteCount) == 0) {
             throw new IllegalStateException("Native Opus encoding failed");
         }

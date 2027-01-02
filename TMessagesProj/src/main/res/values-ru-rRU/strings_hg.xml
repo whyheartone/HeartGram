@@ -25,7 +25,7 @@
     <string name="HGIconSunset">Постер</string>
     <string name="HGIconMonet">Monet</string>
     <string name="HGHybridPush">Держать соединение в фоне</string>
-    <string name="HGHybridPushInfo">Работает вместе с Google FCM. Надёжнее на Xiaomi при заблокированном экране; чуть больше расходует батарею.</string>
+    <string name="HGHybridPushInfo">Помогает получать уведомления при заблокированном экране.</string>
     <string name="HGUpdateTo">Обновить до %1$s</string>
     <string name="HGUpdateAvailable">Доступно обновление</string>
     <string name="HGXiaomiPush">Xiaomi: пуши в фоне</string>

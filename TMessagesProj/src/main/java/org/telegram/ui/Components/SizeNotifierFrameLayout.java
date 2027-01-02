@@ -11,7 +11,10 @@ package org.telegram.ui.Components;
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.graphics.Shader;
@@ -774,7 +777,33 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
 
     // Keep particle ticks on their own display list: no wallpaper re-recording or video
     // invalidation just because a petal moved. Tint still sits above the video and below snow.
-    private final class WallpaperOverlay extends View {
+    private final class WallpaperOverlay extends View implements SeasonalParticles.Refraction {
+        private Bitmap lensBitmap;
+        private Paint lensPaint;
+
+        @Override public void drawLens(Canvas canvas, float x, float y, float rx, float ry, int alpha) {
+            if (!(backgroundDrawable instanceof BitmapDrawable photo) || photo.getTileModeX() != null
+                    || oldBackgroundDrawable != null || photo.getAlpha() != 255) return;
+            Bitmap bitmap = photo.getBitmap();
+            Rect rect = photo.getBounds();
+            if (bitmap == null || bitmap.isRecycled() || rect.isEmpty()
+                    || !canvas.isHardwareAccelerated() && android.os.Build.VERSION.SDK_INT >= 26
+                    && bitmap.getConfig() == Bitmap.Config.HARDWARE) return;
+            if (lensBitmap != bitmap) {
+                lensBitmap = bitmap;
+                lensPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                lensPaint.setShader(new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+            }
+            // Invert a wider patch of the wallpaper around the drop, reusing one shader.
+            float sx = .46f * rect.width() / bitmap.getWidth(), sy = .46f * rect.height() / bitmap.getHeight();
+            float cx = .46f * (x - rect.left) / sx, cy = .46f * (y - rect.top) / sy;
+            lensPaint.setAlpha(alpha / 2);
+            canvas.save();
+            canvas.translate(x, y);
+            canvas.scale(-sx, -sy);
+            canvas.drawOval(cx - rx / sx, cy - ry / sy, cx + rx / sx, cy + ry / sy, lensPaint);
+            canvas.restore();
+        }
         private int color;
         private boolean explicit, video;
 
@@ -788,6 +817,11 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
             SeasonalEffect choice = paused ? SeasonalEffect.OFF : SeasonalEffect.choice(false, NaConfig.INSTANCE.getChatDecoration().Int());
             SeasonalParticles previous = wallpaperParticles;
             wallpaperParticles = SeasonalParticles.obtain(previous, choice.backgroundEffect(), true, true);
+            if (wallpaperParticles != null) wallpaperParticles.setRefraction(this);
+            if (previous != wallpaperParticles || !(backgroundDrawable instanceof BitmapDrawable photo) || photo.getBitmap() != lensBitmap) {
+                lensBitmap = null;
+                lensPaint = null;
+            }
             if ((previous == null) != (wallpaperParticles == null)) post(staticChangedListener);
             boolean manual = choice != SeasonalEffect.HOLIDAYS;
             boolean overVideo = hasVideoWallpaper();

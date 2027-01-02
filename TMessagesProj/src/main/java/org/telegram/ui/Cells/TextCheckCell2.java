@@ -230,7 +230,8 @@ public class TextCheckCell2 extends FrameLayout {
                         MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
                 int height = Math.max(dp(app.exteraless.appearance.M3ListItems.rowHeight(50)),
                         textView.getMeasuredHeight() + dp(16));
-                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
+                super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(height + (needDivider ? 1 : 0), MeasureSpec.EXACTLY));
                 return;
             }
         }

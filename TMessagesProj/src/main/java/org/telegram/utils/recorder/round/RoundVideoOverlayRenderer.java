@@ -449,7 +449,7 @@ final class RoundVideoOverlayRenderer {
 
     private RoundFaceTracker tracker;
     private FaceProgram faceProgram;
-    private RoundFaceTracker.Target face;
+    private float[] face;
     private RoundVideoSession.FaceEffect effect = RoundVideoSession.FaceEffect.NONE;
     private boolean effectFailed;
 
@@ -471,7 +471,7 @@ final class RoundVideoOverlayRenderer {
         }
         if (tracker == null) tracker = new RoundFaceTracker();
         effect = requested;
-        face = tracker.current(now);
+        face = tracker.pose(now);
         final int side = RoundFaceTracker.SIZE;
         if (switchNewBlurSize >= side && tracker.canSample(now)) {
             // Same scratch target as the startup probe, only outside camera transitions.
@@ -498,12 +498,13 @@ final class RoundVideoOverlayRenderer {
         if (face == null) {
             GLES20.glUniform4f(faceProgram.box, .5f, .5f, 0, 0);
         } else {
-            GLES20.glUniform4f(faceProgram.box, face.x(), face.y(), face.width(), face.height());
-            GLES20.glUniform4f(faceProgram.eyes, face.leftX(), face.leftY(), face.rightX(), face.rightY());
-            GLES20.glUniform2f(faceProgram.mouth, face.mouthX(), face.mouthY());
+            GLES20.glUniform4fv(faceProgram.box, 1, face, 0);
+            GLES20.glUniform4fv(faceProgram.eyes, 1, face, 4);
+            GLES20.glUniform2fv(faceProgram.mouth, 1, face, 8);
         }
         GLES20.glEnable(GLES20.GL_BLEND);
-        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+        // The translucent preview surface must keep the original camera alpha.
+        GLES20.glBlendFuncSeparate(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA, GLES20.GL_ZERO, GLES20.GL_ONE);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
         GLES20.glDisable(GLES20.GL_BLEND);
     }
@@ -1563,7 +1564,7 @@ final class RoundVideoOverlayRenderer {
                     }
                     vec2 bulge(vec2 v, float radius) {
                         float t = max(0.0, 1.0 - length(v) / radius);
-                        return -0.62 * v * t * t * (3.0 - 2.0 * t);
+                        return -0.46 * v * t * t * (3.0 - 2.0 * t);
                     }
                     void main() {
                         vec2 p = vScreenTextureCoord;
@@ -1581,12 +1582,15 @@ final class RoundVideoOverlayRenderer {
                             vec2 cell = (floor(p / stepSize) + 0.5) * stepSize;
                             gl_FragColor = vec4(sampleAt(clamp(cell, 0.0, 1.0) - p), alpha);
                         } else if (mode == 3) {
-                            vec2 shift = bulge(p - eyes.xy, size.x * 0.22) + bulge(p - eyes.zw, size.x * 0.22)
-                                    + bulge(p - mouth, size.x * 0.29);
+                            float eyeRadius = clamp(length(eyes.xy - eyes.zw) * 0.5, 0.10 * size.x, 0.21 * size.x);
+                            vec2 shift = bulge(p - eyes.xy, eyeRadius) + bulge(p - eyes.zw, eyeRadius)
+                                    + bulge(p - mouth, size.x * 0.24);
                             if (length(shift) == 0.0) discard;
                             gl_FragColor = vec4(sampleAt(shift), 1.0);
                         } else {
-                            float alpha = 1.0 - smoothstep(0.33, 0.49, length(q));
+                            float alpha = 1.0 - smoothstep(0.23, 0.47, length(q));
+                            float detail = min(min(distance(p, eyes.xy), distance(p, eyes.zw)), distance(p, mouth));
+                            alpha *= smoothstep(0.06, 0.15, detail / size.x);
                             if (alpha <= 0.0) discard;
                             vec2 s = vec2(size.x * 0.012, 0.0);
                             vec3 src = sampleAt(vec2(0.0));

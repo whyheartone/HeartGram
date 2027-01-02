@@ -21506,6 +21506,11 @@ public class ChatActivity extends BaseFragment implements
                             int offset = Math.min(elevatedMessageScroll, Math.max(0, child.getHeight() - elevatedMessageHeight));
                             canvas.save();
                             canvas.translate(0, (elevatedMessageTop - top - offset) * progress);
+                            if (child.getHeight() <= elevatedMessageHeight) {
+                                float scale = 1f + .025f * progress;
+                                canvas.scale(scale, scale, child.getX() + (cell.getBackgroundDrawableLeft()
+                                        + cell.getBackgroundDrawableRight()) * .5f, top + child.getHeight() * .5f);
+                            }
                             viewClipTop = AndroidUtilities.lerp(viewClipTop, top + offset, progress);
                             viewClipBottom = AndroidUtilities.lerp(viewClipBottom, top + offset + elevatedMessageHeight, progress);
                         }
@@ -37689,8 +37694,7 @@ public class ChatActivity extends BaseFragment implements
                     popupY += AndroidUtilities.dp(240) - height;
                 }
                 if (liftHeight > 0) {
-                    // Anchor the reserved slot to the actual bubble. Move it only as far as
-                    // necessary to fit the reactions and visible actions in the viewport.
+                    // Lift even when the menu already fits at the original position.
                     int[] location = new int[2];
                     v.getLocationInWindow(location);
                     int beforeSlot = dp(4);
@@ -37698,7 +37702,7 @@ public class ChatActivity extends BaseFragment implements
                         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) reactionsLayout.getLayoutParams();
                         beforeSlot += lp.topMargin + reactionsLayout.getMeasuredHeight() + lp.bottomMargin;
                     }
-                    popupY = location[1] - beforeSlot;
+                    popupY = location[1] - beforeSlot - dp(12);
                 }
                 popupY = Utilities.clamp(popupY, maxY, minY);
             } else {

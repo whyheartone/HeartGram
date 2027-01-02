@@ -10,7 +10,7 @@ import org.telegram.messenger.AndroidUtilities;
 /** Condensation and gravity-driven drops. All state is sampled from view drawing time. */
 final class GlassRain {
     private static final int SEGMENTS = 12;
-    private static final Bitmap[] LENSES = new Bitmap[3];
+    private static final Bitmap[] LENSES = new Bitmap[9];
     private final Paint lens = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Paint trail = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF bounds = new RectF();
@@ -24,7 +24,7 @@ final class GlassRain {
         paths = new float[limit / 12 * SEGMENTS * 4];
         trail.setStrokeCap(Paint.Cap.ROUND);
         for (int i = 0; i < LENSES.length; i++) {
-            if (LENSES[i] == null) LENSES[i] = lensBitmap(i - 1);
+            if (LENSES[i] == null) LENSES[i] = lensBitmap(i);
         }
     }
 
@@ -60,15 +60,17 @@ final class GlassRain {
             int period = 6300 + (int) (sample(seed + 2) * 14300);
             float age = (now % period + (int) (period * sample(seed + 3))) % period / (float) period;
             float size = sample(seed + 4);
-            float radius = d * (.85f + 2.4f * size * size) * (.68f + .5f * age);
+            float radius = d * (.56f + 3.9f * size * size * size) * (.66f + .58f * age);
             float fade = Math.min(1, Math.min(age * 8, (1 - age) * 14));
-            if (fade > .01f) bead(x, y, radius, .94f + .28f * sample(seed + 5), (int) (200 * fade));
+            float stretch = .88f + .25f * sample(seed + 5) + .42f * size * age;
+            bead(x, y, radius, stretch, (int) ((115 + 118 * size) * fade));
         }
+        int stationary = used;
         int streams = Math.max(1, count / 12);
         for (int i = 0; i < streams; i++) {
             int seed = 3801 + i * 37;
             float size = sample(seed);
-            float length = Math.min(.78f * h, (45 + 110 * size) * d);
+            float length = Math.min(.78f * h, (24 + 165 * size * size) * d);
             float travel = h + length + 20 * d;
             int period = Math.max(1500, Math.round(1000 * travel / (d * (48 + 78 * size))));
             long tick = now + (int) (sample(seed + 1) * period);
@@ -87,7 +89,24 @@ final class GlassRain {
             // Anchor the bends to the pane so the wet track stays still as its tip moves.
             int key = seed + cycle * 101;
             float prevX = x + bend(key, y / step) * d, prevY = y;
-            bead(prevX, y, (2.65f + size * 2.1f) * d, 1.15f + f * (1 - f) * 1.6f, 235);
+            float speed = 4 * f * (1 - f);
+            float radius = (1.7f + size * 3.7f) * d;
+            // Sample the wet track analytically so reopening a chat at the same tick
+            // gives the same drops. Still water adds area but no momentum.
+            float initial = radius * radius, mass = initial;
+            for (int j = 0; j < stationary; j += 5) {
+                float dy = y - beads[j + 1], reach = radius + beads[j + 2];
+                if (dy < -reach || dy > length) continue;
+                float dx = x - dy * slope + bend(key, beads[j + 1] / step) * d - beads[j];
+                if (Math.abs(dx) >= reach) continue;
+                float overlap = (1 - Math.abs(dx) / reach) * Math.min(1, 1 + dy / reach) * Math.min(1, 2 * (1 - dy / length));
+                mass += beads[j + 2] * beads[j + 3] * overlap * beads[j + 4] / 255f;
+                beads[j + 4] *= 1 - overlap;
+            }
+            mass = Math.min(mass, 3 * initial);
+            radius = (float) Math.sqrt(mass);
+            speed *= initial / mass;
+            bead(prevX, y, radius * (1 - .16f * speed), 1.08f + speed * (.55f + size * .5f), 235);
             for (int k = 1; k <= SEGMENTS; k++) {
                 float nextY = y - k * step;
                 float nextX = x - k * step * slope + bend(key, nextY / step) * d;
@@ -107,7 +126,9 @@ final class GlassRain {
         return 2.2f * ((1 - t) * sample(seed + section) + t * sample(seed + section + 1) - .5f);
     }
 
-    void draw(Canvas canvas) {
+    SeasonalParticles.Refraction source;
+
+    void draw(Canvas canvas, boolean refract) {
         float d = AndroidUtilities.density;
         if (pathSize > 0) {
             trail.setStrokeWidth(1.1f * d);
@@ -123,23 +144,29 @@ final class GlassRain {
         for (int i = 0; i < used; i += 5) {
             float x = beads[i], y = beads[i + 1], rx = beads[i + 2], ry = beads[i + 3];
             bounds.set(x - rx, y - ry, x + rx, y + ry);
+            if (refract && source != null && rx >= 2.6f * d) {
+                source.drawLens(canvas, x, y, rx, ry, (int) beads[i + 4]);
+            }
             lens.setAlpha((int) beads[i + 4]);
             canvas.drawBitmap(LENSES[i / 5 % LENSES.length], null, bounds, lens);
         }
     }
 
-    // Cache three tiny transparent lenses. A dark upper rim, bottom caustic and
+    // Cache small transparent lenses. A dark upper rim, bottom caustic and
     // off-axis specular highlight work over photos and video without a backdrop copy.
-    private static Bitmap lensBitmap(int tilt) {
+    private static Bitmap lensBitmap(int variant) {
         int side = 48;
+        float tilt = (variant % 3 - 1) * .14f;
+        float taper = (variant / 3) * .13f;
+        float highlight = .30f + .24f * sample(variant + 56);
         int[] pixels = new int[side * side];
         for (int i = 0; i < pixels.length; i++) {
             float y = (i / side - 23.5f) / 22;
-            float x = ((i % side - 23.5f) / 22 + tilt * .1f * y) * (1 - .15f * y);
+            float x = ((i % side - 23.5f) / 20 + tilt * y * y) * (1 - taper * y);
             float r = x * x + y * y;
             if (r >= 1) continue;
             float rim = Math.max(0, 1 - 4 * Math.abs(r - .74f));
-            float glint = Math.max(0, 1 - 13 * ((x + .4f) * (x + .4f) + (y + .48f) * (y + .48f)));
+            float glint = Math.max(0, 1 - (10 + variant) * ((x + highlight) * (x + highlight) + (y + .48f) * (y + .48f)));
             float light = Math.max(0, 1 - 3.2f * Math.abs(r - .52f)) * Math.max(0, y);
             float v = 420 * light + 510 * glint - rim * (135 - 86 * y) - 25;
             int alpha = (int) (Math.min(255, Math.abs(v)) * Math.min(1, 10 * (1 - r)));

@@ -132,7 +132,7 @@ public class PluginsInfoActivity extends BaseFragment implements org.telegram.ui
 
         items.add(UItem.asHeader("Python SDK"));
         items.add(UItem.asButton(ID_SDK_VERSION, getString(R.string.PluginsPythonSdk))
-                .setValue("v" + PluginsConstants.SDK_VERSION));
+                .setValue("v" + PluginsConstants.SDK_VERSION).setIcon(R.drawable.msg_retry));
         items.add(UItem.asButton(ID_ANALYZER_INFO, getString(R.string.PluginAnalyzerComponent))
                 .setValue("v" + app.exteraless.plugins.PluginCapabilityScan.getAnalyzerVersionLabel())
                 .setIcon(R.drawable.msg_retry));
@@ -182,6 +182,9 @@ public class PluginsInfoActivity extends BaseFragment implements org.telegram.ui
             BulletinFactory.of(this)
                     .createSimpleBulletin(R.raw.contact_check, getString(R.string.RestartRequired))
                     .show();
+        } else if (item.id == ID_SDK_VERSION) {
+            app.exteraless.updater.GitHubUpdater.checkSdk();
+            return;
         } else if (item.id == ID_ANALYZER_INFO) {
             showDialog(new org.telegram.ui.ActionBar.AlertDialog.Builder(getParentActivity())
                     .setTitle(getString(R.string.PluginAnalyzerComponent))

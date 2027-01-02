@@ -60,6 +60,14 @@
     <string name="OEChatsZoomSlider">Video message zoom</string>
     <string name="OEChatsZoomHeartGram">HeartGram bar</string>
     <string name="OEChatsZoomTelegram">Telegram arc</string>
+    <string name="HgRoundVocoder">Video message voice</string>
+    <string name="HgVoiceVocoder">Voice message effect</string>
+    <string name="HgVoiceOriginal">Off</string>
+    <string name="HgVoiceLower">Lower</string>
+    <string name="HgVoiceHigher">Higher</string>
+    <string name="HgVoiceRobot">Robot</string>
+    <string name="HgFrontMosaic">Incognito on front camera</string>
+    <string name="HgFrontMosaicInfo">Starts video messages with the mask on. Tap the preview to change it. Single camera only. Check the recording before sending.</string>
     <string name="OEChatsRoundNoiseSuppression">Video message noise suppression</string>
     <string name="OEChatsRoundNoiseSuppressionInfo">Reduce background noise in new video messages if supported by your device. May change the sound of your voice.</string>
     <string name="OEChatsStaticZoom">Static Zoom</string>

@@ -42,6 +42,9 @@ def test_portable_preference_wire_formats(tmp_path):
     etg_count = span(etg, "        count += PortablePreferences.decode(", "        return count;")
     assert '"rounddual_available"' not in etg
     assert 'mainconfig.add("rounddual_available")' not in neko
+    for key in ("audio_recorder_noise_suppression", "header_done_button_style", "header_done_button_shape",
+                "round_video_frame_rate", "round_video_composition", "round_video_video_bitrate"):
+        assert f'mainconfig.add("{key}")' in neko
     assert 'if ("mainconfig".equals(spName) && ("rounddual_available".equals(key)' in neko
 
     src = {

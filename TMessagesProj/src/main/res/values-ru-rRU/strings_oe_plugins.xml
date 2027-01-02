@@ -53,7 +53,8 @@
     <string name="PluginsCompatibilityMode">Режим совместимости</string>
     <string name="PluginsCompatibilityModeInfo">Не даёт хукам плагинов слетать: отключает ART Profile Saver.</string>
     <string name="PluginsPythonSdk">Python SDK</string>
-    <string name="PluginsPythonSdkInfo">SDK встроен в приложение — скачивать и обновлять нечего.</string>
+    <string name="PluginsPythonSdkInfo">Нажмите, чтобы проверить обновления Python SDK. Новая версия устанавливается вместе с HeartGram.</string>
+    <string name="PluginsSdkCurrent">Новых версий нет</string>
     <string name="PluginsLinks">Ссылки</string>
     <string name="PluginsDocumentation">Документация</string>
     <string name="PluginsTrusted">Доверенные плагины</string>

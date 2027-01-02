@@ -2408,7 +2408,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             rectF.set(cx - lockHalfW, cy, cx + lockHalfW, cy + lockSize);
             onceVisible = delegate != null && (delegate.onceVoiceAvailable() || vmOnceDemo()) && !dictHold(); // [DICT-VOICE] text has no view-once
             if (onceVisible) {
-                // 44 dp island 16 dp over the stop while recording; 40 dp, 16 dp over "record more" in the preview
+                // Keep the larger gap above "record more" in the preview.
                 final float onceOffset = vm ? lerp(dpf2(VM_ROW_GAP), dpf2(16), vmPreviewK) : dpf2(12);
                 final float onceSize = vm ? lerp(dpf2(VM_ISLAND), dpf2(VM_SMALL), vmPreviewK) : dpf2(36);
                 rectF.set(
@@ -3041,11 +3041,41 @@ public class ChatActivityEnterView extends FrameLayout implements
         private boolean oncePressed;
         private boolean pausePressed;
 
+        private final Runnable voiceMenuHold = this::openRoundVoiceMenu;
+
+        private void openRoundVoiceMenu() {
+            if (!oncePressed || !onceVisible || !isShown() || !vmVideoMode() || !recordingAudioVideo
+                    || parentFragment == null || destroyed) return;
+            oncePressed = pausePressed = false;
+            if (vmOnce != null) vmOnce.setPressed(false);
+            Haptics.tap(this, Haptics.Action.PICKER);
+            View row = vmCameraRow == null ? null : vmCameraRow.get();
+            var popup = app.exteraless.appearance.GlassMenuHelper.newChoiceMenu(parentFragment,
+                    row != null && row.isShown() ? row : this);
+            CharSequence[] modes = app.exteraless.settings.OpenExteraChatsActivity.voiceModes();
+            var mode = app.exteraless.chats.ChatsConfig.roundVocoder;
+            for (int i = 0; i < modes.length; i++) {
+                int selected = i;
+                popup.addChecked(mode.Int() == i, modes[i], () -> {
+                    synchronized (mode) { mode.setConfigInt(selected); }
+                });
+            }
+            popup.show();
+        }
+
         @Override
         public boolean onTouchEvent(MotionEvent event) {
             final int x = (int) event.getX();
             final int y = (int) event.getY();
 
+            int action = event.getActionMasked();
+            if (action != MotionEvent.ACTION_MOVE || oncePressed && !onceRect.contains(x, y)) {
+                removeCallbacks(voiceMenuHold);
+                if (oncePressed && vmVideoMode() && (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_POINTER_DOWN)) {
+                    oncePressed = false;
+                    if (vmOnce != null) vmOnce.setPressed(false);
+                }
+            }
             // [DICTATION] while locked, tapping the "→A" target switches the recording to dictation
             // [DICTATION] (disabled by design: locking a recording hides the A pill — no tap-to-dictate while locked)
             if (false && (sendButtonVisible && !dictTargetRect.isEmpty() || dictTapPressed)) {
@@ -3106,7 +3136,10 @@ public class ChatActivityEnterView extends FrameLayout implements
                     AndroidUtilities.rectTmp.set(onceRect);
                     if (vmVideoMode()) AndroidUtilities.rectTmp.inset(-dp(4), -dp(4)); // a 48 dp touch target
                     oncePressed = AndroidUtilities.rectTmp.contains(x, y);
-                    if (oncePressed && vmOnce != null && vmVideoMode()) vmOnce.setPressed(true);
+                    if (oncePressed && vmOnce != null && vmVideoMode()) {
+                        vmOnce.setPressed(true);
+                        if (recordingAudioVideo) postDelayed(voiceMenuHold, 4000);
+                    }
                 }
             } else if (event.getAction() == MotionEvent.ACTION_UP) {
                 AndroidUtilities.rectTmp.set(pauseRect);
@@ -16433,7 +16466,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     // the video-message recorder's metrics, dp
-    static final int VM_ISLAND = 44, VM_LOCK_TALL = 62, VM_ROW_GAP = 16, VM_LOCK_ABOVE_BUTTON = 76, VM_SMALL = 40;
+    static final int VM_ISLAND = 44, VM_LOCK_TALL = 62, VM_ROW_GAP = 9, VM_LOCK_ABOVE_BUTTON = 76, VM_SMALL = 40;
     /** The stop / play-once column 12 dp left of the record button, so its islands keep 16 dp from the screen edge. */
     static final int VM_COLUMN_SHIFT = 12;
     /** The preview's "record more": 40 dp, its bottom 16 dp over the 40 dp bar whose middle is the record button's. */

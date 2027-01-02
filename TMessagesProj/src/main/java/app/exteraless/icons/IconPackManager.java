@@ -16,6 +16,7 @@ import com.caverock.androidsvg.SVG;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 
 import java.io.File;
@@ -186,7 +187,22 @@ public class IconPackManager {
         }
         try {
             // getOriginalDrawableForDensity не рекурсивен: он идёт сразу в базовый Resources.
-            return resources.getOriginalDrawableForDensity(mapped, density, theme);
+            Drawable icon = resources.getOriginalDrawableForDensity(mapped, density, theme);
+            // A 12dp folder glyph can also stand in for a 24/28dp action.
+            // Keep its native size in folder tabs, and the action's size elsewhere.
+            if (icon != null && BaseIconPacks.fallbackIcon(resId) != 0
+                    && (mapped == R.drawable.filter_crown_remix || mapped == R.drawable.filter_palette_remix
+                    || mapped == R.drawable.filter_money_remix)) {
+                Drawable original = resources.getOriginalDrawableForDensity(resId, density, theme);
+                int size = original == null ? 0 : original.getIntrinsicWidth();
+                if (size > icon.getIntrinsicWidth()) {
+                    return new android.graphics.drawable.DrawableWrapper(icon) {
+                        @Override public int getIntrinsicWidth() { return size; }
+                        @Override public int getIntrinsicHeight() { return size; }
+                    };
+                }
+            }
+            return icon;
         } catch (Throwable t) {
             FileLog.e("openExtera: base icon pack lookup failed", t);
             return null;

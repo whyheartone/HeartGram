@@ -126,6 +126,13 @@ object ChatsConfig {
     @JvmField
     val roundNoiseSuppression = addConfig("OEChatsRoundNoiseSuppression", ConfigItem.configTypeBool, false)
 
+    @JvmField
+    val roundVocoder = addConfig("HgRoundVoiceMode", ConfigItem.configTypeInt, 0)
+    @JvmField
+    val voiceVocoder = addConfig("HgVoiceMode", ConfigItem.configTypeInt, 0)
+    @JvmField
+    val frontMosaic = addConfig("HgFrontMosaic", ConfigItem.configTypeBool, false)
+
     /** Статичный зум: уровень не сбрасывается после отпускания пальца. */
     @JvmField
     val staticZoom = addConfig("OEChatsStaticZoom", ConfigItem.configTypeBool, false)

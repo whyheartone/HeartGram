@@ -24,6 +24,8 @@ final class RoundFaceTracker {
     private FaceDetector detector;
     private volatile boolean busy, failed;
     private volatile Target latest;
+    private long lastFrame;
+    private final float[] filtered = new float[10];
     private long nextSample;
 
     record Target(float x, float y, float width, float height, float leftX, float leftY,
@@ -35,11 +37,36 @@ final class RoundFaceTracker {
 
     Target current(long now) {
         Target result = latest;
-        return result != null && now - result.time < 450_000_000L ? result : null;
+        return result != null && now - result.time < 280_000_000L ? result : null;
+    }
+
+    // Sample one pose per frame for both surfaces. Suppress jitter without dragging a mask
+    // across the picture when the tracked subject changes.
+    float[] pose(long now) {
+        Target t = current(now);
+        if (t == null) {
+            lastFrame = 0;
+            return null;
+        }
+        float delta = Math.max(Math.abs(t.x - filtered[0]), Math.abs(t.y - filtered[1]));
+        float mix = lastFrame == 0 || delta > t.width * .35f ? 1f
+                : 1f - (float) Math.exp(-(now - lastFrame) / (delta > .025f ? 18_000_000.0 : 42_000_000.0));
+        lastFrame = now;
+        smoothPair(0, t.x, t.y, mix);
+        smoothPair(2, t.width, t.height, mix);
+        smoothPair(4, t.leftX, t.leftY, mix);
+        smoothPair(6, t.rightX, t.rightY, mix);
+        smoothPair(8, t.mouthX, t.mouthY, mix);
+        return filtered;
+    }
+
+    private void smoothPair(int i, float x, float y, float mix) {
+        filtered[i] += (x - filtered[i]) * mix;
+        filtered[i + 1] += (y - filtered[i + 1]) * mix;
     }
 
     void submit(long now) {
-        nextSample = now + 125_000_000L;
+        nextSample = now + 83_333_334L;
         busy = true;
         queue.postRunnable(() -> {
             try {
@@ -68,7 +95,7 @@ final class RoundFaceTracker {
                 for (int i = 0; i < faces.size(); i++) {
                     if (face == null || faces.valueAt(i).getWidth() > face.getWidth()) face = faces.valueAt(i);
                 }
-                if (face != null) latest = locate(face, now);
+                latest = face == null ? null : locate(face, now);
             } catch (RuntimeException error) {
                 failed = true;
                 FileLog.e(error);

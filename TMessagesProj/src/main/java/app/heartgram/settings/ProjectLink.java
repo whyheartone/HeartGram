@@ -16,7 +16,7 @@ public enum ProjectLink {
     public void bind(TextSettingsCell cell, boolean divider) {
         boolean channel = this == CHANNEL;
         cell.setTextAndValue(channel ? LocaleController.getString(R.string.ProfileChannel) : "GitHub",
-                channel ? "@" + USERNAME : REPOSITORY, false, divider, true);
+                channel ? "@" + USERNAME : "HeartGram", false, divider, true);
         cell.setIcon(channel ? R.drawable.msg_channel : R.drawable.github_logo_white);
     }
 
