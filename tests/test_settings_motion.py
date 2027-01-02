@@ -2,6 +2,18 @@
 from test_hg4_visuals import JAVA, run_fixture
 
 
+def test_paused_voice_duration_and_transcription_controls():
+    ui = JAVA / "org/telegram/ui"
+    player = (ui / "Components/RecordedAudioPlayerView.java").read_text("utf8")
+    assert "text.setCenterDigits(true);" in player
+    assert "canvas.translate(badgeRect.left + dp(21.66f), badgeRect.centerY());" in player
+    assert "canvas.translate(pillRect.left + dp(8 + 12 + 4), cy);" in player
+
+    field = (ui / "VoiceLive/VoiceFieldOverlay.java").read_text("utf8")
+    assert "if (p == 0) delegate.onSaveTextToggle();" in field
+    assert "if (p == 8) delegate.onSendText();" in field
+
+
 def test_cancelled_popup_does_not_flash_unrevealed_rows(tmp_path):
     source = (JAVA / "org/telegram/ui/ActionBar/ActionBarPopupWindow.java").read_text(encoding="utf-8")
     cascade = source.index("        content.clipChildren = true;", source.index("public static AnimatorSet startAnimation("))

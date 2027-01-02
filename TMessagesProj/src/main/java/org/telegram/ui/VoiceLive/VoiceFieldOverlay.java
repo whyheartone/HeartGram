@@ -2667,7 +2667,7 @@ public class VoiceFieldOverlay extends View {
                 invalidate();
                 if (p >= 0 && hit(e.getX(), e.getY()) == p) {
                     Haptics.replace(this, Haptics.Action.CALL, android.view.HapticFeedbackConstants.KEYBOARD_TAP);
-                    if (p == 0) delegate.onSendText();
+                    if (p == 0) delegate.onSaveTextToggle();
                     else if (p == 1) delegate.onEnhance();
                     else if (p == 4) delegate.onStylesMenu();
                     else if (p == 5) delegate.onRevert();

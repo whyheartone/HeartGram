@@ -77,6 +77,12 @@ public final class RoundVideoSession {
         BACK
     }
 
+    public enum FaceEffect { NONE, BEAUTY, MOSAIC, MEME }
+
+    public void setFaceEffect(@NonNull FaceEffect effect) {
+        cameraController.setFaceEffect(effect);
+    }
+
     /** Requested video capture and encoder frame rate. */
     public enum FrameRate {
         /** Records at 30 frames per second. */

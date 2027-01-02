@@ -11622,6 +11622,10 @@
 
     <string name="RoundVideoSettings">Round Video</string>
     <string name="RoundVideoGeneral">Recorder</string>
+    <string name="HgFaceNone">No mask</string>
+    <string name="HgFaceBeauty">Beauty</string>
+    <string name="HgFaceMosaic">Incognito · effect only</string>
+    <string name="HgFaceMeme">Meme</string>
     <string name="RoundVideoOutputResolution">Output resolution</string>
     <string name="RoundVideoCameraResolution">Camera resolution</string>
     <string name="RoundVideoCameraResolutionHigh">High</string>

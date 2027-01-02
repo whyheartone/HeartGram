@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="HgFaceNone">Без маски</string>
+    <string name="HgFaceBeauty">Красота</string>
+    <string name="HgFaceMosaic">Инкогнито · только эффект</string>
+    <string name="HgFaceMeme">Мем</string>
     <string name="HGAyuSaveFormatting">Сохранять форматирование текста</string>
     <string name="HGAyuSaveReactions">Сохранять реакции</string>
     <string name="AppName">Telegram</string>

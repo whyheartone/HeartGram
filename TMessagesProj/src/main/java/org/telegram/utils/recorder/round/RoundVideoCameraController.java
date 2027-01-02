@@ -577,6 +577,11 @@ final class RoundVideoCameraController {
     /** The preview's shape (null: the circle). */
     private volatile float[] shapeRadii;
 
+    void setFaceEffect(RoundVideoSession.FaceEffect effect) {
+        RoundVideoGlProcessor processor = glProcessor;
+        if (processor != null) processor.faceEffect = effect;
+    }
+
     void setShapeRadii(float[] radii) {
         shapeRadii = radii;
         final RoundVideoGlProcessor processor = glProcessor;

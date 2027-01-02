@@ -52,6 +52,7 @@ public class RecordedAudioPlayerView extends View {
         text.setCallback(this);
         text.setTextSize(dp(12));
         text.setTypeface(AndroidUtilities.bold());
+        text.setCenterDigits(true);
         text.setOverrideFullWidth(AndroidUtilities.displaySize.x);
     }
 
@@ -337,7 +338,7 @@ public class RecordedAudioPlayerView extends View {
 
             if (durationAlpha > 0) {
                 canvas.save();
-                canvas.translate(badgeRect.left + dp(21.66f), badgeRect.centerY() - dp(1));
+                canvas.translate(badgeRect.left + dp(21.66f), badgeRect.centerY());
                 text.setBounds(-1, -1, 1, 1);
                 text.setAlpha((int) (0xFF * durationAlpha * badgeAlpha));
                 text.draw(canvas);
@@ -1000,7 +1001,7 @@ public class RecordedAudioPlayerView extends View {
             text.setTextColor(0xFFFFFFFF);
             text.setAlpha((int) (0xFF * chipA * durationShown));
             canvas.save();
-            canvas.translate(pillRect.left + dp(8 + 12 + 4), cy - dp(1));
+            canvas.translate(pillRect.left + dp(8 + 12 + 4), cy);
             text.setBounds(-1, -1, 1, 1);
             text.draw(canvas);
             canvas.restore();

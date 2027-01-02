@@ -13,6 +13,39 @@ def run_java(tmp_path, name, source, *files):
     subprocess.run(["java", "-ea", "-cp", str(tmp_path), name], check=True)
 
 
+def test_face_effect_geometry_and_expiration(tmp_path):
+    source = ROUND.with_name("RoundFaceTracker.java").read_text()
+    target = source[source.index("record Target"):source.index("void submit")]
+    locate = source[source.index("private static Target locate"):source.index("void release")]
+    run_java(tmp_path, "FaceTest", """
+class FaceTest {
+    static final int SIZE = 160;
+    boolean busy, failed;
+    long nextSample;
+    Target latest;
+    record PointF(float x, float y) {}
+    record Landmark(int getType, PointF getPosition) {
+        static final int RIGHT_EYE = 0, LEFT_EYE = 1, BOTTOM_MOUTH = 2;
+    }
+    record Face(PointF getPosition, float getWidth, float getHeight, Landmark[] getLandmarks) {}
+    """ + target + locate + """
+    public static void main(String[] args) {
+        FaceTest t = new FaceTest();
+        assert t.current(0) == null;
+        t.latest = locate(new Face(new PointF(20, 40), 80, 40,
+                new Landmark[]{new Landmark(1, new PointF(80, 48))}), 10);
+        assert t.latest.x == .375f && t.latest.y == .625f;
+        assert t.latest.rightX == .5f && t.latest.rightY == .7f;
+        assert t.current(450000009L) != null && t.current(450000010L) == null;
+        t.nextSample = 125000000;
+        assert !t.canSample(124999999) && t.canSample(125000000);
+        t.busy = true;
+        assert !t.canSample(250000000);
+    }
+}
+    """)
+
+
 def test_exposure_steps_and_limits(tmp_path):
     source = ROUND.with_name("RoundExposure.java").read_text()
     run_java(tmp_path, "ExposureTest", source.split(";", 1)[1] + """

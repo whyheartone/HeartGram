@@ -114,6 +114,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private final FlashViews.ImageViewInvertable switchCameraButton;
     private final FlashViews.ImageViewInvertable flashButton;
     private final ImageView muteImageView;
+    private final FrameLayout faceDial;
+    private final ImageView faceToggle;
+    private RoundVideoSession.FaceEffect faceEffect = RoundVideoSession.FaceEffect.NONE;
     private final int[] screenPosition = new int[2];
     private final Matrix previewBitmapMatrix = new Matrix();
     private final float[] previewBitmapMatrixValues = new float[9];
@@ -305,6 +308,43 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         zoomDial = new VideoMessageZoomDial(context);
         zoomDial.setListener(this::zoomTo);
         previewContainer.addView(zoomDial, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
+        faceDial = new FrameLayout(context);
+        faceDial.setVisibility(GONE);
+        android.widget.TextView faceName = new android.widget.TextView(context);
+        faceName.setGravity(Gravity.CENTER);
+        faceName.setTextColor(Color.WHITE);
+        faceName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 12);
+        faceName.setBackground(Theme.createRoundRectDrawable(dp(16), 0xAD101014));
+        faceName.setAlpha(0f);
+        previewContainer.addView(faceName, LayoutHelper.createFrame(188, 36, Gravity.CENTER));
+        faceToggle = faceButton(R.drawable.msg_mask, R.string.Masks);
+        faceDial.addView(faceToggle, LayoutHelper.createFrame(44, 44, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        faceToggle.setOnClickListener(v -> expandFaceDial(true));
+        final int[] icons = {R.drawable.msg_block, R.drawable.media_magic_cut, R.drawable.msg_spoiler, R.drawable.msg_emoji_smiles};
+        final int[] names = {R.string.HgFaceNone, R.string.HgFaceBeauty, R.string.HgFaceMosaic, R.string.HgFaceMeme};
+        for (RoundVideoSession.FaceEffect mode : RoundVideoSession.FaceEffect.values()) {
+            int index = mode.ordinal();
+            ImageView item = faceButton(icons[index], names[index]);
+            item.setVisibility(GONE);
+            faceDial.addView(item, LayoutHelper.createFrame(44, 44, Gravity.BOTTOM | Gravity.LEFT,
+                    48 * index, 0, 0, index == 0 || index == 3 ? 14 : 0));
+            item.setOnClickListener(v -> {
+                if (session == null || !faceAvailable()) return;
+                faceEffect = mode;
+                session.setFaceEffect(mode);
+                faceToggle.setImageResource(mode == RoundVideoSession.FaceEffect.NONE ? R.drawable.msg_mask : icons[index]);
+                faceToggle.setContentDescription(item.getContentDescription());
+                faceToggle.setColorFilter(index == 0 ? Color.WHITE : 0xffffd66b);
+                expandFaceDial(false);
+                faceName.setText(item.getContentDescription());
+                faceName.animate().cancel();
+                faceName.setAlpha(1f);
+                faceName.animate().alpha(0f).setStartDelay(1100).setDuration(200).start();
+            });
+        }
+        previewContainer.addView(faceDial, LayoutHelper.createFrame(188, 58, Gravity.CENTER));
+        previewContainer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
+                faceDial.setTranslationY((b - t) * .26f));
         // room for the arc under the circle
         progressView.addView(previewContainer, LayoutHelper.createFrame(
                 LayoutHelper.MATCH_PARENT,
@@ -678,6 +718,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         anywhereZoom = false;
         if (useHeartZoom) zoomSlider.showRoundVideoStarting();
         else zoomSlider.unbindSession();
+        resetFaceDial();
         session = new RoundVideoSession.Builder(getContext(), textureView)
                 // the media cache: a sent file is moved from it to the document's place, and clearing the cache reaches what a crash left
                 .setOutputDirectory(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE))
@@ -1295,6 +1336,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private void toggleDual() {
         if (session == null || stateInfo == null || !stateInfo.canControlCamera()) return;
         dualOn = !dualOn;
+        if (dualOn) resetFaceDial();
+        updateButtons();
         if (!dualOn && !dualSwapped && pipK > 0.95f && swapK < 0.001f) startPipExit();
         if (!dualOn && dualSwapped) startSwap(); // tucked away: the main camera is the main picture again
         syncShapeCut();
@@ -2329,6 +2372,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
         @Override
         public void onCameraSwitchStarted(@NonNull RoundVideoSession.CameraFacing facing) {
+            resetFaceDial();
             if (zoomAnimator != null) zoomAnimator.cancel();
             pinchZoomActive = false;
             zoomPointerId1 = zoomPointerId2 = -1;
@@ -2809,7 +2853,46 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (flashButton.getDrawable() != flashGlyph) flashButton.setImageDrawable(flashGlyph);
     }
 
+    private ImageView faceButton(int icon, int label) {
+        ImageView button = new ImageView(getContext());
+        button.setImageResource(icon);
+        button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        button.setColorFilter(Color.WHITE);
+        button.setContentDescription(LocaleController.getString(label));
+        button.setBackground(Theme.createRoundRectDrawable(dp(22), 0xAD101014));
+        return button;
+    }
+
+    private boolean faceAvailable() {
+        return !dualOn && !cameraFlipInProgress && stateInfo != null && stateInfo.canControlCamera()
+                && capabilities != null && capabilities.getActiveFacing() == RoundVideoSession.CameraFacing.FRONT;
+    }
+
+    private void expandFaceDial(boolean open) {
+        faceToggle.setVisibility(open ? GONE : VISIBLE);
+        for (int i = 1; i < faceDial.getChildCount(); i++) {
+            ImageView item = (ImageView) faceDial.getChildAt(i);
+            item.setVisibility(open ? VISIBLE : GONE);
+            if (!open) continue;
+            item.setColorFilter(i - 1 == faceEffect.ordinal() ? 0xffffd66b : Color.WHITE);
+            item.setTranslationX(dp(72 - (i - 1) * 48));
+            item.setAlpha(0f);
+            item.animate().translationX(0).alpha(1).setDuration(200).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+        }
+    }
+
+    private void resetFaceDial() {
+        if (session != null) session.setFaceEffect(RoundVideoSession.FaceEffect.NONE);
+        faceEffect = RoundVideoSession.FaceEffect.NONE;
+        faceDial.setVisibility(GONE);
+        faceToggle.setImageResource(R.drawable.msg_mask);
+        faceToggle.setContentDescription(LocaleController.getString(R.string.Masks));
+        faceToggle.setColorFilter(Color.WHITE);
+        expandFaceDial(false);
+    }
+
     private void updateButtons() {
+        faceDial.setVisibility(faceAvailable() ? VISIBLE : GONE);
         boolean cameraControls = stateInfo != null
                 && stateInfo.canControlCamera()
                 && !cameraFlipInProgress;
@@ -2947,6 +3030,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private boolean handleZoomTouch(View view, MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN && faceToggle.getVisibility() == GONE) {
+            expandFaceDial(false);
+        }
         if (session == null || stateInfo == null) {
             return false;
         }

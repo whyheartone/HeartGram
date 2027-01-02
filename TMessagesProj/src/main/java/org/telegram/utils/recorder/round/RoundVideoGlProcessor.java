@@ -718,6 +718,8 @@ final class RoundVideoGlProcessor {
 
     boolean isDualPipActive() { return pipOn; }
 
+    volatile RoundVideoSession.FaceEffect faceEffect = RoundVideoSession.FaceEffect.NONE;
+
     long lastFrameTimeNs() { return lastFrameTime; }
 
     boolean isPipCutShown() {
@@ -1481,6 +1483,9 @@ final class RoundVideoGlProcessor {
             hasCameraFrame = true;
             final long presentationTime = getCameraPresentationTime(timestamp);
             updateDisplay(presentationTime);
+            // Snapshot once for encoder and preview. Packed frames carry two independent cameras.
+            overlayRenderer.prepareFaceEffect(packed || pipOn ? RoundVideoSession.FaceEffect.NONE : faceEffect,
+                    cameraTexture, matrix, frameTime);
             boolean measureGpu = ENABLE_BLOCKING_GPU_TIMING
                     && diagnostics.isEnabled()
                     && gpuTimingFrame++ % GPU_TIMING_SAMPLE_INTERVAL == 0;

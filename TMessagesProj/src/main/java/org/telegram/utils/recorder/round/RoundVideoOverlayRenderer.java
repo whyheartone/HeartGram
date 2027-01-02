@@ -432,6 +432,7 @@ final class RoundVideoOverlayRenderer {
         } else {
             renderRawCameraToOutput(cameraTexture, textureMatrix, outputWidth, outputHeight);
         }
+        drawFaceEffect(cameraTexture, textureMatrix);
         renderWatermarks();
     }
 
@@ -443,6 +444,68 @@ final class RoundVideoOverlayRenderer {
     ) {
         GLES20.glDisable(GLES20.GL_BLEND);
         renderRawCameraToOutput(cameraTexture, textureMatrix, outputWidth, outputHeight);
+        drawFaceEffect(cameraTexture, textureMatrix);
+    }
+
+    private RoundFaceTracker tracker;
+    private FaceProgram faceProgram;
+    private RoundFaceTracker.Target face;
+    private RoundVideoSession.FaceEffect effect = RoundVideoSession.FaceEffect.NONE;
+    private boolean effectFailed;
+
+    void prepareFaceEffect(RoundVideoSession.FaceEffect requested, int texture, float[] matrix, long now) {
+        if (requested == RoundVideoSession.FaceEffect.NONE || effectFailed) {
+            if (tracker != null) tracker.release();
+            tracker = null;
+            effect = RoundVideoSession.FaceEffect.NONE;
+            return;
+        }
+        if (faceProgram == null) {
+            try {
+                faceProgram = new FaceProgram();
+            } catch (RuntimeException error) {
+                effectFailed = true;
+                org.telegram.messenger.FileLog.e(error);
+                return;
+            }
+        }
+        if (tracker == null) tracker = new RoundFaceTracker();
+        effect = requested;
+        face = tracker.current(now);
+        final int side = RoundFaceTracker.SIZE;
+        if (switchNewBlurSize >= side && tracker.canSample(now)) {
+            // Same scratch target as the startup probe, only outside camera transitions.
+            GLES20.glDisable(GLES20.GL_BLEND);
+            renderRawCamera(texture, matrix, FRAME_BUFFER_SWITCH_NEW_BLUR_TEMP, side, side);
+            tracker.pixels.rewind();
+            GLES20.glReadPixels(0, 0, side, side, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, tracker.pixels);
+            tracker.submit(now);
+        }
+    }
+
+    private void drawFaceEffect(int texture, float[] matrix) {
+        if (effect == RoundVideoSession.FaceEffect.NONE) return;
+        if (face == null && effect != RoundVideoSession.FaceEffect.MOSAIC) return;
+        bindCameraProgram(faceProgram, matrix);
+        bindExternalTexture(0, texture);
+        // Map offsets in the upright preview into the same cropped, rotated camera texture.
+        FloatBuffer uv = swapsTextureAxes(matrix) ? cameraQuad.rotated : cameraQuad.normal;
+        float a = uv.get(2) - uv.get(0), b = uv.get(3) - uv.get(1);
+        float c = uv.get(4) - uv.get(0), d = uv.get(5) - uv.get(1);
+        GLES20.glUniform4f(faceProgram.axes, matrix[0]*a + matrix[4]*b, matrix[1]*a + matrix[5]*b,
+                matrix[0]*c + matrix[4]*d, matrix[1]*c + matrix[5]*d);
+        GLES20.glUniform1i(faceProgram.mode, effect.ordinal());
+        if (face == null) {
+            GLES20.glUniform4f(faceProgram.box, .5f, .5f, 0, 0);
+        } else {
+            GLES20.glUniform4f(faceProgram.box, face.x(), face.y(), face.width(), face.height());
+            GLES20.glUniform4f(faceProgram.eyes, face.leftX(), face.leftY(), face.rightX(), face.rightY());
+            GLES20.glUniform2f(faceProgram.mouth, face.mouthX(), face.mouthY());
+        }
+        GLES20.glEnable(GLES20.GL_BLEND);
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+        GLES20.glDisable(GLES20.GL_BLEND);
     }
 
     private Program revealProgram;
@@ -656,6 +719,8 @@ final class RoundVideoOverlayRenderer {
     }
 
     void release() {
+        if (tracker != null) tracker.release();
+        if (faceProgram != null) faceProgram.release();
         cameraProgram.release();
         copyProgram.release();
         if (temporalProgram != null) temporalProgram.release();
@@ -1473,6 +1538,63 @@ final class RoundVideoOverlayRenderer {
         CameraProgram(String fragmentShaderSource) {
             super(CAMERA_VERTEX_SHADER, fragmentShaderSource);
             textureMatrixHandle = GLES20.glGetUniformLocation(program, "uTextureMatrix");
+        }
+    }
+
+    private static final class FaceProgram extends CameraProgram {
+        final int axes = GLES20.glGetUniformLocation(program, "axes");
+        final int mode = GLES20.glGetUniformLocation(program, "mode");
+        final int box = GLES20.glGetUniformLocation(program, "box");
+        final int eyes = GLES20.glGetUniformLocation(program, "eyes");
+        final int mouth = GLES20.glGetUniformLocation(program, "mouth");
+
+        FaceProgram() {
+            super("""
+                    #extension GL_OES_EGL_image_external : require
+                    precision mediump float;
+                    varying vec2 vTextureCoord;
+                    varying vec2 vScreenTextureCoord;
+                    uniform samplerExternalOES sTexture;
+                    uniform vec4 axes, box, eyes;
+                    uniform vec2 mouth;
+                    uniform int mode;
+                    vec3 sampleAt(vec2 delta) {
+                        return texture2D(sTexture, vTextureCoord + axes.xy * delta.x + axes.zw * delta.y).rgb;
+                    }
+                    vec2 bulge(vec2 v, float radius) {
+                        float t = max(0.0, 1.0 - length(v) / radius);
+                        return -0.62 * v * t * t * (3.0 - 2.0 * t);
+                    }
+                    void main() {
+                        vec2 p = vScreenTextureCoord;
+                        vec2 size = max(box.zw, vec2(0.01));
+                        vec2 axis = eyes.zw - eyes.xy;
+                        axis = length(axis) > 0.01 ? normalize(axis) : vec2(1.0, 0.0);
+                        if (axis.x < 0.0) axis = -axis;
+                        vec2 v = p - box.xy;
+                        vec2 q = vec2(dot(v, axis), dot(v, vec2(-axis.y, axis.x))) / size;
+                        if (mode == 2) {
+                            float radius = length((q - vec2(0.0, 0.1)) / vec2(0.68, 0.84));
+                            float alpha = box.z == 0.0 ? 1.0 : 1.0 - smoothstep(0.86, 1.0, radius);
+                            if (alpha <= 0.0) discard;
+                            float stepSize = box.z == 0.0 ? 0.08 : max(0.018, box.z / 8.0);
+                            vec2 cell = (floor(p / stepSize) + 0.5) * stepSize;
+                            gl_FragColor = vec4(sampleAt(clamp(cell, 0.0, 1.0) - p), alpha);
+                        } else if (mode == 3) {
+                            vec2 shift = bulge(p - eyes.xy, size.x * 0.22) + bulge(p - eyes.zw, size.x * 0.22)
+                                    + bulge(p - mouth, size.x * 0.29);
+                            if (length(shift) == 0.0) discard;
+                            gl_FragColor = vec4(sampleAt(shift), 1.0);
+                        } else {
+                            float alpha = 1.0 - smoothstep(0.33, 0.49, length(q));
+                            if (alpha <= 0.0) discard;
+                            vec2 s = vec2(size.x * 0.012, 0.0);
+                            vec3 src = sampleAt(vec2(0.0));
+                            vec3 soft = (sampleAt(s) + sampleAt(-s) + sampleAt(s.yx) + sampleAt(-s.yx)) * 0.25;
+                            gl_FragColor = vec4(soft, alpha * 0.62 * (1.0 - smoothstep(0.04, 0.16, length(src - soft))));
+                        }
+                    }
+                    """);
         }
     }
 
